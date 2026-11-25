@@ -29,16 +29,16 @@ Thirteen modules. Each row says what the module does, which folders it owns, whi
 | profile | `server/src/modules/profile/` | `client/src/features/profile/` | `shared/src/contracts/profile.ts` | |
 | songs | `server/src/modules/songs/` | `client/src/features/songs/`, `client/src/features/studio/` (editor shell) | `shared/src/contracts/songs.ts` | |
 | dashboard | `server/src/modules/dashboard/` | `client/src/features/dashboard/` | `shared/src/contracts/dashboard.ts` | |
-| client | — | `client/src/app/`, `client/src/shared/`, `client/index.html`, client config | — | |
+| client | — | `client/src/app/`, `client/src/shared/` (including the shared Web Audio transport and peaks waveform in `shared/audio/` that beats, recordings, analysis and mix use), `client/index.html`, client config | `shared/styles/tokens.css` (design tokens; landing imports it too) | |
 | lyric-engine | — | `client/src/features/lyric-tools/` (highlights, rhyme finder, flow panel) | `shared/src/engine/`, `shared/data/` | |
 | ai | `server/src/modules/ai/` | `client/src/features/cowriter/` | `shared/src/contracts/ai.ts` | `scripts/ai-eval/` |
 | beats | `server/src/modules/beats/` | `client/src/features/beats/` | `shared/src/contracts/beats.ts` | |
 | recordings | `server/src/modules/recordings/` | `client/src/features/recordings/` | `shared/src/contracts/recordings.ts` | |
-| analysis | `server/src/modules/analysis/` | `client/src/features/analysis/` | `shared/src/contracts/analysis.ts` | `audio/app/analysis/` |
-| mix | `server/src/modules/mix/` | `client/src/features/mix/` | `shared/src/contracts/mix.ts` | `audio/app/dsp/` |
+| analysis | `server/src/modules/analysis/` | `client/src/features/analysis/` | `shared/src/contracts/analysis.ts` | `audio/app/analysis/`, `audio/tests/analysis/`, `audio/eval/` |
+| mix | `server/src/modules/mix/` | `client/src/features/mix/` | `shared/src/contracts/mix.ts` | `audio/app/dsp/`, `audio/tests/dsp/` |
 | landing | — | — | — | `landing/` |
 
-The scaffold creates every folder above, registers every module's router in `server/src/app.ts`, every page route in `client/src/app/router.tsx`, every contract export in `shared/src/index.ts`, and the audio service shell (`audio/app/main.py`, `audio/app/core/`). After that, lanes touch only their own rows. Each lane adds its own migration files to `server/migrations/`, named `<timestamp>-<module>-<what>.cjs`; core owns the runner and its config.
+The scaffold creates every folder above, registers every module's router in `server/src/app.ts`, every page route in `client/src/app/router.tsx`, every contract export in `shared/src/index.ts`, and the audio service shell (`audio/app/main.py`, `audio/app/core/`), which core owns afterwards. After that, lanes touch only their own rows. Each lane adds its own migration files to `server/migrations/`, named `<timestamp>-<module>-<what>.cjs`; core owns the runner and its config.
 
 ## Collections
 
@@ -54,7 +54,7 @@ The scaffold creates every folder above, registers every module's router in `ser
 | `suggestions` | ai | every AI suggestion: kind, target bars, original, proposal, status (pending, accepted, rejected, edited) |
 | `ai_usage` | ai | per-user daily token and request counters |
 | `beats` | beats | title, tags, bpm (detected and confirmed), key, file, analysis status |
-| `takes` | recordings | song, lyric version, beat, file, offset_ms, latency compensation, role (main, double, ad-lib) |
+| `takes` | recordings | song, lyric version, beat, file, capture timing and latency compensation (the beat offset is derived from them), role (main, double, ad-lib) |
 | `analyses` | analysis | results for one beat or take, versioned by analyser version |
 | `mixes` | mix | one mix per song: tracks, per-track chains and levels, master settings |
 | `renders` | mix | rendered files: enhanced vocals, mix previews, masters, with settings hash and loudness |
@@ -105,6 +105,7 @@ All under `/api/v1`. Exact request and response shapes are the Zod contracts in 
 ## Main edges
 
 - songs → profile: none. songs → beats: a song may point at one beat.
+- landing → shared: the landing site imports the lyric engine from `@barz/shared` for its live demo and `shared/styles/tokens.css` for the brand; nothing else.
 - ai reads songs (brief, draft, versions) and the lyric engine; accepting a suggestion asks songs to apply the change.
 - recordings reads songs (to snapshot the lyric version) and beats; every new take queues ingest and analysis jobs.
 - analysis reads takes, beats, the song's lyrics (for alignment) and the lyric engine (syllables per bar); ai writes the plain-language feedback.
