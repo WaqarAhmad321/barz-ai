@@ -1,0 +1,674 @@
+# Studio app UI
+
+The design system and screen designs for the studio app (`client/`). The brand behind it is [brand.md](brand.md); behaviour, API calls and acceptance criteria live in each module's spec in `docs/specs/`. When this file and a spec disagree on behaviour, the spec wins; on looks, this file wins. When the code and this file disagree, fix this file in the same change.
+
+## Principles: an instrument, not a form
+
+1. **The artist's words are the brightest thing on screen.** Lyrics sit on the plainest surface at the largest text size. Chrome is quiet graphite; colour is only data (rhyme marks, meters, timing) or the one main action.
+2. **Everything answers at the speed of a key press.** Rhymes light up as you type, syllable counts change with every word, meters move with the voice, the playhead follows the beat. Nothing waits for a "Submit".
+3. **The transport is always there.** Play, stop, loop and record live in one bar at the bottom of the studio on every tab, like the transport on a real desk. The beat can play while you write.
+4. **Hands stay on the keys.** Every action in the studio has a shortcut, and the editor never needs the mouse.
+5. **No forms in the flow.** Inside the studio, things are edited where they are shown: a title is renamed in place, a knob is turned, a bar is typed. Dialogs are only for things that are hard to undo.
+6. **Show the work, not the machine.** Jobs show what they are doing in the artist's words ("Lining up your take with the beat"), never queue IDs or model names.
+7. **Nothing is lost.** Autosave is visible, originals are never overwritten, and every suggestion waits for an explicit accept.
+
+## Theming
+
+- Two designed themes, **booth** (dark) and **daylight** (light). Same layout, type and roles; only token values change.
+- The app follows the device setting (`prefers-color-scheme`). Settings → Appearance offers System, Light, Dark; the choice is saved and applied by a script in `index.html` before first paint, so there is no flash.
+- Tokens are CSS variables on `:root` (light) and `[data-theme="dark"]` plus the media query (dark), mapped into Tailwind v4 with `@theme inline`. Components use token names only; no raw hex in components.
+- **Meter wells stay dark in both themes.** Meters are lit segments in a dark bezel, like hardware; the `well` token is the same in both themes.
+
+### Mapping to shadcn/ui
+
+shadcn's own variable names collide with ours. Its `--accent` means "subtle hover background", not the brand accent. In `client/` the mapping is:
+
+| shadcn variable | Our token | Note |
+|---|---|---|
+| `--background` | `page` | |
+| `--foreground` | `ink` | |
+| `--card`, `--popover` | `surface` | |
+| `--primary` / `--primary-foreground` | `accent` / white | The brand accent. In client code it is `bg-primary`; never call it "accent" there. |
+| `--secondary`, `--muted`, `--accent` | `raised` | shadcn's "accent" is only a hover surface |
+| `--muted-foreground` | `ink-soft` | |
+| `--destructive` | `danger` | |
+| `--border` | `line` | |
+| `--input` | `control` | Input borders need 3:1, which `line` doesn't reach |
+| `--ring` | `ink` | Focus ring |
+
+## Colour
+
+### Neutrals, action and status
+
+Contrast is WCAG 2.2, measured on `page` / `surface` / `raised`. Text needs 4.5:1; borders, icons and other non-text marks need 3:1.
+
+| Token | Light | Dark | Use | Contrast light | Contrast dark |
+|---|---|---|---|---|---|
+| `page` | `#F4F5F7` | `#0E0F12` | App background, the lyric sheet | | |
+| `surface` | `#FFFFFF` | `#16181C` | Panels, cards, inputs, popovers | | |
+| `raised` | `#ECEEF1` | `#1F2227` | Cards inside panels, hover rows, selected rows, chat bubbles from the artist | | |
+| `line` | `#DADDE2` | `#2C3037` | Dividers and card borders (decorative, not a control boundary) | | |
+| `control` | `#7A808B` | `#6E7581` | Input, checkbox, slider and knob borders and tracks | 3.6 / 4.0 / 3.4 | 4.1 / 3.8 / 3.4 |
+| `ink` | `#111317` | `#EEF0F3` | Primary text, icons, selected tab, playhead, focus ring | 17.1 / 18.6 / 16.0 | 16.8 / 15.6 / 14.0 |
+| `ink-soft` | `#4A505A` | `#A9AFB9` | Secondary text, labels, meta | 7.4 / 8.1 / 7.0 | 8.7 / 8.1 / 7.2 |
+| `ink-faint` | `#60666F` | `#868D98` | Placeholders, disabled text, bar numbers, removed words in a diff | 5.3 / 5.8 / 5.0 | 5.7 / 5.3 / 4.8 |
+| `accent` | `#2E4AE0` | `#4361EE` | The main action of a view, white text | white on it 6.6 | white on it 5.0 |
+| `accent-hover` | `#2840C7` | `#3A56DB` | Hover | white 7.9 | white 5.9 |
+| `accent-press` | `#2236AA` | `#3249C2` | Pressed | white 9.7 | white 7.3 |
+| `rec` | `#D42F36` | `#F0525A` | Record button, recording indicator, recording lane edge | 4.5 / 4.9 / 4.2 | 5.5 / 5.1 / 4.6 |
+| `danger` | `#C42B2B` | `#FF7A72` | Errors, destructive actions (text, icon, outline) | 5.2 / 5.6 / 4.9 | 7.6 / 7.0 / 6.3 |
+| `success` | `#17703F` | `#3DD68C` | Saved, done | 5.6 / 6.1 / 5.3 | 10.2 / 9.5 / 8.5 |
+| `warning` | `#8F5400` | `#F5B83D` | Needs attention (budget nearly used, clipping risk) | 5.6 / 6.1 / 5.3 | 10.8 / 10.0 / 9.0 |
+| `selection` | `#CFD5DE` | `#39404A` | Text selection, selected waveform region | ink on it 12.6 | ink on it 9.2 |
+| `well` | `#0B0C0F` | `#0B0C0F` | Meter and level wells, both themes | | |
+
+Rules:
+
+- **Accent is the main action of the view and nothing else**: "New song", "Save version", "Render mix", "Upload beat", "Create account". One per view. Never a link, a selected tab, a progress bar, a toggle, a chart or an icon colour.
+- **`rec` only means recording.** The record button (always a filled circle), the elapsed-time dot while recording and the left edge of the lane being recorded. Never on text, never on a button that doesn't record. White text on it is not allowed (3.5:1 in dark).
+- **Status colours always come with an icon and words.** Never colour alone.
+- **Disabled:** `raised` fill, `ink-faint` text, no accent.
+- **Selected tabs, checkboxes, switches, progress** use `ink` (C5 in the kit's rules).
+- **Shadows and glows:** see Elevation; no glows anywhere.
+
+### Rhyme families
+
+The editor colours each rhyme family. Ten slots, assigned in order; the values were stepped per theme and checked with the Machado 2009 colour-blindness simulation (OKLab ΔE×100, the dataviz validator).
+
+| Slot | Name | Light | Dark |
+|---|---|---|---|
+| `rhyme-1` | gold | `#B08505` | `#F6BA00` |
+| `rhyme-2` | sky | `#088CB9` | `#3EC7FE` |
+| `rhyme-3` | coral | `#9B1207` | `#D95544` |
+| `rhyme-4` | violet | `#692E9B` | `#9E66D7` |
+| `rhyme-5` | pink | `#C84C8B` | `#FF8CC1` |
+| `rhyme-6` | green | `#047E39` | `#37BB62` |
+| `rhyme-7` | orchid | `#9C3B96` | `#D773D0` |
+| `rhyme-8` | orange | `#9C5301` | `#E87F07` |
+| `rhyme-9` | cyan | `#089797` | `#14DFE0` |
+| `rhyme-10` | lime | `#628202` | `#93BC2D` |
+
+What the check found:
+
+- **Slots 1 to 5, any two together:** colour-blind separation ≥ 8 (target) and normal-vision ≥ 15 in both themes. Light worst pair 9.1 / 19.5; dark worst 10.7 / 19.1.
+- **Slot 6:** the worst pair falls to 7.2 to 7.3 (green against coral under deuteranopia), legal only with the secondary encoding below.
+- **Slots 7 to 10:** some pairs fall below the floors (pink against orchid is 10.2 even for normal vision). They are told apart by their letters.
+- **Each slot against the next:** colour-blind ≥ 11.2, normal ≥ 15.2 in both themes.
+- **Contrast:** every mark is ≥ 3:1 on `page` and `surface` in both themes. In light mode gold is 2.9:1 on `raised`, so rhyme marks are never drawn on `raised`.
+- **Dark lightness is deliberate:** the dark values sit at OKLCH L 0.62 to 0.82, above the validator's chart band (0.48 to 0.67), because a mark is a thin underline under text, not a filled area, and has to read as lit.
+
+How marks look:
+
+- The rhyming part of the word (not the whole word: "kh**waab**", "**yaar**") gets a 3px underline in the family colour, 4px below the baseline, plus a tint behind it: 16% of the colour over `surface` in light, 22% in dark. The text stays `ink` (ink on every tint measures ≥ 9.4:1).
+- Every family also has a letter (A, B, C…) in the order the families first appear. The scheme column at the end of each bar shows the end-rhyme letter on a tint chip, and hovering or focusing any mark shows "Rhyme B · 4 bars".
+- When more than five families are visible in one section, every mark shows its letter as a small superscript. Settings → Appearance → "Always show rhyme letters" turns this on everywhere.
+- Internal rhymes use the same colour with a dotted underline; end rhymes are solid. Multisyllabic rhymes underline the whole span.
+
+Assignment (implemented once in `client/src/features/lyric-tools/`):
+
+- A family takes the lowest free slot the first time it appears in the song, and keeps it while it exists. Editing never repaints families that still exist.
+- An eleventh simultaneous family gets a neutral `ink-faint` dotted underline plus its letter.
+- Colour follows the family across the whole song, not per section.
+- Rhyme colours appear only on rhyme marks, scheme chips and the rhyme finder. Never on buttons, charts, status or decoration.
+
+### Meters, timing and roles
+
+| Token | Value (both themes, inside `well`) | Use |
+|---|---|---|
+| `meter-ok` | `#3DD68C` | Level below −12 dBFS |
+| `meter-hot` | `#F5B83D` | −12 to −3 dBFS |
+| `meter-clip` | `#FF5A5F` | Above −3 dBFS, and the latched clip light |
+| `meter-off` | `#23262C` | Unlit segments |
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `timing-early` | `#1F6FC4` | `#6CB6FF` | A syllable that lands before the beat (rushed) |
+| `timing-late` | `#B4530A` | `#FF9F5A` | A syllable that lands after the beat (late) |
+| on the beat | `ink-faint` | `ink-faint` | Neutral midpoint |
+
+Timing is diverging: blue and orange stay apart for colour-blind readers, and the offset is also drawn as position (a tick left or right of its grid line), so colour is never the only cue.
+
+Take roles (main, double, ad-lib) are not coloured. They are told apart by their lane label and an icon, so colour stays free for rhymes.
+
+## Type
+
+Families and loading are in [brand.md → Type](brand.md#type). Archivo's width axis is set with `font-stretch` (e.g. `font-stretch: 85%`).
+
+| Role | Family, width, weight | Desktop | Phone | Line height | Use |
+|---|---|---|---|---|---|
+| Display | Archivo 75%, 800, tracking −1.5% | 40px | 30px | 1.05 | Page titles: "Songs", "Beats" |
+| Title | Archivo 85%, 700 | 22px | 20px | 1.25 | Song title in the studio, dialog titles |
+| Heading | Archivo 100%, 600 | 16px | 16px | 1.35 | Panel and card headings |
+| Body | Archivo 100%, 400 | 15px | 16px | 1.5 | Paragraphs, chat, feedback notes |
+| UI | Archivo 100%, 500 | 14px | 15px | 1.4 | Buttons, inputs, menus, tabs |
+| Label | Archivo 100%, 500, `ink-soft` | 12px | 13px | 1.35 | Field labels, channel-strip names, meta |
+| Lyric | Archivo 100%, 500 | 20px | 18px | 1.6 | Bars in the editor and teleprompter |
+| Lyric, Urdu script | Noto Nastaliq Urdu 400 | 22px | 20px | 2.3 | Bars typed in Urdu script |
+| Data | Archivo 85%, 500, `tnum` | 13px | 13px | 1.3 | BPM, time, syllables, dB, LUFS, bar numbers |
+
+- Phone sizes for inputs never go below 16px, so iOS does not zoom on focus.
+- Sentence case everywhere. No all-caps labels except the "REC" text next to the recording dot.
+- Each bar sets `dir="auto"` and `unicode-bidi: plaintext`, so a bar typed in Urdu script runs right to left and a Roman Urdu bar runs left to right, each by its own first letter. Gutters (bar number, syllables, scheme letter) stay in place.
+- Nastaliq rows are taller (line height 2.3) so the script's descending joins never clip. Never letter-space Nastaliq; it breaks the joins.
+
+## Space and layout
+
+- **Spacing scale (px):** 2, 4, 8, 12, 16, 20, 24, 32, 40, 48, 64, 80. Components use 4 to 24; page layout uses 24 to 80.
+- **Breakpoints:** phone below 640, tablet 640 to 1023, desktop 1024 and up, wide 1440 and up.
+- **App frame:** top bar 56px (phone 52px). Page content max width 1200px with 32px side padding (phone 16px). The studio is full width.
+- **Studio frame (desktop):** left rail 232px, right panel 360px (resizable 320 to 480, collapsible), transport 64px at the bottom. The lyric sheet is centred with a max line length of 760px.
+- **Tap targets** at least 44×44px on touch; dense desktop controls may be 32px tall with a 44px hit area.
+- **Phone grids** use `minmax(0, 1fr)` columns so a long bar or a scrolling row never widens the page.
+
+## Radii
+
+| Token | Value | Use |
+|---|---|---|
+| `radius-xs` | 4px | Rhyme tints, scheme chips, meter segments, clip corners |
+| `radius-sm` | 8px | Buttons, inputs, menu items, tags |
+| `radius-md` | 12px | Cards, panels, suggestion cards, chat bubbles |
+| `radius-lg` | 16px | Dialogs, sheets, the auth panel |
+| `radius-full` | 999px | Transport buttons, avatar, switches, segmented controls |
+
+## Elevation
+
+Depth comes from the surface steps (`page` → `surface` → `raised`), not from shadows. Shadows are only for things that float above the page.
+
+| Level | Dark | Light (about a third) | Use |
+|---|---|---|---|
+| Float | `0 12px 32px -8px rgb(0 0 0 / .55)` | `0 8px 20px -8px rgb(17 19 23 / .16)` | Popovers, menus, tooltips, toasts |
+| Overlay | `0 24px 64px -12px rgb(0 0 0 / .65)` | `0 16px 40px -12px rgb(17 19 23 / .20)` | Dialogs, sheets |
+
+Overlays dim the page with `page` at 70% (dark) or `ink` at 30% (light). No glows, no inner shadows, no blur on content.
+
+## Motion
+
+| Kind | Duration | Easing |
+|---|---|---|
+| Micro (hover, press, toggle) | 120ms | `cubic-bezier(.2, 0, 0, 1)` |
+| State (tab, rhyme mark appearing, row selection) | 180ms | same |
+| Enter (panel, popover, sheet, dialog) | 240ms | same |
+| Exit | 70% of its enter | `cubic-bezier(.4, 0, 1, 1)` |
+
+- Animate only `transform` and `opacity` (and SVG strokes for knob arcs).
+- Motion shows state: a mark fades in as a rhyme forms, a suggestion slides in beside the bar it changes, the playhead moves.
+- **Live data is not decoration.** Meters, the playhead, waveform progress and streaming text keep updating under reduced motion, because they carry information. Their easing and peak falloff become instant.
+- Under `prefers-reduced-motion: reduce`, every transition above becomes an instant change.
+- Nothing loops except a loading shimmer that stands in for real loading, and the recording dot, which blinks once a second only while recording (a steady dot under reduced motion).
+
+## Icons
+
+- **Lucide** (the shadcn default), stroke 1.75, sizes 16 (inline), 20 (buttons, menus) and 24 (transport, empty states). Colour `ink` or `ink-soft`; never a rhyme colour.
+- Transport uses filled glyphs at 24px: play, pause, stop (square), record (filled circle in `rec`), loop, metronome, count-in.
+- Icon-only buttons always have an `aria-label` and a tooltip with the shortcut ("Play · Space").
+- No emoji in the UI.
+
+## Components
+
+### From shadcn/ui
+
+Button (variants: primary, secondary, ghost, destructive, icon), Input, Textarea, Label, Form (react-hook-form), Select, Combobox (Command + Popover), Checkbox, RadioGroup, Switch, Slider, Tabs, ToggleGroup, Dialog, AlertDialog, Sheet, Popover, Tooltip, DropdownMenu, ContextMenu, Toast (Sonner), Skeleton, ScrollArea, Separator, Avatar, Badge (only for real status: song status, analysis status).
+
+Button looks:
+
+- **Primary:** `accent` fill, white text, 600 weight. One per view.
+- **Secondary:** `surface` fill, 1px `control` border, `ink` text.
+- **Ghost:** no fill, `ink-soft` text, `raised` on hover.
+- **Destructive:** `danger` text and 1px `danger` border on `surface`; filled `danger` only inside a confirming AlertDialog.
+- Heights 36px (desktop default), 32px (dense), 44px (phone and onboarding). Focus ring 2px `ink`, offset 2px.
+
+### Custom components
+
+Each lives in the feature that owns it; shared primitives (knob, meter, waveform, A/B toggle, job progress) live in `client/src/shared/ui/`.
+
+**Lyric bar row** (`features/studio`, marks from `features/lyric-tools`)
+
+```
+ ┌────┬──────────────────────────────────────────────────────────┬─────┬────┐
+ │  3 │ Phone pe phone, har taraf unka sh̲o̲r̲                      │   9 │ ▪B │
+ └────┴──────────────────────────────────────────────────────────┴─────┴────┘
+  bar no.  text (Lyric type) with rhyme marks                     syll.  scheme
+```
+
+- Gutter left: bar number, Data type, `ink-faint`. Right: syllable count (Data, `ink-soft`) and the end-rhyme letter on its family tint.
+- A thin weight line under the syllable count shows the bar's length against the section's median; a bar the engine flags as dense turns its count `warning` with a "Dense" tooltip that says why ("17 syllables, section average 12").
+- States: idle; focused (caret, row on `raised` at 50%); selected (`selection`); has a pending suggestion (2px `ink` left edge and a "1 suggestion" link); empty (placeholder "Write a bar"); Urdu script (RTL, taller row).
+- Marks are painted with the CSS Custom Highlight API (`CSS.highlights`, one highlight per family, styled with `::highlight(rhyme-1)`), so the text node is never split into spans and the caret and input method are never disturbed. Where the API is missing, a mirrored overlay layer behind a transparent text layer draws the same marks.
+- Keys: Enter new bar; Backspace at start joins with the previous bar; Alt+↑/↓ move the bar; Ctrl/Cmd+K rhyme finder for the word at the caret; Ctrl/Cmd+J ask the co-writer about the selection.
+
+**Section header**
+
+```
+ Verse 1 · 8 bars                                          ⋯
+```
+
+- Title type, editable in place. Bar count in Label type. Drag handle on hover; the menu holds rename, change type (intro, hook, verse, pre-hook, chorus, bridge, outro), move, duplicate, delete (with undo toast).
+- A section can collapse to its header.
+
+**Waveform** (wavesurfer.js)
+
+- Drawn as bars (bar width 2, gap 1, radius 1): the brand's bars, and readable at small heights.
+- Unplayed `ink-faint`, played `ink`, cursor 2px `ink`, selected region `selection`.
+- Heights: 40px (thumbnail), 64px (timeline lane), 120px (take detail).
+- States: loading (shimmer at the final height), ready, error ("Couldn't load audio. Retry"), processing (shimmer plus the job label).
+- Click or drag to seek; the waveform is a `role="slider"` with arrow keys moving one beat (or 1s without a BPM).
+
+**Timeline**
+
+```
+  bar 1         2         3         4         5         6
+ ─┼────┬────┬───┼────┬────┬───┼────┬────┬───┼────┬────┬──  ruler (bars.beats, or mm:ss)
+ Beat     ▁▃▅▇▅▃▁▃▅▇▅▃▁▃▅▇▅▃▁▃▅▇▅▃▁▃▅▇▅▃▁▃▅▇▅▃▁▃▅▇▅▃▁      lane
+ Main  ⏺    ▕▁▃▆▇▆▃▁▂▅▇▅▂▁▃▆▇▆▃▁▏                            take 3
+ Double     ▕▁▂▅▆▅▂▁▁▄▆▄▁▏                                    take 1
+ Ad-lib                    ▕▃▆▃▏                              take 2
+              │ playhead (ink, 2px)       ░░░ loop region (selection)
+```
+
+- Lanes: Beat, Main, Double, Ad-lib. Lane header 120px wide: name, role icon, mute, solo, take picker.
+- Clips are takes on `raised` with a `radius-xs` corner and the take name; the lane being recorded has a 3px `rec` left edge.
+- Zoom with Ctrl/Cmd + scroll or pinch; snap to beat when a BPM is known; drag a clip to nudge it (Alt drag: no snap).
+- Phone: lanes stack at 48px with the header collapsed to an icon; horizontal scroll inside the timeline only.
+
+**Transport**
+
+```
+ ┌────────────────────────────────────────────────────────────────────────────────────────┐
+ │ ⏮  ▶  ■  ⟲   │ 002.3.1   00:12.4 / 03:20 │ 92 BPM  ♩ count-in  🕪 click │ ⏺ REC │ in ▮▮▮▯ │
+ └────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+- Fixed at the bottom of the studio on every tab, 64px, `surface` with a top `line`.
+- Buttons are round 40px (record 48px). Time shows bars.beats.ticks and mm:ss.t (click to swap the primary one), Data type.
+- BPM is the song's confirmed beat BPM; clicking it opens the beat's BPM confirm (tap tempo).
+- The record button appears only on the Record tab; elsewhere the slot shows the beat name.
+- Input meter (Record tab) is a horizontal meter in a `well`.
+- Keys: Space play/pause (when focus is not in a text field), Enter stop and return, L loop, M metronome, C count-in, R record (Record tab).
+- Phone: a 56px mini transport (play, time, record on the Record tab); tap it to expand the full transport as a sheet.
+
+**Knob**
+
+- 40px (32px dense). A 270° arc track in `control`, the value arc and pointer in `ink`, the value under it in Data type with units ("−3.0 dB", "40%").
+- Drag up or right to increase, Shift for fine steps, double-click to reset to the default, scroll to nudge.
+- `role="slider"` with `aria-valuetext` including units; arrows ±1 step, Page Up/Down ±10, Home/End min/max.
+
+**Meter**
+
+- Vertical (channel strips) or horizontal (input), segments in a `well`: `meter-ok`, `meter-hot`, `meter-clip`, unlit `meter-off`.
+- Peak-hold line for 1s; the clip light latches until clicked.
+- The master meter adds short-term and integrated loudness (LUFS) and true peak, Data type.
+- Hidden from screen readers except the clip state, which is announced once ("Main vocal clipped").
+
+**Channel strip**
+
+```
+ ┌──────────┐
+ │ Main     │  name + role icon
+ │ ▪ Clean  │  chain slots: on/off, click to open settings
+ │ ▪ EQ     │
+ │ ▪ Comp   │
+ │ ▫ Reverb │  (bypassed)
+ │  ◜Gain◝  │  knob
+ │  ◜Pan ◝  │  knob
+ │ ┃    ▮   │  fader + meter
+ │ ┃    ▮   │
+ │ −3.0 dB  │
+ │ [M] [S]  │  mute, solo
+ └──────────┘
+```
+
+- 96px wide (desktop), on `surface`, `radius-md`. Master strip is wider (128px) with loudness readouts.
+- Fader: vertical slider 160px, 0 dB detent, scale at 0, −6, −12, −24, −∞; `role="slider"`.
+- Mute and solo are toggles (pressed = `ink` fill, `page` text).
+
+**Delivery map** (`features/analysis`)
+
+```
+ Bar 3  │ 1 · · · │ 2 · · · │ 3 · · · │ 4 · · · │   "Second half rushed, about 80 ms early."
+        │ ┃ ┃ ┃ ┃ │ ┃ ┃ ┃ ┃ │ ┃┃ ┃┃┃  │ ┃┃┃  ◦  │
+          on beat               early ◀    breath ◦
+```
+
+- One row per bar on a 16-step grid (four beats). Each syllable is a tick placed at the time it was sung; on-beat ticks `ink-faint`, early ticks `timing-early` and drawn left of their grid line, late ticks `timing-late` and right of it.
+- Breaths are hollow circles; unclear words get a dotted `ink-faint` underline in the lyric text above.
+- The plain-language note for the bar sits to its right (phone: below it). Clicking a row plays that bar.
+- A text table view (bar, average offset in ms, note) is one toggle away and is what screen readers get.
+- States: analysing (job progress), ready, "Couldn't line up the lyrics" (when alignment confidence is low the map shows timing only, with a note), no beat (timing against the beat is hidden; pauses and clarity still show).
+
+**A/B toggle**
+
+- A two-segment control: "Before" / "After", 36px, `radius-full`. Selected segment `ink` fill with `page` text.
+- Swapping keeps the playhead position and swaps within 20ms. Key B swaps.
+- "Match loudness" (on by default) plays both at the same integrated loudness, so the artist judges the sound, not the volume. The offset applied shows in Data type ("After −4.2 dB for matching").
+
+**Job progress**
+
+- A step list in the artist's words with the current step's status: "Uploading · Checking the file · Finding the tempo · Lining up with the beat · Done".
+- Indeterminate shimmer when the job gives no percentage; a `scaleX` bar when it does. Never an invented percentage.
+- Failed: the step turns `danger` with the error's `detail` and a "Try again" button. Elapsed time after 10s.
+- Polls `/jobs/{job_id}`; the component announces done or failed once through a polite live region.
+
+**Streaming chat bubble** (`features/cowriter`)
+
+- Artist messages right-aligned on `raised`; co-writer messages left-aligned on `surface` with a 1px `line` border, max width 92% of the panel.
+- While streaming: text appends as it arrives with a block caret at the end; a "Stop" button replaces "Send".
+- Screen readers get the message once it completes (the live region updates on the stream's end event, not per token).
+- Bars inside a reply render as lyric lines with rhyme marks and an "Insert" action, which creates a suggestion; nothing goes into the draft directly.
+- Interrupted stream: the partial text stays, with "Stopped: connection lost. Retry".
+
+**Suggestion card with diff** (`features/cowriter`)
+
+```
+ ┌───────────────────────────────────────────────────────────┐
+ │ Punch up · bar 3                                          │
+ │ Phone pe phone, ̶h̶a̶r̶ ̶t̶a̶r̶a̶f̶ unka shor                     │  original: removed words struck, ink-faint
+ │ Phone pe phone, missed calls ka shor                      │  proposal: added words on raised, ink underline
+ │ 9 → 10 syllables · keeps rhyme B                          │  engine check
+ │ [Accept]  [Edit]  [Reject]                                │
+ └───────────────────────────────────────────────────────────┘
+```
+
+- Word-level diff. Removed words are struck through in `ink-faint`; added words are `ink` on `raised` with a 2px `ink` underline. No red or green: those are status colours.
+- The engine's check shows under the proposal: syllable change and whether the rhyme is kept.
+- Accept is an `ink`-filled button (several cards can be on screen, so none of them uses the accent); Edit opens the proposal inline; Reject is ghost. Keys when the card is focused: A, E, R.
+- After accept: the bar updates with a 180ms highlight and an undo toast. After reject: the card collapses into history.
+- Phone: cards stack full width in the co-writer sheet; the bar it targets scrolls into view above.
+
+**Other custom pieces**
+
+- **Rhyme finder:** a popover (sheet on phone) for the word at the caret, grouped "Perfect", "Close", "Multi-syllable", each word with its family colour if it already rhymes in the song. Click inserts nothing; it copies or offers "Replace word" as a suggestion.
+- **Flow panel:** per section, a list of bars with syllable counts as horizontal bars (`ink-soft`), the scheme as letters, and plain notes from the engine ("Bars 5 and 6 are 4 syllables longer than the rest").
+- **Count-in overlay:** big beat numbers 1 to 4 in Display type over the timeline, synced to the click.
+- **Latency calibration:** a one-screen check that plays clicks, listens, and shows the measured latency in ms with "Use this".
+- **Uploader:** a drop zone on `surface` with a dashed `control` border; per-file rows with name, size, progress, then the job progress.
+- **Empty state:** an icon, one line saying what to do, and one button. No illustrations.
+- **Error state:** what happened (the problem's `detail`), and the action that fixes it.
+
+## Screens
+
+Every data view handles loading (skeletons at final size), empty, error and success. Desktop wireframes are drawn at 1440; phone at 390.
+
+### App shell
+
+```
+desktop
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ ▪B  Songs   Beats                         ⌕ Search songs        [New song] ◯ │ 56px top bar
+├──────────────────────────────────────────────────────────────────────────────┤
+│                            page content (max 1200)                           │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+phone
+┌──────────────────────────┐
+│ ▪B  Songs          ⌕   ◯ │ 52px
+├──────────────────────────┤
+│        content           │
+├──────────────────────────┤
+│  Songs    Beats    Me    │ 56px bottom nav (outside the studio)
+└──────────────────────────┘
+```
+
+- The avatar menu holds Profile, Settings, Theme (System, Light, Dark), Log out.
+- "New song" is the accent action on the dashboard only; on other pages it moves into the menu.
+- Inside the studio the shell's top bar is replaced by the studio bar.
+
+### Sign in, sign up, verify, password reset
+
+```
+desktop
+┌────────────────────────────────┬─────────────────────────────────────────────┐
+│ dark island (scheme-dark)      │                                             │
+│                                │   Create your account                       │
+│  BARZ                          │                                             │
+│                                │   Email     [                         ]     │
+│  Gira tha jab, koi na bana     │   Password  [                      👁 ]     │
+│  mera ya̲a̲r̲                     │             <password rule from auth spec>  │
+│  Aaj wohi log kehte, bhai tu   │                                             │
+│  toh hai sta̲r̲                  │   [Create account]                          │
+│                                │   Already have one? Log in                  │
+└────────────────────────────────┴─────────────────────────────────────────────┘
+  40% width                          60% width, form max 400px, vertically centred
+
+phone: the dark panel shrinks to a 120px band with the wordmark; the form follows.
+```
+
+- The left panel is a dark island in both themes. Its couplet is marked live by the lyric engine in the browser (real output, not a picture).
+- Sign up: email, password (show/hide, rule shown under the field), "Create account". Sign in: email, password, "Log in", "Forgot password?".
+- **Arriving from the landing site** with `?bars=` (once sign-up reads it; see the open decisions in [landing.md](landing.md#open-decisions)): the left panel shows the visitor's own bars, rhyme-marked, under "Your bars are waiting." After verification they become the first song's draft.
+- **Verify:** "Check your inbox" with the address, "Resend email" (disabled with a countdown during the cooldown), "Use a different email". Opening the link shows "Email verified" and continues to onboarding.
+- **Forgot / reset:** email field → "If that email has an account, a reset link is on its way." Reset: new password twice → "Password changed" → log in.
+- Errors: field errors under the field (linked with `aria-describedby`); a problem's `detail` above the button; 429 shows "Too many tries. Wait a minute and try again." with the wait time when the server gives one. Logging in unverified goes to the verify screen.
+
+### Onboarding
+
+```
+┌───────────────────────────────────────────────┐
+│ Step 1 of 3                         Skip      │
+│                                               │
+│ What should we call you?                      │  Display type
+│ Artist name [                     ]           │
+│ Photo       ◯  Upload                         │
+│                                               │
+│                              [Continue]       │
+└───────────────────────────────────────────────┘
+ centred card, max 520px; phone full width with the button pinned above the keyboard
+```
+
+1. **Name:** artist name (required), photo (optional).
+2. **How you write:** languages (Roman Urdu, English, Punjabi, Urdu script) and genres as toggle chips. Preselected: Roman Urdu, English.
+3. **First song:** "What do you want to write about?" one line, optional mood chips → "Start writing" (accent) creates the song and opens the studio on Write with the brief filled. If bars came from the landing site, they are already in the draft and the step says so.
+
+"Skip" on step 3 goes to the dashboard. The step count is real progress, so it is shown.
+
+### Dashboard (songs)
+
+```
+desktop
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Songs                                                                        │ Display
+│ ⌕ Search        [All] Writing  Recording  Mixing  Done        Sort: Recent ▾ │
+├────────────────────────────────────────────────────────┬─────────────────────┤
+│ ┌──────────────────────┐ ┌──────────────────────┐      │ Recent              │
+│ │ Wohi Log             │ │ Raat ki baat         │      │ Accepted a hook     │
+│ │ fake friends, success│ │ late nights, grind   │      │ suggestion · Wohi   │
+│ │ ▰▰▰▱ Writing         │ │ ▰▰▱▱ Recording       │      │ Log · 2h            │
+│ │ 92 BPM · edited 2h   │ │ 84 BPM · edited 1d   │      │ Take 3 recorded ·   │
+│ └──────────────────────┘ └──────────────────────┘      │ Raat ki baat · 1d   │
+│  3 columns of cards (desktop), 2 (tablet), 1 (phone)   │ 320px rail          │
+└────────────────────────────────────────────────────────┴─────────────────────┘
+```
+
+- Card: title (Heading), brief theme (Body, `ink-soft`, one line), progress strip of four segments (brief, lyrics, takes, mix; filled when that part exists), status, BPM and last edited (Data). Click opens the studio on the tab where work last happened.
+- Status filters are a toggle group; status values come from `shared/src/contracts/songs.ts`.
+- Search filters as you type (debounced 250ms), matching title and theme.
+- Empty: "No songs yet. Start with one line about what you want to say." with an inline input and "Start writing".
+- Phone: the activity rail moves under a "Recent" tab above the list; cards are full width.
+
+### Studio
+
+The heart of the app. One route per song with four tabs; the transport persists across them.
+
+```
+desktop
+┌──────────────────────────────────────────────────────────────────────────────────────┐
+│ ← Songs   Wohi Log ✎  Writing ▾ │  Write  Record  Mix  History │ Saved ✓ │ Beat ▾  ◯ │ studio bar 56
+├────────────┬───────────────────────────────────────────────────┬─────────────────────┤
+│ left rail  │                 main area (per tab)               │ right panel (per    │
+│ 232        │                                                   │ tab) 360, collapses │
+├────────────┴───────────────────────────────────────────────────┴─────────────────────┤
+│ transport 64                                                                         │
+└──────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+- Studio bar: back, title (rename in place), status menu, tabs, autosave state ("Saving…", "Saved ✓", "Offline, changes kept here"), the song's beat (picker), avatar.
+- Autosave conflict (another tab saved first): a banner "This song changed in another tab. Reload to see it." with "Reload" and "Keep mine as a version".
+- Keys: Ctrl/Cmd+1 to 4 switch tabs, Ctrl/Cmd+S save a named version, Ctrl/Cmd+\ toggle the right panel, ? shows all shortcuts.
+
+#### Write
+
+```
+┌────────────┬───────────────────────────────────────────────────┬─────────────────────┐
+│ Brief      │ Hook · 4 bars                                  ⋯  │ Co-writer  Rhymes  │
+│  theme     │  1 Gira tha jab, koi na bana mera ya̲a̲r̲     11  A   │ Flow               │
+│  mood      │  2 Aaj wohi log kehte, bhai tu toh hai sta̲r̲ 12  A  │ ─────────────────── │
+│            │                                                   │ ┌ co-writer chat ┐ │
+│ Sections   │ Verse 1 · 8 bars                               ⋯  │ │ ...            │ │
+│  Hook    4 │  3 Phone pe phone, har taraf unka sh̲o̲r̲      9  B   │ │                │ │
+│  Verse 1 8 │  4 Main wohi hoon, bas mic pe thoda aur z̲o̲r̲ 12  B  │ └────────────────┘ │
+│  + Section │  5 Write a bar                                    │ [Rewrite][Punch up]│
+│            │                                                   │ [Continue][Hook]   │
+│ Notes      │                                                   │ Ask anything… [→]  │
+└────────────┴───────────────────────────────────────────────────┴─────────────────────┘
+```
+
+- Left rail: the brief (theme, mood, tone, story, notes; edit in place), the section list (click to jump, drag to reorder, bar counts), creative notes.
+- Main: the lyric sheet on `page`, sections and bar rows. The beat can loop under it from the transport.
+- Right panel tabs: **Co-writer** (chat plus bar-tool buttons that act on the selected bars: Rewrite, Punch up, Continue, Hook, Titles, Structure, Feedback; pending suggestion cards pin above the chat), **Rhymes** (rhyme finder for the selected word), **Flow** (flow panel).
+- Selecting bars shows a small floating toolbar above them: Rewrite, Punch up, Continue, Rhymes.
+- AI budget: when the day's budget is nearly used, the co-writer shows "A few requests left today" in `warning`; when it's used up, the tools disable with "Back at <time>", using the reset time the API returns.
+- States: empty draft ("Start with a line. Rhymes light up as you write."), co-writer error (the problem's `detail` in the chat with "Try again"), offline (editing continues, saving resumes).
+- Phone: the sheet is full width; the right panel becomes a bottom sheet opened from a toolbar that sits above the keyboard (Co-writer, Rhymes, Flow, Sections). The left rail becomes a sheet from the title.
+
+```
+phone
+┌──────────────────────────┐
+│ ← Wohi Log      Saved ✓ ⋯│
+│ Write Record Mix History │ segmented, scrolls if needed
+├──────────────────────────┤
+│ Hook · 4 bars            │
+│ 1 Gira tha jab, koi na   │
+│   bana mera ya̲a̲r̲   11 A  │
+│ 2 Aaj wohi log kehte,    │
+│   bhai tu toh hai sta̲r̲   │
+│                  12 A    │
+├──────────────────────────┤
+│ ✦ Co-writer  Rhymes Flow │ toolbar above keyboard
+├──────────────────────────┤
+│ ▶ 00:12  Wohi Log beat   │ mini transport
+└──────────────────────────┘
+```
+
+#### Record
+
+```
+┌────────────┬───────────────────────────────────────────────────┬─────────────────────┐
+│ Lyrics     │ timeline: Beat / Main / Double / Ad-lib lanes      │ Takes               │
+│ (teleprom- │                                                   │ ▸ Take 3 · Main ✓   │
+│  pter)     │                                                   │   delivery map      │
+│ 1 Gira tha │                                                   │   "Bar 3 rushes"    │
+│ ▶2 Aaj wohi│   current bar follows the playhead                │ ▸ Take 2 · Ad-lib   │
+│ 3 Phone pe │                                                   │ ▸ Take 1 · Double   │
+│            │                                                   │ [Upload a take]     │
+├────────────┴───────────────────────────────────────────────────┴─────────────────────┤
+│ ⏮ ▶ ■ ⟲ │ 002.3.1 │ 92 BPM ♩ count-in 🕪 │  ⏺ REC  │ Main ▾ │ in ▮▮▮▯                 │
+└──────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+- Teleprompter: the bars in Lyric type without rhyme marks (delivery is the focus here); the current bar is `ink` and enlarged 10%, the others `ink-faint`. Follows the beat grid when lyrics are aligned, otherwise the artist scrolls.
+- Before recording, the record slot asks for what's missing in order: a beat ("Pick a beat"), microphone permission ("Allow the microphone"), latency calibration ("Check timing, 10 seconds").
+- Recording: count-in overlay, the `rec` dot blinking with elapsed time, the lane's red edge, input meter live. Stop (Space or the button) ends the take; it uploads and the job progress shows under the take.
+- Take list: each take with role, date, duration, waveform thumbnail, a star for the chosen take per role, and its delivery map once analysis finishes. Compare: select two takes to play them A/B from the same bar.
+- States: mic denied ("The browser blocked the microphone. Allow it in the address bar, then try again."), no input signal for 3s ("No sound coming in. Check the mic."), clipping ("Too loud: turn the input down" in `warning`), upload failed (the take stays local with "Retry upload"), analysis failed (map shows the error with "Try again").
+- Phone: the timeline shows one lane at a time (lane picker); the teleprompter takes the top half; the record button is 64px in the mini transport.
+
+#### Mix
+
+```
+┌───────────────────────────────────────────────────────────────────┬──────────────────┐
+│ ┌──────┐ ┌──────┐ ┌──────┐ ┌──────┐ ┌────────┐                    │ Engineer notes   │
+│ │ Beat │ │ Main │ │Double│ │Ad-lib│ │ Master │                    │ "The vocal sits  │
+│ │ ...  │ │ ...  │ │ ...  │ │ ...  │ │ −14.1  │                    │  under the beat  │
+│ │      │ │      │ │      │ │      │ │ LUFS   │                    │  in bars 5–8."   │
+│ └──────┘ └──────┘ └──────┘ └──────┘ └────────┘                    │                  │
+│ [Before | After]  Match loudness ☑          [Render mix]          │ Renders          │
+│ job progress for the current render                                │ ▸ Master v2 ⤓    │
+└───────────────────────────────────────────────────────────────────┴──────────────────┘
+```
+
+- Channel strips for the beat and each role with a chosen take, then the master. Chain slots open a popover with that effect's knobs.
+- Preview plays the live settings when the audio service can stream them, otherwise the last render; the label says which ("Playing render from 10:42").
+- "Render mix" (accent) runs the mix and master job; renders list with loudness, date and download.
+- Before / After compares the raw takes with the render, level-matched by default.
+- States: no takes ("Record a main take first", linking to Record), rendering, render failed, settings changed since the last render ("Render again to hear these changes").
+- Phone: one strip at a time in a horizontal scroll-snap row with the master pinned at the end; engineer notes and renders move under a tab.
+
+#### History
+
+```
+┌────────────┬───────────────────────────────────────────────────┬─────────────────────┐
+│ Versions   │ Compare: Draft now  ⇄  "Before the hook change"   │ Suggestions         │
+│ ● Draft    │  side by side, word-level diff, rhyme marks kept  │ ✓ Punch up bar 3    │
+│ ○ Before…  │                                                   │ ✕ Rewrite bar 7     │
+│ ○ Auto 2h  │                                                   │ ✓ Hook idea         │
+│            │                         [Restore this version]    │                     │
+└────────────┴───────────────────────────────────────────────────┴─────────────────────┘
+```
+
+- Versions list (named and automatic) with time; pick any two to compare. Restoring creates a new version first, so nothing is lost.
+- Suggestion history: every suggestion with its status (accepted, edited, rejected), original and proposal, filterable.
+- Phone: versions list first; compare opens full screen, stacked rather than side by side.
+
+### Beats library
+
+```
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Beats                                                         [Upload beat]  │
+│ ⌕ Search   Mood ▾   Genre ▾   BPM 70 ━━●━━━━●━━ 110   Key ▾                  │
+├──────────────────────────────────────────────────────────────────────────────┤
+│ ▶  ▁▃▅▇▅▃▁▃▅▇▅▃  Raat Drill        92 BPM ✓   F♯ min   dark, drill    2 songs│
+│ ▶  ▁▂▅▆▅▂▁▁▄▆▄▁  Lahore Lo-fi      84 BPM ?   A min    chill          —      │
+│ ⟳  shimmer        Upload_03.wav    Finding the tempo…                          │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+- Rows: play, waveform thumbnail, title, BPM (✓ confirmed, ? detected only), key, tags (real filter tags), songs using it. Row menu: rename, edit tags, confirm BPM, use in a song, delete (blocked with a reason when a song uses it).
+- Detail drawer (sheet on phone): large waveform, BPM confirm with tap tempo, key, tags, analysis status.
+- Upload: drag anywhere on the page or the button; rights reminder "Only upload beats you own or have a licence for."
+- Empty: "Your beats live here. Upload one you own or have a licence for." with "Upload beat".
+- Phone: cards with play, title, BPM and tags; filters in a sheet.
+- From a song: "Matches for this song" lists beats ranked by the beats module's matching, each with the reason ("Close to your 90 BPM, mood: dark").
+
+### Profile
+
+- A single column (max 640px): photo (upload, crop to square, remove), artist name, bio (with a character count), genres and languages as toggle chips.
+- "Save changes" (accent) appears when something changed; leaving with unsaved changes asks first.
+- Phone: same column, save button pinned at the bottom.
+
+### Settings
+
+Sections in one scrolling page with an anchor list on the left (desktop) or a list of sections (phone):
+
+- **Account:** email (shown), change password (current + new), log out of other devices.
+- **Appearance:** theme (System, Light, Dark), lyric text size (S, M, L), "Always show rhyme letters".
+- **Audio:** input device, latency calibration (last result in ms, "Check again"), monitor while recording.
+- **AI:** today's usage as a meter against the daily budget, and when it resets.
+- **Danger zone:** delete account. The AlertDialog asks the artist to type their email and states what is deleted (songs, takes, beats, mixes) and that it can't be undone.
+
+### 404
+
+```
+┌──────────────────────────────────────────────┐
+│ BARZ                                         │
+│                                              │
+│ Nothing at this address.                     │  Display
+│ The link may be old or mistyped.             │  Body, ink-soft
+│                                              │
+│ [Back to your songs]                         │
+└──────────────────────────────────────────────┘
+```
+
+- Signed out, the button reads "Go to log in". A song that doesn't exist or isn't yours shows the same page (the API answers 404 for both).
+
+## Accessibility floor
+
+- WCAG 2.2 AA in both themes: the contrast values above, focus visible on every control (2px `ink` ring, 2px offset), target size 24px minimum and 44px on touch.
+- Every action works from the keyboard; the studio shortcuts are listed under "?" and never fire while typing in a field (except Ctrl/Cmd combinations).
+- Rhyme families are never colour alone (letters, tooltips); timing is never colour alone (position); status is never colour alone (icon and words).
+- Live regions: autosave state (polite), job done or failed (polite, once), co-writer replies (polite, on completion), recording started and stopped (assertive).
+- Dialogs trap focus, close on Escape and return focus. Sheets on phone too.
+- Audio never autoplays; nothing plays until the artist presses play.
+
+## Open questions
+
+- **App UI language.** Recommended: English for controls, labels and errors (studio words are English, and so are the specs), with the landing site in Roman Urdu. The alternative is a Roman Urdu UI throughout. Waqar decides.
+- **Status names** for songs come from the songs spec; the dashboard shows whatever it defines, in order.

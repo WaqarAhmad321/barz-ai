@@ -1,0 +1,171 @@
+/*
+ * Theme tokens for a light + dark landing page.
+ * Stack: Tailwind CSS v4 (Lightning CSS), Next.js. Use as your app/globals.css or @import it there.
+ *
+ * When: every page that has (or may one day have) a light mode.
+ * Why:
+ * - Tokens are named by role (page, surface, ink...), so one name works in both modes (RULES C1).
+ * - Each value is light-dark(light, dark), resolved by the element's color-scheme.
+ * - The palette is declared again on .scheme-dark / .scheme-light, because Lightning CSS turns
+ *   light-dark() into variables resolved once at :root. Re-declaring lets a "dark island" over a
+ *   photo re-resolve every token to its dark value (RULES L3, GOTCHAS).
+ * - `light:` and `night:` variants follow the device setting unless <html data-theme> overrides it.
+ *
+ * The hex values are a tested neutral set from the worked example. Replace accent, motif, logo
+ * and sky with your brand's, and re-check contrast in both modes.
+ */
+@import "tailwindcss";
+
+@theme inline {
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-ink-faint: var(--ink-faint);
+  --color-motif: var(--motif);
+  --color-logo: var(--logo);
+  --color-sky: var(--sky);
+  --color-accent: #c01ce0;
+
+  /* Set by next/font in layout.tsx: variable: "--font-heading" and "--font-copy". */
+  --font-display: var(--font-heading);
+  --font-sans: var(--font-heading);
+  --font-body: var(--font-copy);
+}
+
+@layer base {
+  :root,
+  .scheme-dark,
+  .scheme-light {
+    --page: light-dark(#f7f7f5, #131211);
+    --surface: light-dark(#ffffff, #1c1a18);
+    --raised: light-dark(#f0efec, #24211e);
+    --line: light-dark(#e2e0db, #2e2a26);
+    --ink: light-dark(#161412, #f2eee8);
+    --ink-soft: light-dark(#5b564f, #ada69c);
+    --ink-faint: light-dark(#6e6961, #9a938a);
+    /* The core metaphor's colour, one step deeper on white (RULES C3, L4). */
+    --motif: light-dark(#d68b0c, #f5b53d);
+    --logo: light-dark(#0b97b0, #4fd6e8);
+    --sky: light-dark(#6f93d9, #4b6cb7);
+  }
+}
+/* scheme-dark and scheme-light are Tailwind v4's built-in color-scheme utilities; the block above makes them re-resolve the palette. */
+
+@custom-variant night {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme="light"]), :root:not([data-theme="light"]) *) {
+      @slot;
+    }
+  }
+}
+
+@custom-variant light {
+  &:where([data-theme="light"], [data-theme="light"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: light) {
+    &:where(:root:not([data-theme="dark"]), :root:not([data-theme="dark"]) *) {
+      @slot;
+    }
+  }
+}
+
+@layer base {
+  html {
+    background: var(--page);
+    color: var(--ink);
+    color-scheme: light dark;
+  }
+
+  html[data-theme="light"] {
+    color-scheme: light;
+  }
+
+  html[data-theme="dark"] {
+    color-scheme: dark;
+  }
+
+  body {
+    font-family: var(--font-sans), system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Headlines: tight leading and tracking (RULES T3). */
+@utility display {
+  font-family: var(--font-display), sans-serif;
+  font-weight: 800;
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+}
+
+/* The hero's one ambient tone. color-mix() lives in @utility because Tailwind arbitrary values with it can silently not generate. */
+@utility hero-sky {
+  background: radial-gradient(65% 60% at 70% 30%, color-mix(in srgb, var(--sky) 18%, transparent), transparent 70%);
+}
+
+/* A dark full-bleed ending fades into the page in dark mode... */
+@utility ending-fade {
+  background: linear-gradient(
+    to bottom,
+    var(--page),
+    color-mix(in srgb, var(--page) 15%, transparent) 25%,
+    color-mix(in srgb, var(--page) 10%, transparent) 85%,
+    color-mix(in srgb, var(--page) 95%, transparent)
+  );
+}
+
+/* ...and becomes an inset postcard in light mode, where a fade into white reads as fog (RULES L8). */
+@utility ending-fade-day {
+  background: linear-gradient(to bottom, rgb(19 18 17 / 0.3), rgb(19 18 17 / 0.12) 45%, rgb(19 18 17 / 0.3));
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/*
+ * Usage
+ *
+ * Ambient glow, dark mode only (RULES C7, L5):
+ *   <div aria-hidden className="pointer-events-none absolute -z-10 rounded-full bg-motif opacity-[0.09] blur-[120px] light:hidden" />
+ *
+ * Shadows, lighter on white (RULES L6):
+ *   className="shadow-[0_24px_48px_-8px_rgb(0_0_0/0.5)] light:shadow-[0_16px_32px_-10px_rgb(0_0_0/0.16)]"
+ *
+ * Dark island over a photo (RULES L3): tokens inside resolve to dark values in both modes.
+ *   <article className="scheme-dark relative overflow-hidden rounded-[20px]"> <Image .../> <p className="text-ink">...</p> </article>
+ *
+ * Postcard ending (RULES L8):
+ *   <section className="light:px-5 light:pb-16">
+ *     <div className="relative isolate overflow-hidden light:mx-auto light:max-w-[1200px] light:rounded-[24px] md:light:rounded-[28px]">
+ *       <Image ... className="-z-20 object-cover" />
+ *       <div aria-hidden className="ending-fade light:ending-fade-day absolute inset-0 -z-10" />
+ *       <div className="scheme-dark ...">headline and action</div>
+ *     </div>
+ *   </section>
+ */
