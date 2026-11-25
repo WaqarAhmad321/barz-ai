@@ -1,0 +1,524 @@
+# Mix: behaviour spec
+
+## 1. Purpose and scope
+
+The mix module is the studio engineer. It turns a rapper's raw takes and a beat into a finished song: it cleans and shapes each vocal through an enhancement chain, places and balances the takes (main, doubles, ad-libs) over the beat, masters the result to a loudness target, lets the artist compare before and after at matched loudness, exports WAV and MP3, and explains in plain words what it measured, what it did and what to try next. A take recorded on a cheap mic in an untreated room comes out clearly cleaner, and the mix sits on the beat.
+
+Covers PRD §4.4 (connecting recordings to the song), §4.5 (recording feedback, now with engineering), §4.6 (song development) and §9 "vocal effects and basic mixing assistance", which is in scope and goes beyond basic: real noise reduction, split-band de-essing, plosive, hum and breath control, serial and parallel compression, oversampled saturation, doubling, tempo-synced sends, vocal-aware ducking, automatic gain staging and loudness-targeted mastering.
+
+Out of scope: recording and take management (recordings), delivery and timing feedback (analysis), pitch correction and time-stretching, comping parts of several takes into one, automation lanes (levels that change over time), third-party plugins, real-time processing in the browser, distribution.
+
+Words used here, beyond `docs/specs/README.md`: a **stem** is one track's processed vocal (the chain's output, before level, pan and sends); a **preview** is a render of a selected range; a **plan** is the fully resolved list of inputs and parameters a render runs; **bypass** is the same render with all engineering off, used as the "before" side.
+
+## 2. Requirements
+
+### FR-MIX-01 Create a mix for a song
+One mix per song, holding the beat track and up to 24 vocal tracks, created with automatic settings. (PRD §4.6, §9)
+- Given a song with a beat and takes, when the owner creates the mix without `take_ids`, then it holds the song's beat and the most recent take of each role (main, double, ad-lib), each with its role's preset and auto-engineered settings, and answers 201 with `Location`.
+- Given `take_ids`, when the mix is created, then exactly those takes become tracks, in the given order.
+- Given a song with no beat and no takes, when the mix is created, then the answer is 409 `nothing_to_mix`.
+- Given an existing mix, when it is created again, then the answer is 409 `mix_exists`.
+- Given a new mix, when it is created, then a full stem render is queued for every track, so the first full mix is fast.
+
+### FR-MIX-02 Vocal enhancement chain
+Every vocal track runs the same chain of named stages in a fixed order, each with bounded real parameters and its own bypass. (PRD §9)
+- Given any track, when its plan is resolved, then the stages run in the order of §6.1 and every parameter is inside the bounds in `shared/src/contracts/mix.ts`.
+- Given a stage bypass, when the stem renders, then the output is identical to the chain without that stage. The safety limiter can't be bypassed; only its ceiling changes.
+- Given a stem, when it renders, then its sample peak is at or below the output ceiling (default −1.0 dBFS).
+
+### FR-MIX-03 Noise reduction from detected silence
+The chain removes steady room and mic noise using a noise profile taken from the take's own quiet parts. (PRD §9)
+- Given a take with at least 0.5 s of quiet audio, when it renders with denoise on, then the noise profile comes from those quiet frames of the whole take, and the noise level in non-vocal frames drops by at least 10 dB, while the vocal level changes by at most 1.5 dB.
+- Given a take with less than 0.5 s of quiet audio, when it renders, then the chain uses non-stationary reduction at 70% of the set amount and records the action `denoise_fallback`.
+- Given any amount, when it is set, then the reduction never exceeds 90% (`prop_decrease ≤ 0.9`), which avoids the "underwater" sound of full gating.
+
+### FR-MIX-04 Split-band de-essing
+Harsh "s", "sh" and "ch" sounds are reduced in their own frequency band only, without dipping the rest of the voice. (PRD §9)
+- Given a sibilant test signal, when the de-esser runs at default settings, then the energy in its band drops by at least 6 dB, and the energy from 300 Hz to 3 kHz changes by at most 0.5 dB.
+- Given a signal with no sibilance above the threshold, when the de-esser runs, then the output equals the input within −100 dB.
+- Given the take's measured sibilance peak frequency, when auto runs, then the band is centred on it (§6.3).
+
+### FR-MIX-05 Plosive, hum and breath control
+The chain softens "p" and "b" pops, notches out mains hum, and turns breaths down instead of cutting them. (PRD §9)
+- Given low-frequency pops, when plosive control runs, then energy under 160 Hz in the pops drops by at least 6 dB, and steady voiced content changes by at most 0.5 dB.
+- Given analysis that finds hum at 50 Hz (the Pakistani mains frequency) or 60 Hz, when the chain runs, then notches at the fundamental and its next three harmonics cut each by at least 20 dB, and a 1 kHz tone changes by at most 0.5 dB.
+- Given breath regions from analysis, when breath control is on, then each breath is lowered by the set depth (default 6 dB) with 15 ms fades, and audio outside the breaths is unchanged.
+
+### FR-MIX-06 Dynamics, tone, saturation and doubling
+Serial compression, optional parallel compression, tone EQ, oversampled saturation and a doubler give the vocal its weight, presence and width. (PRD §9)
+- Given a 1 kHz tone at −10 dBFS, a −20 dB threshold and a 4:1 ratio, when the peak compressor runs with zero makeup, then the steady output is −17.5 ±0.5 dBFS.
+- Given any chain, when the dynamics run, then explicit makeup gain is applied (JUCE's compressor has none).
+- Given saturation mix 0, when it runs, then the output equals the input within −100 dB. Given drive 6 dB on a −30 dBFS tone, then the level changes by at most 0.1 dB (unity small-signal gain). Given drive 12 dB on a 15 kHz tone at 48 kHz, then aliased energy stays below −70 dB relative to the tone.
+- Given the doubler on a mono stem, when it runs, then the stem becomes stereo with L/R correlation between 0.3 and 0.95, and the mono sum stays within 1.5 dB of the input level.
+
+### FR-MIX-07 Style presets
+Presets are data that set every stage for a sound, per role. (PRD §9)
+- Given the presets list, when it is read, then it holds the song styles Clean, Trap, Drill, Boom-bap and Lo-fi (each with main, double and ad-lib variants) and the track presets Phone/Radio and Ad-lib hype, each with a name, a one-line description and its macro defaults.
+- Given a song style change, when the mix is saved, then every track that follows the song style gets that style's variant for its role, and tracks with their own preset keep it.
+- Given a new ad-lib track, when it is added, then it uses Ad-lib hype by default.
+
+### FR-MIX-08 Macro controls
+Eight macro knobs (Clean, Presence, Warmth, Air, De-ess, Space, Punch, Thicken) each move real stage parameters by documented amounts. (PRD §9)
+- Given any macro, when it moves by one step, then the resolved plan changes (a unit test walks every macro across its range).
+- Given a macro at 50, when the plan is resolved, then it equals the preset baseline, except Thicken, which is an absolute amount.
+- Given De-ess or Space at 0, when the plan is resolved, then that stage or those sends are off.
+
+### FR-MIX-09 Auto engineer
+Settings come from analysis measurements, every automatic change is recorded with its measurement and reason, and the artist can override everything. (PRD §4.5C, §9)
+- Given a take whose analysis is ready, when auto runs (on track add or "Re-run auto"), then the track gets the settings from the rules in §6.4 and a list of actions, each with `code`, the measured value and unit, and the setting chosen.
+- Given an advanced override, a macro and an auto value for the same parameter, when the plan is resolved, then the override wins over the macro, the macro over auto, and auto over the preset.
+- Given a take whose analysis isn't ready, when auto runs, then the answer is 409 `analysis_not_ready`, and the track keeps its preset defaults, marked "waiting for analysis".
+- Given a newer analyser version, when it lands, then no track changes until the artist presses "Re-run auto". A mix never changes sound on its own.
+
+### FR-MIX-10 Placement on the timeline
+Each take sits on the beat's timeline at its recorded offset, with nudge and trim. (PRD §4.4, §4.6)
+- Given a take with `offset_ms` 1234 and a track `nudge_ms` of 10, when the mix renders, then a click at take time 0 lands at 1244 ms ±1 sample.
+- Given a trim (`clip.start_ms`, `clip.end_ms`), when the mix renders, then only that part plays, with 5 ms raised-cosine fades at both edges.
+- Given a 44.1 kHz beat and 48 kHz takes, when the mix renders, then both land at the right time and pitch (everything is conformed to 48 kHz).
+
+### FR-MIX-11 Levels, pan, mute, solo and automatic gain staging
+Every track has gain, pan, mute and solo, and auto-levelling sets the vocal-to-beat balance by loudness. (PRD §9)
+- Given auto-level on, when the full mix renders, then the beat sits at −20 LUFS integrated, and each main track's loudness during its active 400 ms blocks is the style's vocal-over-beat offset (§6.6) above the beat in the same blocks, ±0.5 LU.
+- Given doubles and ad-libs on auto, when the mix renders, then each sits at its role's offset below the main (doubles −6 LU, ad-libs −4 LU) before the artist's trim.
+- Given a trim, when the mix renders, then the effective gain is the auto gain plus the trim. With auto-level off, it's the gain alone.
+- Given mute, when any render runs, then the track is silent, including its sends. Given solo in a render request, then only soloed tracks (and the beat, if soloed) play. Masters ignore solo.
+
+### FR-MIX-12 Make room for the vocal (ducking)
+The beat can dip under the main vocal, either in the vocal's presence band or in full. (PRD §9)
+- Given ducking in `presence` mode at depth 3 dB, when the main vocal is active, then the beat's 1–5 kHz band drops by 3 ±1 dB, and it recovers within 300 ms after the vocal stops. Energy under 200 Hz is unchanged.
+- Given ducking off, when the mix renders, then the beat equals its gain-applied input.
+
+### FR-MIX-13 Buses and sends
+Vocals share a glue bus and send to a shared reverb and a tempo-synced delay, with optional ducked echoes. (PRD §9)
+- Given a beat with a confirmed BPM of 90 and a 1/8-dotted delay, when the mix renders, then the delay time is 500 ms ±1 sample.
+- Given a beat with no BPM, when the mix renders, then the delay uses its millisecond time (default 250 ms), and the UI shows "No BPM: delay in ms".
+- Given ducked echoes at 60%, when the dry vocal is active, then the delay return is lowered, and it comes back in the gaps.
+
+### FR-MIX-14 Mastering
+The master applies tone, glue, width and limiting, and hits a loudness target under a true-peak ceiling. (PRD §9)
+- Given the Streaming target (−14 LUFS, −1.0 dBTP), when the master renders, then its integrated loudness is −14 ±0.5 LUFS and its true peak is ≤ −1.0 dBTP.
+- Given the Loud (−11) or Club (−9) target, when it renders, then the ceiling is −2.0 dBTP (Spotify's guidance for masters louder than −14 LUFS), and the same ±0.5 LU tolerance applies.
+- Given a target that needs more than the peak-reduction bound (§6.7), when the master renders, then it stops at the bound, reports `target_reached: false` with the loudness achieved, and the feedback explains why.
+- Given output rate 44.1 kHz (the default) or 48 kHz, when the master renders, then the mix is resampled before the master chain, so the ceiling holds at the delivered rate.
+
+### FR-MIX-15 Export and download
+The artist downloads the master as WAV 24-bit or MP3 320 kbps, and any vocal stem as FLAC 24-bit. (PRD §5B)
+- Given a ready master, when the artist downloads it, then the file is named `<song title> (Master).wav` or `.mp3`, is served as an attachment, and supports Range.
+- Given an MP3 export, when it is encoded, then its decoded true peak is ≤ −0.1 dBTP. If it isn't, the encode is redone with a trim equal to the overshoot plus 0.1 dB.
+- Given a track, when the artist downloads its stem, then the file is the dry processed vocal at 48 kHz, starting at take time 0.
+
+### FR-MIX-16 Loudness-matched before and after
+Every comparison plays the "before" and "after" at equal integrated loudness, so "louder" never fakes "better". (PRD §4.5C)
+- Given a ready A/B pair, when the compare player toggles, then the louder side is attenuated by the LUFS difference, and the readout says "Level matched: −3.2 dB on After".
+- Given a silent side (LUFS null), when comparing, then level matching is off for that pair and labelled "Silent: not level matched".
+- Given the vocal compare, then "before" is the raw take and "after" is the processed track, both solo. Given the mix compare, "before" is bypass (same levels and pans, all engineering off) and "after" is processed. Given the master compare, "before" is the full mix and "after" is the master.
+
+### FR-MIX-17 Range previews that match the final
+A preview of a 5–60 s range renders in seconds and is the same audio as that part of the full render. (PRD §9)
+- Given any preset and role, when a range render is compared with the same range cut from the full render, then the peak residual is ≤ −60 dB relative to the range's peak.
+- Given a range shorter than 5 s, longer than 60 s, or outside the song, when it's requested, then the answer is 400 `invalid_range`.
+- Masters render full-length only, because the loudness target is a property of the whole song.
+
+### FR-MIX-18 Render cache and plan snapshot
+Identical requests reuse one render. A render always renders the plan it was hashed from. (PRD §9)
+- Given a ready render with the same settings hash and the current DSP version, when the same render is requested, then the answer is 200 with that render and no job is queued.
+- Given a queued or running render with the same hash, when it's requested again, then the answer is 202 with the same render and job.
+- Given the mix changes after a render was queued, when the job runs, then it renders the stored plan, not the new mix state.
+- Given any change to any input, parameter, range, variant, solo set or format, when the hash is computed, then it differs.
+
+### FR-MIX-19 Render status, progress, supersede and failure
+Renders report status, a progress percentage and a named stage. A newer preview replaces a queued older one, and failures are clear and retryable. (PRD §9)
+- Given a running full-mix render, when it's polled, then it shows `running` with `progress` 0–100 and `stage` (`stems`, with "2 of 5"; then `mix`, `master` or `encode`).
+- Given a queued preview, when a newer preview for the same song arrives, then the older one becomes `superseded` and its job exits without work.
+- Given an unreachable audio service, when the job runs, then it retries twice with backoff, then fails with `render_failed` and a plain `detail`. Requesting it again re-queues the same render.
+
+### FR-MIX-20 Non-destructive, with restorable history
+Originals never change, and any master can restore the mix settings it was made with. (PRD §5C)
+- Given any render, when it completes, then the take, beat and analysis files are byte-identical to before.
+- Given a master in the history, when the artist restores it, then the mix settings become that master's snapshot, the revision goes up by one, and nothing is deleted.
+
+### FR-MIX-21 Engineer feedback
+After a full mix or master, the artist gets plain-language notes: what was measured, what the chain did (measured, not claimed), and suggestions tied to real controls. (PRD §4.5C)
+- Given a ready full mix or master, when feedback is generated, then it lists measured problems (§6.9), the actions with before and after numbers from the render's own measurements, and up to five suggestions, each naming a control path and value.
+- Given a suggestion, when the artist presses Apply, then it goes through the normal track or mix PATCH. Suggestions naming an unknown control or an out-of-range value are dropped before they are stored.
+- Given the AI is unavailable or over budget, when feedback is generated, then the measured problems and actions still show from templates, with `ai_notes: "unavailable"`.
+
+### FR-MIX-22 Retention and storage
+Short-lived renders are swept, deliverables are kept, and storage use stays bounded. (PRD §5B)
+- Given previews, when they are unused for 24 hours, or a song has more than 40, then the oldest are deleted with their files.
+- Given stems and full mixes, when they are unused for 14 days, then they are deleted (they can be rebuilt).
+- Given masters, then the five newest per song and any marked "Keep" are never swept. Others are swept after 30 days.
+- Given a render that would exceed the user's storage quota, when it's requested, then the user's least-recently-used previews, then stems and mixes, are evicted first. If it still doesn't fit, the answer is 409 `storage_quota_exceeded` and nothing is queued.
+
+### FR-MIX-23 Deletion
+Deleting a song, a take or an account removes the matching mix data and files. (PRD §5B)
+- Given `delete_all_for_song`, when it runs, then the song's mix, renders and render files are gone, and a second call is a no-op.
+- Given `delete_all_for_user`, when it runs, then every mix, render and render file of that user is gone.
+- Given a deleted take, when recordings calls `remove_take_from_mix`, then its tracks and its stems are removed. A render request that still names it answers 409 `take_missing`, never a 5xx.
+
+## 3. Screens and interactions
+
+The mixer lives at `/songs/:song_id/mix` in `client/src/features/mix/`. Every sound comes from a server render. The browser plays files, applies the A/B level-match gain, and meters playback; it never processes audio.
+
+**Layout.** Two tabs: Enhance (one track at a time, previews play that track solo) and Mix (the whole song, with the master section). The top bar holds the transport, the compare bar, the render status and Export. Under it is a timeline: a bar and beat ruler from the beat's BPM, the beat lane on top, one lane per vocal track with its waveform (from peaks files, never decoded in the browser), a playhead, and a drag-to-select loop range. Each track has a channel strip with a role badge, the preset picker, eight macro knobs, a fader with the auto value shown ("Auto −7.3 dB · Trim +1.0"), pan, mute, solo, Space, "Re-run auto" and an Advanced drawer. A master section holds the target picker, ceiling, Tilt, Low end, Air, Glue, Width, Mono bass, output rate and readouts (LUFS, true peak, PLR, target reached). An engineer feedback panel opens as a side drawer.
+
+**States.**
+- Loading: skeleton lanes.
+- No mix yet: "Mix this song" button. If the song has no beat or takes, the button is disabled with a link to Recordings.
+- Analysis pending for a track: badge "Waiting for analysis: preset defaults in use". Re-run auto unlocks when analysis is ready.
+- Rendering: a progress bar with the stage text ("Cleaning vocals 2 of 5", "Mixing", "Mastering", "Encoding MP3"). Playback continues on the last ready render, with a "You're hearing the previous render" badge. When the new one is ready, it swaps in at the current playhead.
+- Failed: the problem `detail` and Retry.
+- Missing take: the track shows "Take deleted" with Remove.
+- Ready: normal.
+
+**Editing.** Knob, fader and pan changes PATCH the mix (debounced 300 ms, with `If-Match`). On 409 `revision_conflict`, the client refetches and reapplies the field the artist just changed. With Auto-preview on (the default), 700 ms after the last change the client requests a preview: the loop range if one is set, otherwise 20 s around the playhead. In the Enhance tab the preview is the selected track solo; in the Mix tab it's the whole mix. "Full mix" and "Master" buttons request full renders.
+
+**Advanced drawer.** Every stage of §6.1 is listed in chain order with its bypass switch and real parameters (numeric inputs with units and bounds). Values set by auto show an "A" marker, values set by a macro show an "M" marker, and overrides show "Override" with a reset.
+
+**Compare bar.** The A and B buttons, the level-match readout, the scope (Vocal, Mix or Master) and the loop toggle. Both sides play at once through two media elements into Web Audio gain nodes. A toggle crossfades the gains in 20 ms, and a drift check re-aligns the hidden element whenever the two differ by more than 15 ms. "Level match" is on by default, and turning it off shows "Unmatched: louder side may sound better".
+
+**Export dialog.** Format (WAV 24-bit, MP3 320), the target and ceiling summary, output rate, a file name preview, and "Render and download". It warns when tracks are muted and when the target wasn't reached. The track menu offers "Download vocal stem (FLAC 24-bit)". Master history lists each master's date, target, loudness achieved, Keep, Download, "Restore these settings" and Delete.
+
+**Feedback panel.** Three groups: "What we measured", "What we did" (before → after numbers) and "Try this" (with Apply). Status reads generating, ready, or AI notes unavailable.
+
+**Keyboard** (disabled while focus is in a text input). Space plays or pauses; Enter renders a preview; C toggles A/B; L toggles the loop; ↑ and ↓ select a track; M mutes and S solos the selected track; Shift+↑ and Shift+↓ move its fader ±0.5 dB; Alt+← and Alt+→ nudge it ±5 ms; E opens Export; F opens feedback; ? shows the shortcuts; Esc closes a drawer or dialog. Knobs are `role="slider"`: arrows step by 1, PageUp and PageDown by 10, Home and End go to the limits, double-click or Backspace resets to the preset value, and Enter allows typing an exact value. Every control has a label, render progress is in an `aria-live` region, and dialogs trap focus and return it.
+
+## 4. API
+
+Under `/api/v1`. Shapes are in `shared/src/contracts/mix.ts`. Every mutating mix route needs `If-Match: "<revision>"`. All routes need a session (401 without one), and state-changing routes need an allowed `Origin` (core).
+
+| Method | Path | Purpose | Who | Success | Errors (`code`) |
+|---|---|---|---|---|---|
+| GET | `/mix/presets` | Presets, macros, targets, bounds | signed in | 200 | 401 |
+| POST | `/songs/{song_id}/mix` | Create the mix (optional `take_ids`) | owner | 201 + Location | 400, 404, 409 `mix_exists`, 409 `nothing_to_mix`, 409 `take_not_in_song` |
+| GET | `/songs/{song_id}/mix` | Mix with resolved plans, auto actions, auto gains, feedback | owner | 200 | 404 |
+| PATCH | `/songs/{song_id}/mix` | Style, beat, buses, master (merge patch) | owner | 200 | 400, 404, 409 `revision_conflict`, 428 `revision_required` |
+| POST | `/songs/{song_id}/mix/tracks` | Add a take as a track | owner | 201 + Location | 400, 404, 409 `track_exists`, `take_not_in_song`, `track_limit`, `revision_conflict`, 428 |
+| PATCH | `/songs/{song_id}/mix/tracks/{track_id}` | Track gain, pan, mute, nudge, clip, preset, macros, overrides, bypass, sends, auto_level | owner | 200 | 400, 404, 409 `revision_conflict`, 428 |
+| DELETE | `/songs/{song_id}/mix/tracks/{track_id}` | Remove a track (idempotent) | owner | 204 | 404 (song), 409 `revision_conflict`, 428 |
+| POST | `/songs/{song_id}/mix/tracks/{track_id}/auto` | Re-run the auto engineer (clears macros and overrides) | owner | 200 | 404, 409 `analysis_not_ready`, `revision_conflict`, 428 |
+| POST | `/songs/{song_id}/mix/restore` | Restore settings from a master's snapshot | owner | 200 | 400, 404, 409 `revision_conflict`, `take_missing`, 428 |
+| POST | `/songs/{song_id}/mix/renders` | Request a render: `kind` stem, mix or master; `track_id`; `range`; `variant`; `solo`; `format` | owner | 200 (cache hit) / 202 `{render, job}` + Location | 400 `invalid_range`, 404, 409 `nothing_to_mix`, `take_not_ready`, `take_missing`, `mix_too_long`, `storage_quota_exceeded`, 429 `render_rate_limited` |
+| GET | `/songs/{song_id}/mix/renders` | Renders by `kind` (cursor, newest first) | owner | 200 | 400, 404 |
+| POST | `/songs/{song_id}/mix/feedback` | Regenerate engineer feedback | owner | 202 `{job}` | 404, 409 `no_full_render`, 429 `feedback_rate_limited` |
+| GET | `/renders/{render_id}` | Status, progress, stage, measurements, file ids, result | owner | 200 | 404 |
+| PATCH | `/renders/{render_id}` | `keep` flag (masters) | owner | 200 | 400, 404 |
+| DELETE | `/renders/{render_id}` | Delete a render and its files (idempotent) | owner | 204 | — |
+| GET | `/renders/{render_id}/download` | Attachment download with Range | owner | 200 / 206 | 404, 409 `render_not_ready`, 416 |
+
+Playback and peaks files stream through core's `/files/{file_id}`. Someone else's song, mix, track, take or render answers 404.
+
+**Audio service (internal, `/v1/dsp/*`)**, called only by mix job workers with the shared token:
+
+| Method | Path | Does | Errors |
+|---|---|---|---|
+| GET | `/v1/dsp/version` | `dsp_version` (DSP code version plus pedalboard, noisereduce, pyloudnorm, numpy, scipy and soxr versions) | 401 |
+| POST | `/v1/dsp/chain` | Render a stem (full or range, processed or bypass) from a take key and a resolved chain plan; write audio and peaks; return measurements and the stage report | 401, 404 `input_not_found`, 422 validation, `audio_unreadable`, `invalid_key` |
+| POST | `/v1/dsp/mix` | Render a mix (full or range, variant, solo) from stem and beat keys; write the work file, listen copy and peaks; return measurements, auto gains and the stage report | same |
+| POST | `/v1/dsp/master` | Master a full mix work file; write WAV 24 and optionally MP3 320; return the loudness result | same |
+
+## 5. Data
+
+**`mixes`** (owner: mix). One per song.
+- `owner_id` ObjectId, `song_id` ObjectId, `revision` int (incremented with `$inc` on every mutation).
+- `style`: one of `clean`, `trap`, `drill`, `boom_bap`, `lofi`.
+- `beat`: `{ gain_trim_db` −24..12, `auto_level` bool, `mute` bool, `duck: { mode` off, presence or full, `depth_db` 0..9 `} }`. The beat file always comes from the song's current `beat_id`.
+- `tracks[]` (≤ 24): `{ id, take_id, preset` (null = follow the style), `macros` (8 ints 0..100), `overrides` (stage → param → value, bounded per §6.1), `bypass` (stage → bool), `gain_trim_db` −60..12, `auto_level` bool, `pan` −100..100, `mute` bool, `nudge_ms` −1000..1000, `clip: { start_ms, end_ms } | null`, `sends: { reverb_db, delay_db }` (−60..0 or null), `auto: { analysis_id, analyser_version, actions[≤ 20], status` ready or waiting `}`, `auto_gain_db` (last computed, with `auto_gain_stem_hash`) `}`.
+- `buses`: `{ vocal_glue` 0..100, `reverb: { type` tight, room or hall, `predelay_ms` 0..80, `size` 0..1, `damping` 0..1, `tone_hz` 3000..12000 `}`, `delay: { note` 1/4, 1/8, 1/8d, 1/4t or 1/16, or `ms` 20..1000; `feedback` 0..0.5; `tone_hz`; `wide` bool; `duck` 0..100 `} }`.
+- `master`: `{ target` streaming, loud, club, apple or custom; `lufs` −20..−7; `ceiling_dbtp` −3..−0.5; `tilt_db` −3..3; `low_db` −3..3; `air_db` −3..3; `glue` 0..100; `width` −100..50; `mono_bass_hz` off, 80, 120 or 160; `clipper` auto, on or off; `output_rate` 44100 or 48000 `}`.
+- `feedback`: `{ status` none, generating, ready or failed; `render_id`; `ai_notes` ok or unavailable; `items[≤ 30]`; `generated_at }`.
+- Timestamps `created_at` and `updated_at`.
+- Index `{ owner_id: 1, song_id: 1 }`, unique: every mix read and write.
+
+**`renders`** (owner: mix).
+- `owner_id`, `song_id`, `mix_id`, `kind` (stem, mix or master), `track_id` (stem), `variant` (processed or bypass), `range: { start_ms, end_ms } | null`, `solo[]`, `format` (flac24, wav_f32 with a flac24 listen copy, wav24 or mp3_320).
+- `settings_hash` (sha256 hex of the canonical plan), `dsp_version`, `plan` (the resolved plan, ≤ 64 KB), `mix_snapshot` (the mix settings at request time; masters only).
+- `status` (queued, running, ready, failed or superseded), `progress` 0..100, `stage`, `job_id`, `attempts`, `error: { code, detail } | null`.
+- `files: { audio, listen | null, peaks }` file ids. `audio` is the render's own file (a stem's FLAC, a mix's float WAV or a preview's FLAC, a master's WAV or MP3); `listen` is the playable copy of a float mix. `sample_rate`, `channels`, `duration_ms`.
+- `measurements: { integrated_lufs | null, short_term_max_lufs, lra_lu, true_peak_dbtp, sample_peak_dbfs, plr_db, correlation, silent }` for the output; `input_measurements` (stems: the raw take's same fields plus `noise_floor_dbfs` and `sibilance_ratio_db`, measured before and after); `stage_report` (per stage: average and maximum gain reduction, noise floor before and after, auto gains, duck reduction); `master_result: { target_lufs, achieved_lufs, target_reached, gain_db, limiter_peak_reduction_db, clipper_db, passes }`.
+- `keep` bool, `last_used_at` (updated when served or reused), `expires_at | null`, timestamps.
+
+Indexes:
+- `{ owner_id: 1, settings_hash: 1 }`, unique: cache lookup and dedupe.
+- `{ owner_id: 1, song_id: 1, kind: 1, created_at: -1, _id: -1 }`: the history list and `list_renders_for_song`.
+- `{ expires_at: 1 }`, partial where `expires_at` exists: the sweep.
+- `{ owner_id: 1, last_used_at: 1 }`: quota eviction.
+
+**Files and sizes** (3-minute song at 48 kHz):
+
+| Render | Files kept | Size |
+|---|---|---|
+| Stem | FLAC 24-bit (mono; stereo with the doubler) | ~14 MB mono, ~28 MB stereo |
+| Range preview | FLAC 24-bit listen copy | ~2.5 MB per 15 s |
+| Full mix | 32-bit float WAV work file, plus a FLAC 24-bit listen copy | ~69 MB plus ~30 MB |
+| Master | WAV 24-bit at the output rate (~48 MB at 44.1 kHz), plus MP3 320 on export | ~48 MB plus ~7 MB |
+| Any render | Peaks file | ≤ 150 KB |
+
+A finished song with six vocal tracks uses about 250 MB, plus up to about 100 MB of previews. Mix work files are float because integer formats silently clip samples above full scale. A listen copy carries a recorded `playback_gain_db` that keeps its peak ≤ −1 dBFS.
+
+**Retention**: §FR-MIX-22. Deletion: §FR-MIX-23. Storage writes and quota go through core `files`.
+
+## 6. Jobs and integrations
+
+### 6.1 The vocal chain (stage order)
+The chain runs in float64 for our own stages. pedalboard stages run in float32 (pedalboard converts its input). All stages are 48 kHz, mono until the doubler.
+
+| # | Stage | How | Key parameters (bounds) |
+|---|---|---|---|
+| 0 | conform | Read the take's working PCM file, downmix to mono, resample the whole take to 48 kHz with soxr VHQ | none |
+| 1 | input | Gain to −20 LUFS integrated, measured on the whole conformed take, so stems can render before analysis is ready | `trim_db` ±12 |
+| 2 | hum | `PeakFilter` notches at f, 2f, 3f and 4f, Q 30 | `depth_db` −40..0 |
+| 3 | denoise | noisereduce, stationary, profile from quiet frames (§6.2) | `amount` 0..0.9 |
+| 4 | high_pass | Two cascaded `HighpassFilter`s (24 dB/oct) | `cutoff_hz` 40..600 |
+| 5 | plosive | `dynamic_band`, under 160 Hz, attack 0.5 ms, release 80 ms | `depth_db` 0..12 |
+| 6 | breath | Gain inside analysis breath regions, 15 ms fades | `depth_db` 0..15 |
+| 7 | gate | `NoiseGate` as a downward expander, ratio 2, attack 1 ms, release 120 ms | `threshold_db`, `ratio` 1..4 |
+| 8 | eq_corrective | Up to 3 `PeakFilter` bells | `freq_hz` 100..8000, `gain_db` −12..0, `q` 0.5..8 |
+| 9 | compressor | Peak `Compressor` (ratio 3–8, attack 0.5–5 ms, release 30–100 ms), then leveler `Compressor` (ratio 1.5–3, 10–30 ms, 100–300 ms), then makeup `Gain` | thresholds −40..0, `makeup_db` 0..18 |
+| 10 | parallel | `Mix([Gain(0), Chain([Compressor(ratio 10, 1 ms, 100 ms), Gain(blend)])])` | `threshold_db`, `blend_db` −40..−3 |
+| 11 | eq_tone | Warmth `PeakFilter` 120–300 Hz, presence `PeakFilter` 2–6 kHz, air `HighShelfFilter` 8–16 kHz | gains ±6 dB |
+| 12 | de_ess | `dynamic_band`, split-band (§6.3) | `low_hz` 3500..8000, `high_hz` 6000..12000, `threshold_rel_db` −30..0, `ratio` 1..10, `depth_db` 0..14 |
+| 13 | color | Two cascaded `LowpassFilter`s, plus optional `Bitcrush` | `low_pass_hz` 2000..20000 or off, `bit_depth` 6..16 or off |
+| 14 | saturation | Asymmetric tanh, 4x oversampled with a polyphase FIR, unity small-signal gain, 10 Hz DC block, wet/dry blend | `drive_db` 0..18, `bias` 0..0.3, `mix` 0..1 |
+| 15 | double | Two modulated-delay voices (L 11 ms ±1.2 ms at 0.31 Hz, R 17 ms ±1.5 ms at 0.43 Hz), LFO phase from the absolute sample index, voices high-passed at 150 Hz; outputs stereo | `amount` 0..1 |
+| 16 | output | `BrickwallLimiter` (lookahead 5 ms, release 50 ms), cannot be bypassed | `ceiling_db` −6..−0.5 |
+
+Not used, with reasons:
+- pedalboard `Limiter`: it applies automatic makeup gain and hard-clips at 0 dBFS, so it can't hold a ceiling.
+- `Distortion`: no oversampling and no asymmetry.
+- `Chorus`, `Phaser` and `PitchShift`: their phase restarts with every render, so a preview wouldn't match the final (measured −0.9 dB residual).
+
+pedalboard is pinned to 0.9.26, the version these classes and parameters were verified against.
+
+### 6.2 Noise reduction
+The profile comes from the whole conformed take: 2048-sample frames whose RMS is within 6 dB of the 10th percentile and at least 20 dB under the active level, taken in time order up to 10 s. noisereduce 3.0.3 runs with `stationary=True`, `y_noise=profile`, `n_fft=2048` and `padding=0`.
+
+Our wrapper processes fixed chunks of 2^19 samples on the take's absolute timeline, each with 2^15 samples of context on both sides, and keeps the middle. Range renders therefore compute the same chunks as the full render. noisereduce's own chunking counts from the start of each input, which breaks that match.
+
+### 6.3 De-esser and the shared `dynamic_band` helper
+pedalboard has no de-esser and no sidechain input. A wideband compressor keyed on "s" would dip the whole voice on every sibilant, so the chain uses split-band dynamic EQ instead.
+- **Band**: a zero-phase 4th-order Butterworth band-pass (`sosfiltfilt`). Zero-phase filtering is possible because rendering is offline, so the band stays phase-aligned with the input.
+- **Detector**: 64-sample RMS frames of the band and of the full signal. The relative level r = band dB − full dB, so the trigger doesn't depend on how loud the take is. Band envelope attack 1 ms, release 60 ms; full-band 5 ms and 120 ms.
+- **Gain**: reduction = min(depth, max(0, r − threshold) × (1 − 1/ratio)), with a 3 dB soft knee and 2 ms lookahead, interpolated to the sample.
+- **Output**: y = x + (g − 1) × band, so g = 1 returns the input exactly.
+
+Auto settings: the band is [0.7, 1.6] × the sibilance peak, clamped to 3.5–12 kHz. On a synthetic sibilant vocal it measures −8.7 dB in 5–10 kHz and 0.0 dB in 300 Hz–3 kHz.
+
+`dynamic_band` also drives plosive control (a low band), beat ducking (the beat's 1–5 kHz band, with the main-vocal bus as an external sidechain) and ducked echoes (wideband on the delay return, keyed by the vocal bus). One helper, one test suite.
+
+### 6.4 Auto engineer
+`server/src/modules/mix/auto-engineer.ts` is a pure function from (role, style, analysis, beat) to (settings, actions). It runs on the server, so knob values show immediately and only job workers call the audio service.
+
+| Measurement | Setting | Action |
+|---|---|---|
+| `integrated_lufs` | Reports the gain the input stage will apply (−20 − LUFS, clamped ±30); the chain measures the same value itself | `input_gain` |
+| `snr_db` | denoise: ≥ 50 off; 40–50 → 0.4; 30–40 → 0.6; 20–30 → 0.8; < 20 → 0.85, gate on, warn | `denoise`, `noisy_room` |
+| `hum` | notches when level > −65 dBFS | `hum` |
+| `f0_p10_hz` | high-pass = clamp(0.75 × f0_p10, 70, 140) + role delta | `high_pass` |
+| `plosives.per_minute` | depth < 1 → 3 dB; 1–4 → 6 dB; > 4 → 10 dB | `plosive` |
+| `breaths` | 6 dB when any breath is found | `breath` |
+| `spectrum_third_octave_db` against the LTASS reference (Byrne et al. 1994 long-term average speech spectrum, normalised at 1 kHz, 3-band smoothing) | Worst excess > 2 dB in 160–500 Hz (mud), 500–1250 Hz (box) or 2–6 kHz (harsh) → bell of −min(0.7 × excess, 6) dB, Q 1.4 (harsh Q 2). A deficit in 2.5–6 kHz raises the presence baseline (≤ +3); in 8–16 kHz, the air baseline (≤ +4) | `eq_mud`, `eq_box`, `eq_harsh`, `presence`, `air` |
+| `sibilance.ratio_p95_db`, `peak_hz` | threshold = ratio − 4 dB; ratio > −6 dB → depth 10; band from the peak | `de_ess` |
+| `crest_factor_db` | peak threshold = −20 + (crest − 8), clamped −30..−6; crest > 20 → leveler ratio 3 | `dynamics` |
+| `clipped_sample_ratio` > 0.0005 | warning only (no repair) | `input_clipped` |
+| `active_level_dbfs` < −40 | warning only | `recorded_too_quiet` |
+
+### 6.5 Presets and macros
+Presets are data in `server/src/modules/mix/presets.ts`, served by `GET /mix/presets`. The client never computes DSP parameters. Main-role baselines:
+
+| Preset | HPF | Peak / leveler | Parallel | Warmth / Presence / Air | Saturation | Color | Reverb, delay | Vocal over beat |
+|---|---|---|---|---|---|---|---|---|
+| Clean | 80 Hz | 4:1 / 2:1 | −24 dB | +0.5 / +2 at 4 kHz / +2 | 3 dB, 20% | — | room −22 dB, 1/4 −32 dB | +2.0 LU |
+| Trap | 90 | 5:1 / 2.5:1 | −18 | 0 / +3 at 4.5 kHz / +4 | 6 dB, 30% | — | tight −24, 1/8d −24, ducked 60% | +1.0 |
+| Drill | 100 | 6:1 / 3:1 | −15 | −0.5 / +3.5 at 3.2 kHz / +3 | 8 dB, 35% | — | tight −28, 1/8 −26, ducked 70% | +1.0 |
+| Boom-bap | 75 | 4:1 / 2:1 | −20 | +1.5 / +1.5 at 3.5 kHz / +1 | 6 dB, bias 0.2, 40% | — | room −20, 1/4 −30 | +2.5 |
+| Lo-fi | 120 | 4:1 / 2:1 | −22 | +2 / +1 at 3 kHz / −2 | 9 dB, bias 0.25, 50% | LPF 7 kHz, 12-bit | hall −18, 1/4 −26 | −1.0 |
+| Phone/Radio | 450 | 6:1 / 3:1 | −12 | 0 / +4 at 2 kHz / 0 | 12 dB, 60% | LPF 3.4 kHz | off, 1/8 −30 | role default |
+| Ad-lib hype | 150 | 8:1 / 3:1 | −12 | 0 / +4 at 4 kHz / +3 | 9 dB, 45% | — | room −20, 1/8d −18, ducked 50% | main −4 LU |
+
+Role variants:
+- Doubles: high-pass +60 Hz, mud cut −2 dB deeper, de-ess threshold −3 dB, Thicken 60, sends +3 dB. Two doubles pan ±60; one double stays centred with Thicken.
+- Ad-libs: high-pass +40 Hz, presence +1.5 dB, peak ratio ×1.5, sends +4 dB, pans alternating ±45 in add order.
+
+Macros (0–100; 50 is the baseline):
+
+| Macro | Moves |
+|---|---|
+| Clean | denoise amount × m/50 (≤ 0.9); gate on at ≥ 75 |
+| Presence | presence gain ±4 dB |
+| Warmth | warmth gain ±3 dB; saturation drive ±6 dB |
+| Air | air shelf ±4 dB |
+| De-ess | threshold ∓6 dB; depth ±5 dB; 0 = bypass |
+| Space | reverb and delay sends ±15 dB together; 0 = off |
+| Punch | peak threshold ∓5 dB; parallel blend ±10 dB |
+| Thicken | doubler amount m% (absolute) |
+
+### 6.6 The mix
+- **Placement**: each track starts at `(offset_ms + nudge_ms + clip.start_ms)` at 48 kHz, with 5 ms fades on its clip edges.
+- **Per track**: stem × (auto gain + trim) → constant-power pan (−3 dB centre) → vocal bus. The reverb and delay sends are taken post-fader.
+- **Auto gain**: from full stems and the full beat. The beat goes to −20 LUFS. A main track's target is the median, over its active 400 ms blocks (within 15 LU of its 95th-percentile block), of beat loudness minus stem loudness, plus the style offset. Doubles go to main −6 LU and ad-libs to main −4 LU.
+- **Vocal bus**: a glue `Compressor` (2:1, 10 ms, 120 ms) with its threshold at the bus's active level + 4 dB, scaled by `vocal_glue`.
+- **Reverb return**: a `Delay` pre-delay (mix 1) → `Reverb` (wet 1, dry 0; tight 0.25/0.7, room 0.45/0.55, hall 0.75/0.45 for size and damping) → high-pass at 300 Hz → low-pass at `tone_hz`.
+- **Delay return**: a `Delay` (time from the confirmed BPM, `feedback`, mix 1) → high-pass at 300 Hz → low-pass at `tone_hz` → optional +15 ms on R (`wide`) → ducked by the vocal bus.
+- **Beat**: gain, then optional ducking keyed by the main-role tracks.
+- **Output**: the sum is written as float WAV (full renders) and as a FLAC listen copy.
+- **Bypass variant**: raw conformed takes, the same placement, auto gain computed on the raw takes, the same trims and pans. No chain, sends, bus or ducking.
+- **Length**: max(beat end, last clip end + effect tail), with the tail ≤ 4 s. The mix is limited to 10 minutes.
+
+### 6.7 Mastering
+The full mix work file is resampled to the output rate, then:
+1. Subsonic high-pass at 25 Hz (two cascaded `HighpassFilter`s).
+2. Mono bass: the M/S side channel high-passed at `mono_bass_hz`.
+3. Tilt: a `LowShelfFilter` and a `HighShelfFilter` at 1 kHz, ±tilt/2 each.
+4. Low end: a `LowShelfFilter` at 100 Hz. Air: a `HighShelfFilter` at 12 kHz.
+5. Glue: a `Compressor` (2:1, 30 ms, 150 ms) with its threshold at the 90th percentile of 100 ms RMS minus `glue`/100 × 3 dB.
+6. Width: the side gain above the mono-bass frequency.
+7. Clipper (auto-on for Loud and Club): oversampled 4x, at most 2 dB of peak reduction.
+8. Gain search and limiting (below).
+
+**Gain search.** The input gain g goes into a `BrickwallLimiter` (ceiling, release 60 ms, lookahead 5 ms). g is searched with a bracketed Illinois (regula falsi) method in fast mode (`true_peak=False`) until it's within 0.1 LU, in at most 8 passes. The upper bound is g_max = ceiling − pre-limiter true peak + 8 dB (10 dB when the clipper is on).
+
+The bound is needed because loudness through a limiter is non-linear and drops again past about 9 dB of limiting, so an unbounded search diverges and overflows float32 to NaN.
+
+**Final pass.** One pass with `true_peak=True`, then a true-peak measurement with our 4x meter. If it's over the ceiling, the internal ceiling is lowered by the overshoot plus 0.05 dB, at most twice. The limiter's true-peak mode can still overshoot slightly: −0.94 dBTP with the ceiling set to −1.0.
+
+**Targets.**
+
+| Target | Loudness | Ceiling |
+|---|---|---|
+| Streaming (default) | −14 LUFS | −1.0 dBTP |
+| Apple | −16 | −1.0 |
+| Loud | −11 | −2.0 |
+| Club | −9 | −2.0 |
+| Custom | −20..−7 | −3..−0.5 |
+
+**Output.** WAV 24-bit through `pedalboard.io` at the output rate. MP3 through ffmpeg `libmp3lame` CBR 320 kbps, then decoded and measured (FR-MIX-15).
+
+### 6.8 Jobs
+Handlers live in `server/src/modules/mix/jobs.ts`. Every handler first reloads its render and exits if the render is `superseded` or already `ready`.
+
+| Type | Input | Work | Audio calls | Retries, timeout |
+|---|---|---|---|---|
+| `render_chain` | `render_id` | Render one stem | `/v1/dsp/chain` (180 s) | 2 retries (10 s, 60 s) on connection errors, timeouts and 5xx; none on 4xx; 15 min lease |
+| `render_mix` | `render_id` | Render missing stems (up to 3 at once, each its own cached stem render), then the mix; progress = finished stages / all stages | `/v1/dsp/chain`, `/v1/dsp/mix` (180 s) | same |
+| `render_master` | `render_id` | Ensure the full mix exists, then master; MP3 when asked | `/v1/dsp/mix`, `/v1/dsp/master` (240 s) | same |
+| `mix_feedback` | `song_id`, `render_id` | Build facts, call `ai.mix_advice`, validate suggestions, store | none | 1 retry; AI errors become `ai_notes: "unavailable"` |
+| `render_sweep` | none (hourly) | Delete expired renders, then their files (§FR-MIX-22) | none | idempotent |
+
+`mix_feedback` is queued automatically after the first full mix of a revision and after every master, at most once per 2 minutes per song.
+
+**Request flow.** POST `/renders` resolves the plan from the current mix, computes the hash (canonical JSON: sorted keys, dB rounded to 0.01, frequencies and times to 0.1, file ids), and looks it up by `{ owner_id, settings_hash }`:
+- Ready with the current `dsp_version`: 200.
+- Queued or running: 202, same render.
+- Failed, or a stale version: re-queued in place.
+- Missing: the render document and the job are inserted in one transaction.
+
+The server reads `dsp_version` from `/v1/dsp/version` at start and every 5 minutes.
+
+**Range renders.** The audio service extends the range with a pre-roll of max(3 s, the delay feedback's time to decay 60 dB, the reverb tail), capped at 10 s. It adds a 1 s post-roll, snaps the start to a multiple of 4096 samples, and trims back to the exact range. Every framed stage uses a power-of-two hop. Whole-song values (input gain, noise profile, auto gains) always come from full-length inputs.
+
+**Atomic writes.** Outputs are written to `<key>.tmp-<random>` and renamed into place. The server allocates every output key (random) and registers the files with core `files` after success.
+
+### 6.9 Engineer feedback
+Facts sent to `ai.mix_advice(user_id, analysis, chain_settings)`:
+- per track: the analysis measurements, the auto actions and the stem `stage_report` with before and after numbers (noise floor, sibilance ratio, average and maximum gain reduction, true peak);
+- mix: the auto gains against targets, the duck reduction, bus gain reduction and correlation;
+- master: `master_result`, LRA and PLR.
+
+Problem codes: `noisy_room`, `input_clipped`, `recorded_too_quiet`, `harsh_sibilance`, `plosives`, `hum`, `muddy`, `harsh_upper_mids`, `vocal_buried`, `vocal_too_loud`, `mono_collapse` (doubler mono loss > 1.5 dB), `heavy_limiting` (> 6 dB), `target_unreachable`, `over_compressed` (PLR < 6 dB).
+
+The ai module writes the text in the artist's language. Mix validates every suggestion against the contract's control paths and bounds.
+
+## 7. Rules and edge cases
+
+1. Originals (takes, beats, their working files and analyses) are never written; every render writes new files.
+2. A render runs its stored `plan`. The current mix state never leaks into a queued job.
+3. Silence: LUFS is `null` with `silent: true`. Level matching, auto gain and the master gain search skip silent inputs. A fully silent mix fails the master with `render_failed`, detail "The mix is silent". No NaN or infinity ever reaches JSON or audio.
+4. A track whose take was deleted: renders answer 409 `take_missing` with the track ids. GET shows the track with `take_missing: true`.
+5. A take that isn't ingested yet (no working file): 409 `take_not_ready`.
+6. The song's beat changed: the mix uses the new beat and keeps the beat settings. Caches miss naturally, because the hash holds file ids.
+7. No confirmed BPM: the delay uses its millisecond time, and the ruler shows seconds.
+8. Clip trims are clamped to the take's duration. A trim under 100 ms is a 400.
+9. Concurrent edits: every mutation checks `If-Match`. A stale revision is 409 `revision_conflict` with the current revision.
+10. Two identical render requests at once: the unique hash index makes the second insert fail; it then loads and returns the first render.
+11. A newer preview for the same song supersedes a queued (not running) preview.
+12. Audio service down: retries, then `failed`, detail "The audio engine is unavailable. Try again in a minute." AI down: feedback shows facts only.
+13. Storage: quota is checked before queuing; eviction runs as in FR-MIX-22. Files are deleted only after their render documents are deleted; the sweep removes orphans.
+14. Mute applies to every render, including masters. Solo applies only to stem and mix renders.
+15. Auto gain values shown in the UI come from the last full mix render. Before one exists, the fader shows "Auto (after first mix)".
+16. A song longer than 10 minutes: 409 `mix_too_long` on render.
+17. Delay feedback is capped at 0.5 and delay time at 1 s, so the range pre-roll covers the tail.
+
+## 8. Security and limits
+
+- Every query filters by `owner_id`. Songs are loaded through `songs.get_song_for_owner`, takes through `recordings.get_take_for_owner`, and beats through `beats.get_beat_for_owner`. Every miss is 404.
+- Clients never set `owner_id`, `status`, `settings_hash`, `plan`, `dsp_version`, file ids or measurements.
+- Rate limits: 30 render requests per minute per user (cache hits included), 429 with rate-limit headers. 6 feedback regenerations per hour per song. At most 2 running render jobs per user; more stay queued. Worker concurrency `MIX_RENDER_CONCURRENCY` defaults to 2.
+- Bounds: 24 tracks; ranges 5–60 s; 10-minute mixes; a 64 KB plan; 30 feedback items; 20 auto actions per track; every parameter as in §6.1.
+- Audio service: shared-token auth on the internal network only. Storage keys match `^[a-z0-9/_-]+$` and resolve under the storage root (`invalid_key` otherwise). A DSP worker process handles one render at a time with a memory budget of 1.5 GB (10-minute stereo float32 buses).
+- Logs carry `render_id`, `kind`, `settings_hash`, timings and the error code, and never audio content or AI prompts and outputs. Client responses never carry storage keys or paths.
+
+## 9. Verification
+
+**Audio known-answer tests** (`cd audio && uv run pytest -q`, generated signals only):
+
+| Test | Proves |
+|---|---|
+| `tests/dsp/test_chain.py` | input stage −30 → −20 ±0.1 LUFS; high-pass 100 Hz cuts 50 Hz by ≥ 18 dB and keeps 1 kHz within 0.1 dB; `PeakFilter` +6 dB at 1 kHz gives +6 ±0.2; compressor −10 dBFS through −20 at 4:1 gives −17.5 ±0.5; explicit makeup; 50 Hz hum notches ≥ 20 dB down; bypass equals removal; short buffers use an explicit (channels, samples) layout |
+| `tests/dsp/test_denoise.py` | noise frames −10 dB or more, voice within 1.5 dB; fallback path below 0.5 s of quiet audio |
+| `tests/dsp/test_dynamic_band.py` | de-ess band ≥ 6 dB down with 300 Hz–3 kHz within 0.5 dB; transparent below threshold; plosive band ≥ 6 dB down; ducking 3 ±1 dB with recovery under 300 ms |
+| `tests/dsp/test_saturation.py` | mix 0 is the identity; unity small-signal gain; aliasing ≤ −70 dB; no DC |
+| `tests/dsp/test_double.py` | correlation 0.3–0.95; mono sum within 1.5 dB |
+| `tests/dsp/test_meters.py` | a faded fs/4 sine at 45° reads −3.01 dB sample peak and 0.0 ±0.1 dBTP; 997 Hz within 0.05 dB; silence gives LUFS null |
+| `tests/dsp/test_mix.py` | offsets across 44.1 and 48 kHz land within ±1 sample; auto gain hits the style offset ±0.5 LU; float overs survive in the mix work file; the delay time from BPM is exact |
+| `tests/dsp/test_master.py` | −14, −11 and −9 targets within ±0.5 LU and true peak ≤ ceiling; an unreachable target reports `target_reached: false` with finite numbers; the MP3's decoded true peak is ≤ −0.1 dBTP |
+| `tests/dsp/test_range.py` | range against full render ≤ −60 dB for every preset and role, including the doubler and denoise |
+| `tests/dsp/test_determinism.py` | rendering twice gives identical sha256 files for every format |
+| `tests/dsp/test_api.py` | every `/v1/dsp/*` endpoint: missing or wrong token 401, bad body 422, `input_not_found`, `invalid_key` (traversal), atomic output write, happy path |
+| `tests/dsp/perf/test_render_times.py` (`-m perf`) | a 3-minute mono stem ≤ 10 s; a 15 s stem preview ≤ 2 s; a full mix with 6 cached stems ≤ 10 s; a mix with 6 stems from scratch ≤ 45 s on 4 vCPU; a master ≤ 20 s; digital silence ≤ 1.5× the baseline time (no denormal slowdown) |
+
+Reference timings on one core (3-minute 48 kHz mono stem, all stages): 7.6 s in total, with noise reduction 2.1 s, oversampled saturation 2.0 s and the rest under 1 s each. A 3-minute stereo master takes 5–12 s.
+
+**Unit tests** (Vitest): `auto-engineer.test.ts` (every rule row at and either side of its thresholds); `resolve-plan.test.ts` (override beats macro beats auto beats preset; every macro step changes the plan); `settings-hash.test.ts` (key order and float noise don't change the hash, any parameter change does); client `level-match.test.ts` (attenuate the louder side; null means unmatched).
+
+**HTTP journeys** (`server/test/journeys/mix.test.ts`, with the fake audio service and fake AI at the process edge; each journey covers anonymous 401, owner, and another user 404):
+
+| Id | Journey |
+|---|---|
+| J-MIX-01 | Create the mix: 201 and Location; GET shows tracks per role and queued stems; 409 `mix_exists`; 409 `nothing_to_mix`; 409 `take_not_in_song` |
+| J-MIX-02 | Presets list: 200 with styles, track presets, macros and bounds |
+| J-MIX-03 | Edit a track and the mix with If-Match: 200 and revision + 1; stale → 409; missing → 428; out-of-range macro → 400 with `errors`; unknown track 404 |
+| J-MIX-04 | Add and remove tracks: 201; duplicate 409 `track_exists`; another user's take 404; 25th track 409 `track_limit`; DELETE 204 twice |
+| J-MIX-05 | Re-run auto: actions recorded with measurements; analysis pending → 409 `analysis_not_ready` |
+| J-MIX-06 | Stem preview: 202 → poll until ready → the same request is 200 (cache hit, same id); `invalid_range` 400; stem download |
+| J-MIX-07 | A/B pair: processed and bypass mix previews of the same range; both ready with `integrated_lufs` |
+| J-MIX-08 | Full mix with stage progress and reused stems → master WAV → MP3 export → download (attachment, 206 on Range, 409 `render_not_ready` before ready) |
+| J-MIX-09 | Audio service down: retries, then `failed` with `render_failed`; POST again re-queues the same render |
+| J-MIX-10 | The 31st render request in a minute → 429 with headers |
+| J-MIX-11 | Supersede: a second preview supersedes the queued first; a mix edit after queuing doesn't change the rendered plan |
+| J-MIX-12 | History and deletion: list masters; Keep; restore a snapshot; DELETE a render 204 twice; `delete_all_for_song`; `delete_all_for_user` |
+| J-MIX-13 | Take deleted: `remove_take_from_mix` drops the track; a stale restore → 409 `take_missing`; no 5xx |
+| J-MIX-14 | Feedback: auto-queued after a full mix; fake AI items stored; invalid suggestions dropped; over budget → facts only |
+| J-MIX-15 | Quota full: eviction runs, then 409 `storage_quota_exceeded` with nothing queued |
+
+**Browser journeys** (`e2e/mix.spec.ts`, real stack and audio service, seeded song, beat and two analysed takes):
+- **B-MIX-01**: open the mixer; auto values shown; switch the style to Trap; preview renders; A/B toggles with the level-match readout; render the full mix; master with Streaming; export WAV and MP3; the downloaded files have the expected duration and format. The same flow is repeated keyboard-only (Space, Enter, C, E).
+- **B-MIX-02**: FLAC, WAV 24-bit and MP3 renders play in Chromium, Firefox and WebKit.
+
+**Listening test** (a human, before release), on four real raw vocals (laptop mic in a reverberant room with a fan, cheap USB mic with sibilance, phone with plosives, a loud take that clips) over three beats (boom-bap at 90, trap at 140, drill at 142 BPM):
+- [ ] Noise is clearly lower, with no warbling or "underwater" sound.
+- [ ] Esses are softer with no lisp; pops are gone; breaths are quieter but natural.
+- [ ] No audible pumping on the vocal or the master.
+- [ ] Every word is intelligible over the beat on laptop speakers, earbuds and a phone speaker.
+- [ ] In a level-matched blind A/B, at least 4 of 5 listeners prefer "after" on at least 3 of the 4 vocals.
+- [ ] A −14 master sounds as loud as reference tracks in loudness-normalised playback; the −9 master doesn't distort.
+- [ ] Doubles stay solid in mono.
+- [ ] Preview and final sound identical.
+- [ ] Each preset sounds like its name.
+
+The objective checks on the same set: noise floor down ≥ 10 dB on the noisy vocals, sibilance ratio down ≥ 3 dB on the sibilant one, every master within ±0.5 LU and under its ceiling.
+
+## 10. Open questions
+
+1. **Listening-test material.** The listening test and the objective checks need four real raw vocals (with the singers' consent) and three beats you have the rights to. Can you provide them, kept outside git and pointed to by `LISTENING_SET_DIR`?
+2. **Embedded metadata.** Should exported files carry the artist name in their tags? That needs a read from profile; for now, exports carry only the song title.
