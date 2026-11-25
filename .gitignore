@@ -8,8 +8,11 @@ coverage/
 .env
 .env.*
 !.env.example
-.data/
-storage/
+.data/*
+/storage/
+!.data/storage/
+.data/storage/*
+!.data/storage/.gitkeep
 *.log
 .DS_Store
 __pycache__/
