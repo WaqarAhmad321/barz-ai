@@ -4,7 +4,9 @@ import type { Connection } from "mongoose";
 import type { MongoConfig } from "../config.js";
 
 const MIGRATIONS_DIR = fileURLToPath(new URL("../../migrations", import.meta.url));
-const LOCK_TTL_SECONDS = 300;
+// migrate-mongo builds its lock TTL index without awaiting it, so closing the connection right
+// after a run crashes on the dangling operation. Migrations run from one process per deploy.
+const LOCK_DISABLED_TTL = 0;
 
 function handles(connection: Connection, mongodb: MongoConfig) {
   migrateConfig.set({
@@ -12,7 +14,7 @@ function handles(connection: Connection, mongodb: MongoConfig) {
     migrationsDir: MIGRATIONS_DIR,
     changelogCollectionName: "changelog",
     lockCollectionName: "changelog_lock",
-    lockTtl: LOCK_TTL_SECONDS,
+    lockTtl: LOCK_DISABLED_TTL,
     migrationFileExtension: ".ts",
     useFileHash: false,
     moduleSystem: "esm",
