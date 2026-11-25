@@ -1,0 +1,222 @@
+# Client foundation (UI)
+
+## 1. Purpose and scope
+
+The client foundation is everything the studio web app's features stand on: the route map, the app shell and navigation, the auth guard, the API layer, TanStack Query conventions, toasts and error boundaries, theming, the studio integration contract, code splitting, accessibility and browser support. It owns `client/src/app/`, `client/src/shared/`, `client/index.html` and the client build config. It covers PRD §6 ("simple, creative and intuitive … a personal music studio") and the non-functional side of every module.
+
+Out of scope: each feature's own screens (their specs), the visual design system (`docs/design/app-ui.md`: tokens, fonts, components, look), the landing site (`docs/design/landing.md`).
+
+## 2. Requirements
+
+**FR-UI-01 Route map.** Every page of the app has one route, lazy-loaded, with a fixed access rule. (PRD §6)
+
+| Path | Page | Feature | Access |
+|---|---|---|---|
+| `/sign-in` | Sign in | auth | guest only |
+| `/sign-up` | Sign up | auth | guest only |
+| `/forgot-password` | Ask for a reset link | auth | guest only |
+| `/reset-password#token=` | Set a new password | auth | public |
+| `/verify-email` (`#token=`) | Check your email, or confirm the link | auth | public |
+| `/onboarding` | First-time artist profile | profile | signed in, verified, onboarding not completed |
+| `/` | Studio home | dashboard | app |
+| `/songs/:songId` | Redirects to `write` | songs | app |
+| `/songs/:songId/write` | Write tab | songs (studio) | app |
+| `/songs/:songId/record` | Record tab | recordings | app |
+| `/songs/:songId/mix` | Mix tab | mix | app |
+| `/songs/:songId/history` | History tab | songs | app |
+| `/songs/:songId/history/versions/:versionId` | Version view | songs | app |
+| `/songs/:songId/history/compare?from=&to=` | Compare | songs | app |
+| `/beats` | Beat library | beats | app |
+| `/beats/:beatId` | Beat detail | beats | app |
+| `/profile` | Artist profile | profile | app |
+| `/settings` | Redirects to `account` | client | app |
+| `/settings/account` | Email, change password, delete account | auth | app |
+| `/settings/sessions` | Signed-in devices, sign out others | auth | app |
+| `/settings/appearance` | Theme and keyboard preferences | client | app |
+| `*` | Not found | client | public |
+
+- "App" means signed in, email verified and onboarded (`profile.onboarding_completed` in `GET /me`).
+- Given any path in the table, when it is opened directly (deep link or reload), then it renders after the guard, with no flash of another page.
+- Given a path not in the table, then the not-found page shows with "Go to your studio" (signed in) or "Sign in" (signed out).
+
+**FR-UI-02 App shell and navigation.** One shell frames every app page so moving around feels like walking between rooms of one studio. (PRD §6)
+- Wide screens (≥ 1024 px): a left rail with Studio (home), Beats, and the avatar menu (Profile, Settings, theme switch, Sign out); New song at the top of the rail. Inside a song the rail collapses to icons so the editor gets the room; it expands on hover or focus and with a toggle.
+- Phones (< 768 px): a bottom bar with Studio, Beats, New song (centre), Profile. Inside a song the studio's own bottom tabs replace it (`docs/specs/songs.md` FR-SONG-22).
+- The current page is marked in the navigation with `aria-current="page"`.
+- Each page sets `document.title` ("Write · Dhoka · BARZ AI"), and after navigation focus moves to the page's `h1` and a polite live region announces the title.
+
+**FR-UI-03 Auth guard and redirects.** Routes send the artist to the right place for their account state, and back to where they were going. (PRD §6.1)
+- The guard reads the session from `GET /me` through the shared `sessionQuery` (a 401 resolves to "signed out", not an error). It needs two facts from `/me` (auth FR-AUTH-12): `email_verified` and `profile.onboarding_completed`.
+- Signed out on an app or onboarding route → `/sign-in?next=<path and query>`.
+- Signed in but unverified on an app or onboarding route → `/verify-email`.
+- Verified with onboarding not completed on an app route → `/onboarding`; completed on `/onboarding` → `/`.
+- Signed in on a guest-only route → `next` if valid, else `/`.
+- `next` is used only if it is a path on this origin: it starts with one `/`, not `//` or `/\`, and parses to the same origin; anything else becomes `/`.
+- Guard loaders `await queryClient.ensureQueryData(sessionQuery)` and `throw redirect(...)`; page loaders only `prefetchQuery` their main data (never throws), so code and data load together and pages draw their own states.
+- `/verify-email#token=` and `/reset-password#token=` read the token from the URL fragment (fragments never reach the server or its logs), then replace the URL without it, so it never stays in history.
+
+**FR-UI-04 Session lifecycle.** Ending a session, by sign-out, expiry or revocation, always lands on sign-in with the artist's work safe and nothing of theirs left in memory.
+- Given any API call answers 401 (other than `/auth/*` and the session probe), then once (concurrent 401s make one redirect) the client clears the query cache, toasts "Your session ended. Sign in again.", and navigates to `/sign-in?next=<current path>`; unsaved lyrics stay in the device copy and are recovered after sign-in (`docs/specs/songs.md` FR-SONG-07).
+- Given the artist signs out, then the client first flushes any studio save, then calls `DELETE /auth/sessions/current`, clears the query cache, removes this user's `barz:draft:*` device copies, and tells other tabs over `BroadcastChannel('barz:session')`, which go to sign-in too.
+- Given a different user signs in on the same device, then device copies of other user ids are removed.
+- Given the artist signs in, then the session query is set from the response and the client navigates to `next` or `/`.
+
+**FR-UI-05 API layer.** All HTTP goes through one axios instance and typed helpers; every response is parsed by its contract.
+- `shared/api/http.ts` exports one axios instance: `baseURL` from config, `withCredentials: true`, `timeout` 20 s (uploads pass `timeout: 0` with `onUploadProgress` and an `AbortSignal`), `Accept: application/json`.
+- Fetchers call `request(schema, config)`, which parses `response.data` with the contract's Zod schema and returns the typed value; components never import axios or build URLs.
+- Every failure becomes an `ApiError` with `kind` (`http`, `network`, `timeout`, `contract`, `cancelled`), `status`, `code`, `title`, `detail`, `field_errors` (from the problem's `errors`), `retry_after_seconds` (from `Retry-After`) and `problem` (the parsed problem, so a feature can read its extensions, such as `current` on `revision_conflict`). The problem body is parsed with `problemSchema` from `shared/src/contracts/common.ts`.
+- A response that fails its schema is a `contract` error: logged to the console in development, shown to the artist as "Something went wrong on our side".
+- Query functions pass TanStack's `signal` to axios, so leaving a page cancels its requests.
+- Streaming (the co-writer's Server-Sent Events) uses `shared/api/stream.ts`: `fetch` with `credentials: "include"`, an event parser, the same `ApiError` for non-2xx answers and the same 401 handling. It is the one exception to "only axios", because axios cannot stream in browsers.
+
+**FR-UI-06 TanStack Query conventions.** Server state lives only in TanStack Query, with keys and invalidation that every feature follows. (L-GLOBAL-21)
+- Defaults: queries `staleTime` 30 s, `gcTime` 5 min, `refetchOnWindowFocus` on, retry at most twice and only for `network`, `timeout` and 5xx errors (never 4xx), with exponential backoff; mutations `retry` 0.
+- Key roots are registered once in `shared/api/query-keys.ts` (`session`, `songs`, `dashboard`, `beats`, `takes`, `analysis`, `mix`, `ai`, `profile`, `jobs`). Each feature builds its own key factory on its root, and every key includes every input of its query function. A feature invalidates another feature's data by root only, never by guessing its key shape.
+- Each query is exported as `queryOptions(...)` from the feature's `api/`; hooks are thin wrappers; route loaders and prefetches use the same options.
+- `onSuccess` returns the `invalidateQueries` promise, so a mutation settles only after its lists are fresh.
+- Invalidation map: song create, copy, delete, archive, status, brief or beat change → `songs`, `dashboard`; draft save → set the draft cache to the confirmed draft, mark `dashboard` stale without refetch (`refetchType: "none"`); version save, rename, delete or restore → `songs`, `dashboard` (stale only); suggestion accept or reject → `ai`, `songs`, `dashboard` (stale only); take created, deleted or role changed → `takes`, `songs`, `dashboard`; render finished or deleted → `mix`, `songs`, `dashboard`; beat change or delete → `beats`, `songs`; profile change → `profile`, `session`; sign-in → set `session`; sign-out or 401 → `queryClient.clear()`.
+- Optimistic updates only for small reversible toggles (status, archive, take role), with rollback on error; never for drafts or for anything that creates a record.
+- Lists use `useInfiniteQuery` with `initialPageParam: null` and `getNextPageParam: (page) => page.next_cursor ?? undefined`; views keep showing old data while refetching.
+
+**FR-UI-07 Job progress.** Long work (ingest, analysis, renders) is followed through one shared helper.
+- `shared/api/jobs.ts` exports `jobQuery(job_id)` on `GET /jobs/{job_id}`, refetching every 1 s for the first 10 s, then every 3 s, then every 5 s after a minute, and stopping when the status is terminal; on success it invalidates the root the caller names.
+- Polling pauses while the tab is hidden and resumes on return.
+
+**FR-UI-08 Toasts and global errors.** Problems surface once, in plain words, where the artist can act on them.
+- One `<Toaster />` (sonner, through shadcn) at the root: bottom right on wide screens, top centre on phones, at most three visible; success 4 s, errors 8 s with an action where one exists (Retry, Undo).
+- `MutationCache.onError` toasts `error.detail` (or the kind's message) unless the mutation sets `meta: { errorsShownInline: true }` (forms with field errors, autosave).
+- `QueryCache.onError` toasts only when the query already had data ("Couldn't refresh your songs"); a first-load error is drawn inline by the view with Retry.
+- Kind messages: network "Can't reach BARZ AI. Check your connection."; timeout "That took too long. Try again."; 429 "Slow down a little, try again in N seconds."; 5xx and contract "Something went wrong on our side. Try again."
+- Raw server text other than `detail` is never shown; `detail` is written for artists by the server.
+
+**FR-UI-09 Error boundaries.** A crash in one part never blanks the studio.
+- The root route's `ErrorBoundary` shows a full-page "Something broke" with Reload and Go to your studio. The app shell's outlet has its own, so the navigation survives a page crash.
+- Each studio tab route has its own, so the header, tabs and autosave keep working if a tab crashes; side-panel panes and studio slots are wrapped in `react-error-boundary` with "This panel hit a problem" and Retry (reset with `QueryErrorResetBoundary`).
+- Boundaries reset when the route changes.
+- A failed lazy chunk after a deploy (`vite:preloadError`, or a dynamic import failing in a route) reloads the page once (a `sessionStorage` marker stops loops), then shows "BARZ AI was updated. Reload to get the new version."
+- Queries keep `throwOnError` off: a query with data never throws to a boundary.
+
+**FR-UI-10 Not found.** Unknown routes and unknown records both say so plainly with a way back.
+- Unknown route → the not-found page (FR-UI-01). A record the API answers 404 for (a song, beat or version) → the feature's own "isn't in your studio" state inside the shell, never the root boundary.
+
+**FR-UI-11 Theming.** Dark by default, light as an option, and System to follow the device.
+- The choice is stored per device in `localStorage` (`barz:theme`: `dark`, `light`, `system`; missing or unreadable means `dark`).
+- `/theme-init.js`, loaded as a blocking script in `<head>` (a file, not inline, so the CSP needs no `unsafe-inline` for scripts), sets the `dark` class and `color-scheme` on `<html>` before first paint. With System, it follows `prefers-color-scheme` and updates when the device switches.
+- Tailwind v4 uses `@custom-variant dark (&:where(.dark, .dark *))`; components use only the design tokens from `docs/design/app-ui.md`.
+- The theme is switched from the avatar menu and Settings → Appearance; `meta[name="theme-color"]` follows it.
+
+**FR-UI-12 Studio integration contract.** Features that live inside a song (studio shell, co-writer, lyric tools, recordings, mix, beats picker) work together without importing each other.
+- `shared/studio/studio-context.ts` defines `StudioContext` and `useStudio()` (throws outside a studio). The songs studio shell provides it with: `song_id`; `song` (detail); `draft` (live editor draft, read-only) and `deferred_draft` (`useDeferredValue` of it, for heavy analysis); `revision`; `save_state`; `flushDraft()` (resolves `{ revision }` once everything typed so far is saved, rejects with `ApiError` when it cannot be); `selection` (`{ section_id, bar_ids, texts } | null`) and `setSelection`; `adoptServerDraft({ draft, revision }, { label })` (merges a draft the server produced into the editor as one undo step); `insertIntoBar(bar_id, text, at)` (an ordinary, undoable, autosaved edit); `focusBar(bar_id)`; `openPanel(pane, options)` with pane `cowriter` or `flow`.
+- `shared/studio/slots.ts` defines the slot props, and `StudioSlotsProvider` passes the components, wired once in `client/src/app/router.tsx`: `CowriterPane` (ai), `FlowPane` (lyric-engine), `BarDecor` (lyric-engine: highlight layer and syllable count for one bar, props `{ section_id, bar_id }`), `BarTools` (ai, props `{ selection, onClose }`), `BeatPicker` (beats, props `{ value, onChange, onClose }`). Every slot is `React.lazy`, so its code loads when first shown.
+- The Record and Mix tabs are child routes of the studio layout, owned by recordings and mix, and read the same context.
+- A feature that changes the draft on the server (ai accept) must pass the result to `adoptServerDraft`; one that needs the lyrics as the artist sees them (recordings before a take) must `await flushDraft()` first.
+
+**FR-UI-13 Forms.** Every form behaves the same way.
+- react-hook-form with `zodResolver` on the shared contract schema and complete `defaultValues`; submit wired as `onSubmit={(event) => void form.handleSubmit(submit)(event)}`, and `submit` calls `mutate`.
+- Server `field_errors` map onto inputs through `shared/forms/apply-field-errors.ts` (`setError` per field; unknown fields become a form-level message); the first invalid field takes focus.
+- The submit button is disabled and shows progress while pending, so a double press sends once.
+- Every input has a label; errors are text linked with `aria-describedby`; required fields are marked in text, not only by colour.
+
+**FR-UI-14 Code splitting and performance.** The app opens fast on a mid-range phone and typing never lags.
+- Every route is `lazy`; studio tabs and slots load on demand; heavy libraries (wavesurfer.js, jsdiff) live only in the chunks that use them.
+- Focusing or hovering a song card prefetches the studio chunk and the song's detail and draft queries.
+- Budgets, gzip: the sign-in route's initial JavaScript ≤ 150 KB; any route chunk ≤ 250 KB; checked by `size-limit` in `pnpm check`.
+- Targets: home LCP ≤ 2.5 s on a mid phone over 4G; typing in a 400-bar song keeps INP ≤ 200 ms (analysis reads `deferred_draft`).
+
+**FR-UI-15 Accessibility baseline.** WCAG 2.2 AA across the app.
+- Landmarks (`header`, `nav`, `main`), one `h1` per page, a skip link to main content (in the studio, "Skip to editor").
+- Everything works by keyboard with a visible `:focus-visible` ring; dialogs (Radix through shadcn) have a title, trap focus, close on Esc and return focus.
+- Single-key shortcuts (`n`, `/`, `1`–`4`, `?`, …) fire only outside text fields and during no IME composition, and can be turned off in Settings → Appearance (WCAG 2.1.4). The `?` dialog lists every shortcut registered through `shared/shortcuts` (`useShortcut({ keys, scope, description, handler })`).
+- Colour is never the only signal; targets are at least 24 × 24 px (44 px on touch); motion follows `prefers-reduced-motion`.
+- Urdu-script lyric bars carry `lang="ur"` and `dir="rtl"`, so screen readers pronounce them.
+- Live regions: toasts, route titles, save problems; streaming AI text is announced by its feature.
+
+**FR-UI-16 Browser support.** Current Chrome and Edge (120+), Firefox (125+), Safari and iOS Safari (17+), Android Chrome; nothing older.
+- Vite builds to `es2022` with that browserslist. At start the app checks `Intl.Segmenter`, `BroadcastChannel`, `crypto.getRandomValues` and `structuredClone`; if any is missing, a full-page notice names the supported browsers instead of a broken app.
+- Recording and audio features check their own APIs (MediaRecorder, AudioWorklet) in their specs.
+
+**FR-UI-17 Offline and online.** The app says when it is offline and what is safe.
+- TanStack's `onlineManager` drives a slim banner: "You're offline. Lyrics you type are kept on this device." Coming back shows "Back online" and paused work resumes.
+
+**FR-UI-18 Configuration.** `shared/config.ts` parses `import.meta.env` once with Zod: `VITE_API_BASE_URL` (required; `/api/v1` in `.env.example`, the same-origin production path). A missing or invalid value shows a full-page configuration error, never a blank screen. Only `VITE_` public values exist in the bundle (L-GLOBAL-20).
+
+**FR-UI-19 Settings → Appearance.** The client's own settings pane: theme (Dark, Light, System) and single-key shortcuts on or off; both per device, applied at once.
+
+## 3. Screens and interactions
+
+Visual design is in `docs/design/app-ui.md`; this section is behaviour only.
+
+- **Shell.** Rail or bottom bar (FR-UI-02); the offline banner sits above the content; toasts float above everything; the shortcuts dialog opens on `?`.
+- **Not found.** Short message in the studio's voice ("This page isn't in the studio"), one primary way back.
+- **Root error.** "Something broke. Your saved lyrics are safe." Reload, Go to your studio.
+- **Unsupported browser.** Names the supported browsers; no app loads behind it.
+- **Appearance.** Three theme choices shown as previews; a shortcuts switch with one line explaining it.
+- **Every data view** handles loading (skeleton matching the final layout), empty (real next action), error (message with Retry) and success, and keeps stale data on screen while refetching.
+
+## 4. API
+
+The client foundation serves no endpoints. It calls `GET /me` (session, from the auth and profile contracts), `DELETE /auth/sessions/current` on sign-out, and `GET /jobs/{job_id}` (core) for job progress. Every other call belongs to a feature.
+
+## 5. Data
+
+No server collections. Device storage, each read and written inside `try`/`catch` so a blocked or full storage never breaks the app:
+
+| Key | Holds | Cleared |
+|---|---|---|
+| `barz:theme` | `dark`, `light` or `system` | never |
+| `barz:shortcuts` | single-key shortcuts on or off | never |
+| `barz:draft:<user_id>:<song_id>` | unsaved lyrics (songs, FR-SONG-07) | on confirmed save, sign-out, or another user signing in |
+| `barz:studio-panel` | side panel open state and pane (songs) | never |
+| `sessionStorage` `barz:chunk-reload` | one-reload marker for chunk errors | per tab |
+
+No tokens, emails or personal data beyond the artist's own unsaved lyrics are stored on the device.
+
+## 6. Jobs and integrations
+
+No jobs. External code is limited to the stack in `CLAUDE.md` plus sonner, react-error-boundary, jsdiff (songs and ai word diffs through `shared/lib/text-diff.ts`) and size-limit (dev). No analytics, trackers or third-party scripts load in the app.
+
+## 7. Rules and edge cases
+
+1. A guard redirect never loops: sign-in is guest-only, the app is app-only, onboarding is reachable only while `onboarding_completed` is false, and `/verify-email` is public.
+2. Several tabs: sign-out in one signs out all (BroadcastChannel); sign-in in one is picked up by the others on focus (session refetch).
+3. A 401 during a studio save keeps the device copy and redirects; after sign-in the studio recovers and saves it.
+4. Leaving a page cancels its in-flight queries; mutations already sent are not cancelled.
+5. A route chunk that fails to load reloads once, then shows the update message; it never loops.
+6. Single-key shortcuts ignore events with `isComposing` set, so an Urdu or other IME never triggers them mid-word.
+7. `localStorage` full or blocked (private mode): theme falls back to dark, device draft copies are skipped, and the studio says "Can't keep an offline copy on this device".
+8. The session query resolves 401 to `null`; any other error on the session probe shows the root error with Retry, never a sign-in redirect, so a server outage does not look like a sign-out.
+9. Cross-feature imports are refused by lint (`import/no-restricted-paths`): a feature may import `shared/` and itself only. The one allowed edge is `features/studio` → `features/songs` (one lane, one module). `app/` may import any feature.
+
+## 8. Security and limits
+
+- Auth is the HttpOnly session cookie only; JavaScript never sees a token (ADR 0003).
+- User content is rendered as text; `dangerouslySetInnerHTML` is a lint error.
+- External links use `rel="noopener noreferrer"`.
+- The app runs under a CSP with `script-src 'self'` (no inline scripts); Radix positions popovers with inline `style` attributes, so `style-src` must allow them (deploy).
+- Tokens from email links are removed from the URL on arrival (FR-UI-03).
+- Nothing is logged to a remote service from the client.
+
+## 9. Verification
+
+Browser journeys (`e2e/`, Playwright against the running stack with the AI stub), each named in `docs/verification/journeys.md`:
+- **J-UI-01 Guard, signed out.** Open `/songs/<id>/history?x=1` → sign-in with `next`; sign in → lands on that exact URL.
+- **J-UI-02 Guard, signed in.** Open `/sign-in` and `/sign-up` → `/`; open `/sign-in?next=/beats` → `/beats`.
+- **J-UI-03 Account states.** Unverified user → `/verify-email` from any app route; verified with onboarding not completed → `/onboarding`; after Finish, `/onboarding` → `/`; sign-up lands on `/verify-email` (auth signs the new account in).
+- **J-UI-04 Session ends.** Sign out everywhere from a second context; the first context's next action → toast and sign-in with `next`; sign in → back on the page; unsaved lyrics typed before are recovered.
+- **J-UI-05 Sign-out cleanup.** Sign out → other tab goes to sign-in; `localStorage` holds no `barz:draft:` key for the user; the back button shows no cached data.
+- **J-UI-06 Open redirect.** `/sign-in?next=//evil.example`, `?next=https://evil.example`, `?next=/\evil.example` → after sign-in lands on `/`.
+- **J-UI-07 Not found.** Unknown path → not-found page with the right way back, signed in and out; unknown song id → the in-shell "isn't in your studio" state.
+- **J-UI-08 Theme.** First visit is dark; switch to light, reload → light with no dark flash (the `<html>` class is set before the first paint); System follows an emulated `prefers-color-scheme`.
+- **J-UI-09 Server down.** Stop the API → each main page shows its retryable error, no blank screen; start it → Retry works.
+- **J-UI-10 Offline.** `context.setOffline(true)` → banner; back online → banner gone, "Back online".
+- **J-UI-11 Keyboard and axe.** Tab through shell, home, studio, beats, profile and settings: skip link works, focus visible, dialogs trap and return focus; axe reports no serious or critical issue on each page in both themes.
+- **J-UI-12 Phone.** At 375 × 812: bottom bar, studio bottom tabs, no horizontal scroll on any page.
+- **J-UI-13 Shortcuts toggle.** Turn off single-key shortcuts → `n` on home types into nothing and opens nothing; Ctrl/Cmd shortcuts still work.
+
+Unit tests (Vitest, jsdom): `toApiError` for problem, network, timeout, cancelled and contract cases; 401 single-flight; `safeNextPath`; guard decision function for every account state; retry predicate; key factories include every input; `apply-field-errors`; theme-init logic; error boundary fallback with a throwing child; chunk-reload marker; shortcut matcher with `isComposing`.
+
+Build checks in `pnpm check`: type check, lint (including `jsx-a11y` and the import boundaries), unit tests, `size-limit`.
+
+## 10. Open questions
+
+None. Decisions taken here, with reasons: React Router data mode with loaders (`ensureQueryData`) rather than middleware (stable, no future flag, and the guard reads the same cached session every page uses); theme stored per device (no server field, works before sign-in); single-key shortcuts can be turned off (WCAG 2.1.4); no remote client error logging (no third-party trackers, and the server already logs every failed API call).
