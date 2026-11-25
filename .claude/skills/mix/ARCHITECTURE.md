@@ -1,0 +1,80 @@
+# Mix: how it works
+
+The mix module is the studio engineer. A rapper records takes on whatever mic they have; this module cleans each vocal, sits it on the beat with doubles and ad-libs, masters the song to a streaming loudness, lets the artist hear before against after at equal loudness, and exports WAV or MP3 with plain notes on what was fixed. Requirements and numbers live in `docs/specs/mix.md`. This page explains the shape.
+
+## Who uses it
+
+The artist, in the mixer screen (`/songs/:song_id/mix`). Songs' history lists the masters. Auth and songs call its delete hooks; recordings calls `remove_take_from_mix`.
+
+## Signal flow
+
+```mermaid
+flowchart LR
+  T[Take] --> C[conform 48 kHz] --> V["vocal chain: input, hum, denoise, high-pass, plosive, breath, gate, EQ, compression, parallel, tone, de-ess, color, saturation, double, limiter"] --> S[(stem)]
+  S --> F[fader and pan] --> VB[vocal bus glue]
+  F -- sends --> R[reverb return] & D[delay return, ducked]
+  B[Beat] --> BC[conform, gain] --> DK[duck under main vocal]
+  VB --> SUM((mix sum)) 
+  R --> SUM
+  D --> SUM
+  DK --> SUM
+  SUM --> MW[(mix work file, float WAV)] --> M["master: subsonic, mono bass, tilt, glue, width, clipper, limiter search"] --> OUT[(WAV 24 / MP3 320)]
+```
+
+**Walk-through.** A take is resampled once, at full length, to the 48 kHz session rate. Its chain starts by bringing it to −20 LUFS, so every preset threshold means the same thing whatever the mic level. Noise reduction learns the room's noise from the take's own quiet frames, then high-pass, plosive and breath control clean up the low end and the gaps.
+
+Corrective EQ cuts mud, boxiness or harshness that analysis measured against the standard speech spectrum. Two compressors in series control peaks and then level, an optional parallel compressor adds punch, and the tone EQ shapes warmth, presence and air. The de-esser then turns down only the sibilant band. Oversampled saturation adds weight without aliasing, the doubler widens doubles, and a safety limiter holds the stem's peak.
+
+In the mix, each stem is placed at its take's recorded offset (plus nudge and trim), levelled automatically against the beat by loudness during the vocal's active parts, panned, and sent to a shared reverb and a tempo-synced delay. The delay ducks under the dry vocal so echoes land in the gaps. The beat can dip in its 1–5 kHz band while the main vocal is active, which makes room without losing the kick. The sum is written as float WAV, so nothing clips before mastering.
+
+The master runs tone, glue and width, then searches for the gain that hits the loudness target through a true-peak limiter. It stops at a peak-reduction bound instead of crushing the song, and says so when the target can't be reached cleanly.
+
+## How a render happens
+
+The client PATCHes settings, then POSTs a render request. The server resolves the full plan (`resolve_plan`), hashes it and looks it up. A ready render with that hash is returned at once. Otherwise the server stores the render with its plan and queues a job (core jobs, [ADR 0007](../../../docs/decisions/0007-mongodb-backed-job-queue.md)).
+
+The worker calls the audio service with storage keys and the plan. The service reads inputs from the shared volume ([ADR 0006](../../../docs/decisions/0006-local-disk-storage-on-a-shared-volume.md)), writes outputs atomically to the keys it was given, and returns measurements as JSON. The client polls `/renders/{id}` for status, progress and stage, then streams the files.
+
+Previews render a 5–60 s range. Extra pre-roll and post-roll, grid-aligned starts and absolute-time chunking make a preview the same audio as the final render. Compare pairs are a processed render and a bypass render, played together and switched with a 20 ms crossfade at matched loudness.
+
+## Data
+
+Two collections, `mixes` (one per song: tracks, macros, overrides, buses, master, feedback, revision) and `renders` (plan, hash, status, files, measurements). Fields and indexes are in [SCHEMA.md](SCHEMA.md), and the API shapes in [CONTRACTS.md](CONTRACTS.md); both are generated.
+
+## Connections
+
+It reads songs, takes, beats and analyses through their services, asks ai for the engineer notes, and uses core storage, files, jobs and the audio-service client. The full list, one edge per line, is in [INTERLINKING.md](INTERLINKING.md).
+
+## Key decisions
+
+- DSP uses pedalboard, noisereduce, pyloudnorm and soxr in the audio service; all rendering happens server-side ([ADR 0009](../../../docs/decisions/0009-dsp-with-pedalboard-pyloudnorm-and-librosa.md)).
+- The de-esser, plosive control, ducking and ducked echoes share one split-band dynamic helper (`dsp/dynamic_band.py`), because pedalboard has no sidechain or de-esser.
+- The auto engineer is a pure server function over stored analysis. Every automatic change is recorded with the measurement that caused it, and the artist can override anything.
+- Masters render full-length only. Stems and mixes preview by range.
+- The rest, with reasons, is in `SKILL.md` → Settled decisions.
+
+## Rules and limits
+
+- 24 tracks per mix, 10-minute songs, ranges of 5–60 s, 30 render requests per minute per user, at most 2 running renders per user.
+- Previews live 24 hours (40 per song); stems and mixes live 14 days after last use; the five newest masters and any marked Keep are kept.
+- A finished 3-minute song uses about 250 MB.
+- Reference speed: a 3-minute vocal stem renders in under 10 s on one core, and a master in under 20 s.
+- Traps that shaped these rules are in [LESSONS.md](LESSONS.md).
+
+## Tests
+
+- Audio: known-answer pytest on generated signals (levels, spectra, de-ess band energy, LUFS ±0.5 LU, true-peak ceilings, range-against-full nulls, determinism) and performance tests.
+- Server: unit tests for the auto engineer, plan resolution and hashing; HTTP journeys J-MIX-01..15 with fakes only at the audio-service and AI edges.
+- Browser: B-MIX-01 (enhance → mix → master → export, also keyboard-only) and B-MIX-02 (playback formats in three engines).
+- A human listening checklist on real recordings (spec §9).
+- Journeys in client order are in [FLOWS.md](FLOWS.md).
+
+## Where the code lives
+
+| Part | Path |
+|---|---|
+| API, services, jobs, presets, auto engineer, plan and hash | `server/src/modules/mix/` |
+| Mixer UI, compare player, export dialog, feedback panel | `client/src/features/mix/` |
+| Request and response contracts with parameter bounds | `shared/src/contracts/mix.ts` |
+| DSP: conform, chain stages, mix, master, meters, range, peaks, API | `audio/app/dsp/` |
+| Tests | `audio/tests/dsp/`, `server/test/journeys/mix.test.ts`, `e2e/mix.spec.ts` |

@@ -8,7 +8,7 @@ These apply to every module. The global rules in `~/.claude/rules/` (code style,
 - Every request and response shape is a Zod schema in `shared/src/contracts/<module>.ts`. The server parses with it, the client parses responses with it, and `docs/api/openapi.yaml` is generated from it. Never hand-write a shape twice.
 - IDs are 24-hex strings, checked by `contracts/common.ts → objectId` before any query; a malformed or unknown id is 404.
 - Timestamps are RFC 3339 UTC strings in JSON, BSON `Date` in Mongo.
-- Errors are RFC 9457 `application/problem+json` from the one error middleware: `type`, `title`, `status`, `detail`, plus `errors` (field → messages) for 400s and `code` (a stable machine string such as `email_not_verified`, `revision_conflict`, `ai_budget_exceeded`) where the client must branch.
+- Errors are RFC 9457 `application/problem+json` from the one error middleware: `type` (`urn:barz:problem:<code>`), `title`, `status`, `detail`, `code` (a stable machine string from the catalogue in `docs/specs/core.md`, on every problem) and `request_id`, plus `errors` (field → messages) for 400s. Some codes carry extra fields (a 409 `revision_conflict` carries `current`).
 - Lists use cursor pagination: `?limit=` (default 20, max 100) and `?cursor=`, answering `{ "items": [...], "next_cursor": "..." | null }`. Filters and sort fields are allowlisted per endpoint.
 - Create returns 201 with `Location`. PATCH is JSON Merge Patch. DELETE returns 204 and is idempotent.
 - Someone else's record answers 404, never 403.
@@ -18,7 +18,7 @@ These apply to every module. The global rules in `~/.claude/rules/` (code style,
 ## Server
 
 - Layers: `*.routes.ts` → `*.controller.ts` → `*.service.ts` → `*.repository.ts` (the only files importing Mongoose models) → `*.model.ts`. Responses go through DTO functions in `*.dto.ts`.
-- `createApp(deps)` takes its collaborators (`config`, `logger`, `storage`, `mailer`, `ai`, `audio`, `clock`), so tests pass fakes at the process edge and nothing reads globals.
+- `createApp(deps)` takes its collaborators (`config`, `logger`, `db`, `storage`, `mailer`, `ai`, `audio`, `clock`), so tests pass fakes at the process edge and nothing reads globals.
 - Services take the requester (`user_id`) first and scope every query by it. Repositories filter by `{ _id, owner_id }` in the same query.
 - Writes touching more than one document use a transaction. Counters use `$inc`. Arrays inside a document are bounded by the schema and the contract.
 - Config is parsed once in `config.ts`; nothing else reads `process.env`.
@@ -27,7 +27,8 @@ These apply to every module. The global rules in `~/.claude/rules/` (code style,
 
 ## Client
 
-- Feature folders: `client/src/features/<feature>/{api,components,hooks,routes}`. Features don't import each other; shared code lives in `client/src/shared/`.
+- Feature folders: `client/src/features/<feature>/{api,components,hooks,routes}`. Features don't import each other; shared code lives in `client/src/shared/`. One exception, enforced by lint: `features/studio` (the studio shell) may import `features/songs`, because one lane owns both.
+- Features refresh each other's data only by invalidating a query-key root registered in `client/src/shared/api/query-keys.ts`, never by importing another feature's keys.
 - Server state lives only in TanStack Query. Query keys come from a per-feature key factory.
 - One axios instance (`shared/api/http.ts`) with `withCredentials`, problem+json parsing and a 401 handler that sends the user to sign-in.
 - Forms: react-hook-form with `zodResolver` using the shared contract schemas. Server field errors map to inputs.
@@ -37,7 +38,7 @@ These apply to every module. The global rules in `~/.claude/rules/` (code style,
 
 ## Audio service
 
-- FastAPI with Pydantic models for every request and response; the server's `core/integrations/audio-service.ts` mirrors them with Zod.
+- FastAPI with Pydantic models (`extra=forbid`) for every request and response. The server's `core/integrations/audio-service.ts` is a generic transport (token, request id, deadline, per-call timeout); each calling module mirrors its own endpoints with Zod (`modules/analysis/audio-contracts.ts`, `modules/mix/dsp-client.ts`), checked against golden JSON responses from the audio tests.
 - Stateless and idempotent: same input keys and settings give the same output. Outputs are written to the output key the server provides.
 - Every endpoint is covered by pytest on generated audio with known answers (a click track at a known BPM, a tone at a known pitch, a signal at a known loudness).
 - `ruff` clean, type-annotated.

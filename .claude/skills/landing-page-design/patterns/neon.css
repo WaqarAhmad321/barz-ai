@@ -1,0 +1,82 @@
+/*
+ * Neon tube utilities. Stack: Tailwind CSS v4. Import after theme-tokens.css (it uses the
+ * `night:` variant defined there): @import "./neon.css";
+ *
+ * When: only if the product's world has lit signs (travel, nightlife, food, retail, events).
+ * Why: neon reads as light on dark and as a smudge on white, so it lights in dark mode only
+ * (`night:` variant). Each tube colour has one job (RULES N1 to N6).
+ *
+ * How it works: `tube-*` picks the gas colour by setting --tube; `neon-*` lights it.
+ *   Lettering: <h2 className="neon tube-cyan night:neon-text">Your turn. Where to?</h2>
+ *   Lines:     <svg className="tube-amber night:neon-glow"> ... </svg>   (filter on the <svg>: Safari ignores it on children)
+ *   Stamps:    <div className="tube-pink rounded-full border-2 border-[var(--tube)] night:neon-ring" />
+ *   Inputs:    <form className="tube-cyan border border-line night:neon-frame"> ... </form>
+ *
+ * Inside a dark island (scheme-dark over a photo) neon may stay lit in both modes; use the plain
+ * utility there instead of the night: one.
+ *
+ * Never on body copy, cards, buttons or photos. Nothing loops; one sign may flicker on once
+ * (see motion.ts).
+ */
+
+@theme {
+  --color-tube-cyan: #4fd6e8;
+  --color-tube-pink: #ff4fd8;
+  --color-tube-amber: #f5b53d;
+  --color-tube-white: #f2eee8;
+}
+
+@utility tube-cyan {
+  --tube: var(--color-tube-cyan);
+}
+
+@utility tube-pink {
+  --tube: var(--color-tube-pink);
+}
+
+@utility tube-amber {
+  --tube: var(--color-tube-amber);
+}
+
+@utility tube-white {
+  --tube: var(--color-tube-white);
+}
+
+/* Sign lettering: a lighter weight than headlines, like bent glass tube. */
+@utility neon {
+  font-family: var(--font-display), sans-serif;
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+}
+
+/* A near-white core with layered halos, like a motel sign. */
+@utility neon-text {
+  color: color-mix(in srgb, var(--tube) 14%, white);
+  text-shadow:
+    0 0 1px #fff,
+    0 0 6px var(--tube),
+    0 0 16px var(--tube),
+    0 0 36px color-mix(in srgb, var(--tube) 70%, transparent),
+    0 0 72px color-mix(in srgb, var(--tube) 45%, transparent);
+}
+
+/* Lines and outlines (roads, shields, icons). Apply to the <svg> element. */
+@utility neon-glow {
+  filter: drop-shadow(0 0 3px var(--tube)) drop-shadow(0 0 10px color-mix(in srgb, var(--tube) 55%, transparent));
+}
+
+/* A ring tube, for stamps and badges that are real objects. */
+@utility neon-ring {
+  box-shadow:
+    0 0 12px color-mix(in srgb, var(--tube) 70%, transparent),
+    inset 0 0 10px color-mix(in srgb, var(--tube) 45%, transparent);
+}
+
+/* A lit frame around one input, e.g. the main prompt box. */
+@utility neon-frame {
+  border-color: color-mix(in srgb, var(--tube) 45%, transparent);
+  box-shadow:
+    0 0 26px -6px color-mix(in srgb, var(--tube) 45%, transparent),
+    inset 0 0 18px -8px color-mix(in srgb, var(--tube) 35%, transparent);
+}

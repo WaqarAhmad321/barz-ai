@@ -1,0 +1,61 @@
+# Mix: flows
+
+Journeys in the order the client calls the API. Every journey also runs as anonymous (401) and as another user (404).
+
+## Open the mixer for the first time (J-MIX-01, J-MIX-02)
+
+1. `GET /api/v1/songs/{song_id}/mix` → 404 (no mix yet): the screen shows "Mix this song".
+2. `GET /api/v1/mix/presets` → 200: styles, track presets, macros, targets and bounds (cached for the session).
+3. `POST /api/v1/songs/{song_id}/mix` (optional `take_ids`) → 201 with `Location`; full stem renders are queued for every track.
+4. `GET /api/v1/songs/{song_id}/mix` → 200: tracks with resolved plans, auto actions, and "Auto (after first mix)" faders.
+
+## Enhance a vocal (J-MIX-03, J-MIX-06, J-MIX-07)
+
+1. The artist picks a track, a preset or macros: `PATCH /api/v1/songs/{song_id}/mix/tracks/{track_id}` with `If-Match` → 200 and a new revision (409 `revision_conflict`: refetch and reapply).
+2. Auto-preview after 700 ms idle: `POST /api/v1/songs/{song_id}/mix/renders` `{ kind: "mix", range, solo: [track_id], variant: "processed" }` and the same with `variant: "bypass"` → 202 (or 200 on a cache hit).
+3. `GET /api/v1/renders/{render_id}` (poll) until `ready` → stream both listen copies from `/files/{file_id}`; the compare player matches loudness from `measurements.integrated_lufs`.
+4. Optional, from the track menu: `POST .../renders { kind: "stem", track_id }` → poll → `GET /api/v1/renders/{render_id}/download` (FLAC 24-bit stem).
+
+## Re-run the auto engineer (J-MIX-05)
+
+1. `POST /api/v1/songs/{song_id}/mix/tracks/{track_id}/auto` with `If-Match` → 200 with new settings and actions (409 `analysis_not_ready` while analysis runs).
+2. The same preview steps as above.
+
+## Balance the mix (J-MIX-03, J-MIX-04, J-MIX-07, J-MIX-11)
+
+1. Fader, pan, mute, nudge and trim: `PATCH .../mix/tracks/{track_id}`. Beat duck, buses and style: `PATCH /api/v1/songs/{song_id}/mix`.
+2. Add or remove a take: `POST .../mix/tracks { take_id }` → 201; `DELETE .../mix/tracks/{track_id}` → 204.
+3. A preview of the whole mix: `POST .../renders { kind: "mix", range }` plus its bypass pair; a newer preview supersedes a queued older one.
+
+## Full mix and feedback (J-MIX-08, J-MIX-14)
+
+1. `POST .../renders { kind: "mix", range: null }` → 202; polling shows `stage` stems ("2 of 5"), then mix, with `progress`.
+2. On ready, `mix_feedback` is queued; `GET .../mix` shows `feedback.status` generating, then ready.
+3. Apply a suggestion: the PATCH it names, then a preview.
+4. Refresh the notes: `POST /api/v1/songs/{song_id}/mix/feedback` → 202.
+
+## Master and export (J-MIX-08)
+
+1. `PATCH .../mix { master: { target, ceiling_dbtp, ... } }` → 200.
+2. `POST .../renders { kind: "master", format: "wav24" }` → 202 → poll (stage master) → ready with `master_result`.
+3. Compare: the full mix render (A) against the master (B), loudness-matched.
+4. Export dialog: `POST .../renders { kind: "master", format: "mp3_320" }` when MP3 is chosen → poll (stage encode).
+5. `GET /api/v1/renders/{render_id}/download` → 200, or 206 with Range (409 `render_not_ready` before ready).
+
+## History and restore (J-MIX-12)
+
+1. `GET /api/v1/songs/{song_id}/mix/renders?kind=master` → newest first, with a cursor.
+2. Keep: `PATCH /api/v1/renders/{render_id} { keep: true }`. Delete: `DELETE /api/v1/renders/{render_id}` → 204.
+3. Restore: `POST /api/v1/songs/{song_id}/mix/restore { render_id }` with `If-Match` → 200, revision + 1.
+
+## Failure, limits and cleanup (J-MIX-09, J-MIX-10, J-MIX-13, J-MIX-15)
+
+1. Audio service down: polling shows `failed` with `render_failed` and a plain detail; Retry repeats the same `POST .../renders` and re-queues the same render.
+2. Too many requests: 429 `render_rate_limited` with rate-limit headers; the client backs off until the reset.
+3. Take deleted elsewhere: `GET .../mix` shows the track as "Take deleted"; render requests answer 409 `take_missing` until it's removed.
+4. Quota full: 409 `storage_quota_exceeded` after eviction, and the screen links to the master history to free space.
+
+## Browser journeys
+
+- **B-MIX-01**: open, auto values, Trap style, preview, A/B with the level-match readout, full mix, Streaming master, export WAV and MP3, downloads checked. The same flow is repeated keyboard-only.
+- **B-MIX-02**: FLAC, WAV 24-bit and MP3 renders play in Chromium, Firefox and WebKit.

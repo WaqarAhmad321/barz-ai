@@ -1,0 +1,61 @@
+---
+name: recordings
+description: BARZ AI takes. Browser recorder over the beat (AudioWorklet capture, count-in, click, device choice, meter), latency estimate and loopback calibration, upload of existing takes, roles, names, best take, pinned lyric version, synced playback, offset nudge, A/B listening and deletion. Use when editing the recordings server module, the recordings client feature or the recordings contract.
+paths:
+  - "server/src/modules/recordings/**"
+  - "client/src/features/recordings/**"
+  - "shared/src/contracts/recordings.ts"
+---
+
+# Recordings
+
+Records and keeps the artist's takes so each one sits on the beat where it was performed. Human overview: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour spec: `docs/specs/recordings.md`.
+
+## Invariants
+
+- One `AudioContext` per recording carries the beat, the count-in, the click and the capture; nothing timed uses `setTimeout`, media elements or `MediaRecorder`.
+- The context is created on a click, with `latencyHint: "interactive"` and no `sampleRate` option.
+- Capture runs in an `AudioWorklet` that reports the context frame of its first sample; `beat_anchor_ms` comes from frame numbers only.
+- `offset_ms = beat_anchor_ms − latency_ms + nudge_ms`, computed only by `recordings.take_offset_ms`; it is never stored.
+- `latency_ms` and `latency_source` are written once at creation and never recomputed.
+- In-app takes upload as 24-bit PCM mono WAV with an `Idempotency-Key`; replays return the same take.
+- Timed playback decodes the FLAC sync copies through the shared transport; AAC stream copies are previews only.
+- `getUserMedia` asks for echo cancellation, noise suppression and auto gain off; `getSettings()` is stored, and any setting left on is shown to the artist.
+- A take pins its lyrics through `songs.snapshot_version(user_id, song_id, "take")`; `lyric_scope` indexes refer to that pinned version.
+- One best take per song and role, set in a transaction and backed by a partial unique index.
+- After any create, delete or role change, `songs.set_song_milestones` gets the current `has_main_take`.
+- Device labels are never sent to the server; only `input_kind`.
+
+## Settled decisions
+
+| Decision | Reason |
+|---|---|
+| AudioWorklet PCM capture, not MediaRecorder | MediaRecorder has no timestamp on the audio context clock (Firefox lacks even `BlobEvent.timecode`) and records lossy audio |
+| 24-bit WAV upload | AGC is off, so levels can be low; 24 bits keep headroom for mixing; no encoder dependency |
+| Calibration in `localStorage`, value copied onto each take | Latency belongs to one browser on one machine; takes stay reproducible |
+| Estimate = base + 2 × output latency (else base + 20 ms), labelled | Output latency is reported, input latency is not; Bluetooth under-reports, so calibration is recommended |
+| Count-in and click pre-rendered into one buffer | Starts sample-locked with the beat; immune to timer throttling in background tabs |
+| Crash-safe chunks in IndexedDB | A crash or failed upload must not lose a performance |
+| Recorded takes keep their beat; uploads can change it | A recorded take was performed over that exact beat |
+
+## Read next
+
+| For | Read |
+|---|---|
+| How it works, for a human | [ARCHITECTURE.md](ARCHITECTURE.md) |
+| Edges to other modules | [INTERLINKING.md](INTERLINKING.md) |
+| Journeys and their tests | [FLOWS.md](FLOWS.md) |
+| Known traps | [LESSONS.md](LESSONS.md) |
+| Requirements and acceptance criteria | `docs/specs/recordings.md` |
+| Copies made at ingest, take analysis | `docs/specs/analysis.md` FR-ANA-01, FR-ANA-07 to FR-ANA-15 |
+| Upload and quota rules | `docs/specs/core.md` FR-CORE-09, FR-CORE-10 |
+| Generated contracts and schema | `CONTRACTS.md`, `SCHEMA.md` (`pnpm gen:docs`) |
+
+## Verify
+
+```bash
+pnpm --filter @barz/server test -- test/journeys/recordings.test.ts
+pnpm --filter @barz/client test -- src/features/recordings
+pnpm e2e -- record.spec.ts
+pnpm check
+```

@@ -23,6 +23,7 @@ Owner: Waqar Ahmad. It is his semester project and a portfolio piece: everything
 3. The module's `.claude/skills/<module>/SKILL.md`, then its `INTERLINKING.md` and `LESSONS.md`.
 4. The module's behaviour spec: `docs/specs/<module>.md` (requirements with acceptance criteria).
 5. `.claude/skills/_LESSONS.md`: rules learned across modules.
+6. For any screen: `docs/design/brand.md` and `docs/design/app-ui.md` (tokens, components, layouts).
 
 The code wins over any doc. When they disagree, fix the doc in the same change.
 
@@ -58,4 +59,4 @@ Claude through the official SDK. The default model is `claude-sonnet-5-5`; `AI_M
 
 ## Landing site
 
-`landing/` follows `.claude/skills/landing-page-design/` (Waqar's design kit). Its spec is `docs/design/landing.md`. It never imports from `client/`.
+`landing/` follows `.claude/skills/landing-page-design/` (Waqar's design kit). Its spec is `docs/design/landing.md`. It never imports from `client/`; from `@barz/shared` it uses only the lyric engine (the live demo) and the design tokens.

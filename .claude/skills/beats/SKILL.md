@@ -1,0 +1,58 @@
+---
+name: beats
+description: BARZ AI beat library. Upload and processing state, detected and confirmed BPM, "fix the one", key fixes, tags, filters, beat matching for a song (rules plus AI re-rank), archive and the in-use delete guard. Use when editing the beats server module, the beats client feature or the beats contract.
+paths:
+  - "server/src/modules/beats/**"
+  - "client/src/features/beats/**"
+  - "shared/src/contracts/beats.ts"
+---
+
+# Beats
+
+The artist's private beat library and the matching of beats to a song. How BPM, key, grid and sections are computed lives in analysis; this module stores the summaries, takes the artist's corrections and ranks beats. Human overview: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour spec: `docs/specs/beats.md`.
+
+## Invariants
+
+- Every query filters by `{ _id, owner_id }` in the same query; a foreign or unknown id is 404 (DELETE answers 204).
+- Uploads go through core `files.receive_upload(req, "beat")`: magic bytes decide the type, never the name or client MIME.
+- `bpm` and `key` (effective values) are recomputed in the same update as their detected or confirmed source, only through `beats.service.effective_values`.
+- Any change to `bpm_confirmed` or `downbeat_shift` increments `grid_revision` and calls `analysis.enqueue_beat_analysis`; the job reads hints at start.
+- `get_beat_for_owner` returns any state except `deleting`, archived included; callers that assign a beat check `status` and `archived_at` themselves.
+- Delete is guarded by takes and mixes only (409 `beat_in_use`); songs are unlinked with `songs.clear_beat_references`.
+- Delete sets `status: "deleting"` before counting usage, so no new take or song can attach mid-delete.
+- Timed playback (detail with click, recorder, synced takes) uses the sync FLAC, never the AAC stream copy.
+- Moods are `SONG_MOODS` (songs contract) and genres are `GENRES` (profile contract); beats has no vocabulary of its own.
+- Beats never imports analysis internals: it registers an adapter with `analysis.register_audio_subject("beat", adapter)`.
+
+## Settled decisions
+
+| Decision | Reason |
+|---|---|
+| Artist confirmation beats the detector (BPM, the one, key) | Octave and downbeat errors are inherent to tempo estimation; the grid drives every take's timing |
+| Match score = flow 30, tempo 15, mood 20, energy 10, genre 15, freshness 10 | Every component is explainable in one sentence; flow fit uses the artist's own delivered rate |
+| AI only re-ranks the top 20 by rules, on request (POST) | Bounded cost, GET stays safe and free |
+| Archive instead of delete when in use | Takes were performed over the beat; deleting it would orphan their timing |
+| Duplicates by SHA-256 per owner (409 `duplicate_beat`) | Retries and repeat drops don't fill the library |
+| `include_half_double` filter | A "70" and a "140" beat are often the same feel |
+
+## Read next
+
+| For | Read |
+|---|---|
+| How it works, for a human | [ARCHITECTURE.md](ARCHITECTURE.md) |
+| Edges to other modules | [INTERLINKING.md](INTERLINKING.md) |
+| Journeys and their tests | [FLOWS.md](FLOWS.md) |
+| Known traps | [LESSONS.md](LESSONS.md) |
+| Requirements and acceptance criteria | `docs/specs/beats.md` |
+| How BPM, key, grid and sections are computed | `docs/specs/analysis.md` FR-ANA-02 to FR-ANA-06 |
+| Upload, quota and file rules | `docs/specs/core.md` FR-CORE-09, FR-CORE-10 |
+| Generated contracts and schema | `CONTRACTS.md`, `SCHEMA.md` (`pnpm gen:docs`) |
+
+## Verify
+
+```bash
+pnpm --filter @barz/server test -- test/journeys/beats.test.ts
+pnpm --filter @barz/client test -- src/features/beats
+pnpm e2e -- beats.spec.ts
+pnpm check
+```
