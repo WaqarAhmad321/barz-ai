@@ -20,18 +20,18 @@ How they run, what is faked and how AI behaves without paid calls: [strategy.md]
 
 | Module | Spec | API journeys | Browser journeys |
 |---|---|---|---|
-| core | [core.md](../specs/core.md#verification) | `J-CORE-NN` | E2E-17 |
-| auth | [auth.md](../specs/auth.md#verification) | `J-AUTH-NN` | E2E-02, E2E-14 |
-| profile | [profile.md](../specs/profile.md#verification) | `J-PROF-NN` | E2E-03 |
-| songs | [songs.md](../specs/songs.md#verification) | `J-SONG-NN` | E2E-04 |
-| dashboard | [dashboard.md](../specs/dashboard.md#verification) | `J-DASH-NN` | E2E-05 |
-| client foundation | [client.md](../specs/client.md#verification) | none (browser only) | E2E-15, E2E-17 |
-| lyric engine | [lyric-engine.md](../specs/lyric-engine.md#verification) | unit tests | E2E-06 |
-| ai | [ai.md](../specs/ai.md#verification) | `J-AI-NN` | E2E-07, E2E-08 |
-| beats | [beats.md](../specs/beats.md#verification) | `J-BEAT-NN` | E2E-09 |
-| recordings | [recordings.md](../specs/recordings.md#verification) | `J-REC-NN` | E2E-10, E2E-11 |
-| analysis | [analysis.md](../specs/analysis.md#verification) | `J-ANA-NN` | E2E-12 |
-| mix | [mix.md](../specs/mix.md#verification) | `J-MIX-NN` | E2E-13 |
+| core | [core.md](../specs/core.md#9-verification) | `J-CORE-NN` | E2E-17 |
+| auth | [auth.md](../specs/auth.md#9-verification) | `J-AUTH-NN` | E2E-02, E2E-14 |
+| profile | [profile.md](../specs/profile.md#9-verification) | `J-PROF-NN` | E2E-03 |
+| songs | [songs.md](../specs/songs.md#9-verification) | `J-SONG-NN` | E2E-04 |
+| dashboard | [dashboard.md](../specs/dashboard.md#9-verification) | `J-DASH-NN` | E2E-05 |
+| client foundation | [client.md](../specs/client.md#9-verification) | none (browser only) | E2E-15, E2E-17 |
+| lyric engine | [lyric-engine.md](../specs/lyric-engine.md#9-verification) | unit tests | E2E-06 |
+| ai | [ai.md](../specs/ai.md#9-verification) | `J-AI-NN` | E2E-07, E2E-08 |
+| beats | [beats.md](../specs/beats.md#9-verification) | `J-BEAT-NN` | E2E-09 |
+| recordings | [recordings.md](../specs/recordings.md#9-verification) | `J-REC-NN` | E2E-10, E2E-11 |
+| analysis | [analysis.md](../specs/analysis.md#9-verification) | `J-ANA-NN` | E2E-12 |
+| mix | [mix.md](../specs/mix.md#9-verification) | `J-MIX-NN` | E2E-13 |
 | landing | [landing.md](../design/landing.md) | none | E2E-16 |
 | full product | PRD §6 and §10 | all | E2E-01 |
 
