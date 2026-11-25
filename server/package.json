@@ -3,10 +3,6 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "files": [
-    "dist",
-    "migrations"
-  ],
   "scripts": {
     "dev": "tsx watch --conditions=@barz/source --env-file-if-exists=../.env src/main.ts | pino-pretty",
     "build": "tsc -p tsconfig.build.json",
