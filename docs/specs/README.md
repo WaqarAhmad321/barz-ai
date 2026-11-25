@@ -37,9 +37,10 @@ Every spec uses these sections, in this order:
 
 ## Words used everywhere
 
-- **Bar**: one line of lyrics. **Section**: a named group of bars (intro, hook, verse, pre-hook, chorus, bridge, outro).
+- **Bar**: one line of lyrics. **Section**: a named group of bars (intro, hook, verse, pre-hook, chorus, bridge, outro, other).
 - **Draft**: the song's current lyrics. **Version**: a saved snapshot of the draft.
 - **Brief**: the song's theme, mood, tone, story and notes.
 - **Suggestion**: anything the AI proposes; it changes nothing until accepted.
 - **Take**: one recording of a vocal part. **Role**: main, double or ad-lib.
 - **Chain**: an ordered list of audio effects with settings. **Render**: a file produced by running a chain, a mix or a master.
+- **Stem**: one track's rendered audio (an enhanced vocal, the beat). **Preview**: a quick render of a selected range that matches the final render sample for sample. **Plan**: the full, resolved list of processing steps and settings a render runs, saved with the render.

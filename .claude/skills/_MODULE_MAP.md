@@ -24,7 +24,7 @@ Thirteen modules. Each row says what the module does, which folders it owns, whi
 
 | Module | Server | Client | Shared | Other |
 |---|---|---|---|---|
-| core | `server/src/core/`, `server/src/main.ts`, `server/src/app.ts`, `server/src/config.ts`, `server/migrations/` | — | `shared/src/contracts/common.ts` | `docker-compose.yml`, `deploy/`, `.github/` |
+| core | `server/src/core/`, `server/src/main.ts`, `server/src/app.ts`, `server/src/config.ts`, the migration runner, `server/test/support/`, `server/test/fakes/` | — | `shared/src/contracts/common.ts` | `docker-compose*.yml`, `deploy/`, `.github/` |
 | auth | `server/src/modules/auth/` | `client/src/features/auth/` | `shared/src/contracts/auth.ts` | |
 | profile | `server/src/modules/profile/` | `client/src/features/profile/` | `shared/src/contracts/profile.ts` | |
 | songs | `server/src/modules/songs/` | `client/src/features/songs/`, `client/src/features/studio/` (editor shell) | `shared/src/contracts/songs.ts` | |
@@ -38,7 +38,7 @@ Thirteen modules. Each row says what the module does, which folders it owns, whi
 | mix | `server/src/modules/mix/` | `client/src/features/mix/` | `shared/src/contracts/mix.ts` | `audio/app/dsp/` |
 | landing | — | — | — | `landing/` |
 
-The scaffold creates every folder above, registers every module's router in `server/src/app.ts`, every page route in `client/src/app/router.tsx`, every contract export in `shared/src/index.ts`, and the audio service shell (`audio/app/main.py`, `audio/app/core/`). After that, lanes touch only their own rows.
+The scaffold creates every folder above, registers every module's router in `server/src/app.ts`, every page route in `client/src/app/router.tsx`, every contract export in `shared/src/index.ts`, and the audio service shell (`audio/app/main.py`, `audio/app/core/`). After that, lanes touch only their own rows. Each lane adds its own migration files to `server/migrations/`, named `<timestamp>-<module>-<what>.cjs`; core owns the runner and its config.
 
 ## Collections
 
@@ -60,6 +60,8 @@ The scaffold creates every folder above, registers every module's router in `ser
 | `renders` | mix | rendered files: enhanced vocals, mix previews, masters, with settings hash and loudness |
 | `files` | core | every stored file: owner, kind, mime, bytes, duration, storage key |
 | `jobs` | core | background jobs: type, status, lease, attempts, error |
+| `rate_limits` | core | rate-limit counters (TTL) |
+| `changelog`, `changelog_lock` | core | migrate-mongo's applied migrations and its run lock |
 
 ## API paths
 
@@ -71,14 +73,30 @@ All under `/api/v1`. Exact request and response shapes are the Zod contracts in 
 | `/files/{file_id}` (owner-only streaming with Range) | core |
 | `/jobs/{job_id}` | core |
 | `/auth/*` | auth |
-| `/me`, `/me/profile`, `/me/avatar` | profile (`/me` account part: auth) |
+| `/me`, `/me/password`, `/me/deletion` | auth |
+| `/me/profile`, `/me/avatar` | profile |
 | `/songs`, `/songs/{song_id}`, `/songs/{song_id}/versions/*`, `/songs/{song_id}/history` | songs |
 | `/dashboard` | dashboard |
 | `/songs/{song_id}/chat`, `/songs/{song_id}/suggestions/*`, `/ai/usage`, `/ai/rhymes` | ai |
 | `/beats/*`, `/songs/{song_id}/beat-matches` | beats |
 | `/songs/{song_id}/takes/*`, `/takes/{take_id}` | recordings |
 | `/takes/{take_id}/analysis`, `/beats/{beat_id}/analysis`, `/takes/{take_id}/feedback` | analysis |
-| `/songs/{song_id}/mix/*`, `/renders/{render_id}` | mix |
+| `/songs/{song_id}/mix/*`, `/renders/{render_id}`, `/mix/presets` | mix |
+
+## Job types
+
+| Job type | Owner | Does |
+|---|---|---|
+| `ingest_audio` | analysis | decode an upload into a working file, a streaming copy and waveform peaks |
+| `analyze_beat`, `analyze_take` | analysis | run the audio analysis and store an `analyses` record |
+| `delivery_feedback` | ai | turn a take's analysis into plain feedback |
+| `render_chain`, `render_mix`, `render_master` | mix | render an enhanced stem, a mix, a master |
+| `mix_feedback` | ai (called by mix) | engineer-style notes on a mix |
+| `render_sweep` | mix | recurring clean-up of expired renders |
+| `purge_song` | songs | remove a deleted song's data across modules |
+| `send_email` | core | deliver one queued email with retries |
+| `cleanup_storage` | core | remove orphaned files and expired data |
+| `delete_account` | auth | run the account-deletion cascade, then remove the user's files |
 
 ## Audio service (internal)
 
