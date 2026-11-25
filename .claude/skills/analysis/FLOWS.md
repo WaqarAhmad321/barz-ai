@@ -1,0 +1,59 @@
+# Analysis: journeys in client call order
+
+HTTP journeys live in `server/test/journeys/analysis.test.ts`; browser journeys in `e2e/analysis.spec.ts`; audio service tests in `audio/tests/`.
+
+## J-ANA-01 Beat analysis lifecycle
+
+1. (beats) upload → ingest job → `analyze_beat` job.
+2. `GET /beats/{beat_id}/analysis` → `status`, `progress`, then `analysis` with tempo, grid, key, loudness, energy, sections; `outdated: false`.
+3. `POST /beats/{beat_id}/analysis` → 202 `job` (the active one when queued).
+
+## J-ANA-02 Take analysis with progress
+
+1. (recordings) take ready → `analyze_take` queued.
+2. `GET /jobs/{job_id}` → percent; `GET /takes/{take_id}/analysis` → stage `signal`, `align`, `delivery`.
+3. `GET /takes/{take_id}/analysis` → bars, words, pauses, breaths, summary, quality, pitch.
+
+## J-ANA-03 Waiting for the beat
+
+1. Take on a beat still analysing → stage `waiting_for_beat` → continues when the beat lands; a failed beat analysis → results without timing and a reason.
+
+## J-ANA-04 Alignment fallback
+
+1. Lyrics that don't match, no lyrics, or an ad-lib take → `alignment.method: "onset_fallback"` with the reason; bars are measures.
+
+## J-ANA-05 Stale results re-time
+
+1. (recordings) `PATCH /takes/{take_id}` `{ "nudge_ms": … }` → `stale_reasons: ["offset_changed"]`, delivery-only job.
+2. (beats) `PATCH /beats/{beat_id}` `{ "bpm_confirmed": … }` → beat re-analysed → every take on it re-times.
+3. `GET /takes/{take_id}/analysis` → fresh result, previous one shown dimmed meanwhile.
+
+## J-ANA-06 Compare two takes
+
+1. `GET /takes/{a}/analysis/comparison?with={b}` → basis `bars`, `measures` or `summary`, per-unit rows, guidance lines; 400 `different_songs`; 409 `analysis_not_ready`.
+
+## J-ANA-07 AI feedback
+
+1. `POST /takes/{take_id}/feedback` → 202 `job` (409 before analysis).
+2. `GET /jobs/{job_id}` until done.
+3. `GET /takes/{take_id}/feedback` → items linked to bars, or `failed` with `ai_budget_exceeded` / `ai_unavailable`.
+
+## J-ANA-08 Upload that contains the beat
+
+1. (recordings) upload with `timing_hint: "contains_beat"` → signal stage measures the offset → anchor applied when confidence ≥ 0.8 → alignment and delivery use it.
+
+## J-ANA-09 Deletion mid-job
+
+1. Delete the take while analysing → job ends `cancelled`, data file removed; song and account deletion remove analyses.
+
+## J-ANA-10 Audio service failures
+
+1. Fake service answers 503 busy (deferred, no attempt used), 504 and connection refused (retried, then a clear failure code), 422 (permanent); the client never sees a 5xx.
+
+## J-ANA-11 Browser: the delivery map
+
+Continues J-REC-11: open the take's analysis → arrow keys select bars → Enter opens the drawer → Play bar starts one beat early → List view shows the same classes → a card's Limits opens → Get feedback → an item selects its bar.
+
+## J-ANA-12 Browser: comparison
+
+Pick two takes → compare page → guidance lines → Play bar 3 from A, then from B.

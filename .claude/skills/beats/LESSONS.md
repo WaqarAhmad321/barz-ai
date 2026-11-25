@@ -1,0 +1,10 @@
+# Beats: lessons
+
+- **L-BEAT-01** Never treat a detected BPM as the truth: keep the half and double candidates, ask for confirmation when confidence is low, and offer the `include_half_double` filter. *Prevents:* a half-time trap beat filed as 70 BPM, missing from a 140 filter, with every take timed on a grid twice too coarse. *Test:* J-BEAT-04, J-BEAT-06
+- **L-BEAT-02** Decide the file type from magic bytes through core's upload, never from the extension or the browser's MIME type. *Prevents:* renamed non-audio files reaching ffmpeg, and real `.m4a` files rejected because the browser said `video/mp4`. *Test:* J-BEAT-02
+- **L-BEAT-03** A file that passes the sniff can still fail to decode (video-only MP4, truncated FLAC, broken MP3 frames): ingest marks it `failed` with a permanent code and Retry is refused. *Prevents:* endless retry loops on a file that will never decode, and beats stuck in `processing`. *Test:* J-BEAT-03
+- **L-BEAT-04** Anything timed plays the lossless sync copy; the AAC stream copy is for previews only. *Prevents:* a 21 ms shift (1024 priming samples from ffmpeg's AAC encoder) in browsers that don't trim priming, which moves the click off the beat and every take with it. *Test:* J-REC-14
+- **L-BEAT-05** Changing `bpm_confirmed` or `downbeat_shift` increments `grid_revision` and queues beat analysis, which re-times the beat's takes. *Prevents:* take analyses still judging timing against the old, wrong grid. *Test:* J-BEAT-04, J-ANA-05
+- **L-BEAT-06** Effective `bpm` and `key` are written in the same update as their source, by one function. *Prevents:* the library filtering and sorting on a stale BPM after a confirmation. *Test:* J-BEAT-04
+- **L-BEAT-07** Delete marks the beat `deleting` before counting usage. *Prevents:* a take created during the delete pointing at a beat that is then removed. *Test:* J-BEAT-08
+- **L-BEAT-08** Text search always includes the owner equality, which the compound text index needs as its prefix. *Prevents:* a `$text` query failing to plan, or scanning every artist's beats. *Test:* J-BEAT-06

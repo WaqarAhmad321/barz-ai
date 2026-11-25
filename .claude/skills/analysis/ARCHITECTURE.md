@@ -1,0 +1,63 @@
+# Analysis: how it works
+
+## What it is and who uses it
+
+Analysis listens to the artist's beats and takes and reports what it hears: for a beat, its tempo (with the half and double readings), grid, key, loudness, energy and sections; for a take, how clean the recording is, where every lyric word landed against the beat, which bars rushed or dragged, where the artist paused and breathed, how many syllables they delivered against what they wrote, which words were hard to hear, the notes of sung parts and how tight the doubles are. The artist sees a delivery map and metric cards, compares takes bar by bar, and can ask the AI to turn the numbers into plain advice. Mix reads the same results to set its automatic settings. Every metric states what it measures and where it fails; none of them judges the art.
+
+## The picture
+
+```mermaid
+flowchart LR
+  BE[beats / recordings] -->|enqueue_ingest, enqueue_*_analysis| AN[analysis module, server]
+  AN -->|jobs: ingest_audio, analyze_beat, analyze_take| Q[(core jobs)]
+  Q --> AN
+  AN -->|POST /v1/ingest, /v1/analyze/*  X-Audio-Token| AS[audio service, FastAPI]
+  AS <-->|keys only| ST[(shared storage volume)]
+  AN -->|adapter callbacks| BE
+  AN -->|digest| AI[ai: delivery_feedback]
+  AN --> DB[(analyses)]
+  MX[mix] -->|get_latest_analysis| AN
+  UI[client: delivery map, cards, compare] -->|/takes/:id/analysis| AN
+```
+
+## Walk-through
+
+1. **Ingest.** After an upload, a job asks the audio service to decode the file once: a lossless processing copy for all analysis and mixing, a lossless sync copy for timed playback in the browser, a small AAC copy for previews, and waveform peaks. The service reads and writes only the storage keys the server gives it.
+2. **Beat analysis.** The service finds the tempo and its octave rivals, tracks beats, fits a straight-line grid when the beat is at constant tempo (as DAW beats are), picks the downbeat, matches the harmony to key profiles, measures loudness and energy, and segments the beat into repeating sections. The artist's corrections (tempo, "the one") feed back as hints.
+3. **Take analysis, signal stage.** Loudness and peaks, clipping, noise floor, hum, plosives, sibilance, room decay, bandwidth, beat bleed; vocal activity; onsets and syllable nuclei with their vowel onsets; breaths; pitch of sustained sung parts.
+4. **Alignment stage.** The pinned lyrics become phonemes through the lyric engine. A multilingual phoneme model turns the vocal into per-frame probabilities, and our own Viterbi search finds the best path through the lyrics, allowing skipped bars, repeated sections, ad-libs and optional words. Each word gets a span and a confidence. If too little aligns, analysis falls back to timing from the sound alone.
+5. **Delivery stage.** Pure maths on the earlier results and the beat grid: each word's vowel onset is compared with the nearest straight or triplet grid line; the take's pocket and tightness, each bar's class, pauses, breath plan, syllable counts, clarity flags and double sync follow. Changing the nudge or the grid re-runs only this stage.
+6. **Showing it.** The delivery map places performed bars on the beat timeline coloured by timing, with words marked by clarity; cards carry the catalogue's "what this measures" and "limits" text. Comparison lines up two takes bar by bar.
+7. **Feedback.** On request, a compact digest of the numbers goes to the AI, which writes guidance linked to bars; analysis stores it with the analysis it describes.
+
+## Data
+
+`analyses`: one document per run of a beat or take, with status and stage, analyser version, models, inputs, results and feedback; large arrays (contours, curves) in a JSON data file. The 3 newest ready runs per subject are kept. Fields: `SCHEMA.md` and `docs/specs/analysis.md` §5.
+
+## Connections
+
+[INTERLINKING.md](INTERLINKING.md) lists every edge. Beats and recordings are subjects through adapters; songs gives the pinned lyrics; the lyric engine gives written syllables and phonemes; core runs jobs and stores files; ai writes feedback; mix reads results.
+
+## Key decisions
+
+- A licence-clean aligner (Apache-2.0 phoneme model) by default; the non-commercial MMS model is the owner's call.
+- Our own path search instead of a stock forced aligner, because rappers drop bars, repeat hooks and ad-lib.
+- Word timing from vowel onsets, not aligner boundaries, because listeners hear rhythm at the vowel and CTC boundaries are imprecise.
+- Bars judged against the artist's pocket and the subdivision they fit, so a laid-back or triplet flow is not called late.
+- The audio service is stateless and token-guarded, with one heavy call per worker and models loaded once. Its platform rules are in `docs/specs/analysis.md` §6, "Audio service platform".
+
+## Rules and limits
+
+Inputs up to 10 minutes; 30 re-runs and 10 feedback requests an hour; one active job per subject; per-call timeouts and a deadline header. Thresholds and edge cases: `docs/specs/analysis.md` §7.
+
+## Tests
+
+Audio service pytest on generated audio with known answers (click tracks, half-time patterns, chord progressions, calibrated loudness, synthetic vocals with planted offsets, tones), a bench suite for speed and memory, a real-take evaluation set; HTTP journeys J-ANA-01 to J-ANA-10; browser journeys J-ANA-11 and J-ANA-12. Journeys in order: [FLOWS.md](FLOWS.md).
+
+## Where the code lives
+
+- Server: `server/src/modules/analysis/` (routes, controller, service, repository, model, dto, `jobs/`, `subjects.ts`, `audio-contracts.ts` Zod mirrors, `lyric-tokens.ts`, `digest.ts`, `comparison.ts`).
+- Client: `client/src/features/analysis/` (delivery map, drawer, cards and catalogue text, comparison, feedback panel).
+- Audio service: `audio/app/main.py`, `audio/app/core/`, `audio/app/analysis/` (`ingest/`, `beat/`, `take/`, `align/`, `delivery/`); tests `audio/tests/`; evaluation `audio/eval/`.
+- Contract: `shared/src/contracts/analysis.ts`.
+- Decisions: `docs/decisions/0001-mern-in-typescript-with-a-python-audio-service.md`, `0006-local-disk-storage-on-a-shared-volume.md`, `0007-mongodb-backed-job-queue.md`, `0009-dsp-with-pedalboard-pyloudnorm-and-librosa.md`.

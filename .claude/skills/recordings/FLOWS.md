@@ -1,0 +1,69 @@
+# Recordings: journeys in client call order
+
+HTTP journeys live in `server/test/journeys/recordings.test.ts`; browser journeys in `e2e/record.spec.ts`.
+
+## J-REC-01 Record and save a take
+
+1. (Client) record screen: permission, device, meter, headphone reminder, latency status.
+2. (Client) Record → count-in → capture in the worklet → Stop → review over the beat.
+3. `POST /songs/{song_id}/takes` (WAV, `metadata`, `Idempotency-Key`) → 201, take `processing`, `job`.
+4. `GET /jobs/{job_id}` until ingest succeeds.
+5. `GET /takes/{take_id}` → `ready`, file ids, `offset_ms`.
+6. `GET /takes/{take_id}/analysis` → progress, then results (analysis).
+
+## J-REC-02 Retry after a lost response
+
+1. `POST /songs/{song_id}/takes` with key K → network drops.
+2. Same request with K → 201 with the same take; no duplicate.
+
+## J-REC-03 Upload rejections
+
+1. `POST /songs/{song_id}/takes` with no file, bad metadata, a disguised file, oversize, over quota, the 301st take, past the hourly limit → 400, 400, 415, 413, 413, 409 `take_limit`, 429.
+
+## J-REC-04 Upload an existing take
+
+1. `POST /songs/{song_id}/takes` with `source: "uploaded"` and a `timing_hint` → 201.
+2. Ingest and the signal stage run; for `contains_beat`, the measured offset becomes `beat_anchor_ms` when confident.
+
+## J-REC-05 Browse a song's takes
+
+1. `GET /songs/{song_id}/takes?role=main&sort=created_at&order=desc` → items with analysis summaries, `next_cursor`.
+
+## J-REC-06 Edit, mark best, nudge
+
+1. `PATCH /takes/{take_id}` `{ name, role, notes }` → 200.
+2. `PATCH /takes/{take_id}` `{ "is_best": true }` → the previous best of that role is unset.
+3. (Client) nudge by ear during playback.
+4. `PATCH /takes/{take_id}` `{ "nudge_ms": -38 }` → `offset_ms` moves; delivery re-time queued.
+
+## J-REC-07 Lyrics changed during recording
+
+1. `POST /songs/{song_id}/takes` with an old `draft_revision` → 201 with `lyrics_changed_during_recording: true`.
+
+## J-REC-08 Delete a take
+
+1. `DELETE /takes/{take_id}` → 409 `take_in_mix` when a mix uses it; else 204, milestone recomputed.
+
+## J-REC-09 Retry processing
+
+1. `POST /takes/{take_id}/processing` → 202 for `ingest_failed`; 409 `not_retryable` otherwise.
+
+## J-REC-10 Song and account deletion
+
+1. songs purge → `recordings.delete_all_for_song`; auth → `recordings.delete_all_for_user`; takes, files and analyses gone.
+
+## J-REC-11 Browser: record → analyse
+
+Sign in → song with a ready 90 BPM beat → Record tab → fake mic → count-in → 8 measures → Keep → take ready → analysis map shows bars within 15 ms of the planted positions.
+
+## J-REC-12 Browser: calibration
+
+Loopback fake with a known delay → result equals it ± 1 ms → Save → next take has `latency_source: "calibrated"`.
+
+## J-REC-13 Browser: crash recovery
+
+Record → reload mid-take → recovery banner → Save → one take uploaded.
+
+## J-REC-14 Browser: sync copies
+
+Each engine decodes a 16-bit FLAC sync copy and plays take and beat with at most one render quantum of offset error.
