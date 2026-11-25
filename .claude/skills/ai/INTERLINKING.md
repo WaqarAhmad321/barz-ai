@@ -1,0 +1,25 @@
+# AI: interlinking
+
+- ai → auth: `require_verified_user` on every ai route; unverified answers 403 `email_not_verified`.
+- ai → songs: `get_song_for_owner(user_id, song_id)` gates every song-scoped route (404 for others) and supplies title, status, brief and `beat_id`.
+- ai → songs: `get_draft(user_id, song_id)` for the context block, tool targets, staleness checks and `is_stale` on reads.
+- ai → songs: `apply_suggestion(user_id, song_id, change, expected_revision, session)` on accept, inside the ai transaction that also sets the suggestion's status; `change` is the union in spec §7.7; songs raises `revision_conflict`, `draft_target_changed` and `draft_limit_reached` (passed through as 409s) and takes the `ai_accept` version itself.
+- ai → songs: the `update_brief` change kind for accepting a `concept` suggestion (songs' union must include it).
+- ai → profile: `get_profile(user_id)` for artist name, languages and genres in prompts.
+- ai → beats: `get_beat_for_owner(user_id, beat_id)` for the song's beat BPM, key and tags in the context and flow feedback.
+- ai → lyric engine: the server `engine` from app deps (`analyzeLyrics`, `rhymeContract`, `checkRhymes`, `findRhymes`, `languageMix`); `ENGINE_VERSION` stored on suggestions and rhyme responses.
+- ai → core: `create_ai_client(config)` (SDK client or stub, `available: false` without a key) and `to_ai_error(err)`, wrapped by ai's own adapter `claude.ts`; the job queue (`ai_chat_summary`, `delivery_feedback`, both listed in `JobType`), the rate limiter (Mongo store), `clock`, `logger`, config (`AI_MODEL`, `AI_DAILY_BUDGET_USD`, `AI_MONTHLY_BUDGET_USD`).
+- beats → ai: `rank_beats(user_id, song, beats)` with at most 20 beats and 32 bars of lyrics, for `POST /songs/{song_id}/beat-matches/ai-rank`; on any ai error beats keeps its rules list and answers 503 `ai_unavailable` or 429 `ai_budget_exceeded`.
+- analysis → ai: enqueues job `delivery_feedback` `{ analysis_id }`; ai's handler calls `analysis.build_feedback_digest(user_id, analysis_id)`, then `delivery_feedback(user_id, analysis, lyrics)`, then `analysis.save_feedback(user_id, analysis_id, result)`; only `AiUnavailableError` is retried.
+- mix → ai: mix's `mix_feedback` job calls `mix_advice(user_id, analysis, chain_settings)` (one call, 60 s deadline, retry only on `AiUnavailableError`); mix validates effects and parameters against its chain schema and stores `ai_notes: "unavailable"` on any other error.
+- songs → ai: `list_suggestions_for_song(user_id, song_id, { before, limit })`, songs' history-source contract: decided suggestions by `(decided_at desc, id desc)`, index `{ owner_id, song_id, decided_at: -1, _id: -1 }`.
+- songs → ai: `delete_all_for_song(user_id, song_id, session?)` when a song is deleted; stops a running reply.
+- dashboard → ai: `count_kept_suggestions_for_user(user_id)` and `list_recent_kept_suggestions_for_user(user_id, { limit })`, index `{ owner_id, status, decided_at: -1, _id: -1 }`.
+- auth → ai: `delete_all_for_user(user_id, session?)` on account deletion; removes messages, suggestions and usage rows.
+- core app wiring: services are constructed in `createApp` with explicit collaborators, so the ai ↔ beats two-way edge is injection, not an import cycle.
+- core deploy: Caddy flushes `/api/v1/songs/*/chat/*` without buffering and no compression is applied to `text/event-stream`.
+- client foundation → cowriter: the studio slots in `client/src/shared/studio/slots.ts`, `CowriterPane` and `BarTools` (`{ selection, onClose }`), wired by the router's `StudioSlotsProvider`; `useStudio().openPanel("cowriter")`; shortcuts through `shared/shortcuts`; the SSE reader is `shared/api/stream.ts`. No feature imports another.
+- client cowriter → studio draft: after accept, hands the returned draft and revision to the studio, which adopts it into the editor as one undoable step (songs FR rule).
+- client lyric-tools → ai: "More with AI" in the rhyme finder calls `POST /ai/rhymes` through the shared HTTP client and `shared/src/contracts/ai.ts`; "Ask the co-writer about this flow" opens the `CowriterPane` with a `flow_feedback` request.
+- shared contracts: `shared/src/contracts/ai.ts` holds request, response and SSE event schemas; `SuggestionDto` is reused by songs' history response.
+- External: Anthropic Messages API, only through the client core builds; `metadata.user_id` is a salted hash.
