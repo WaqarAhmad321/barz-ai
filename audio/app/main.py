@@ -4,11 +4,13 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, FastAPI
 from pydantic import BaseModel
 
+from app.analysis.routes import router as analysis_router
 from app.core.auth import get_settings, require_service_token
 from app.core.errors import register_exception_handlers
 from app.core.logging import AccessLogMiddleware, configure_logging
 from app.core.request_id import RequestIdMiddleware
 from app.core.settings import Settings
+from app.dsp.routes import router as dsp_router
 
 
 class HealthResponse(BaseModel):
@@ -43,5 +45,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         writable = storage.is_dir() and os.access(storage, os.W_OK)
         return ServiceHealthResponse(status="ok", storage_writable=writable)
 
+    v1.include_router(analysis_router)
+    v1.include_router(dsp_router)
     app.include_router(v1)
     return app
