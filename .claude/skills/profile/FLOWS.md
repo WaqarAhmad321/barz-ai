@@ -1,0 +1,34 @@
+# Profile: journeys
+
+Each flow lists the calls in the order the client makes them, and the journey test that proves it.
+
+## Onboarding (J-PROF-01)
+
+1. After verifying, `GET /me` shows `profile.artist_name: null`; the guard opens `/onboarding`.
+2. Steps 1–3 keep answers in `sessionStorage`. Picking a picture calls `PUT /me/avatar` at once → 200 with `avatar_url`.
+3. Finish sends one `PATCH /me/profile` with `artist_name`, `languages`, `genres`, custom entries and `bio` → 200.
+4. The client invalidates `profile` and `session`; `GET /me` shows the name; the guard opens the studio home.
+
+## Edit the profile (J-PROF-02)
+
+1. `/profile` loads `GET /me/profile` → 200.
+2. Save sends only the changed fields with `PATCH /me/profile` → 200 with the saved profile, or 400 with `errors` mapped to inputs.
+3. A reload shows the saved values.
+
+## Set, replace and remove the picture (J-PROF-03)
+
+1. `PUT /me/avatar` (multipart `file`) → 200 with a new `avatar_url`; the old picture's URL now answers 404.
+2. Errors: 413 `file_too_large` or `quota_exceeded`, 415 `unsupported_image_format`, 400 `image_too_small` or `image_unreadable`, 429.
+3. `DELETE /me/avatar` → 204; the shell falls back to initials.
+
+## Two artists (J-PROF-04)
+
+1. Artist B's `GET /me/profile` shows only B's data; B's request for A's picture file → 404.
+
+## The co-writer reads the profile (J-PROF-05)
+
+1. An AI action calls `get_profile(user_id)` and uses the languages in order and the genres; defaults when nothing is saved.
+
+## Account deletion (J-AUTH-09)
+
+1. The `delete_account` job calls `delete_all_for_user`; the profile is gone and core deletes the picture file.

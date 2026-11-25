@@ -1,0 +1,56 @@
+# Core: journeys
+
+Each flow lists the calls in the order the client or operator makes them, and the journey test that proves it.
+
+## Play a file (J-CORE-04)
+
+1. A feature shows a take, beat, render or avatar and sets the element's `src` to `/api/v1/files/{file_id}`.
+2. The browser sends `GET` with `Range: bytes=0-` → 206 with `Content-Range`, `Accept-Ranges: bytes`, `Cache-Control: private, no-store`.
+3. Scrubbing sends further ranges → 206 each; a range past the end → 416.
+4. Export uses `?download=1` → 200 with `Content-Disposition: attachment`.
+5. Another artist's id → 404; signed out → 401.
+
+## Follow a long task (J-CORE-05, J-CORE-06)
+
+1. A module action (upload a beat, request a render) answers 202 with `{ job: { id, status } }`.
+2. The client polls `GET /jobs/{job_id}` on the schedule in `docs/specs/client.md` FR-UI-07: `queued` → `running` with `progress` → `succeeded` with `result` ids.
+3. On `failed`, the client shows `error.message` and the module's retry button where offered.
+4. A retryable failure shows `queued` again with `attempts` raised until `max_attempts`.
+
+## Upload a file (J-CORE-09)
+
+1. The client sends `multipart/form-data` with one `file` part (and module fields) to the module's endpoint.
+2. Core checks `Content-Length` against the kind's cap and the quota, streams to a temp file, sniffs the first bytes, hashes, and checks the quota again.
+3. The module stores it (`store_upload` or `store_buffer`) and answers with its resource.
+4. Errors: 400 `upload_missing`, 413 `file_too_large` or `quota_exceeded`, 415 `unsupported_audio_format` or `unsupported_image_format`.
+
+## Hit a limit (J-CORE-07)
+
+1. Requests beyond a policy answer 429 `rate_limited` with `RateLimit`, `RateLimit-Policy` and `Retry-After`.
+2. The client disables the action and shows the wait time; after the window the next request succeeds.
+
+## Get a clear error (J-CORE-02, J-CORE-03)
+
+1. Any failure answers problem+json with `code`, `detail` and `request_id`.
+2. A 400 carries `errors` keyed by field path, mapped onto form inputs.
+3. A state-changing call without an allowed `Origin` answers 403 `origin_rejected`.
+
+## Receive an email (J-CORE-08)
+
+1. An auth action calls `queue_email`; the request answers without waiting.
+2. The `send_email` job renders and delivers; in development the message appears in `.data/mail/` as `.eml` and `.json`.
+3. On success the job document is deleted; on final failure its data is scrubbed.
+
+## Survive a restart (J-CORE-06, J-CORE-13)
+
+1. SIGTERM: readiness turns 503, in-flight requests finish, new connections are refused.
+2. Unfinished jobs go back to `queued` with their attempt refunded; the process exits.
+3. On a crash instead, leases run out and the sweep requeues the jobs with `lease_expired`.
+4. The next start runs them; the client's polling shows them finish.
+
+## Operate the server (J-CORE-01, J-CORE-10, J-CORE-11, J-CORE-14)
+
+1. Deploy: the migrate service runs `migrate-mongo up`; the server starts only with no pending migration.
+2. The healthcheck calls `/health/ready`: `ready`, `degraded` (audio service down, or mail or AI unconfigured) or 503 `not_ready`.
+3. Daily at 03:00 Asia/Karachi, `cleanup_storage` removes orphans and old temp files.
+4. The test harness proves it runs on a replica set of the production MongoDB major version.

@@ -1,0 +1,23 @@
+# Core: lessons
+
+Module rules learned from known traps in this stack. Cross-module rules are in `.claude/skills/_LESSONS.md`.
+
+- **L-CORE-01** With `sanitizeFilter` on, every operator core builds itself (`$in`, `$lte`, `$lt`, `$exists`) is wrapped in `mongoose.trusted()`. *Prevents:* the job claim or the stuck sweep quietly matching nothing because the operator was turned into `$eq`. *Test:* J-CORE-05, J-CORE-06
+- **L-CORE-02** Mongoose 9 rejects update pipelines unless the query passes `updatePipeline: true`; only the rate-limit store opts in, per query. *Prevents:* a thrown error on the first rate-limited request, or pipelines enabled app-wide without casting. *Test:* J-CORE-07
+- **L-CORE-03** Inside `with_transaction`, operations run one after another, never in `Promise.all`, and non-Mongoose work (disk, HTTP) stays outside. *Prevents:* "operation already in progress" errors and file writes that a rollback can't undo. *Test:* J-CORE-14
+- **L-CORE-04** Ids are checked with the `objectId` regex (24 hex), not `mongoose.isValidObjectId`, which accepts any 12-character string. *Prevents:* a cast error turning into a 500, or a 12-character slug passing as an id. *Test:* J-CORE-02
+- **L-CORE-05** Env booleans are parsed from the strings `true` and `false` only, never with `z.coerce.boolean`. *Prevents:* `JOB_WORKER_ENABLED=false` parsing as `true`. *Test:* MISSING (config unit test)
+- **L-CORE-06** `trust proxy` is the hop count from `TRUST_PROXY_HOPS`, never `true`. *Prevents:* a spoofed `X-Forwarded-For` giving every request a fresh rate-limit key, and express-rate-limit's permissive-proxy error. *Test:* MISSING (proxy journey with a forged header)
+- **L-CORE-07** Each express-rate-limit instance gets its own store object with its own prefix. *Prevents:* the library's store-reuse error and two policies counting into one key. *Test:* J-CORE-07
+- **L-CORE-08** nodemailer gets explicit `connectionTimeout`, `greetingTimeout` and `socketTimeout`; its defaults are 2 and 10 minutes. *Prevents:* a hung SMTP server holding `send_email` leases and worker slots. *Test:* J-CORE-08
+- **L-CORE-09** TTL indexes delete lazily (the monitor runs about once a minute), so every read of expiring data also filters on `expires_at > now`. *Prevents:* expired sessions, tokens and rate windows being honoured for up to a minute or more. *Test:* J-AUTH-10
+- **L-CORE-10** `file-type` reports audio-only browser recordings as `video/webm` or `video/mp4`; the allowlist is keyed by detected extension and ingest confirms an audio-only stream. *Prevents:* rejecting every Chrome and Safari recording, or accepting a real video. *Test:* J-CORE-09
+- **L-CORE-11** busboy signals an oversized file with the `limit` event and `truncated`, not an error; the upload checks both, deletes the temp file and answers 413. *Prevents:* a truncated file stored as if complete. *Test:* J-CORE-09
+- **L-CORE-12** On `aborted` or `close` before the upload finishes, the write stream is destroyed and the temp file deleted. *Prevents:* temp files filling the disk after dropped mobile uploads. *Test:* J-CORE-09
+- **L-CORE-13** Storage keys are validated against the key pattern and the resolved path must stay under `STORAGE_DIR` before any `fs` call. *Prevents:* path traversal through a crafted key. *Test:* MISSING (storage unit test)
+- **L-CORE-14** Every write after a claim filters on `{ _id, lease_token }`. *Prevents:* a stale worker that lost its lease overwriting the result of the run that replaced it. *Test:* J-CORE-06
+- **L-CORE-15** migrate-mongo's lock is check-then-insert, not atomic, so migrations run from one one-shot process before servers start, never from each replica. *Prevents:* two processes running the same migration at once. *Test:* J-CORE-11
+- **L-CORE-16** pino `redact` paths are exact and `*` matches one level; nested secrets get their own paths, and bodies are never logged at all. *Prevents:* a password in a nested object reaching the logs. *Test:* J-CORE-12
+- **L-CORE-17** `express.json` lists both `application/json` and `application/merge-patch+json`. *Prevents:* every PATCH sent with the merge-patch type arriving with an empty body. *Test:* J-PROF-02
+- **L-CORE-18** Range answers use `range-parser`: `-1` (unsatisfiable) is 416 with `Content-Range: bytes */size`, `-2` (malformed) and multiple ranges get the whole file with 200. *Prevents:* 500s on odd Range headers from media players. *Test:* J-CORE-04
+- **L-CORE-19** `send_email` payloads hold links with live tokens, so the job is deleted on success and its data scrubbed on final failure. *Prevents:* reset links sitting in the jobs collection and in backups. *Test:* J-CORE-08

@@ -1,0 +1,21 @@
+# Core: edges to other modules
+
+- auth → core: `server/src/app.ts` mounts auth's `load_session` globally and `require_verified_user` in front of every router except health and auth; core services never import auth.
+- auth → core email: `queue_email` with `verify_email`, `account_exists`, `reset_password`, `password_changed`, `account_deleted`.
+- auth → core jobs: registers `delete_account`; calls `jobs.cancel_all_for_user`, `jobs.count_running_for_user`, `jobs.delete_all_for_user`.
+- auth → core files: `files.delete_all_for_user` at the end of the account-deletion cascade.
+- auth → core rate limits: `rate_limit` middleware and `limits.check/hit/reset` for its policies.
+- profile → core files: `files.receive_upload(req, "avatar")`, `files.store_buffer`, `files.delete_file_for_owner`.
+- beats → core files: `files.receive_upload(req, "beat")`, `files.store_upload`, `files.check_quota`.
+- recordings → core files: `files.receive_upload(req, "take")`, `files.check_quota`, `files.create_file_record`.
+- analysis → core jobs: registers `ingest_audio`, `analyze_beat`, `analyze_take`; uses `audio.request` and `files.create_file_record` for derived files.
+- mix → core: registers `render_chain`, `render_mix`, `render_master`; uses `storage.new_key("render", ext)`, `files.check_quota`, `files.create_file_record`, `audio.request`.
+- ai → core: `create_ai_client`, `to_ai_error`; registers `delivery_feedback`.
+- every module → core: typed errors, `with_transaction`, `rate_limit`, `clock`, the logger, `objectId` and pagination schemas from `contracts/common.ts`.
+- every module → core files: stores `file_id` references only; streaming always goes through `GET /files/{file_id}`.
+- core → every module: none at runtime except the handlers registered with `jobs.register`.
+- client → core: polls `GET /jobs/{job_id}`; points `<audio>`, wavesurfer and `<img>` at `/api/v1/files/{file_id}`; parses problem+json and `Retry-After`.
+- audio service ↔ core: shares the storage volume; core sends input and output keys, never paths; the `X-Audio-Token` header authenticates; outputs are written atomically to the given key.
+- e2e → core: reads verification and reset links from the `.json` files the file transport writes to `MAIL_DIR`.
+- deploy → core: Caddy proxies `/api/v1`, caps bodies at 130 MB, doesn't buffer `text/event-stream`; the compose healthcheck calls `/api/v1/health/ready`; a one-shot migrate service runs before the server starts.
+- shared contracts ← core: `contracts/common.ts` exports `objectId`, `Problem`, `ProblemCode`, cursor pagination, `JobType`, the job DTO, `FileKind` and `UPLOAD_LIMITS`.
