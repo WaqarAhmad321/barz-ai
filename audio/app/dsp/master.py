@@ -138,13 +138,19 @@ class GainSearch:
 
 
 def search_gain(
-    x: Audio, rate_hz: int, target_lufs: float, ceiling_db: float, max_gain_db: float
+    x: Audio,
+    rate_hz: int,
+    target_lufs: float,
+    ceiling_db: float,
+    min_gain_db: float,
+    max_gain_db: float,
 ) -> GainSearch:
     """Bracketed Illinois search for the limiter input gain that hits the loudness target.
 
     Loudness through a limiter is non-linear and falls again past a few dB of limiting, so the
-    gain is bounded by peak reduction; when even the loudest point inside the bound is under
-    the target, a golden-section search finds that point instead of returning the bound.
+    gain is bounded by peak reduction. When neither the linear estimate nor the bound reaches
+    the target, a golden-section search over [min_gain_db, max_gain_db] (from where limiting
+    starts to the bound) finds the loudest point, which can sit below the linear estimate.
     """
     unity = integrated_lufs(x, rate_hz)
     if unity is None:
@@ -159,19 +165,20 @@ def search_gain(
 
     def best() -> GainSearch:
         gain, value = min(seen, key=lambda item: abs(item[1]))
-        return GainSearch(gain, value + target_lufs, len(seen))
+        return GainSearch(float(gain), float(value + target_lufs), len(seen))
 
     low = min(target_lufs - unity, max_gain_db)
     f_low = error(low)
-    if abs(f_low) <= SEARCH_TOLERANCE_LU or low >= max_gain_db:
+    if abs(f_low) <= SEARCH_TOLERANCE_LU:
         return best()
-    high = max_gain_db
-    f_high = error(high)
+    high, f_high = (max_gain_db, error(max_gain_db)) if low < max_gain_db else (low, f_low)
     if f_high <= 0:
-        bracket = _loudest_point(error, low, high, seen)
-        if bracket is None:
+        loudest = _loudest_point(error, min(min_gain_db, low), max_gain_db, seen)
+        if loudest is None:
             return best()
-        high, f_high = bracket
+        high, f_high = loudest
+        under = [(gain, value) for gain, value in seen if value < 0 and gain < high]
+        low, f_low = max(under) if under else (min_gain_db, error(min_gain_db))
     side = 0
     while len(seen) < MAX_SEARCH_PASSES:
         gain = (low * f_high - high * f_low) / (f_high - f_low)
@@ -248,8 +255,14 @@ def master(x: Audio, plan: MasterPlan, rate_hz: int) -> MasterRender:
     if pre_peak is None:
         raise DspError(DspErrorCode.SILENT_INPUT, SILENT_DETAIL)
     bound = PEAK_REDUCTION_BOUND_CLIPPER_DB if clipper_enabled(plan) else PEAK_REDUCTION_BOUND_DB
+    limiting_starts_db = plan.ceiling_dbtp - pre_peak
     search = search_gain(
-        shaped, rate_hz, plan.target_lufs, plan.ceiling_dbtp, plan.ceiling_dbtp - pre_peak + bound
+        shaped,
+        rate_hz,
+        plan.target_lufs,
+        plan.ceiling_dbtp,
+        limiting_starts_db,
+        limiting_starts_db + bound,
     )
     ceiling = plan.ceiling_dbtp
     out = limit(shaped, search.gain_db, ceiling, rate_hz, true_peak=True)

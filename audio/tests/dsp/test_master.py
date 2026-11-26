@@ -4,7 +4,14 @@ import pytest
 from app.dsp.audio_io import resample
 from app.dsp.chain import render_chain
 from app.dsp.errors import DspError
-from app.dsp.master import MAX_SEARCH_PASSES, limit, master
+from app.dsp.master import (
+    MAX_SEARCH_PASSES,
+    PEAK_REDUCTION_BOUND_DB,
+    limit,
+    master,
+    search_gain,
+    tone_and_dynamics,
+)
 from app.dsp.meters import integrated_lufs, true_peak_dbtp
 from app.dsp.mix import MixInputs, render_mix
 from app.dsp.range import full_window
@@ -105,3 +112,23 @@ def test_mono_bass_and_width() -> None:
     narrow = master_plan().model_copy(update={"width": -100.0, "glue": 0.0})
     rendered = master(stereo, narrow, OUTPUT_RATE)
     assert np.corrcoef(rendered.audio[0], rendered.audio[1])[0, 1] > 0.999
+
+
+def test_search_finds_the_loudest_point_below_the_linear_estimate(dense_song: np.ndarray) -> None:
+    plan = master_plan("custom").model_copy(
+        update={"target_lufs": -7.0, "ceiling_dbtp": -3.0, "clipper": "off"}
+    )
+    shaped = tone_and_dynamics(dense_song, plan, OUTPUT_RATE, [])
+    start = plan.ceiling_dbtp - true_peak_dbtp(shaped)
+    end = start + PEAK_REDUCTION_BOUND_DB
+
+    def loudness(gain_db: float) -> float:
+        limited = limit(shaped, gain_db, plan.ceiling_dbtp, OUTPUT_RATE, true_peak=False)
+        return integrated_lufs(limited, OUTPUT_RATE)
+
+    loudest = max(loudness(gain) for gain in np.linspace(start, end, 9))
+    search = search_gain(shaped, OUTPUT_RATE, plan.target_lufs, plan.ceiling_dbtp, start, end)
+    linear_estimate = plan.target_lufs - integrated_lufs(shaped, OUTPUT_RATE)
+    assert search.gain_db < linear_estimate - 0.5
+    assert search.loudness >= loudest - 0.05
+    assert search.passes <= MAX_SEARCH_PASSES
