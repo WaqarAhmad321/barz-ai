@@ -191,6 +191,18 @@ def test_bar_that_drops_its_last_two_words_is_left_for_the_next_bar() -> None:
     assert words == [(0, w) for w in range(4)] + [(1, 0), (1, 1)] + [(2, w) for w in range(4)]
 
 
+def test_second_pronunciation_is_a_parallel_branch() -> None:
+    bars = [BarSpec(section=0, words=[WordSpec([1, 2]), WordSpec([3, 4], alternatives=([5, 6],))])]
+    planted = Planted(200)
+    at = planted.phones(10, [1, 2]) + 2
+    planted.phones(at + 4, [5, 6])
+    graph = build_graph(bars)
+    path = viterbi(graph, planted.scores, planted.blank, _wild(planted), 1)
+    second_word = [s for s in path.states if graph.word[s] == 1 and graph.kind[s] == PHONE]
+    assert {graph.variant[s] for s in second_word} == {1}
+    assert [graph.cls[s] for s in dict.fromkeys(second_word)] == [5, 6]
+
+
 def _wild(planted: Planted) -> np.ndarray:
     return np.maximum(planted.scores.max(axis=1), planted.blank) - WILDCARD_COST
 

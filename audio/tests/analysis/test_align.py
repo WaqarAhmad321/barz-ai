@@ -165,6 +165,19 @@ def test_unknown_phones_become_wildcards(
     assert statuses == ["aligned", "wildcard", "aligned"]
 
 
+def test_second_pronunciation_is_aligned_with_its_own_phones(
+    settings: Settings, headers: dict[str, str], storage_dir: Path, tmp_path: Path
+) -> None:
+    bars = _bars([("verse", [["M", "AE", "N"], ["T", "UU"]])])
+    bars[0]["words"][1]["pronunciations"] = [["T", "UU"], ["D", "O"]]
+    timeline, _ = perform([["M", "AE", "N"], ["D", "O"]], 1.0)
+    result = _align(settings, headers, storage_dir, tmp_path, timeline, bars)
+    second = result["performed_bars"][0]["words"][1]
+    assert second["status"] == "aligned"
+    assert [p["code"] for p in second["phones"]] == ["D", "O"]
+    assert all(p["confidence"] > 0.8 for p in second["phones"])
+
+
 def test_nasal_vowel_heard_as_its_nasal_token_is_expected(
     settings: Settings, headers: dict[str, str], storage_dir: Path, tmp_path: Path
 ) -> None:

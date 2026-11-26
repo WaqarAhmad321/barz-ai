@@ -8,6 +8,7 @@ from app.analysis.align import trellis
 from app.analysis.align.emissions import ALIGN_SAMPLE_RATE, FRAME_S, Window
 from app.analysis.align.schemas import (
     AlignModel,
+    AlignWord,
     PerformedBar,
     PhoneOut,
     Repeated,
@@ -37,26 +38,47 @@ class Occurrence:
     frames: np.ndarray
 
 
+Pronunciations = list[list[str]]
+
+
+def _usable_pronunciations(
+    word: AlignWord, vocabulary: dict[str, int]
+) -> list[tuple[list[str], list[tuple[int, ...]]]]:
+    """Each pronunciation whose every phone the model can score, with its token groups."""
+    usable = []
+    for codes in word.pronunciations:
+        groups = [tuple(token_ids(code, vocabulary)) for code in codes]
+        if codes and all(groups):
+            usable.append((list(codes), groups))
+    return usable
+
+
 def _word_specs(
     request: TakeAlignRequest, vocabulary: dict[str, int]
-) -> tuple[list[trellis.BarSpec], list[list[int]], list[list[list[str]]]]:
+) -> tuple[list[trellis.BarSpec], list[list[int]], list[list[Pronunciations]]]:
+    """Trellis bars, the phone classes they use, and each word's usable pronunciations; a
+    word with none left is a wildcard."""
     classes: dict[tuple[int, ...], int] = {}
     sections: dict[str, int] = {}
     bars: list[trellis.BarSpec] = []
-    codes_by_word: list[list[list[str]]] = []
+    codes_by_word: list[list[Pronunciations]] = []
     for bar in request.bars:
         words: list[trellis.WordSpec] = []
-        bar_codes: list[list[str]] = []
+        bar_codes: list[Pronunciations] = []
         for word in bar.words:
-            codes = word.pronunciations[0] if word.pronunciations else []
-            ids = [tuple(token_ids(code, vocabulary)) for code in codes]
-            if not codes or any(not group for group in ids):
-                words.append(trellis.WordSpec(classes=None, optional=word.optional))
-                bar_codes.append([])
-                continue
-            word_classes = [classes.setdefault(group, len(classes)) for group in ids]
-            words.append(trellis.WordSpec(classes=word_classes, optional=word.optional))
-            bar_codes.append(list(codes))
+            usable = _usable_pronunciations(word, vocabulary)
+            variants = [
+                [classes.setdefault(group, len(classes)) for group in groups]
+                for _, groups in usable
+            ]
+            words.append(
+                trellis.WordSpec(
+                    classes=variants[0] if variants else None,
+                    optional=word.optional,
+                    alternatives=tuple(variants[1:]),
+                )
+            )
+            bar_codes.append([codes for codes, _ in usable])
         bars.append(
             trellis.BarSpec(
                 section=sections.setdefault(bar.section_ref, len(sections)), words=words
@@ -222,7 +244,7 @@ def _performed_bars(
     states: np.ndarray,
     scores: np.ndarray,
     log_posteriors: np.ndarray,
-    codes: list[list[list[str]]],
+    codes: list[list[Pronunciations]],
     inverse: dict[int, str],
     blank_id: int,
 ) -> list[tuple[int, PerformedBar]]:
@@ -230,15 +252,16 @@ def _performed_bars(
     cls = np.array(graph.cls)
     word_of = np.array(graph.word)
     phone_of = np.array(graph.phone)
+    variant_of = np.array(graph.variant)
     seen: dict[int, int] = {}
     performed: list[tuple[int, PerformedBar]] = []
     for occurrence in _occurrences(graph, states):
         frames = occurrence.frames
         occupied = states[frames]
         words: list[WordOut] = []
-        for w, word_codes in enumerate(codes[occurrence.bar]):
+        for w, pronunciations in enumerate(codes[occurrence.bar]):
             in_word = frames[(word_of[occupied] == w) & (kind[occupied] != trellis.BLANK)]
-            if not word_codes:
+            if not pronunciations:
                 words.append(
                     WordOut(
                         index=w,
@@ -264,9 +287,12 @@ def _performed_bars(
                 continue
             emitted = scores[in_word, cls[states[in_word]]]
             confidence = float(np.exp(emitted.mean()))
+            sung = int(np.bincount(variant_of[states[in_word]]).argmax())
             phones = []
-            for p, code in enumerate(word_codes):
-                at = in_word[phone_of[states[in_word]] == p]
+            for p, code in enumerate(pronunciations[sung]):
+                at = in_word[
+                    (phone_of[states[in_word]] == p) & (variant_of[states[in_word]] == sung)
+                ]
                 if at.size == 0:
                     phones.append(
                         PhoneOut(code=code, expected_ipa=_ipa(code), heard_ipa=None, confidence=0.0)
