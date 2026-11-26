@@ -94,7 +94,7 @@ Tests: E2E-UI-15 (the address shows `/sign-up` only; an out-of-range `bpm` is no
 
 ## Credits
 
-1. Signed out, open `/credits` (public): every data source from `shared/data/NOTICE.md` with its licence and link, and the CMUdict notice text.
+1. Signed out, open `/credits` (public): the notice from `shared/data/NOTICE.md` rendered as headings, lists and a table with one row per source (licence, link), and the CMUdict notice verbatim.
 
 Test: E2E-UI-14.
 

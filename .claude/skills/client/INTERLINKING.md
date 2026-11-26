@@ -50,7 +50,7 @@
 - `barz:draft:<user_id>:<song_id>` (written by songs) → removed here on sign-out and user switch.
 - `barz:studio-panel` (songs), `barz:theme`, `barz:shortcuts`, `barz:lyric-size`, `barz:rhyme-letters` (here; the lyric-engine highlight layer reads `barz:rhyme-letters`, the editor reads `--lyric-size`).
 - `sessionStorage` `barz:landing-intent` (here; `readLandingIntent()`/`clearLandingIntent()`; the first song is created from it after onboarding).
-- Credits: `virtual:barz-data-notice` reads `shared/data/NOTICE.md` (engine) at build time: one `## <Source>` per source with `- Licence:`, `- Licence link:`, `- Source:`, `- Used for:` lines, attribution paragraphs and the notice in a fenced block.
+- Credits: `virtual:barz-data-notice` reads `shared/data/NOTICE.md` (engine) at build time, and `vite build` fails without it. The page renders the Markdown subset the engine writes (headings, paragraphs, lists, bold, inline code, `https` links, one table row per source, the CMU notice in a fenced block); anything outside it shows as text.
 - e2e: `e2e/tests/support/stack.ts` `createArtist`, `signInThroughPage` → any journey that needs a signed-in artist.
 - `BroadcastChannel('barz:session')` → sign-out reaches every tab.
 

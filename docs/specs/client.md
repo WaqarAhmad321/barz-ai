@@ -150,6 +150,8 @@ Out of scope: each feature's own screens (their specs), the visual design system
 
 **FR-UI-20 Credits.** `/credits` lists every data source the lyric engine ships with its licence and link, so the CC BY-SA and BSD terms are met. (lyric-engine FR-LYR-20)
 - Given the page, then it shows CMUdict (BSD-2-Clause, with its copyright notice), FrequencyWords `en_50k` (CC BY-SA 4.0), Dakshina (CC BY-SA 4.0), RUWV-NSR (CC BY 4.0), the UCI Roman Urdu Data Set (CC BY 4.0), and our Roman Urdu lexicon (CC BY-SA 4.0, adapted from those sources, with attribution), generated from `shared/data/NOTICE.md` at build time so it never drifts from the shipped data.
+- The notice is rendered as a document, never as raw Markdown and never through raw HTML: headings (one level under the page's `h1`), paragraphs, lists, bold, inline code, `https` links (bare or `[text](url)`, opening in a new tab with `rel="noopener noreferrer"`) and the table of sources (one row per source) become elements; the CMUdict notice in its fenced block is shown verbatim (line breaks kept, wrapped only to fit the screen). Anything else, HTML included, shows as text.
+- `vite build` fails when `shared/data/NOTICE.md` is missing; the dev server warns and shows a placeholder.
 - It is public (reachable signed out), linked from the avatar menu, Settings and the sign-in page footer.
 
 **FR-UI-21 Landing hand-off.** A visitor who types bars on the landing site and signs up finds them waiting in their first song. (landing FR-LAND-04, PRD §6 steps 1–3)
@@ -230,7 +232,7 @@ Browser journeys (`e2e/tests/e2e-ui-NN-<slug>.spec.ts`, Playwright against the r
 - **E2E-UI-11 Keyboard and axe.** Tab through shell, home, studio, beats, profile and settings: skip link works, focus visible, dialogs trap and return focus; axe reports no serious or critical issue on each page in both themes.
 - **E2E-UI-12 Phone.** At 375 × 812: bottom bar, studio bottom tabs, no horizontal scroll on any page.
 - **E2E-UI-13 Shortcuts toggle.** Turn off single-key shortcuts → `n` on home types into nothing and opens nothing; Ctrl/Cmd shortcuts still work.
-- **E2E-UI-14 Credits.** Signed out, open `/credits` → every source in FR-UI-20 with its licence and link; the CMUdict notice text is present; the page passes axe.
+- **E2E-UI-14 Credits.** Signed out, open `/credits` → one table row per source in FR-UI-20 with its licence, the source links with `rel="noopener noreferrer"`; the CMUdict notice equals the fenced block in `shared/data/NOTICE.md`; no raw Markdown shows; the page passes axe.
 - **E2E-UI-15 Landing intent.** From a landing page, follow `/sign-up?service=record&bars=a%5Cnb&bpm=300` → the address bar shows `/sign-up` only, the hand-off adds one history entry (`/sign-up`) and Back returns to the landing page; `sessionStorage` holds `service` and `bars` but not the out-of-range `bpm`; a second user signing in on the device clears it. The full hand-off from the landing site is E2E-18.
 
 Unit tests (Vitest, jsdom): landing-intent parsing and bounds; `toApiError` for problem, network, timeout, cancelled and contract cases; 401 single-flight; `safeNextPath`; guard decision function for every account state; retry predicate; key factories include every input; `apply-field-errors`; theme-init logic; error boundary fallback with a throwing child; chunk-reload marker; shortcut matcher with `isComposing`.
