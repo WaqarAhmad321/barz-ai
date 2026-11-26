@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.analysis.align.emissions import Wav2Vec2PhonemeModel
 from app.analysis.runtime import ALIGNER_NAME, AnalysisModels, load_analysis_models
+from app.core.memory import resident_mib
 from app.core.models import onnx_session, read_manifest, verify_model
 from app.core.settings import Settings
 from app.core.threads import available_cpus
@@ -25,6 +26,7 @@ from tests.analysis.take_helpers import ANALYSIS_ID
 from tests.helpers import ingest_outputs, new_key, post, store
 
 MODEL_DIR = Path(__file__).parents[2] / "models"
+ARENA_LEFT_MIB = 150.0
 REFERENCE_NAME = "aligner_reference"
 ONSET_TOLERANCE_MS = 60.0
 WITHIN_TOLERANCE_SHARE = 0.9
@@ -195,3 +197,18 @@ def test_long_take_aligns_across_window_boundaries(
     )
     assert aligned["method"] == "ctc"
     assert within >= WITHIN_TOLERANCE_SHARE * take.pronounced_words
+
+
+def test_aligner_hands_its_arena_back_after_a_pass() -> None:
+    manifest = read_manifest(MODEL_DIR)
+    assert manifest is not None
+    entry = next(e for e in manifest.models if e.name == ALIGNER_NAME)
+    files = verify_model(MODEL_DIR, entry).paths
+    aligner = Wav2Vec2PhonemeModel.from_files(
+        onnx_session(files["model"], available_cpus()), files["vocab"]
+    )
+    aligner.log_posteriors(np.zeros(16_000, dtype=np.float32))
+    take = np.random.default_rng(12).standard_normal(16_000 * 45).astype(np.float32) * 0.1
+    before = resident_mib()
+    aligner.log_posteriors(take)
+    assert resident_mib() - before < ARENA_LEFT_MIB

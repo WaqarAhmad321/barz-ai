@@ -15,6 +15,7 @@ CONTEXT_S = 0.5
 NORMALISE_EPSILON = 1e-7
 BLANK_TOKEN = "<pad>"  # noqa: S105
 CTC_ONSET_LEAD_S = 0.03
+RELEASE_SAMPLES = 1600
 
 
 @dataclass(frozen=True)
@@ -100,6 +101,8 @@ class Wav2Vec2PhonemeModel:
         self._session = session
         self._vocabulary = vocabulary
         self._blank_id = vocabulary[BLANK_TOKEN]
+        self._shrink_arena = ort.RunOptions()
+        self._shrink_arena.add_run_config_entry("memory.enable_memory_arena_shrinkage", "cpu:0")
 
     @classmethod
     def from_files(cls, session: ort.InferenceSession, vocab_path: Path) -> "Wav2Vec2PhonemeModel":
@@ -126,13 +129,23 @@ class Wav2Vec2PhonemeModel:
         (logits,) = self._session.run(["logits"], {"input_values": normalised[None, :]})
         return log_softmax(logits[0].astype(np.float32))
 
+    def release_arena(self) -> None:
+        """ONNX Runtime keeps its CPU arena at the largest window's size (about 0.85 GB) after
+        a pass; a tiny run with arena shrinkage hands it back, so an idle worker holds only the
+        model while each pass still reuses the arena across its windows."""
+        silence = np.zeros((1, RELEASE_SAMPLES), dtype=np.float32)
+        self._session.run(["logits"], {"input_values": silence}, self._shrink_arena)
+
     def log_posteriors(
         self, audio_16k: np.ndarray, include: Callable[[Window], bool] | None = None
     ) -> np.ndarray:
-        return stitch_windows(
-            audio_16k.astype(np.float32),
-            len(self._vocabulary),
-            self.run_window,
-            self._blank_id,
-            include or (lambda _: True),
-        )
+        try:
+            return stitch_windows(
+                audio_16k.astype(np.float32),
+                len(self._vocabulary),
+                self.run_window,
+                self._blank_id,
+                include or (lambda _: True),
+            )
+        finally:
+            self.release_arena()
