@@ -19,6 +19,7 @@ The lyric engine's packs (`shared/data/*.tsv`, `langid.json` and the bundle `dis
 | Dakshina dataset v1.0 (Urdu and Punjabi romanization lexicons, Urdu romanized sentences). Roark, Wolf-Sonkin, Kirov, Mielke, Johny, Demirsahin and Hall, "Processing South Asian Languages Written in the Latin Script: the Dakshina Dataset", LREC 2020 | CC BY-SA 4.0 | https://github.com/google-research-datasets/dakshina |
 | Roman Urdu Word Variations and Normalized Sentiment Review Dataset (RUWV-NSR), Mudasar Ahmed, Mendeley Data V5 | CC BY 4.0 | https://doi.org/10.17632/v5jfhsvtmd.5 |
 | Roman Urdu Data Set, Zareen Sharf, UCI Machine Learning Repository | CC BY 4.0 | https://archive.ics.uci.edu/dataset/458/roman+urdu+data+set |
+| BARZ AI Roman Urdu lexicon (`ru-lexicon.tsv` with `ru-curated.tsv`, `ru-shorthand.tsv`, `en-overrides.tsv`, `stopwords.tsv`, `homographs.tsv`), adapted from Dakshina, RUWV-NSR and the UCI Roman Urdu Data Set; attribution required | CC BY-SA 4.0 | https://creativecommons.org/licenses/by-sa/4.0/ |
 | Letter-to-sound rules: Elovitz, Johnson, McHugh and Shore, "Automatic Translation of English Text to Phonetics by Means of Letter-to-Sound Rules", NRL Report 7948, US Naval Research Laboratory, 1976; table taken from John A. Wasser's public-domain `english.c` (1985) | US Government work, public domain | Implemented in `shared/src/engine/en-g2p.ts` |
 
 ## CMU Pronouncing Dictionary notice

@@ -30,6 +30,7 @@ import { languageMixOf, type LanguageMix } from "./mix.js";
 import { writeNotes, type Note, type NoteBar } from "./notes.js";
 import type { Pronunciation, Syllable } from "./phones.js";
 import { readableTail } from "./readable.js";
+import { tailSpan } from "./spans.js";
 import { isRhyme } from "./score.js";
 import type { Script } from "./script.js";
 import { schemeBreaks, schemePattern, schemeLetter, type SchemePattern } from "./scheme.js";
@@ -84,7 +85,9 @@ export interface RhymeMark {
   readonly token_index: number;
   readonly family_id: string;
   readonly role: MarkRole;
-  readonly slot: number;
+  readonly slot: number | null;
+  readonly tail_start: number;
+  readonly tail_end: number;
 }
 
 export interface BarEnd {
@@ -138,7 +141,7 @@ export interface LyricsAnalysis {
   readonly needs_bpm: boolean;
   readonly sections: readonly SectionResult[];
   readonly families: readonly Family[];
-  readonly slots: Readonly<Record<string, number>>;
+  readonly slots: Readonly<Record<string, number | null>>;
   readonly language_mix: LanguageMix;
   readonly flags: readonly "input_truncated"[];
 }
@@ -327,13 +330,14 @@ function crossPairs(cache: AnalysisCache, left: WorkBar, right: WorkBar): readon
   return pairs;
 }
 
+function isAnalysis(value: SlotMap | LyricsAnalysis): value is LyricsAnalysis {
+  return typeof value.engine_version === "string";
+}
+
 function previousSlots(previous: AnalyzeOptions["previous"]): SlotMap {
   if (previous === null || previous === undefined) return {};
-  if ("slots" in previous && "families" in previous && typeof previous.slots === "object")
-    return previous.slots;
-  const out: Record<string, number> = {};
-  for (const [id, slot] of Object.entries(previous)) if (typeof slot === "number") out[id] = slot;
-  return out;
+  if (isAnalysis(previous)) return previous.slots;
+  return previous;
 }
 
 interface NodeInfo {
@@ -482,31 +486,42 @@ export function analyzeLyrics(
     edges,
     previousSlots(opts.previous),
   );
-  const slotOf = (id: string): number => slots[id] ?? 0;
+  const slotOf = (id: string): number | null => slots[id] ?? null;
 
   const marksByBar = new Map<number, RhymeMark[]>();
   nodes.forEach((node, id) => {
     const family = memberFamily.get(id);
     if (family === undefined) return;
     const list = marksByBar.get(node.bar) ?? [];
+    const bar = all[node.bar];
+    const token = bar?.analysis.tokens[node.token];
+    if (bar === undefined || token === undefined) return;
+    const span =
+      token.lang === "ur"
+        ? { start: 0, end: token.end - token.start }
+        : tailSpan(token.text, token.syllables, Math.min(node.chain, token.syllables));
     list.push({
       token_index: node.token,
       family_id: family,
       role: node.role,
       slot: slotOf(family),
+      tail_start: token.start + span.start,
+      tail_end: token.start + span.end,
     });
-    const bar = all[node.bar];
-    const token = bar?.analysis.tokens[node.token];
-    if (
-      node.role === "end" &&
-      bar !== undefined &&
-      token !== undefined &&
-      node.chain > token.syllables
-    ) {
+    if (node.role === "end" && node.chain > token.syllables) {
       const position = bar.words.indexOf(node.token);
-      const before = bar.words[position - 1];
-      if (before !== undefined)
-        list.push({ token_index: before, family_id: family, role: "multi", slot: slotOf(family) });
+      const beforeIndex = bar.words[position - 1];
+      const before = beforeIndex === undefined ? undefined : bar.analysis.tokens[beforeIndex];
+      if (beforeIndex !== undefined && before !== undefined) {
+        list.push({
+          token_index: beforeIndex,
+          family_id: family,
+          role: "multi",
+          slot: slotOf(family),
+          tail_start: before.start,
+          tail_end: before.end,
+        });
+      }
     }
     marksByBar.set(node.bar, list);
   });
@@ -559,7 +574,8 @@ export function analyzeLyrics(
         bar.radifLength,
         bar.endToken,
         (marksByBar.get(bar.index) ?? []).map(
-          (mark) => `${mark.token_index}:${mark.family_id}:${mark.role}:${mark.slot}`,
+          (mark) =>
+            `${mark.token_index}:${mark.family_id}:${mark.role}:${String(mark.slot)}:${mark.tail_start}`,
         ),
         bar.endToken === null
           ? null

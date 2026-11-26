@@ -21,7 +21,7 @@ Deterministic TypeScript that turns lyrics into sound: pronunciations in one sou
 4. Scoring is tolerant exactly where spelling is ambiguous (`a`/`aa`, `e`/`ai`, `o`/`au`, nasal `n`), so a wrong guess moves a score a little, not a kind.
 5. Onsets never count toward end rhyme; the rhyme starts at the last nucleus (English: last stressed vowel).
 6. Radif is stripped before scheme labelling; identical words are repetition, never rhymes; suffix-only matches are `weak`, and the finder never shows `weak`, `identical` or `suffix_only` candidates.
-7. A family keeps its colour slot while it exists in the song; new families take the free slot nearest their sound hash (`opts.previous` carries the slot map), so nothing reshuffles as the artist types.
+7. A family keeps its colour slot while it exists in the song; new families take the free slot nearest their vowel class's colour (`opts.previous` carries the slot map), so nothing reshuffles as the artist types. There are 10 slots (`--rhyme-1` to `--rhyme-10`); an eleventh live family gets `slot: null` and shows by its letter only. Every family has a letter in order of first appearance, and every mark carries `tail_start`/`tail_end`, the rhyming letters to highlight.
 8. Every weight and threshold is a named constant in `weights.ts`; changing one must keep the pair-fixture precision and recall.
 9. Every rule and note template has a unit test with a real Roman Urdu or English example (internal rhymes in `internal-rhymes.test.ts`). Fixtures are original lines, never released lyrics, with at least 15 percent Punjabi.
 10. The main thread never parses packs or runs full analysis; the worker does, coalescing edits per bar.

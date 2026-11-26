@@ -131,9 +131,8 @@ export const SUFFIX_SYLLABLES: ReadonlySet<string> = new Set([
 export const INTERNAL_OPEN_MIN_CHAIN = 2;
 export const RADIF_MAX_TOKENS = 3;
 export const RADIF_MIN_BARS = 2;
-export const COLOUR_COUNT = 12;
-export const PATTERN_COUNT = 5;
-export const SLOT_COUNT = COLOUR_COUNT * PATTERN_COUNT;
+/** The design system's `--rhyme-1` to `--rhyme-10`; an eleventh live family is shown by its letter only. */
+export const SLOT_COUNT = 10;
 
 export const OUTLIER_MIN_SECTION_BARS = 4;
 export const OUTLIER_MIN_DIFF = 4;

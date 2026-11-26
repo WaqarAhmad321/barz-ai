@@ -72,7 +72,7 @@ describe("families and colour slots (FR-LYR-10, §7.5)", () => {
     for (const family of before.families) expect(after.slots[family.id]).toBe(family.slot);
   });
 
-  it("gives each slot one of 12 colours and 5 patterns, deterministically", () => {
+  it("gives families one of the ten rhyme colours by sound, letters in order of appearance, deterministically", () => {
     const result = engine.analyzeLyrics(
       draft([
         "Gira tha jab, koi na bana mera yaar",
@@ -81,16 +81,39 @@ describe("families and colour slots (FR-LYR-10, §7.5)", () => {
         "Main wohi hoon, bas mic pe thoda aur zor",
       ]),
     );
-    for (const family of result.families) {
-      expect(family.colour).toBe(family.slot % 12);
-      expect(family.pattern).toBe(Math.floor(family.slot / 12));
-      expect(family.pattern).toBeLessThan(5);
-    }
-    expect(result.families.find((family) => family.id === endFamily(result, 0, 0))?.colour).toBe(0);
-    expect(result.families.find((family) => family.id === endFamily(result, 0, 2))?.colour).toBe(1);
+    expect(result.families.find((family) => family.id === endFamily(result, 0, 0))).toMatchObject({
+      slot: 0,
+      letter: "A",
+    });
+    expect(result.families.find((family) => family.id === endFamily(result, 0, 2))?.slot).toBe(1);
     expect(
       JSON.stringify(engine.analyzeLyrics(draft(["Gira tha jab, koi na bana mera yaar"]))),
     ).toBe(JSON.stringify(engine.analyzeLyrics(draft(["Gira tha jab, koi na bana mera yaar"]))));
+  });
+
+  it("shows an eleventh live family by its letter only", () => {
+    const pairs = [
+      ["raat", "baat"],
+      ["yaar", "pyaar"],
+      ["shor", "zor"],
+      ["dil", "mil"],
+      ["jeet", "geet"],
+      ["khoon", "junoon"],
+      ["naam", "kaam"],
+      ["khel", "mel"],
+      ["dhoop", "roop"],
+      ["seene", "jeene"],
+      ["raho", "kaho"],
+    ];
+    const bars = pairs.flatMap(([a = "", b = ""]) => [`Sab kuch ${a}`, `Phir se ${b}`]);
+    const result = engine.analyzeLyrics(draft(bars));
+    expect(result.families.length).toBeGreaterThanOrEqual(11);
+    const slots = result.families.map((family) => family.slot);
+    const coloured = slots.filter((slot): slot is number => slot !== null);
+    expect(coloured).toHaveLength(10);
+    expect(new Set(coloured).size).toBe(10);
+    expect(coloured.every((slot) => slot >= 0 && slot < 10)).toBe(true);
+    expect(result.families.map((family) => family.letter).slice(0, 3)).toEqual(["A", "B", "C"]);
   });
 });
 
@@ -310,5 +333,31 @@ describe("Urdu-script bars, bounds and mix (FR-LYR-21, §7.7, §8)", () => {
     expect(result.engine_version).toMatch(/\+rules$/u);
     expect(section(result).scheme.letters).toEqual(["A", "A"]);
     expect(rules.findRhymes("yaar").reason).toBe("no_data");
+  });
+});
+
+describe("rhyme-tail ranges on marks", () => {
+  it("marks the rhyming letters of each word, not the whole word", () => {
+    const result = engine.analyzeLyrics(
+      draft([
+        "Gira tha jab, koi na bana mera yaar",
+        "Aaj wohi log kehte, bhai tu toh hai star",
+        "Main jaagta raha poori raat",
+        "Dil ki baat, time ki baat nahi, rhyme ki baat",
+      ]),
+    );
+    const tail = (barIndex: number, word: string): string => {
+      const bar = result.sections[0]?.bars[barIndex];
+      const mark = bar?.marks.find(
+        (candidate) =>
+          bar.tokens[candidate.token_index]?.norm === word && candidate.role !== "multi",
+      );
+      return mark === undefined ? "" : (bar?.text.slice(mark.tail_start, mark.tail_end) ?? "");
+    };
+    expect(tail(0, "yaar")).toBe("aar");
+    expect(tail(1, "star")).toBe("ar");
+    expect(tail(2, "raat")).toBe("aat");
+    expect(tail(3, "time")).toBe("ime");
+    expect(tail(3, "rhyme")).toBe("yme");
   });
 });
