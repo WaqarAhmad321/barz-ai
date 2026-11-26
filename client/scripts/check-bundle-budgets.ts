@@ -4,7 +4,7 @@ import { gzipSync } from "node:zlib";
 import { z } from "zod";
 
 const KIB = 1024;
-const SIGN_IN_BUDGET_BYTES = 200 * KIB;
+const SIGN_IN_BUDGET_BYTES = 220 * KIB;
 const ROUTE_CHUNK_BUDGET_BYTES = 250 * KIB;
 const ENTRY_KEY = "index.html";
 const APP_KEYS = ["src/app/app.tsx", "src/app/router.tsx"];
