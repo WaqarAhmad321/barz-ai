@@ -21,6 +21,9 @@ class ErrorCode(StrEnum):
     AUDIO_UNREADABLE = "audio_unreadable"
     NO_AUDIO_STREAM = "no_audio_stream"
     DURATION_OUT_OF_RANGE = "duration_out_of_range"
+    INVALID_RANGE = "invalid_range"
+    MIX_TOO_LONG = "mix_too_long"
+    SILENT_INPUT = "silent_input"
     BUSY = "busy"
     NOT_READY = "not_ready"
     MODEL_UNAVAILABLE = "model_unavailable"
@@ -39,6 +42,9 @@ STATUS_BY_CODE: dict[ErrorCode, int] = {
     ErrorCode.AUDIO_UNREADABLE: 422,
     ErrorCode.NO_AUDIO_STREAM: 422,
     ErrorCode.DURATION_OUT_OF_RANGE: 422,
+    ErrorCode.INVALID_RANGE: 422,
+    ErrorCode.MIX_TOO_LONG: 422,
+    ErrorCode.SILENT_INPUT: 422,
     ErrorCode.BUSY: 503,
     ErrorCode.NOT_READY: 503,
     ErrorCode.MODEL_UNAVAILABLE: 503,
