@@ -153,7 +153,11 @@ def test_auto_denoise_by_snr(snr: float, enabled: bool, amount: float | None, ga
     assert settings["denoise"]["enabled"] is enabled
     if amount is not None:
         assert settings["denoise"]["amount"] == amount
-    assert settings.get("gate", {}).get("enabled", False) is gate
+    assert settings.get("gate", {}).get("enabled", False) is (gate or enabled)
+    assert (
+        "noisy_room"
+        in [a.code for a in auto_engineer("main", PRESETS["clean"], _analysis(snr_db=snr)).actions]
+    ) is gate
 
 
 def test_auto_hum_high_pass_and_plosives() -> None:
@@ -230,3 +234,21 @@ def test_style_buses_follow_the_style() -> None:
     assert trap.delay.duck == 60
     assert style_buses("lofi", None).reverb.type == "hall"
     assert samples_to_ms(48) == 1.0
+
+
+def test_auto_tone_raises_stay_inside_the_plan_bounds() -> None:
+    dull = {1000: 53.7, 800: 56.8, 1250: 53.0, 2500: 38.0, 3150: 36.0, 4000: 35.0, 5000: 34.0,
+            8000: 30.0, 10000: 28.0, 12500: 25.0, 16000: 22.0}  # fmt: skip
+    spectrum = [SpectrumBand(hz=hz, db=db) for hz, db in dull.items()]
+    for style in ("trap", "drill"):
+        auto = auto_engineer("main", PRESETS[style], _analysis(spectrum_third_octave_db=spectrum))
+        tone = resolve_track(style, "main", auto=auto).chain.eq_tone
+        assert tone.air_db == 6.0
+        assert tone.presence_db <= 6.0
+
+
+def test_auto_expander_sits_above_the_denoised_floor() -> None:
+    settings = _auto(snr_db=35.0, noise_floor_dbfs=-60.0, integrated_lufs=-30.0)
+    assert settings["gate"]["enabled"] is True
+    assert settings["gate"]["threshold_db"] == pytest.approx(-60.0 + (-20.0 + 30.0) + 2.0)
+    assert settings["gate"]["ratio"] == 3.0

@@ -2,10 +2,12 @@ import numpy as np
 import pytest
 from pedalboard import Compressor, HighpassFilter, PeakFilter
 
+from app.dsp.auto import PlosiveMeasure, TakeAnalysis, auto_engineer
 from app.dsp.chain import hum_notches, input_gain_db, render_chain, safety_limit
 from app.dsp.filters import db_to_gain, highpass, run_plugins
-from app.dsp.meters import integrated_lufs, sample_peak_dbfs
+from app.dsp.meters import integrated_lufs, noise_floor_dbfs, sample_peak_dbfs
 from app.dsp.models import STAGE_ORDER, ChainPlan, TimeRange
+from app.dsp.presets import PRESETS
 from app.dsp.range import full_window
 from app.dsp.resolve import apply_settings, compressor_makeup_db, resolve_track
 from tests.dsp.signals import SR, rms_db, synthetic_vocal, tone, white_noise
@@ -184,3 +186,33 @@ def test_denoise_stage_reports_the_noise_floor_drop() -> None:
     report = {entry.stage: entry for entry in result.stage_report}["denoise"]
     assert report.mode == "stationary"
     assert report.noise_floor_before_dbfs - report.noise_floor_after_dbfs >= 10.0
+
+
+def test_auto_noise_control_lowers_the_matched_noise_floor_by_10_db() -> None:
+    vocal = synthetic_vocal(20.0, seed=5, noise_dbfs=-48.0).audio * 0.4
+    analysis = TakeAnalysis(
+        integrated_lufs=integrated_lufs(vocal, SR),
+        active_level_dbfs=-28.0,
+        noise_floor_dbfs=noise_floor_dbfs(vocal, SR),
+        snr_db=28.0,
+        true_peak_dbtp=-6.0,
+        clipped_sample_ratio=0.0,
+        crest_factor_db=14.0,
+        f0_median_hz=140.0,
+        f0_p10_hz=120.0,
+        hum=None,
+        sibilance=None,
+        plosives=PlosiveMeasure(per_minute=1.0),
+        breaths=[],
+        spectrum_third_octave_db=[],
+    )
+    for style in ("clean", "trap"):
+        auto = auto_engineer("main", PRESETS[style], analysis)
+        stem = render_chain(
+            vocal, resolve_track(style, "main", auto=auto).chain, full_window(vocal.size)
+        )
+
+        def floor(x: np.ndarray) -> float:
+            return noise_floor_dbfs(x * db_to_gain(-20.0 - integrated_lufs(x, SR)), SR)
+
+        assert floor(vocal) - floor(stem.audio) >= 10.0

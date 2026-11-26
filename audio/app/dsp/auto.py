@@ -26,6 +26,7 @@ MAX_BELL_CUT_DB = 6.0
 HARSH_Q = 2.0
 PRESENCE_RAISE_MAX_DB = 3.0
 AIR_RAISE_MAX_DB = 4.0
+TONE_GAIN_MAX_DB = 6.0
 SIBILANCE_THRESHOLD_OFFSET_DB = -4.0
 HARSH_SIBILANCE_RATIO_DB = -6.0
 HARSH_SIBILANCE_DEPTH_DB = 10.0
@@ -46,6 +47,9 @@ SNR_DENOISE_STEPS: tuple[tuple[float, float], ...] = ((40.0, 0.4), (30.0, 0.6), 
 SNR_OFF_DB = 50.0
 SNR_NOISY_DB = 20.0
 NOISY_DENOISE_AMOUNT = 0.85
+EXPANDER_ABOVE_FLOOR_DB = 2.0
+EXPANDER_RATIO = 3.0
+EXPANDER_THRESHOLD_RANGE_DB = (-80.0, -20.0)
 PLOSIVE_RARE_PER_MINUTE = 1.0
 PLOSIVE_FREQUENT_PER_MINUTE = 4.0
 PLOSIVE_LIGHT_DEPTH_DB = 3.0
@@ -179,9 +183,25 @@ def _denoise(builder: _Builder, analysis: TakeAnalysis) -> None:
     builder.set("denoise", "enabled", True)
     builder.set("denoise", "amount", amount)
     builder.act("denoise", snr, "dB", "denoise.amount", amount)
+    _expander(builder, analysis)
     if snr < SNR_NOISY_DB:
         builder.set("gate", "enabled", True)
         builder.act("noisy_room", snr, "dB", "gate.enabled", True)
+
+
+def _expander(builder: _Builder, analysis: TakeAnalysis) -> None:
+    """Downward expansion from just above the room's floor (at the chain's -20 LUFS level), so
+    makeup gain and the tone shelves don't lift the denoised room back up in the gaps. The
+    gate reads peaks, which sit about 10 dB over the noise's RMS, hence the floor before
+    denoise rather than the residual after it."""
+    if analysis.noise_floor_dbfs is None or analysis.integrated_lufs is None:
+        return
+    normalised_floor = analysis.noise_floor_dbfs + INPUT_TARGET_LUFS - analysis.integrated_lufs
+    threshold = _clamp(normalised_floor + EXPANDER_ABOVE_FLOOR_DB, EXPANDER_THRESHOLD_RANGE_DB)
+    builder.set("gate", "enabled", True)
+    builder.set("gate", "threshold_db", threshold)
+    builder.set("gate", "ratio", EXPANDER_RATIO)
+    builder.act("gate", analysis.noise_floor_dbfs, "dBFS", "gate.threshold_db", threshold)
 
 
 def _high_pass(builder: _Builder, analysis: TakeAnalysis, preset: Preset, role: Role) -> None:
@@ -253,14 +273,14 @@ def _spectrum(builder: _Builder, analysis: TakeAnalysis, preset: Preset, role: R
         builder.set("eq_corrective", "bells", bells)
     presence_gap = _worst(excess, PRESENCE_BANDS, -1.0)
     if presence_gap is not None and harsh is None:
-        raised = preset.presence_db + min(
-            -EXCESS_CUT_FACTOR * presence_gap[1], PRESENCE_RAISE_MAX_DB
-        )
+        lift = min(-EXCESS_CUT_FACTOR * presence_gap[1], PRESENCE_RAISE_MAX_DB)
+        raised = min(preset.presence_db + lift, TONE_GAIN_MAX_DB)
         builder.set("eq_tone", "presence_db", raised)
         builder.act("presence", presence_gap[1], "dB", "eq_tone.presence_db", raised)
     air_gap = _worst(excess, AIR_BANDS, -1.0)
     if air_gap is not None:
-        raised = preset.air_db + min(-EXCESS_CUT_FACTOR * air_gap[1], AIR_RAISE_MAX_DB)
+        lift = min(-EXCESS_CUT_FACTOR * air_gap[1], AIR_RAISE_MAX_DB)
+        raised = min(preset.air_db + lift, TONE_GAIN_MAX_DB)
         builder.set("eq_tone", "air_db", raised)
         builder.act("air", air_gap[1], "dB", "eq_tone.air_db", raised)
 
