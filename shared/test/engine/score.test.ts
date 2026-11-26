@@ -180,7 +180,7 @@ describe("perfect means an identical rhyme tail", () => {
     expect(scoreRhyme(ru("yaar"), ru("aad")).kind).not.toBe("perfect");
   });
 
-  it("offers no finder word for yaar whose spelling ends on another sound, and ranks rare words below common ones", () => {
+  it("offers no finder word for yaar whose spelling ends on another sound", () => {
     const candidates = packs.findRhymes("yaar", { limit: 200 }).candidates;
     const texts = candidates.map((candidate) => candidate.text);
     expect(texts).not.toContain("aad");
@@ -190,10 +190,15 @@ describe("perfect means an identical rhyme tail", () => {
     )) {
       expect(tailClass(romanUrduRules(candidate.text).syllables), candidate.text).toBe("aa|r");
     }
+  });
+
+  it("ranks rare words below common ones for jeet, where words past rank 10,000 appear", () => {
+    const candidates = packs.findRhymes("jeet", { limit: 200 }).candidates;
+    const texts = candidates.map((candidate) => candidate.text);
     expect(candidates[0]?.rare).toBe(false);
-    expect(candidates.filter((item) => item.rank > RARE_RANK).every((item) => item.rare)).toBe(
-      true,
-    );
+    const pastRareRank = candidates.filter((item) => item.rank > RARE_RANK);
+    expect(pastRareRank.length).toBeGreaterThan(0);
+    expect(pastRareRank.every((item) => item.rare)).toBe(true);
     const rare = candidates.filter((item) => item.rare);
     const paired = rare.flatMap((item) => {
       const common = candidates.find(
