@@ -162,6 +162,11 @@ export const LANG_PUNJABI_SHARE = 0.5;
 
 export const FINDER_QUERY_MAX = 40;
 export const FINDER_RESULT_LIMIT = 60;
+
+/** A target flow is met when every new bar lands within this many syllables per beat of the target. */
+export const FLOW_TOLERANCE_PER_BEAT = 0.5;
+/** Below this many syllables per second a bar reads as relaxed. */
+export const RELAXED_RATE = 4;
 export const SYLLABLE_DRIFT_MAX = 2;
 
 export const BAR_TEXT_MAX = 300;

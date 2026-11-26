@@ -13,7 +13,7 @@ import { findRhymesIn, type RhymeCandidate } from "./finder.js";
 import { lookupForm } from "./normalize.js";
 import { isRhyme, type RhymeKind } from "./score.js";
 import { engineVersionFor } from "./version.js";
-import { SYLLABLE_DRIFT_MAX } from "./weights.js";
+import { FLOW_TOLERANCE_PER_BEAT, SYLLABLE_DRIFT_MAX } from "./weights.js";
 
 export type TargetScheme = "AABB" | "ABAB" | "ABBA" | "monorhyme";
 
@@ -126,7 +126,6 @@ export interface FlowCheck {
   readonly met: boolean;
 }
 
-const FLOW_TOLERANCE_PER_BEAT = 0.5;
 const SCHEME_OF: Readonly<Record<TargetScheme, SchemePattern>> = {
   AABB: "couplets",
   ABAB: "alternate",
