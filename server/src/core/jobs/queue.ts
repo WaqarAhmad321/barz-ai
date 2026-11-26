@@ -36,6 +36,13 @@ import {
 export const PAYLOAD_MAX_BYTES = 16 * 1024;
 export const RESULT_MAX_BYTES = 16 * 1024;
 export const ACTIVE_JOBS_PER_USER_PER_TYPE = 10;
+// Clean-up work is never capped, so deleting a song or an account never answers 429.
+const UNCAPPED_JOB_TYPES: ReadonlySet<JobType> = new Set([
+  "purge_song",
+  "delete_account",
+  "cleanup_storage",
+  "render_sweep",
+]);
 const SWEEP_BATCH = 100;
 const RUN_UNTIL_IDLE_MAX_JOBS = 1_000;
 
@@ -585,7 +592,7 @@ export function createJobQueue(deps: JobQueueDeps): JobQueue {
         return { id: existing.id, status: existing.status };
       }
     }
-    if (ownerId !== null) {
+    if (ownerId !== null && !UNCAPPED_JOB_TYPES.has(type)) {
       const active = await repository.countActiveForOwner(ownerId, type, session);
       if (active >= ACTIVE_JOBS_PER_USER_PER_TYPE) {
         throw new AppError(

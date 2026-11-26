@@ -163,6 +163,8 @@ describe("J-CORE-15 audio fault injection (flag on)", () => {
       expect(response.status).toBe(400);
       expect(problemDetails.parse(response.body).code).toBe("validation_failed");
     }
+    const unverified = ctx.createUser({ verified: false });
+    expect((await arm(unverified, { mode: "unavailable", count: 1 })).status).toBe(204);
     const anonymous = await arm(null, { mode: "unavailable", count: 1 });
     expect(anonymous.status).toBe(401);
     expect(problemDetails.parse(anonymous.body).code).toBe("unauthenticated");

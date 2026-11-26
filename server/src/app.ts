@@ -122,13 +122,13 @@ function createApiRouter(ctx: ApiRouterContext): Router {
   const api = Router();
   api.use(createHealthRouter({ ...deps, audio: core.audio, isShuttingDown: ctx.isShuttingDown }));
   api.use(modules.auth);
+  if (ctx.audioFaults !== null) {
+    api.use(createAudioFaultsRouter(ctx.audioFaults));
+  }
   api.use(requireVerifiedUser);
   api.use(modules.studio);
   api.use(createFilesRouter(core.files));
   api.use(createJobsRouter(core.jobs));
-  if (ctx.audioFaults !== null) {
-    api.use(createAudioFaultsRouter(ctx.audioFaults));
-  }
   ctx.hooks.mountRoutes?.(api, core);
   return api;
 }

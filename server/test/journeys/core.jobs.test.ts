@@ -384,20 +384,28 @@ describe("J-CORE-06 leases, limits, schedules and concurrency", () => {
     );
     expect(new Set(racing.map((ref) => ref.id)).size).toBe(1);
 
-    for (let index = 2; index < 10; index += 1) {
-      await queue.enqueue("purge_song", SONG, owner.id);
+    register(queue, "analyze_take", () => Promise.resolve(undefined));
+    for (let index = 0; index < 10; index += 1) {
+      await queue.enqueue("analyze_take", SONG, owner.id);
     }
     const refusal = await queue
-      .enqueue("purge_song", SONG, owner.id)
+      .enqueue("analyze_take", SONG, owner.id)
       .catch((error: unknown) => error);
     expect(refusal).toBeInstanceOf(AppError);
     expect(refusal).toMatchObject({ code: "job_limit_reached", status: 429 });
-    await expect(queue.enqueue("purge_song", SONG, other.id)).resolves.toMatchObject({
+    await expect(queue.enqueue("analyze_take", SONG, other.id)).resolves.toMatchObject({
       status: "queued",
     });
-    await expect(queue.enqueue("purge_song", SONG, null)).resolves.toMatchObject({
+    await expect(queue.enqueue("analyze_take", SONG, null)).resolves.toMatchObject({
       status: "queued",
     });
+
+    for (let index = 2; index < 12; index += 1) {
+      await queue.enqueue("purge_song", SONG, owner.id);
+    }
+    expect(
+      await ctx.db.collection("jobs").countDocuments({ type: "purge_song", status: "queued" }),
+    ).toBe(12);
   });
 
   it("keeps one queued scheduled job across instances and queues the next an interval after it ran", async () => {
