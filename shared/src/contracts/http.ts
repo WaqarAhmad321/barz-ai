@@ -130,12 +130,9 @@ function errorResponse(
   }
   if (status === 503 && codes.includes("ai_unavailable")) {
     response.headers = z.object({
-      "Retry-After": z
-        .string()
-        .optional()
-        .meta({
-          description: "Seconds until the AI may answer again; sent with `ai_unavailable`.",
-        }),
+      "Retry-After": z.string().optional().meta({
+        description: "Seconds until the AI may answer again; sent with `ai_unavailable`.",
+      }),
     });
   }
   return response;
