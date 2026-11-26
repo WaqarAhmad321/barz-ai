@@ -119,6 +119,27 @@
   }
 }
 
+@utility readout {
+  font-stretch: 85%;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  font-size: 16px;
+  @media (width >= 64rem) {
+    font-size: 19px;
+  }
+}
+
+@utility no-spinner {
+  -moz-appearance: textfield;
+  appearance: textfield;
+  &::-webkit-inner-spin-button,
+  &::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+}
+
 @utility ui {
   font-weight: 600;
   font-size: 15px;
@@ -279,7 +300,7 @@
   opacity: 1;
 }
 
-.bar-box[data-examples] > textarea:not(:focus)::placeholder {
+.bar-box[data-examples]:not([data-examples-stopped]) > textarea:not(:focus)::placeholder {
   color: transparent;
 }
 

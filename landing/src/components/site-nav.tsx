@@ -163,7 +163,9 @@ export function SiteNav({ sections }: { sections: readonly NavSection[] }) {
                 {section.label}
               </a>
             ))}
-            <div className="mt-6 flex flex-col gap-3 border-t border-line pt-6">
+            <div
+              className={`flex flex-col gap-3 ${sections.length > 0 ? "mt-6 border-t border-line pt-6" : ""}`}
+            >
               <a
                 href={appLinks.signUp}
                 className="ui flex h-12 items-center justify-center rounded-full border border-control px-5 text-ink"

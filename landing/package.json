@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=24.11.0 <25"
+  },
   "scripts": {
     "prepare:shared": "pnpm --filter @barz/shared build && node scripts/copy-engine-data.mjs",
     "dev": "pnpm prepare:shared && next dev --port 3100",

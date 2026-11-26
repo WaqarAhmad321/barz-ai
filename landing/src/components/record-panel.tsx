@@ -65,7 +65,7 @@ export function RecordPanel({ bars, engine, onFirstUse }: RecordPanelProps) {
             }}
             onFocus={onFirstUse}
             aria-describedby={`${id}-bpm-hint`}
-            className="lyric h-14 w-28 rounded-[20px] border border-control bg-surface px-5 text-ink outline-none focus:border-ink tabular-nums"
+            className="lyric no-spinner h-14 w-28 rounded-[20px] border border-control bg-surface px-5 text-ink tabular-nums outline-none focus:border-ink"
           />
           <button
             type="button"
@@ -90,7 +90,7 @@ export function RecordPanel({ bars, engine, onFirstUse }: RecordPanelProps) {
               return (
                 <li
                   key={bar.number}
-                  className="data flex flex-wrap items-baseline gap-x-3 text-ink"
+                  className="readout flex flex-wrap items-baseline gap-x-3 text-ink"
                 >
                   <span>{barReadout(bar.number, bar.syllables, perBeat(bar.syllables))}</span>
                   {word ? <span className="text-ink-soft">{word}</span> : null}
