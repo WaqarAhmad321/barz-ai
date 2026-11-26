@@ -1,0 +1,340 @@
+/*
+ * BARZ AI design tokens: the one stylesheet the studio app (Vite) and the landing site (Next.js) share.
+ * Source of truth: docs/design/brand.md and docs/design/app-ui.md. Change values there first.
+ *
+ * Usage: `@import "tailwindcss";` then `@import "<path>/shared/styles/tokens.css";` in each app's entry CSS.
+ * - Role names (page, surface, ink, kashi, rec, rhyme-1...) are the same in both themes; components use them
+ *   as utilities (bg-page, text-ink-soft, border-line, bg-rhyme-1) and never hard-code a palette value.
+ * - Light is :root. Dark is :root[data-theme="dark"], or the device setting unless data-theme="light" is set.
+ * - The brand accent (kashi blue) is --kashi and, as shadcn names it, --primary (bg-primary or bg-kashi).
+ *   shadcn's --accent is only a hover surface (= raised), per app-ui.md, Mapping to shadcn/ui.
+ * - Fonts are not loaded here. Each app loads Archivo and Noto Nastaliq Urdu itself (Fontsource or next/font)
+ *   and may override --font-archivo / --font-nastaliq-family with its own variable.
+ * - Photo areas on the landing site stay dark in both themes: put data-theme="dark" on that element.
+ */
+
+:root {
+  --page: #f4f5f7;
+  --surface: #ffffff;
+  --raised: #eceef1;
+  --line: #dadde2;
+  --control: #7a808b;
+  --ink: #111317;
+  --ink-soft: #4a505a;
+  --ink-faint: #60666f;
+  --kashi: #2e4ae0;
+  --kashi-hover: #2840c7;
+  --kashi-press: #2236aa;
+  --kashi-ink: #ffffff;
+  --rec: #d42f36;
+  --danger: #c42b2b;
+  --success: #17703f;
+  --warning: #8f5400;
+  --selection: #cfd5de;
+  --well: #0b0c0f;
+  --meter-ok: #3dd68c;
+  --meter-hot: #f5b83d;
+  --meter-clip: #ff5a5f;
+  --meter-off: #23262c;
+  --timing-early: #1f6fc4;
+  --timing-late: #b4530a;
+  --rhyme-1: #b08505;
+  --rhyme-2: #088cb9;
+  --rhyme-3: #9b1207;
+  --rhyme-4: #692e9b;
+  --rhyme-5: #c84c8b;
+  --rhyme-6: #047e39;
+  --rhyme-7: #9c3b96;
+  --rhyme-8: #9c5301;
+  --rhyme-9: #089797;
+  --rhyme-10: #628202;
+  --rhyme-tint-percent: 16%;
+  --scrim: color-mix(in srgb, #111317 30%, transparent);
+  --elevation-float: 0 8px 20px -8px rgb(17 19 23 / 0.16);
+  --elevation-overlay: 0 16px 40px -12px rgb(17 19 23 / 0.2);
+
+  --duration-micro: 120ms;
+  --duration-state: 180ms;
+  --duration-enter: 240ms;
+  --duration-exit: 168ms;
+
+  --font-archivo: "Archivo Variable", "Archivo", system-ui, sans-serif;
+  --font-nastaliq-family: "Noto Nastaliq Urdu Variable", "Noto Nastaliq Urdu", serif;
+
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --page: #0e0f12;
+  --surface: #16181c;
+  --raised: #1f2227;
+  --line: #2c3037;
+  --control: #6e7581;
+  --ink: #eef0f3;
+  --ink-soft: #a9afb9;
+  --ink-faint: #868d98;
+  --kashi: #4361ee;
+  --kashi-hover: #3a56db;
+  --kashi-press: #3249c2;
+  --kashi-ink: #ffffff;
+  --rec: #f0525a;
+  --danger: #ff7a72;
+  --success: #3dd68c;
+  --warning: #f5b83d;
+  --selection: #39404a;
+  --well: #0b0c0f;
+  --meter-ok: #3dd68c;
+  --meter-hot: #f5b83d;
+  --meter-clip: #ff5a5f;
+  --meter-off: #23262c;
+  --timing-early: #6cb6ff;
+  --timing-late: #ff9f5a;
+  --rhyme-1: #f6ba00;
+  --rhyme-2: #3ec7fe;
+  --rhyme-3: #d95544;
+  --rhyme-4: #9e66d7;
+  --rhyme-5: #ff8cc1;
+  --rhyme-6: #37bb62;
+  --rhyme-7: #d773d0;
+  --rhyme-8: #e87f07;
+  --rhyme-9: #14dfe0;
+  --rhyme-10: #93bc2d;
+  --rhyme-tint-percent: 22%;
+  --scrim: color-mix(in srgb, #0e0f12 70%, transparent);
+  --elevation-float: 0 12px 32px -8px rgb(0 0 0 / 0.55);
+  --elevation-overlay: 0 24px 64px -12px rgb(0 0 0 / 0.65);
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page: #0e0f12;
+    --surface: #16181c;
+    --raised: #1f2227;
+    --line: #2c3037;
+    --control: #6e7581;
+    --ink: #eef0f3;
+    --ink-soft: #a9afb9;
+    --ink-faint: #868d98;
+    --kashi: #4361ee;
+    --kashi-hover: #3a56db;
+    --kashi-press: #3249c2;
+    --kashi-ink: #ffffff;
+    --rec: #f0525a;
+    --danger: #ff7a72;
+    --success: #3dd68c;
+    --warning: #f5b83d;
+    --selection: #39404a;
+    --well: #0b0c0f;
+    --meter-ok: #3dd68c;
+    --meter-hot: #f5b83d;
+    --meter-clip: #ff5a5f;
+    --meter-off: #23262c;
+    --timing-early: #6cb6ff;
+    --timing-late: #ff9f5a;
+    --rhyme-1: #f6ba00;
+    --rhyme-2: #3ec7fe;
+    --rhyme-3: #d95544;
+    --rhyme-4: #9e66d7;
+    --rhyme-5: #ff8cc1;
+    --rhyme-6: #37bb62;
+    --rhyme-7: #d773d0;
+    --rhyme-8: #e87f07;
+    --rhyme-9: #14dfe0;
+    --rhyme-10: #93bc2d;
+    --rhyme-tint-percent: 22%;
+    --scrim: color-mix(in srgb, #0e0f12 70%, transparent);
+    --elevation-float: 0 12px 32px -8px rgb(0 0 0 / 0.55);
+    --elevation-overlay: 0 24px 64px -12px rgb(0 0 0 / 0.65);
+    color-scheme: dark;
+  }
+}
+
+/* shadcn/ui variables, mapped onto our roles. */
+:root {
+  --background: var(--page);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --popover: var(--surface);
+  --popover-foreground: var(--ink);
+  --primary: var(--kashi);
+  --primary-foreground: var(--kashi-ink);
+  --secondary: var(--raised);
+  --secondary-foreground: var(--ink);
+  --accent-foreground: var(--ink);
+  --muted: var(--raised);
+  --muted-foreground: var(--ink-soft);
+  --accent: var(--raised);
+  --destructive: var(--danger);
+  --border: var(--line);
+  --input: var(--control);
+  --ring: var(--ink);
+  --radius: 8px;
+
+  /* Rhyme colours never appear on charts (app-ui.md), so chart series are neutral steps. */
+  --chart-1: var(--ink);
+  --chart-2: var(--ink-soft);
+  --chart-3: var(--ink-faint);
+  --chart-4: var(--control);
+  --chart-5: var(--line);
+
+  --sidebar: var(--surface);
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--kashi);
+  --sidebar-primary-foreground: var(--kashi-ink);
+  --sidebar-accent: var(--raised);
+  --sidebar-accent-foreground: var(--ink);
+  --sidebar-border: var(--line);
+  --sidebar-ring: var(--ink);
+
+  --rhyme-1-tint: color-mix(in srgb, var(--rhyme-1) var(--rhyme-tint-percent), var(--surface));
+  --rhyme-2-tint: color-mix(in srgb, var(--rhyme-2) var(--rhyme-tint-percent), var(--surface));
+  --rhyme-3-tint: color-mix(in srgb, var(--rhyme-3) var(--rhyme-tint-percent), var(--surface));
+  --rhyme-4-tint: color-mix(in srgb, var(--rhyme-4) var(--rhyme-tint-percent), var(--surface));
+  --rhyme-5-tint: color-mix(in srgb, var(--rhyme-5) var(--rhyme-tint-percent), var(--surface));
+  --rhyme-6-tint: color-mix(in srgb, var(--rhyme-6) var(--rhyme-tint-percent), var(--surface));
+  --rhyme-7-tint: color-mix(in srgb, var(--rhyme-7) var(--rhyme-tint-percent), var(--surface));
+  --rhyme-8-tint: color-mix(in srgb, var(--rhyme-8) var(--rhyme-tint-percent), var(--surface));
+  --rhyme-9-tint: color-mix(in srgb, var(--rhyme-9) var(--rhyme-tint-percent), var(--surface));
+  --rhyme-10-tint: color-mix(in srgb, var(--rhyme-10) var(--rhyme-tint-percent), var(--surface));
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-control: var(--control);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-ink-faint: var(--ink-faint);
+  --color-kashi: var(--kashi);
+  --color-kashi-hover: var(--kashi-hover);
+  --color-kashi-press: var(--kashi-press);
+  --color-kashi-ink: var(--kashi-ink);
+  --color-rec: var(--rec);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-selection: var(--selection);
+  --color-scrim: var(--scrim);
+  --color-well: var(--well);
+  --color-meter-ok: var(--meter-ok);
+  --color-meter-hot: var(--meter-hot);
+  --color-meter-clip: var(--meter-clip);
+  --color-meter-off: var(--meter-off);
+  --color-timing-early: var(--timing-early);
+  --color-timing-late: var(--timing-late);
+  --color-rhyme-1: var(--rhyme-1);
+  --color-rhyme-1-tint: var(--rhyme-1-tint);
+  --color-rhyme-2: var(--rhyme-2);
+  --color-rhyme-2-tint: var(--rhyme-2-tint);
+  --color-rhyme-3: var(--rhyme-3);
+  --color-rhyme-3-tint: var(--rhyme-3-tint);
+  --color-rhyme-4: var(--rhyme-4);
+  --color-rhyme-4-tint: var(--rhyme-4-tint);
+  --color-rhyme-5: var(--rhyme-5);
+  --color-rhyme-5-tint: var(--rhyme-5-tint);
+  --color-rhyme-6: var(--rhyme-6);
+  --color-rhyme-6-tint: var(--rhyme-6-tint);
+  --color-rhyme-7: var(--rhyme-7);
+  --color-rhyme-7-tint: var(--rhyme-7-tint);
+  --color-rhyme-8: var(--rhyme-8);
+  --color-rhyme-8-tint: var(--rhyme-8-tint);
+  --color-rhyme-9: var(--rhyme-9);
+  --color-rhyme-9-tint: var(--rhyme-9-tint);
+  --color-rhyme-10: var(--rhyme-10);
+  --color-rhyme-10-tint: var(--rhyme-10-tint);
+
+  /* shadcn class names: bg-primary is the brand accent, bg-accent is only a hover surface. */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --font-sans: var(--font-archivo);
+  --font-nastaliq: var(--font-nastaliq-family);
+
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-full: 999px;
+
+  --shadow-float: var(--elevation-float);
+  --shadow-overlay: var(--elevation-overlay);
+
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+
+  --breakpoint-sm: 640px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-wide: 1440px;
+
+  --spacing-topbar: 56px;
+  --spacing-transport: 64px;
+  --spacing-rail: 232px;
+  --spacing-panel: 360px;
+  --container-page: 1200px;
+  --container-lyrics: 760px;
+}
+
+@utility duration-micro {
+  transition-duration: var(--duration-micro);
+}
+
+@utility duration-state {
+  transition-duration: var(--duration-state);
+}
+
+@utility duration-enter {
+  transition-duration: var(--duration-enter);
+}
+
+@utility duration-exit {
+  transition-duration: var(--duration-exit);
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-micro: 0ms;
+    --duration-state: 0ms;
+    --duration-enter: 0ms;
+    --duration-exit: 0ms;
+  }
+}
