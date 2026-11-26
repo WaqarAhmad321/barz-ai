@@ -6,6 +6,13 @@ import { parseNotice, type NoticeSource } from "./parse-notice";
 
 const notice = parseNotice(noticeMarkdown);
 
+function noticeParagraphs(text: string): string[] {
+  return text
+    .split(/\n\s*\n/)
+    .map((paragraph) => paragraph.replace(/\s*\n\s*/g, " ").trim())
+    .filter((paragraph) => paragraph !== "");
+}
+
 function ExternalAnchor({ href, children }: { href: string; children: React.ReactNode }) {
   return (
     <a
@@ -48,13 +55,15 @@ function SourceEntry({ source }: { source: NoticeSource }) {
         </p>
       ))}
       {source.notice !== null && (
-        <pre
-          tabIndex={0}
+        <div
           aria-label={`${source.title} licence notice`}
-          className="overflow-x-auto rounded-sm border border-line bg-surface p-4 type-data whitespace-pre-wrap text-ink-soft"
+          role="group"
+          className="flex flex-col gap-3 rounded-sm border border-line bg-surface p-4 text-[13px] leading-relaxed text-ink-soft"
         >
-          {source.notice}
-        </pre>
+          {noticeParagraphs(source.notice).map((paragraph) => (
+            <p key={paragraph}>{paragraph}</p>
+          ))}
+        </div>
       )}
     </article>
   );

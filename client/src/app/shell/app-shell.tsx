@@ -1,15 +1,40 @@
-import { Outlet, useMatch } from "react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { Outlet, useLocation, useMatch, useNavigate } from "react-router";
+import { signInPathFor } from "@/shared/api/http";
 import { MAIN_CONTENT_ID } from "@/shared/a11y/page-title-utils";
 import { SONG_ROUTE_PATTERN } from "@/shared/studio/studio-tabs";
 import { cn } from "@/shared/lib/utils";
+import { sessionQuery } from "@/shared/session/session-query";
+import { notifyError } from "@/shared/ui/notify";
 import { TooltipProvider } from "@/shared/ui/tooltip";
 import { BottomNav } from "./bottom-nav";
 import { NavRail } from "./nav-rail";
 import { PhoneTopBar } from "./phone-top-bar";
 import { ShortcutsDialog } from "./shortcuts-dialog";
 
+const SESSION_ENDED_MESSAGE = "Your session ended. Sign in again.";
+
+function useLeaveWhenSignedOut(): void {
+  const session = useQuery(sessionQuery);
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const signedOut = session.data === null;
+
+  useEffect(() => {
+    if (!signedOut) {
+      return;
+    }
+    queryClient.clear();
+    notifyError(SESSION_ENDED_MESSAGE);
+    void navigate(signInPathFor(location), { replace: true });
+  }, [signedOut, queryClient, navigate, location]);
+}
+
 export function AppShell() {
   const inSong = useMatch(SONG_ROUTE_PATTERN) !== null;
+  useLeaveWhenSignedOut();
   return (
     <TooltipProvider>
       <div className={cn("flex flex-1 bg-page", inSong ? "min-h-0" : "min-h-svh")}>
