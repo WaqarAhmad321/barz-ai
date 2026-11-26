@@ -1,4 +1,5 @@
 import type { RouteConfig } from "@asteasolutions/zod-to-openapi";
+import { analysisEndpoints } from "../contracts/analysis.js";
 import { authEndpoints } from "../contracts/auth.js";
 import { beatsEndpoints } from "../contracts/beats.js";
 import { coreEndpoints } from "../contracts/core.js";
@@ -15,4 +16,5 @@ export const apiEndpoints: readonly RouteConfig[] = [
   ...profileEndpoints,
   ...beatsEndpoints,
   ...recordingsEndpoints,
+  ...analysisEndpoints,
 ];
