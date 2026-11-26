@@ -1,6 +1,6 @@
 # Beats: journeys in client call order
 
-Each journey names the test that proves it. HTTP journeys live in `server/test/journeys/beats.test.ts`; the browser journey in `e2e/beats.spec.ts`.
+Each journey names the test that proves it. HTTP journeys live in `server/test/journeys/beats.test.ts`; the browser journey `E2E-BEAT-01` in `e2e/tests/e2e-beat-01-upload-to-delete.spec.ts`.
 
 ## J-BEAT-01 Upload and process
 
@@ -11,7 +11,7 @@ Each journey names the test that proves it. HTTP journeys live in `server/test/j
 
 ## J-BEAT-02 Upload rejections
 
-1. `POST /beats` with no file, a disguised file, an oversize body, over quota, a duplicate, past the hourly limit → 400 `upload_missing`, 415, 413, 413 `storage_quota_exceeded`, 409 `duplicate_beat` (client opens `existing_beat_id`), 429.
+1. `POST /beats` with no file, a disguised file, an oversize body, over quota, a duplicate, past the hourly limit → 400 `upload_missing`, 415 `unsupported_audio_format`, 413 `file_too_large`, 413 `quota_exceeded`, 409 `duplicate_beat` (client opens `existing_beat_id`), 429.
 
 ## J-BEAT-03 Failed ingest and retry
 
@@ -54,6 +54,6 @@ Each journey names the test that proves it. HTTP journeys live in `server/test/j
 
 1. auth calls `beats.delete_all_for_user` → beats, files and analyses gone.
 
-## J-BEAT-10 Browser: upload to delete
+## E2E-BEAT-01 Browser: upload to delete
 
 Upload a generated 90 BPM click WAV → ready → detail shows about 90 → ×2 → Confirm → grid updates → tag → filter finds it → delete.

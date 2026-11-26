@@ -10,7 +10,7 @@
 - recordings `list_recent_takes_for_user(user_id, { limit: 10 })` → `{ id, at, song_id, role, duration_ms }`.
 - ai `count_kept_suggestions_for_user(user_id)` → stats "AI ideas kept" (accepted or edited).
 - ai `list_recent_kept_suggestions_for_user(user_id, { limit: 10 })` → `{ id, at (decided_at), song_id, kind, status }`.
-- mix `list_recent_renders_for_user(user_id, { limit: 10 })` → finished mixes and masters `{ id, at (finished_at), song_id, kind }`.
+- mix `list_recent_renders_for_user(user_id, { limit: 10 })` → ready full mixes and masters (renders with `in_history` true, newest by `finished_at`) `{ id, at (finished_at), song_id, kind }`.
 - auth `require_user` on `GET /dashboard`.
 
 ## Endpoints the dashboard screen calls (client)

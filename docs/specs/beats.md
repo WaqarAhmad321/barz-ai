@@ -11,10 +11,10 @@ Out of scope: how BPM, key, grid and sections are computed (analysis, [analysis.
 Words: a **measure** is a musical bar of the beat (four beats in 4/4); a **bar** is one line of lyrics. The **effective BPM** is the confirmed BPM when the artist set one, else the detected BPM. The **grid** is the list of beat and downbeat times the analysis produces from the audio plus the artist's corrections.
 
 **FR-BEAT-01 Upload a beat.** A verified artist uploads one audio file and gets a beat that processes in the background. (PRD §4.6)
-- Given a verified artist, when they upload a WAV, FLAC, MP3, M4A/AAC, raw AAC, OGG (Vorbis or Opus) or Opus file of at most 100 MiB (core's `beat` kind: `files.receive_upload(req, "beat")`), then the answer is 201 with `Location`, the beat has `status: "processing"`, `analysis_status: "pending"`, and the body carries the ingest `job`.
-- Given a file whose magic bytes match none of the allowed types, when uploaded, then 415 `unsupported_media_type`, and nothing is stored.
+- Given a verified artist, when they upload a WAV, AIFF, FLAC, MP3, M4A/AAC, raw AAC, OGG (Vorbis or Opus), Opus or WebM (Opus) file of at most 120 MiB (core's `beat` kind: `files.receive_upload(req, "beat")`), then the answer is 201 with `Location`, the beat has `status: "processing"`, `analysis_status: "pending"`, and the body carries the ingest `job`.
+- Given a file whose magic bytes match none of the allowed types, when uploaded, then 415 `unsupported_audio_format`, and nothing is stored.
 - Given a `Content-Length` over the cap, or a stream that passes it, then 413 `file_too_large` and no temp file or record remains.
-- Given an artist whose storage quota would be exceeded, then 413 `storage_quota_exceeded` (core's `check_quota`, before streaming and again before the record is written).
+- Given an artist whose storage quota would be exceeded, then 413 `quota_exceeded` (core's `check_quota`, before streaming and again before the record is written).
 - Given an unverified artist, then 403 `email_not_verified` (auth's `require_verified_user`).
 - Given no `title`, then the title is the file name without extension, trimmed to 120 characters, with control characters removed.
 
@@ -72,8 +72,8 @@ Words: a **measure** is a musical bar of the beat (four beats in 4/4); a **bar**
 - Given the AI is unavailable or the budget is used up, then 503 `ai_unavailable` or 429 `ai_budget_exceeded`, and the rules list stays on screen.
 
 **FR-BEAT-14 Use a beat for a song.** From matches or the library, the artist sets the song's beat. (PRD §4.6)
-- Given a beat the artist owns, when the `BeatPicker` slot calls `onChange` and the studio sends `PATCH /songs/{song_id}` with `beat_id`, then songs validates it with `beats.get_beat_for_owner` and saves it (FR-SONG-16; an unknown or foreign id is songs' 400 `errors.beat_id`).
-- Given `get_beat_for_owner(user_id, beat_id)`, then it returns the beat in any state except `deleting`, with `status` and `archived_at`, so existing songs and takes keep working with archived beats; the picker offers only ready, unarchived beats.
+- Given a beat the artist owns, when the `BeatPicker` slot calls `onChange` and the studio sends `PATCH /songs/{song_id}` with `beat_id`, then songs validates it with `beats.get_beat_for_owner`, saves it and calls `beats.mark_beat_used` (FR-SONG-16; an unknown or foreign id is songs' 404 `beat_not_found`, an archived or not-ready beat songs' 409 `beat_unavailable`).
+- Given `get_beat_for_owner(user_id, beat_id)`, then it returns the beat in any state except `deleting`, with `id`, `title`, `status`, `archived_at`, effective `bpm`, `bpm_confirmed`, effective `key`, `moods`, `genres`, `custom_tags`, `duration_ms` and `files`, or null, so existing songs and takes keep working with archived beats and the co-writer can read BPM, key and tags; the picker offers only ready, unarchived beats.
 - Given the song already has takes recorded over another beat, then the UI warns that those takes keep their own beat.
 
 **FR-BEAT-15 Archive.** The artist hides a beat from the library and matching without breaking songs and takes that use it. (PRD §4.6)
@@ -90,7 +90,7 @@ Words: a **measure** is a musical bar of the beat (four beats in 4/4); a **bar**
 **Beat library** (`/beats`). Cards in a grid (list view on narrow screens): title, producer, effective BPM (a check mark when confirmed, "~" when detected), key with Camelot code, duration, mood and genre chips, a mini waveform from peaks, play button. One page-level player; starting another beat stops the first.
 - Loading: card skeletons. Empty: "Upload your first beat", the formats and limits, a drop zone. Error: problem `detail` with Retry. No match for filters: "No beats match", with Clear filters.
 - Filters panel: BPM range slider plus "include half and double time", key and mode select, mood, genre and tag chips, search box, archived toggle, sort select. Filters live in the URL query so a reload keeps them.
-- Upload: button and drag and drop over the page; several files queue, two upload at a time, each with progress, cancel and its own error (`file_too_large`, `unsupported_media_type`, `storage_quota_exceeded`, `duplicate_beat` → "Already in your library", with Open).
+- Upload: button and drag and drop over the page; several files queue, two upload at a time, each with progress, cancel and its own error (`file_too_large`, `unsupported_audio_format`, `quota_exceeded`, `duplicate_beat` → "Already in your library", with Open).
 - Processing cards show a spinner and "Processing" or "Analysing"; failed cards show the reason and Delete, plus Retry for `ingest_failed`.
 
 **Beat detail** (`/beats/{beat_id}`). Waveform with beat lines, numbered measures and a sections band (letters A, B, C by repeat group, shaded by energy); energy curve below; transport with click toggle.
@@ -110,7 +110,7 @@ All under `/api/v1`; every route needs a session (anonymous is 401). Someone els
 
 | Method | Path | Purpose | Who | Success | Errors (`code`) |
 |---|---|---|---|---|---|
-| POST | `/beats` | Upload a beat (multipart `file`, optional `title` field) | verified owner | 201 + `Location`, beat with `job` | 400 `upload_missing`, 403 `email_not_verified`, 409 `duplicate_beat`, 413 `file_too_large` / `storage_quota_exceeded`, 415 `unsupported_media_type`, 429 `rate_limited` |
+| POST | `/beats` | Upload a beat (multipart `file`, optional `title` field) | verified owner | 201 + `Location`, beat with `job` | 400 `upload_missing`, 403 `email_not_verified`, 409 `duplicate_beat`, 413 `file_too_large` / `quota_exceeded`, 415 `unsupported_audio_format`, 429 `rate_limited` |
 | GET | `/beats` | List with filters, sort, cursor | owner | 200 | 400 |
 | GET | `/beats/tags` | The artist's custom tags with counts | owner | 200 | — |
 | GET | `/beats/{beat_id}` | One beat with `usage` | owner | 200 | 404 |
@@ -140,7 +140,7 @@ The beat's analysis (`GET`/`POST /beats/{beat_id}/analysis`) is served by analys
 | `downbeat_shift`, `grid_revision` | int 0–3; int ≥ 0 |
 | `energy_mean` | number 0–1 or null (for matching) |
 | `moods`, `genres` | ≤ 3 each, allowlisted; `custom_tags` ≤ 10 strings 2–30 |
-| `archived_at`, `last_used_at` | Date or null |
+| `archived_at`, `last_used_at` | Date or null; `last_used_at` is set by `mark_beat_used` |
 
 Indexes: `{ owner_id, archived_at, created_at: -1, _id: -1 }` (default list); `{ owner_id, bpm, _id }` (BPM range and sort); `{ owner_id, title, _id }` with case-insensitive collation (title sort); `{ owner_id, duration_ms, _id }`; `{ owner_id, last_used_at: -1, _id: -1 }`; `{ owner_id, moods }`, `{ owner_id, genres }`, `{ owner_id, custom_tags }` (multikey filters and the tags list); `{ owner_id, content_sha256 }` unique (duplicates); `{ owner_id, title: "text", producer: "text", custom_tags: "text" }` (search, always with the owner equality).
 
@@ -154,12 +154,13 @@ Retention: a beat lives until the artist deletes it or their account. Delete rem
 - `analyze_beat` (analysis) runs on upload, on `bpm_confirmed`, `downbeat_shift` changes and on re-run; it reads the beat's hints at job start, so queued changes collapse into one run. On success the adapter `apply_beat_analysis` writes `bpm_detected`, `bpm_confidence`, `key_detected`, `energy_mean`, `analysis_status`.
 - Beats registers its adapter with `analysis.register_audio_subject("beat", adapter)` at startup; the adapter loads the beat for a job, applies ingest and analysis summaries, and marks failures. Analysis never imports beats.
 - Upload uses core `files.receive_upload(req, "beat")`, `files.check_quota` and `files.store_upload`; auth's `require_verified_user` guards the route.
-- Matching calls `songs.get_song_for_owner` (brief), `songs.get_draft`, the lyric engine's `analyzeLyrics(draft)`, `analysis.get_delivery_profile(user_id)`, `profile.get_profile(user_id)` (genres), `songs.count_songs_by_beat(user_id, beat_ids)` (freshness), and for AI ranking `ai.rank_beats`.
-- Usage and delete call `recordings.count_takes_for_beat`, `mix.count_mixes_using_beat`, `songs.count_songs_by_beat` and, on delete, `songs.clear_beat_references` and `analysis.delete_all_for_subject`.
+- Matching calls `songs.get_song_for_owner` (brief), `songs.get_draft`, the lyric engine's `analyzeLyrics(draft)` (from `deps.engine`), `analysis.get_delivery_profile(user_id)`, `profile.get_profile(user_id)` (genres), `songs.count_songs_by_beat(user_id, beat_ids)` (freshness), and for AI ranking `ai.rank_beats`.
+- Usage and delete call `recordings.count_takes_for_beat(user_id, beat_id)`, `mix.count_mixes_using_beat(user_id, beat_id)`, `songs.count_songs_by_beat(user_id, [beat_id])` and, on delete, `songs.clear_beat_references(user_id, beat_id)` and `analysis.delete_all_for_subject`.
+- **Functions beats exports** (all take `user_id` first and scope by owner): `get_beat_for_owner(user_id, beat_id)` (FR-BEAT-14); `get_beat_summaries(user_id, beat_ids)` → map of id to `{ id, title, bpm, key, status, archived_at }`, leaving out deleting and missing beats (songs' detail and list); `mark_beat_used(user_id, beat_id)` (songs on link, recordings on take create); `delete_all_for_user(user_id)`; and the analysis adapter registered with `register_audio_subject`.
 
 ## 7. Rules and edge cases
 
-1. **Magic bytes decide the type.** Core's sniffer checks the bytes against the `beat` allowlist (`wav`, `mp3`, `flac`, `m4a`, `ogg`, `opus`, `aac`); the file name and the client MIME type are ignored. A file can pass the sniff and still fail ingest (`no_audio_stream` for a video-only MP4, `audio_unreadable` for a truncated file).
+1. **Magic bytes decide the type.** Core's sniffer checks the bytes against the `beat` allowlist (`wav`, `aif`, `flac`, `mp3`, `m4a`, `aac`, `ogg`, `opus`, `webm`); the file name and the client MIME type are ignored. A file can pass the sniff and still fail ingest (`no_audio_stream` for a video-only MP4, `audio_unreadable` for a truncated file).
 2. **Effective values.** `bpm` and `key` are recomputed in the same update that changes the detected or confirmed value, through one function (`beats.service.effective_values`).
 3. **Flow fit.** Median written syllables per non-empty bar `s` from `analyzeLyrics`; at effective BPM `b`, one bar per measure gives a rate `r = s × b / 240` syllables per second, and a half-time reading gives `r / 2`; the better of the two is scored. The target band is the artist's delivered rate from `get_delivery_profile` (median ± 1 syllable per second) when they have at least 3 analysed main takes, else 4.0 to 6.0. Inside the band scores 100, falling linearly to 0 at 2 syllables per second outside it. The reason names the numbers.
 4. **Tempo fit.** The brief's `bpm_min`/`bpm_max`: 100 when the effective BPM, its half or its double is inside, falling linearly to 0 at 15 BPM outside; no range is neutral.
@@ -179,7 +180,7 @@ Retention: a beat lives until the artist deletes it or their account. Delete rem
 ## 8. Security and limits
 
 - Every query filters by `owner_id` in the same query; repositories take `{ _id, owner_id }`.
-- Uploads: verified artists only; 100 MiB; 10 seconds to 10 minutes; 30 uploads per hour per user (429 `rate_limited` with rate-limit headers); stored under random keys; content sniffed, never trusted by name.
+- Uploads: verified artists only; 120 MiB; 10 seconds to 10 minutes; 30 uploads per hour per user (429 `rate_limited` with rate-limit headers); stored under random keys; content sniffed, never trusted by name.
 - AI ranking: 20 calls per hour per user plus the AI daily budget; the AI receives titles, tags, BPM, key, energy and section summaries, the brief and at most 32 bars of lyrics; never audio, file names or keys.
 - Bounds: 200 candidates scored per match request; 10 custom tags per beat; 200 distinct custom tags per artist; `limit` ≤ 100 on lists, ≤ 50 on matches.
 - Never logged: file names, titles, licence notes, notes, lyrics.
@@ -188,7 +189,7 @@ Retention: a beat lives until the artist deletes it or their account. Delete rem
 
 HTTP journeys (`server/test/journeys/beats.test.ts`, real MongoDB, fake audio service and fake AI at the process edge):
 - **J-BEAT-01 Upload and process.** Owner uploads a WAV → 201 with job → job runs against the fake audio service → GET shows `ready`, files set → analysis lands → `bpm_detected` set. Anonymous 401; unverified 403; other user GET 404.
-- **J-BEAT-02 Upload rejections.** No file part → 400 `upload_missing`; text file renamed `.mp3` → 415 `unsupported_media_type`; a 101 MiB body → 413 `file_too_large` and no file left in storage; over quota → 413 `storage_quota_exceeded`; the same WAV twice → 409 `duplicate_beat` with `existing_beat_id`; 31st upload in an hour → 429.
+- **J-BEAT-02 Upload rejections.** No file part → 400 `upload_missing`; text file renamed `.mp3` → 415 `unsupported_audio_format`; a 121 MiB body → 413 `file_too_large` and no file left in storage; over quota → 413 `quota_exceeded`; the same WAV twice → 409 `duplicate_beat` with `existing_beat_id`; 31st upload in an hour → 429.
 - **J-BEAT-03 Failed ingest and retry.** Fake audio answers `audio_unreadable` → `failed`, Retry 409 `not_retryable`; fake answers busy until retries run out → `ingest_failed`, Retry 202 → `ready`.
 - **J-BEAT-04 Confirm BPM and fix the one.** PATCH before analysis → 409 `beat_not_ready`; after analysis PATCH `bpm_confirmed: 140` → effective 140, `grid_revision` +1, `analyze_beat` queued with the hint; PATCH `downbeat_shift: 2` → queued; `null` clears; 39 and 241 → 400; other user → 404.
 - **J-BEAT-05 Details and tags.** PATCH title, producer, moods, genres, custom tags (normalisation checked); unknown mood → 400; eleventh custom tag → 400; 201st distinct tag → 400 `custom_tag_limit`; `GET /beats/tags` lists counts.
@@ -199,7 +200,7 @@ HTTP journeys (`server/test/journeys/beats.test.ts`, real MongoDB, fake audio se
 
 Unit tests: tag normalisation; effective values; each matching component and the weighted total; tap-tempo median and outlier rules (client, Vitest).
 
-Browser journey: **J-BEAT-10** (`e2e/beats.spec.ts`) upload a generated 90 BPM click WAV → wait for ready → detail shows about 90 → tap ×2 → Confirm 180 → grid updates → tag it → filter by tag finds it → delete it.
+Browser journey: **E2E-BEAT-01** (`e2e/tests/e2e-beat-01-library.spec.ts`) upload a generated 90 BPM click WAV → wait for ready → detail shows about 90 → tap ×2 → Confirm 180 → grid updates → tag it → filter by tag finds it → delete it.
 
 Audio accuracy for BPM, key and grid is proven in analysis ([analysis.md](analysis.md) §9).
 

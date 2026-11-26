@@ -1,3 +1,4 @@
+import path from "node:path";
 import js from "@eslint/js";
 import prettier from "eslint-config-prettier/flat";
 import reactHooks from "eslint-plugin-react-hooks";
@@ -5,6 +6,88 @@ import { reactRefresh } from "eslint-plugin-react-refresh";
 import { defineConfig, globalIgnores } from "eslint/config";
 import globals from "globals";
 import tseslint from "typescript-eslint";
+
+const CLIENT_SRC = path.join(import.meta.dirname, "client", "src");
+// One lane owns the studio shell and songs, so the shell may use the songs feature directly.
+const ALLOWED_FEATURE_IMPORTS = new Map([["studio", new Set(["songs"])]]);
+
+function clientLayerOf(file) {
+  const relative = path.relative(CLIENT_SRC, file);
+  if (relative.startsWith("..") || path.isAbsolute(relative)) {
+    return null;
+  }
+  const [top, feature] = relative.split(path.sep);
+  if (top === "features" && feature !== undefined) {
+    return { layer: "features", feature };
+  }
+  return top === "shared" || top === "app" ? { layer: top } : null;
+}
+
+function resolveClientImport(source, file) {
+  if (source.startsWith("@/")) {
+    return path.join(CLIENT_SRC, source.slice(2));
+  }
+  return source.startsWith(".") ? path.resolve(path.dirname(file), source) : null;
+}
+
+function boundaryViolation(from, to) {
+  if (from.layer === "shared" && to.layer !== "shared") {
+    return "sharedImportsUp";
+  }
+  if (from.layer === "features" && to.layer === "app") {
+    return "featureImportsApp";
+  }
+  if (
+    from.layer === "features" &&
+    to.layer === "features" &&
+    to.feature !== from.feature &&
+    !ALLOWED_FEATURE_IMPORTS.get(from.feature)?.has(to.feature)
+  ) {
+    return "featureImportsFeature";
+  }
+  return null;
+}
+
+const featureBoundaries = {
+  meta: {
+    type: "problem",
+    schema: [],
+    messages: {
+      sharedImportsUp:
+        "client/src/shared may not import from app or features; dependencies point shared -> features -> app.",
+      featureImportsApp:
+        "A feature may not import from client/src/app; dependencies point shared -> features -> app.",
+      featureImportsFeature:
+        "Features don't import each other (only features/studio may import features/songs). Move shared code to client/src/shared, or refresh another feature through a query-key root.",
+    },
+  },
+  create(context) {
+    const from = clientLayerOf(context.filename);
+    if (from === null) {
+      return {};
+    }
+    function check(node) {
+      const source = node.source;
+      if (source?.type !== "Literal" || typeof source.value !== "string") {
+        return;
+      }
+      const target = resolveClientImport(source.value, context.filename);
+      const to = target === null ? null : clientLayerOf(target);
+      const messageId = to === null ? null : boundaryViolation(from, to);
+      if (messageId !== null) {
+        context.report({ node: source, messageId });
+      }
+    }
+    return {
+      ImportDeclaration: check,
+      ExportNamedDeclaration: check,
+      ExportAllDeclaration: check,
+      ImportExpression: check,
+    };
+  },
+};
+
+const barz = { rules: { "feature-boundaries": featureBoundaries } };
 
 export default defineConfig(
   globalIgnores([
@@ -58,12 +141,56 @@ export default defineConfig(
           message: "Read configuration from src/config.ts, the only module that reads process.env.",
         },
       ],
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "mongoose",
+              importNames: ["connect", "connection", "model"],
+              message:
+                "Each app has its own connection: register models with deps.db.model() in a repository.",
+            },
+          ],
+        },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "MemberExpression[object.name='mongoose'][property.name=/^(connect|connection|model)$/]",
+          message:
+            "Each app has its own connection: open it with openDatabase() and register models with deps.db.model().",
+        },
+      ],
+    },
+  },
+  {
+    files: ["server/migrations/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: "^\\.",
+              message:
+                "Migrations run under Node's type stripping, which can't resolve relative TypeScript imports; import packages only.",
+            },
+          ],
+        },
+      ],
     },
   },
   {
     files: ["client/src/**/*.{ts,tsx}", "client/test/**/*.{ts,tsx}"],
     extends: [reactHooks.configs.flat.recommended, reactRefresh.configs.vite()],
     languageOptions: { globals: globals.browser },
+  },
+  {
+    files: ["client/src/**/*.{ts,tsx}"],
+    plugins: { barz },
+    rules: { "barz/feature-boundaries": "error" },
   },
   {
     files: ["client/src/shared/ui/**/*.tsx"],

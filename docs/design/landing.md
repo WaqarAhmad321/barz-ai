@@ -6,16 +6,16 @@
 
 Hand-offs:
 
-| Action | Opens | Params the app reads today |
+| Action | Opens | Params the app reads |
 |---|---|---|
-| Write tab "Bars save karo" | `<app>/signup?service=write&bars=<text>` | none yet |
-| Record tab "Record karo" | `<app>/signup?service=record&bpm=<60–200>&bars=<text>` | none yet |
-| Mix tab "Mix karo" | `<app>/signup?service=mix` | none yet |
-| Closing "Bars save karo" | `<app>/signup?service=write&bars=<text>` | none yet |
-| Nav "Studio kholo" | `<app>/signup` | — |
-| Nav "Log in" | `<app>/login` | — |
+| Write tab "Bars save karo" | `<app>/sign-up?service=write&bars=<text>` | `service`, `bars` |
+| Record tab "Record karo" | `<app>/sign-up?service=record&bpm=<60–200>&bars=<text>` | `service`, `bars`, `bpm` |
+| Mix tab "Mix karo" | `<app>/sign-up?service=mix` | `service` |
+| Closing "Bars save karo" | `<app>/sign-up?service=write&bars=<text>` | `service`, `bars` |
+| Nav "Studio kholo" | `<app>/sign-up` | — |
+| Nav "Log in" | `<app>/sign-in` | — |
 
-`<app>` comes from `NEXT_PUBLIC_APP_URL`; the build fails without it. Params are sent anyway (H3), ready for when sign-up reads them. `bars` holds at most 4 bars and 400 characters, line breaks as `\n`.
+`<app>` comes from `NEXT_PUBLIC_APP_URL`; the build fails without it. The app reads `service` (`write`, `record`, `mix`), `bars` and `bpm` (60–200) on `/sign-up`, keeps the valid ones in session storage, removes them from the address with `history.replaceState`, and creates the first song from them after onboarding ([client.md](../specs/client.md) FR-UI-21). `bars` holds at most 4 bars and 400 characters, line breaks as `\n`.
 
 ## Brief
 
@@ -129,7 +129,7 @@ The hero headline breaks after the question on purpose: "Bars adhoore?" / "Poore
 - **Delivery map demo:** the app's map for the four bars of the real take, a play button that plays the take with the playhead moving across the map, and one plain note per bar.
 - **Mix demo:** the before and after waveforms (real peaks), the "Pehle / Baad" switch, play/pause, and the loudness of each in the format "Pehle <n> LUFS · Baad <n> LUFS", read from the measurements stored with the clips, never typed.
 - **Nav:** wordmark; Write, Record, Mix (anchors to their sections); the sun/moon switch; "Log in" as a plain link; "Studio kholo" (secondary). Phone: wordmark, switch, 44px menu button; the menu holds the same items. Sticky: transparent with a hairline at the top, frosted `page` at 80% with a full-width `line` after scroll, constant 72px height (64px phone).
-- **Footer:** wordmark at 24px, "© BARZ AI", "Log in", "Credits" (the beat's licence). One row on desktop, stacked on phone.
+- **Footer:** wordmark at 24px, "© BARZ AI", "Log in", "Credits" (the landing's own `/credits`: the demo beat's licence and the lyric engine data licences from `shared/data/NOTICE.md`, since the page ships the engine data bundle). One row on desktop, stacked on phone.
 
 ## Sections (copy waits for sign-off)
 
@@ -189,7 +189,7 @@ The phone menu unfolds from under the header (`clip-path`, 380ms, `cubic-bezier(
 ## Data
 
 - **Rhyme marks, syllables, finder results:** `@barz/shared` engine. Static demos (headline, finder, verse, first example) are computed at build time in server components; typed input is computed in the browser by the same functions. The engine and its lexicon load after first paint (dynamic import when the bar box is first focused or the browser is idle), never in the LCP path; budget 250 KB gzipped for that chunk.
-- **Delivery map:** exported from the real analysis of a real take of the verse, recorded by the owner over the demo beat; stored as `landing/src/content/demo/delivery.json` with the analyser version.
+- **Delivery map:** exported from the real analysis of a real take of the verse, recorded by the owner over the demo beat; stored as `landing/src/content/demo/delivery.json` with the analyzer version.
 - **Before / after audio:** before is the raw take over the beat; after is the real mix and master render. Each about 10 seconds, AAC 128 kbps, `preload="none"`. Loudness figures are measured by the real pipeline and stored with the clips; playback level-matches them.
 - **Suggestion:** one real co-writer reply for "Punch up · bar 3", captured from the running app and stored in `landing/src/content/demo/suggestion.json` with the model id. Never written by hand.
 - **Beat:** one beat the owner owns or holds a licence for, credited on `/credits` if its licence asks.
@@ -213,9 +213,28 @@ No photos. The only third-party asset is the demo beat:
 |---|---|---|---|
 | Demo beat | owner to provide | owner to confirm | if the licence asks |
 
+## Requirements
+
+Each is proven by the journeys in §9.
+
+- **FR-LAND-01 Real engine output.** Every rhyme mark, syllable count and finder result on the page comes from `@barz/shared/engine`. Given the hero examples, the headline and the "Wohi Log" verse, when built, then their families and counts equal the engine's output (J-LAND-13); given the visitor types two bars, then their marks appear within one frame of the keystroke on rules alone and sharpen when the data bundle arrives after first paint (J-LAND-01).
+- **FR-LAND-02 Three services in the hero.** Write, Record and Mix are ARIA tabs over one panel, moved with the arrow keys; switching keeps typed bars (J-LAND-03).
+- **FR-LAND-03 Listening without tricks.** Nothing autoplays; the before/after switch keeps the position and plays both sides at matched integrated loudness (J-LAND-04).
+- **FR-LAND-04 Hand-off to sign-up.** Each action in the hand-off table opens its `<app>/sign-up` URL with only the listed params; `bars` holds at most 4 bars and 400 characters and the box says so when a paste is cut; the build fails without `NEXT_PUBLIC_APP_URL`; without JavaScript both bar forms still submit `bars` (J-LAND-01, J-LAND-02, J-LAND-07, J-LAND-08, J-LAND-12, J-LAND-14); the app keeps the bars and turns them into the first song (E2E-18).
+- **FR-LAND-05 Fast.** Lighthouse mobile performance at least 90, accessibility, best practices and SEO at least 95, LCP under 2.5 s, CLS under 0.05; GSAP and the engine data load after first paint (NFR-PERF-10, E2E-16).
+- **FR-LAND-06 Accessible in both modes.** WCAG 2.2 AA contrast in dark and light, 44 px phone targets, a visible focus ring, demos behind text summaries, no sideways scroll at 360 px; the theme follows the device with no flash and remembers the visitor's choice (J-LAND-09, J-LAND-11, E2E-16).
+- **FR-LAND-07 Motion is optional.** Under `prefers-reduced-motion: reduce`, nothing animates after load and the hero shows its first example still (J-LAND-10).
+- **FR-LAND-08 No tracking.** No cookies and no tracker load without consent; the page sets no storage beyond the theme choice (NFR-PRIV-07, E2E-16).
+- **FR-LAND-09 Credits.** The footer links the landing's `/credits`, which lists the demo beat's licence and every engine data licence from `shared/data/NOTICE.md` (E2E-16).
+
+## 9. Verification
+
+- **Browser journeys:** J-LAND-01 to J-LAND-12 (steps in [`.claude/skills/landing/FLOWS.md`](../../.claude/skills/landing/FLOWS.md), Playwright against the landing build), [E2E-16](../verification/journeys.md#e2e-16-landing-site) (content, call to action, axe, Lighthouse, metadata) and [E2E-18](../verification/journeys.md#e2e-18-landing-hand-off-into-the-app) (the hand-off into the app).
+- **Unit checks:** J-LAND-13 (engine truth) and J-LAND-14 (app URL required).
+- **Review:** the design reviewer agent against this file, the anti-slop rules and the benchmark, before the owner sees a round.
+
 ## Open decisions
 
 - **Copy sign-off:** Waqar reads every line aloud and signs off or rewrites (stage 3 checkpoint).
 - **Real material:** one take of the "Wohi Log" verse and a beat the owner owns or licenses, for the Record and Mix demos and the Mix tab.
-- **Sign-up reading the params:** the auth and onboarding specs decide whether sign-up keeps `service`, `bars` and `bpm` through verification and creates the first song from `bars`. Bars in a query string land in server access logs; the recommendation is that the app reads them, keeps them in session storage, removes them from the address with `history.replaceState`, and that the static client's access log drops query strings on `/signup`.
 - **Wordmark without "AI":** recommended (see brand.md); Waqar confirms.

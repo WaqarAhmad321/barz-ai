@@ -103,7 +103,8 @@ The master applies tone, glue, width and limiting, and hits a loudness target un
 
 ### FR-MIX-15 Export and download
 The artist downloads the master as WAV 24-bit or MP3 320 kbps, and any vocal stem as FLAC 24-bit. (PRD §5B)
-- Given a ready master, when the artist downloads it, then the file is named `<song title> (Master).wav` or `.mp3`, is served as an attachment, and supports Range.
+- Given a ready master, when the artist downloads it, then the file is named `<song title> (Master).wav` or `.mp3`, is served as an attachment through core's `files.send_file` with `attachment_name`, and supports Range.
+- Given an export, then its tags carry the song title and the artist name from `profile.get_profile` (left out when the artist has none): WAV in a `LIST INFO` chunk (`INAM`, `IART`), MP3 in ID3v2.4 (`TIT2`, `TPE1`).
 - Given an MP3 export, when it is encoded, then its decoded true peak is ≤ −0.1 dBTP. If it isn't, the encode is redone with a trim equal to the overshoot plus 0.1 dB.
 - Given a track, when the artist downloads its stem, then the file is the dry processed vocal at 48 kHz, starting at take time 0.
 
@@ -148,13 +149,21 @@ Short-lived renders are swept, deliverables are kept, and storage use stays boun
 - Given previews, when they are unused for 24 hours, or a song has more than 40, then the oldest are deleted with their files.
 - Given stems and full mixes, when they are unused for 14 days, then they are deleted (they can be rebuilt).
 - Given masters, then the five newest per song and any marked "Keep" are never swept. Others are swept after 30 days.
-- Given a render that would exceed the user's storage quota, when it's requested, then the user's least-recently-used previews, then stems and mixes, are evicted first. If it still doesn't fit, the answer is 409 `storage_quota_exceeded` and nothing is queued.
+- Given a render that would exceed the user's storage quota, when it's requested, then the user's least-recently-used previews, then stems and mixes, are evicted first. If it still doesn't fit, the answer is 413 `quota_exceeded` (core's code) and nothing is queued.
 
 ### FR-MIX-23 Deletion
 Deleting a song, a take or an account removes the matching mix data and files. (PRD §5B)
 - Given `delete_all_for_song`, when it runs, then the song's mix, renders and render files are gone, and a second call is a no-op.
 - Given `delete_all_for_user`, when it runs, then every mix, render and render file of that user is gone.
-- Given a deleted take, when recordings calls `remove_take_from_mix`, then its tracks and its stems are removed. A render request that still names it answers 409 `take_missing`, never a 5xx.
+- Given a deleted take, when recordings calls `remove_take_from_mix(user_id, take_id)`, then any track still naming it and its stem renders are removed (the mix revision goes up when a track goes). A render request or restore that still names it answers 409 `take_missing`, never a 5xx.
+
+### FR-MIX-24 Service functions for other modules
+Other modules reach mix only through these functions, each scoped by `user_id` first. (PRD §4.6, §5C)
+- `list_renders_for_song(user_id, song_id, { before, limit })` follows songs' history-source contract: ready full mixes and masters (`in_history: true`) strictly older than `before` (`{ at, id } | null`), ordered by `(finished_at desc, id desc)`, each with kind, target, achieved loudness and `finished_at`.
+- `list_recent_renders_for_user(user_id, { limit })` (limit up to 20) gives the dashboard the newest ready full mixes and masters across the artist's songs, with song id, kind and `finished_at`.
+- `count_mixes_using_take(user_id, take_id)` counts mixes with a track on the take (recordings refuses a delete with 409 `take_in_mix` when it isn't 0); `count_mixes_using_beat(user_id, beat_id)` counts mixes with a kept full mix or master rendered on the beat (beats refuses a delete with 409 `beat_in_use`).
+- After a full mix or master finishes, or is deleted or swept, mix sends `songs.set_song_milestones(user_id, song_id, { has_mix, has_master })` with whether the song still has a ready full mix and a ready master.
+- Given two renders finishing in the same millisecond, when `list_renders_for_song` pages to the end, then each appears exactly once.
 
 ## 3. Screens and interactions
 
@@ -177,7 +186,7 @@ The mixer lives at `/songs/:song_id/mix` in `client/src/features/mix/`. Every so
 
 **Compare bar.** The A and B buttons, the level-match readout, the scope (Vocal, Mix or Master) and the loop toggle. Both sides play at once through two media elements into Web Audio gain nodes. A toggle crossfades the gains in 20 ms, and a drift check re-aligns the hidden element whenever the two differ by more than 15 ms. "Level match" is on by default, and turning it off shows "Unmatched: louder side may sound better".
 
-**Export dialog.** Format (WAV 24-bit, MP3 320), the target and ceiling summary, output rate, a file name preview, and "Render and download". It warns when tracks are muted and when the target wasn't reached. The track menu offers "Download vocal stem (FLAC 24-bit)". Master history lists each master's date, target, loudness achieved, Keep, Download, "Restore these settings" and Delete.
+**Export dialog.** Format (WAV 24-bit, MP3 320), the target and ceiling summary, output rate, a file name preview, and "Render and download". It warns when tracks are muted and when the target wasn't reached. The track menu offers "Download vocal stem (FLAC 24-bit)". Master history lists each master's date, target, loudness achieved, Keep, Download, "Restore these settings" and Delete; a master whose settings hash differs from the current mix's master plan is labelled "Settings changed since this master", and nothing re-renders on its own.
 
 **Feedback panel.** Three groups: "What we measured", "What we did" (before → after numbers) and "Try this" (with Apply). Status reads generating, ready, or AI notes unavailable.
 
@@ -198,13 +207,13 @@ Under `/api/v1`. Shapes are in `shared/src/contracts/mix.ts`. Every mutating mix
 | DELETE | `/songs/{song_id}/mix/tracks/{track_id}` | Remove a track (idempotent) | owner | 204 | 404 (song), 409 `revision_conflict`, 428 |
 | POST | `/songs/{song_id}/mix/tracks/{track_id}/auto` | Re-run the auto engineer (clears macros and overrides) | owner | 200 | 404, 409 `analysis_not_ready`, `revision_conflict`, 428 |
 | POST | `/songs/{song_id}/mix/restore` | Restore settings from a master's snapshot | owner | 200 | 400, 404, 409 `revision_conflict`, `take_missing`, 428 |
-| POST | `/songs/{song_id}/mix/renders` | Request a render: `kind` stem, mix or master; `track_id`; `range`; `variant`; `solo`; `format` | owner | 200 (cache hit) / 202 `{render, job}` + Location | 400 `invalid_range`, 404, 409 `nothing_to_mix`, `take_not_ready`, `take_missing`, `mix_too_long`, `storage_quota_exceeded`, 429 `render_rate_limited` |
+| POST | `/songs/{song_id}/mix/renders` | Request a render: `kind` stem, mix or master; `track_id`; `range`; `variant`; `solo`; `format` | owner | 200 (cache hit) / 202 `{render, job}` + Location | 400 `invalid_range`, 404, 409 `nothing_to_mix`, `take_not_ready`, `take_missing`, `mix_too_long`, 413 `quota_exceeded`, 429 `rate_limited` |
 | GET | `/songs/{song_id}/mix/renders` | Renders by `kind` (cursor, newest first) | owner | 200 | 400, 404 |
-| POST | `/songs/{song_id}/mix/feedback` | Regenerate engineer feedback | owner | 202 `{job}` | 404, 409 `no_full_render`, 429 `feedback_rate_limited` |
+| POST | `/songs/{song_id}/mix/feedback` | Regenerate engineer feedback | owner | 202 `{job}` | 404, 409 `no_full_render`, 429 `rate_limited` |
 | GET | `/renders/{render_id}` | Status, progress, stage, measurements, file ids, result | owner | 200 | 404 |
 | PATCH | `/renders/{render_id}` | `keep` flag (masters) | owner | 200 | 400, 404 |
 | DELETE | `/renders/{render_id}` | Delete a render and its files (idempotent) | owner | 204 | — |
-| GET | `/renders/{render_id}/download` | Attachment download with Range | owner | 200 / 206 | 404, 409 `render_not_ready`, 416 |
+| GET | `/renders/{render_id}/download` | Attachment download with Range (core `files.send_file`) | owner | 200 / 206 | 404, 409 `render_not_ready`, 416 `range_not_satisfiable` |
 
 Playback and peaks files stream through core's `/files/{file_id}`. Someone else's song, mix, track, take or render answers 404.
 
@@ -213,7 +222,7 @@ Playback and peaks files stream through core's `/files/{file_id}`. Someone else'
 | Method | Path | Does | Errors |
 |---|---|---|---|
 | GET | `/v1/dsp/version` | `dsp_version` (DSP code version plus pedalboard, noisereduce, pyloudnorm, numpy, scipy and soxr versions) | 401 |
-| POST | `/v1/dsp/chain` | Render a stem (full or range, processed or bypass) from a take key and a resolved chain plan; write audio and peaks; return measurements and the stage report | 401, 404 `input_not_found`, 422 validation, `audio_unreadable`, `invalid_key` |
+| POST | `/v1/dsp/chain` | Render a stem (full or range, processed or bypass) from a take key and a resolved chain plan; write audio and peaks; return measurements and the stage report | 400 `invalid_request`, `invalid_storage_key`, 401 `unauthorized`, 404 `input_not_found`, 422 `audio_unreadable`, 503 `busy`, 504 `deadline_exceeded` |
 | POST | `/v1/dsp/mix` | Render a mix (full or range, variant, solo) from stem and beat keys; write the work file, listen copy and peaks; return measurements, auto gains and the stage report | same |
 | POST | `/v1/dsp/master` | Master a full mix work file; write WAV 24 and optionally MP3 320; return the loudness result | same |
 
@@ -223,12 +232,12 @@ Playback and peaks files stream through core's `/files/{file_id}`. Someone else'
 - `owner_id` ObjectId, `song_id` ObjectId, `revision` int (incremented with `$inc` on every mutation).
 - `style`: one of `clean`, `trap`, `drill`, `boom_bap`, `lofi`.
 - `beat`: `{ gain_trim_db` −24..12, `auto_level` bool, `mute` bool, `duck: { mode` off, presence or full, `depth_db` 0..9 `} }`. The beat file always comes from the song's current `beat_id`.
-- `tracks[]` (≤ 24): `{ id, take_id, preset` (null = follow the style), `macros` (8 ints 0..100), `overrides` (stage → param → value, bounded per §6.1), `bypass` (stage → bool), `gain_trim_db` −60..12, `auto_level` bool, `pan` −100..100, `mute` bool, `nudge_ms` −1000..1000, `clip: { start_ms, end_ms } | null`, `sends: { reverb_db, delay_db }` (−60..0 or null), `auto: { analysis_id, analyser_version, actions[≤ 20], status` ready or waiting `}`, `auto_gain_db` (last computed, with `auto_gain_stem_hash`) `}`.
+- `tracks[]` (≤ 24): `{ id, take_id, preset` (null = follow the style), `macros` (8 ints 0..100), `overrides` (stage → param → value, bounded per §6.1), `bypass` (stage → bool), `gain_trim_db` −60..12, `auto_level` bool, `pan` −100..100, `mute` bool, `nudge_ms` −1000..1000, `clip: { start_ms, end_ms } | null`, `sends: { reverb_db, delay_db }` (−60..0 or null), `auto: { analysis_id, analyzer_version, actions[≤ 20], status` ready or waiting `}`, `auto_gain_db` (last computed, with `auto_gain_stem_hash`) `}`.
 - `buses`: `{ vocal_glue` 0..100, `reverb: { type` tight, room or hall, `predelay_ms` 0..80, `size` 0..1, `damping` 0..1, `tone_hz` 3000..12000 `}`, `delay: { note` 1/4, 1/8, 1/8d, 1/4t or 1/16, or `ms` 20..1000; `feedback` 0..0.5; `tone_hz`; `wide` bool; `duck` 0..100 `} }`.
 - `master`: `{ target` streaming, loud, club, apple or custom; `lufs` −20..−7; `ceiling_dbtp` −3..−0.5; `tilt_db` −3..3; `low_db` −3..3; `air_db` −3..3; `glue` 0..100; `width` −100..50; `mono_bass_hz` off, 80, 120 or 160; `clipper` auto, on or off; `output_rate` 44100 or 48000 `}`.
 - `feedback`: `{ status` none, generating, ready or failed; `render_id`; `ai_notes` ok or unavailable; `items[≤ 30]`; `generated_at }`.
 - Timestamps `created_at` and `updated_at`.
-- Index `{ owner_id: 1, song_id: 1 }`, unique: every mix read and write.
+- Indexes: `{ owner_id: 1, song_id: 1 }`, unique: every mix read and write; `{ owner_id: 1, "tracks.take_id": 1 }`: `count_mixes_using_take` and `remove_take_from_mix`.
 
 **`renders`** (owner: mix).
 - `owner_id`, `song_id`, `mix_id`, `kind` (stem, mix or master), `track_id` (stem), `variant` (processed or bypass), `range: { start_ms, end_ms } | null`, `solo[]`, `format` (flac24, wav_f32 with a flac24 listen copy, wav24 or mp3_320).
@@ -236,11 +245,15 @@ Playback and peaks files stream through core's `/files/{file_id}`. Someone else'
 - `status` (queued, running, ready, failed or superseded), `progress` 0..100, `stage`, `job_id`, `attempts`, `error: { code, detail } | null`.
 - `files: { audio, listen | null, peaks }` file ids. `audio` is the render's own file (a stem's FLAC, a mix's float WAV or a preview's FLAC, a master's WAV or MP3); `listen` is the playable copy of a float mix. `sample_rate`, `channels`, `duration_ms`.
 - `measurements: { integrated_lufs | null, short_term_max_lufs, lra_lu, true_peak_dbtp, sample_peak_dbfs, plr_db, correlation, silent }` for the output; `input_measurements` (stems: the raw take's same fields plus `noise_floor_dbfs` and `sibilance_ratio_db`, measured before and after); `stage_report` (per stage: average and maximum gain reduction, noise floor before and after, auto gains, duck reduction); `master_result: { target_lufs, achieved_lufs, target_reached, gain_db, limiter_peak_reduction_db, clipper_db, passes }`.
+- `beat_id` (the beat the plan used, or null), `in_history` bool (true once a full mix, `range: null`, or a master is ready; the history and dashboard sources), `finished_at` Date or null.
 - `keep` bool, `last_used_at` (updated when served or reused), `expires_at | null`, timestamps.
 
 Indexes:
 - `{ owner_id: 1, settings_hash: 1 }`, unique: cache lookup and dedupe.
-- `{ owner_id: 1, song_id: 1, kind: 1, created_at: -1, _id: -1 }`: the history list and `list_renders_for_song`.
+- `{ owner_id: 1, song_id: 1, kind: 1, created_at: -1, _id: -1 }`: the renders list by kind.
+- `{ owner_id: 1, song_id: 1, finished_at: -1, _id: -1 }`, partial on `in_history: true`: `list_renders_for_song`.
+- `{ owner_id: 1, finished_at: -1, _id: -1 }`, partial on `in_history: true`: `list_recent_renders_for_user`.
+- `{ owner_id: 1, beat_id: 1 }`, partial on `in_history: true`: `count_mixes_using_beat`.
 - `{ expires_at: 1 }`, partial where `expires_at` exists: the sweep.
 - `{ owner_id: 1, last_used_at: 1 }`: quota eviction.
 
@@ -256,7 +269,7 @@ Indexes:
 
 A finished song with six vocal tracks uses about 250 MB, plus up to about 100 MB of previews. Mix work files are float because integer formats silently clip samples above full scale. A listen copy carries a recorded `playback_gain_db` that keeps its peak ≤ −1 dBFS.
 
-**Retention**: §FR-MIX-22. Deletion: §FR-MIX-23. Storage writes and quota go through core `files`.
+**Retention**: §FR-MIX-22. Deletion: §FR-MIX-23. Storage writes and quota go through core `files`; every render file (audio, listen copy, peaks) is a core file of kind `render`, its role being its slot in `files`.
 
 ## 6. Jobs and integrations
 
@@ -395,15 +408,17 @@ The bound is needed because loudness through a limiter is non-linear and drops a
 **Output.** WAV 24-bit through `pedalboard.io` at the output rate. MP3 through ffmpeg `libmp3lame` CBR 320 kbps, then decoded and measured (FR-MIX-15).
 
 ### 6.8 Jobs
-Handlers live in `server/src/modules/mix/jobs.ts`. Every handler first reloads its render and exits if the render is `superseded` or already `ready`.
+Handlers live in `server/src/modules/mix/jobs.ts`; payloads hold ids only and the owner comes from the job. Every handler first reloads its render and exits if the render is `superseded` or already `ready`.
 
-| Type | Input | Work | Audio calls | Retries, timeout |
+| Type | Input | Work | Audio calls (deadline) | Concurrency, timeout, attempts |
 |---|---|---|---|---|
-| `render_chain` | `render_id` | Render one stem | `/v1/dsp/chain` (180 s) | 2 retries (10 s, 60 s) on connection errors, timeouts and 5xx; none on 4xx; 15 min lease |
+| `render_chain` | `render_id` | Render one stem | `/v1/dsp/chain` (180 s) | group `render` (`MIX_RENDER_CONCURRENCY`, default 2), 15 min, 3 attempts: 2 retries with core's backoff on connection errors, timeouts and 5xx; none on 4xx; 503 `busy` defers without an attempt |
 | `render_mix` | `render_id` | Render missing stems (up to 3 at once, each its own cached stem render), then the mix; progress = finished stages / all stages | `/v1/dsp/chain`, `/v1/dsp/mix` (180 s) | same |
 | `render_master` | `render_id` | Ensure the full mix exists, then master; MP3 when asked | `/v1/dsp/mix`, `/v1/dsp/master` (240 s) | same |
-| `mix_feedback` | `song_id`, `render_id` | Build facts, call `ai.mix_advice`, validate suggestions, store | none | 1 retry; AI errors become `ai_notes: "unavailable"` |
-| `render_sweep` | none (hourly) | Delete expired renders, then their files (§FR-MIX-22) | none | idempotent |
+| `mix_feedback` | `song_id`, `render_id` | Build facts, call `ai.mix_advice`, validate suggestions, store | none | 2, 2 min, 2 attempts (1 retry); AI errors become `ai_notes: "unavailable"` |
+| `render_sweep` | none (system job, `jobs.schedule` hourly) | Delete expired renders, then their files (§FR-MIX-22), then update milestones | none | 1, 10 min, 3 attempts; idempotent |
+
+Audio deadlines travel as `X-Deadline-Ms`. When a full mix or master becomes ready, the handler sets `finished_at`, `in_history` and `beat_id` and calls `songs.set_song_milestones`.
 
 `mix_feedback` is queued automatically after the first full mix of a revision and after every master, at most once per 2 minutes per song.
 
@@ -411,13 +426,13 @@ Handlers live in `server/src/modules/mix/jobs.ts`. Every handler first reloads i
 - Ready with the current `dsp_version`: 200.
 - Queued or running: 202, same render.
 - Failed, or a stale version: re-queued in place.
-- Missing: the render document and the job are inserted in one transaction.
+- Missing: the render document and the job are inserted in one transaction (`jobs.enqueue` with the transaction's `session`).
 
 The server reads `dsp_version` from `/v1/dsp/version` at start and every 5 minutes.
 
 **Range renders.** The audio service extends the range with a pre-roll of max(3 s, the delay feedback's time to decay 60 dB, the reverb tail), capped at 10 s. It adds a 1 s post-roll, snaps the start to a multiple of 4096 samples, and trims back to the exact range. Every framed stage uses a power-of-two hop. Whole-song values (input gain, noise profile, auto gains) always come from full-length inputs.
 
-**Atomic writes.** Outputs are written to `<key>.tmp-<random>` and renamed into place. The server allocates every output key (random) and registers the files with core `files` after success.
+**Atomic writes.** Outputs are written to `<key>.tmp-<random>` and renamed into place. The server allocates every output key with `storage.new_key("render", ext)` and registers the files with `files.create_file_record` after success.
 
 ### 6.9 Engineer feedback
 Facts sent to `ai.mix_advice(user_id, analysis, chain_settings)`:
@@ -451,11 +466,11 @@ The ai module writes the text in the artist's language. Mix validates every sugg
 
 ## 8. Security and limits
 
-- Every query filters by `owner_id`. Songs are loaded through `songs.get_song_for_owner`, takes through `recordings.get_take_for_owner`, and beats through `beats.get_beat_for_owner`. Every miss is 404.
+- Every query filters by `owner_id`. Songs are loaded through `songs.get_song_for_owner`, takes through `recordings.get_take_for_owner` (and listed through `recordings.list_takes_for_song`), beats through `beats.get_beat_for_owner`, analyses through `analysis.get_latest_analysis`, and the artist name through `profile.get_profile`. Every miss is 404.
 - Clients never set `owner_id`, `status`, `settings_hash`, `plan`, `dsp_version`, file ids or measurements.
-- Rate limits: 30 render requests per minute per user (cache hits included), 429 with rate-limit headers. 6 feedback regenerations per hour per song. At most 2 running render jobs per user; more stay queued. Worker concurrency `MIX_RENDER_CONCURRENCY` defaults to 2.
+- Rate limits: 30 render requests per minute per user (cache hits included) and 6 feedback regenerations per hour per song, each 429 `rate_limited` with rate-limit headers. The three render types share core's `render` concurrency group, capped by `MIX_RENDER_CONCURRENCY` (default 2, defined in core §6.1), so at most two renders run at once in the process and more stay queued.
 - Bounds: 24 tracks; ranges 5–60 s; 10-minute mixes; a 64 KB plan; 30 feedback items; 20 auto actions per track; every parameter as in §6.1.
-- Audio service: shared-token auth on the internal network only. Storage keys match `^[a-z0-9/_-]+$` and resolve under the storage root (`invalid_key` otherwise). A DSP worker process handles one render at a time with a memory budget of 1.5 GB (10-minute stereo float32 buses).
+- Audio service: shared-token auth on the internal network only. Storage keys match core's pattern `<kind>/<h2>/<h32>.<ext>` and resolve under the storage root (400 `invalid_storage_key` otherwise; the audio service platform in the analysis spec). A DSP worker process handles one render at a time with a memory budget of 1.5 GB (10-minute stereo float32 buses).
 - Logs carry `render_id`, `kind`, `settings_hash`, timings and the error code, and never audio content or AI prompts and outputs. Client responses never carry storage keys or paths.
 
 ## 9. Verification
@@ -474,7 +489,7 @@ The ai module writes the text in the artist's language. Mix validates every sugg
 | `tests/dsp/test_master.py` | −14, −11 and −9 targets within ±0.5 LU and true peak ≤ ceiling; an unreachable target reports `target_reached: false` with finite numbers; the MP3's decoded true peak is ≤ −0.1 dBTP |
 | `tests/dsp/test_range.py` | range against full render ≤ −60 dB for every preset and role, including the doubler and denoise |
 | `tests/dsp/test_determinism.py` | rendering twice gives identical sha256 files for every format |
-| `tests/dsp/test_api.py` | every `/v1/dsp/*` endpoint: missing or wrong token 401, bad body 422, `input_not_found`, `invalid_key` (traversal), atomic output write, happy path |
+| `tests/dsp/test_api.py` | every `/v1/dsp/*` endpoint: missing or wrong token 401, bad body 400 `invalid_request`, `input_not_found`, `invalid_storage_key` (traversal), atomic output write, happy path |
 | `tests/dsp/perf/test_render_times.py` (`-m perf`) | a 3-minute mono stem ≤ 10 s; a 15 s stem preview ≤ 2 s; a full mix with 6 cached stems ≤ 10 s; a mix with 6 stems from scratch ≤ 45 s on 4 vCPU; a master ≤ 20 s; digital silence ≤ 1.5× the baseline time (no denormal slowdown) |
 
 Reference timings on one core (3-minute 48 kHz mono stem, all stages): 7.6 s in total, with noise reduction 2.1 s, oversampled saturation 2.0 s and the rest under 1 s each. A 3-minute stereo master takes 5–12 s.
@@ -492,18 +507,19 @@ Reference timings on one core (3-minute 48 kHz mono stem, all stages): 7.6 s in 
 | J-MIX-05 | Re-run auto: actions recorded with measurements; analysis pending → 409 `analysis_not_ready` |
 | J-MIX-06 | Stem preview: 202 → poll until ready → the same request is 200 (cache hit, same id); `invalid_range` 400; stem download |
 | J-MIX-07 | A/B pair: processed and bypass mix previews of the same range; both ready with `integrated_lufs` |
-| J-MIX-08 | Full mix with stage progress and reused stems → master WAV → MP3 export → download (attachment, 206 on Range, 409 `render_not_ready` before ready) |
+| J-MIX-08 | Full mix with stage progress and reused stems → master WAV → MP3 export → download (attachment named `<title> (Master).wav`, title and artist tags, 206 on Range, 409 `render_not_ready` before ready); `has_mix` and `has_master` milestones set on the song |
 | J-MIX-09 | Audio service down: retries, then `failed` with `render_failed`; POST again re-queues the same render |
-| J-MIX-10 | The 31st render request in a minute → 429 with headers |
+| J-MIX-10 | The 31st render request in a minute → 429 `rate_limited` with headers |
 | J-MIX-11 | Supersede: a second preview supersedes the queued first; a mix edit after queuing doesn't change the rendered plan |
 | J-MIX-12 | History and deletion: list masters; Keep; restore a snapshot; DELETE a render 204 twice; `delete_all_for_song`; `delete_all_for_user` |
-| J-MIX-13 | Take deleted: `remove_take_from_mix` drops the track; a stale restore → 409 `take_missing`; no 5xx |
+| J-MIX-13 | Take deleted: `remove_take_from_mix` drops the track and its stems; a stale restore → 409 `take_missing`; no 5xx |
 | J-MIX-14 | Feedback: auto-queued after a full mix; fake AI items stored; invalid suggestions dropped; over budget → facts only |
-| J-MIX-15 | Quota full: eviction runs, then 409 `storage_quota_exceeded` with nothing queued |
+| J-MIX-15 | Quota full: eviction runs, then 413 `quota_exceeded` with nothing queued |
+| J-MIX-16 | Service functions: `list_renders_for_song` pages with `before` and `limit` without gaps or duplicates; `list_recent_renders_for_user`, `count_mixes_using_take` and `count_mixes_using_beat` count only the owner's mixes |
 
-**Browser journeys** (`e2e/mix.spec.ts`, real stack and audio service, seeded song, beat and two analysed takes):
-- **B-MIX-01**: open the mixer; auto values shown; switch the style to Trap; preview renders; A/B toggles with the level-match readout; render the full mix; master with Streaming; export WAV and MP3; the downloaded files have the expected duration and format. The same flow is repeated keyboard-only (Space, Enter, C, E).
-- **B-MIX-02**: FLAC, WAV 24-bit and MP3 renders play in Chromium, Firefox and WebKit.
+**Browser journeys** (`e2e/tests/e2e-mix-NN-<slug>.spec.ts`, real stack and audio service, seeded song, beat and two analysed takes):
+- **E2E-MIX-01**: open the mixer; auto values shown; switch the style to Trap; preview renders; A/B toggles with the level-match readout; render the full mix; master with Streaming; export WAV and MP3; the downloaded files have the expected duration and format. The same flow is repeated keyboard-only (Space, Enter, C, E).
+- **E2E-MIX-02**: FLAC, WAV 24-bit and MP3 renders play in Chromium, Firefox and WebKit.
 
 **Listening test** (a human, before release), on four real raw vocals (laptop mic in a reverberant room with a fan, cheap USB mic with sibilance, phone with plosives, a loud take that clips) over three beats (boom-bap at 90, trap at 140, drill at 142 BPM):
 - [ ] Noise is clearly lower, with no warbling or "underwater" sound.
@@ -521,4 +537,4 @@ The objective checks on the same set: noise floor down ≥ 10 dB on the noisy vo
 ## 10. Open questions
 
 1. **Listening-test material.** The listening test and the objective checks need four real raw vocals (with the singers' consent) and three beats you have the rights to. Can you provide them, kept outside git and pointed to by `LISTENING_SET_DIR`?
-2. **Embedded metadata.** Should exported files carry the artist name in their tags? That needs a read from profile; for now, exports carry only the song title.
+

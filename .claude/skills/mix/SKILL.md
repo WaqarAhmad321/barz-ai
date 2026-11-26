@@ -25,6 +25,9 @@ Behaviour and acceptance criteria: `docs/specs/mix.md`. Explained for a human: [
 - Ceilings use `BrickwallLimiter`, then our own 4x true-peak meter (`dsp/meters.py::true_peak_dbtp`), with up to two ceiling corrections. pedalboard's `Limiter` is never used.
 - Mix work files are 32-bit float WAV, because integer formats clip silently. Stems end in the safety limiter, which can't be bypassed.
 - Every mutation checks `If-Match` against `mixes.revision`. Every query filters by `owner_id`, and someone else's record is 404.
+- Render files (audio, listen copy, peaks) are core file kind `render`; the role is the slot in the render's `files`. A full quota is 413 `quota_exceeded`, rate limits 429 `rate_limited`, a bad body 400 `invalid_request`, a bad storage key `invalid_storage_key`.
+- Render jobs (`render_chain`, `render_mix`, `render_master`) run 15 minutes, 3 attempts with core's backoff, in the `render` concurrency group (`MIX_RENDER_CONCURRENCY`, default 2). `mix_feedback` (2 attempts) and `render_sweep` (hourly) are mix's too.
+- Track auto values carry `analyzer_version` (analysis's spelling).
 - A mix never changes sound on its own: new analysis applies only on "Re-run auto".
 - Pure DSP helpers have one home each: `dsp/dynamic_band.py` (de-ess, plosive, ducking, ducked echoes), `dsp/meters.py` (LUFS, true peak, momentary loudness), `dsp/range.py` (pre-roll, post-roll, alignment), `dsp/master.py::search_gain`.
 
@@ -61,6 +64,6 @@ cd audio && uv run pytest -q tests/dsp                         # known-answer DS
 cd audio && uv run pytest -q -m perf tests/dsp/perf            # render-time targets
 pnpm --filter @barz/server test -- mix                         # unit tests and J-MIX-01..15
 pnpm --filter @barz/client test -- mix                         # level match, knobs, shortcuts
-pnpm e2e -- mix                                                # B-MIX-01, B-MIX-02
+pnpm e2e -- mix                                                # E2E-MIX-01, E2E-MIX-02
 pnpm check                                                     # the full gate
 ```

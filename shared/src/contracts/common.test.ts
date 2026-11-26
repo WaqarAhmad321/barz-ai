@@ -5,7 +5,10 @@ import {
   objectId,
   pageOf,
   paginationQuery,
+  PROBLEM_CODES,
+  PROBLEM_STATUS,
   problemDetails,
+  problemType,
   timestamp,
 } from "./common.js";
 
@@ -69,20 +72,51 @@ describe("pageOf", () => {
 });
 
 describe("problemDetails", () => {
-  it("parses a validation problem with field errors", () => {
-    const problem = problemDetails.parse({
-      type: "about:blank",
-      title: "Bad Request",
-      status: 400,
-      detail: "The request has invalid fields.",
-      errors: { email: ["Invalid email address"] },
-    });
-    expect(problem.errors).toEqual({ email: ["Invalid email address"] });
+  const validation = {
+    type: "urn:barz:problem:validation_failed",
+    title: "Bad Request",
+    status: 400,
+    detail: "The request has invalid fields.",
+    code: "validation_failed",
+    request_id: "3f9a2c1e-0b7d-4e8a-9c6f-1a2b3c4d5e6f",
+    errors: { email: ["Invalid email address"], _root: ["Pick at least one genre."] },
+  };
+
+  it("parses a validation problem with field and form-level errors", () => {
+    expect(problemDetails.parse(validation).errors).toEqual(validation.errors);
   });
 
-  it("rejects a non-error status", () => {
-    expect(
-      problemDetails.safeParse({ type: "about:blank", title: "OK", status: 200 }).success,
-    ).toBe(false);
+  it("keeps the extension fields a code carries", () => {
+    const conflict = problemDetails.parse({
+      ...validation,
+      type: problemType("revision_conflict"),
+      title: "Conflict",
+      status: 409,
+      code: "revision_conflict",
+      errors: undefined,
+      current: { revision: 7 },
+    });
+    expect(conflict).toMatchObject({ code: "revision_conflict", current: { revision: 7 } });
+  });
+
+  it.each(["code", "request_id", "detail"])("requires %s", (field) => {
+    expect(problemDetails.safeParse({ ...validation, [field]: undefined }).success).toBe(false);
+  });
+
+  it("rejects a code outside the catalogue and a non-error status", () => {
+    expect(problemDetails.safeParse({ ...validation, code: "origin_not_allowed" }).success).toBe(
+      false,
+    );
+    expect(problemDetails.safeParse({ ...validation, status: 200 }).success).toBe(false);
+  });
+});
+
+describe("the problem code catalogue", () => {
+  it("gives every code a 4xx or 5xx status and a urn type", () => {
+    expect(PROBLEM_CODES.length).toBeGreaterThan(60);
+    for (const code of PROBLEM_CODES) {
+      expect(PROBLEM_STATUS[code]).toBeGreaterThanOrEqual(400);
+      expect(problemType(code)).toBe(`urn:barz:problem:${code}`);
+    }
   });
 });
