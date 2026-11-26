@@ -229,3 +229,11 @@ def test_mix_length_includes_effect_tail() -> None:
     dry = render_mix(mix_plan([track()], beat=beat_plan(key=None)), inputs)
     assert dry.length == seconds(8.0)
     assert seconds(8.0) < with_tail.length <= seconds(12.0)
+
+
+@pytest.mark.parametrize(("level_db", "expected_db"), [(-35.0, 40.0), (55.0, -40.0)])
+def test_beat_auto_gain_is_clamped_like_tracks(level_db: float, expected_db: float) -> None:
+    beat = synthetic_beat(8.0) * db_to_gain(level_db)
+    inputs = MixInputs({"main1": _vocal(8.0)}, beat)
+    result = render_mix(mix_plan([track()], solo=["beat"], variant="bypass"), inputs)
+    assert result.beat_gain_db == expected_db

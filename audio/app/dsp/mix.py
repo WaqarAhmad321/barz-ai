@@ -197,7 +197,9 @@ def _beat_gain_db(plan: MixPlan, inputs: MixInputs) -> float | None:
     if plan.beat.auto_level:
         loudness = integrated_lufs(inputs.beat, SESSION_RATE_HZ)
         if loudness is not None:
-            gain += BEAT_TARGET_LUFS - loudness
+            gain += float(
+                np.clip(BEAT_TARGET_LUFS - loudness, -AUTO_GAIN_LIMIT_DB, AUTO_GAIN_LIMIT_DB)
+            )
     return round(gain, 3)
 
 
