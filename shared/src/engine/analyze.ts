@@ -786,18 +786,22 @@ function medianOf(values: readonly number[]): number {
 }
 
 function radifSummary(bars: readonly WorkBar[]): { text: string; bars: number[] }[] {
-  const groups = new Map<string, number[]>();
+  const groups = new Map<string, { text: string; bars: number[] }>();
   for (const bar of bars) {
     if (bar.radifLength === 0) continue;
-    const text = bar.words
-      .slice(bar.words.length - bar.radifLength)
-      .map((index) => bar.analysis.tokens[index]?.norm ?? "")
+    const tail = bar.words.slice(bar.words.length - bar.radifLength);
+    const key = tail
+      .map((index) => {
+        const token = bar.analysis.tokens[index];
+        return token === undefined ? "" : wordIdentity(token);
+      })
       .join(" ");
-    const list = groups.get(text) ?? [];
-    list.push(bar.number);
-    groups.set(text, list);
+    const text = tail.map((index) => bar.analysis.tokens[index]?.norm ?? "").join(" ");
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, { text, bars: [bar.number] });
+    else group.bars.push(bar.number);
   }
-  return [...groups.entries()].map(([text, numbers]) => ({ text, bars: numbers }));
+  return [...groups.values()];
 }
 
 function repeatedEnds(bars: readonly WorkBar[]): { word: string; bars: number[]; tail: string }[] {

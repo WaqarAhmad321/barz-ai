@@ -51,6 +51,13 @@ describe("radif and end units (FR-LYR-08)", () => {
     expect(section(result).scheme.pattern).toBe("couplets");
   });
 
+  it("groups chat spellings of one radif into a single summary entry", () => {
+    const result = engine.analyzeLyrics(
+      draft(["Dil mein dard hai", "Har saans sard hay", "Gali mein shor he", "Mic pe zor hai"]),
+    );
+    expect(section(result).radifs).toEqual([{ text: "hai", bars: [1, 2, 3, 4] }]);
+  });
+
   it("takes at most three trailing tokens as the radif", () => {
     const result = engine.analyzeLyrics(
       draft(["Pyaar mein jeet gaye hain hum", "Raat ki geet gaye hain hum"]),
