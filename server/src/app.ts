@@ -15,6 +15,7 @@ import type { AudioClient } from "./core/integrations/audio-service.js";
 import type { Mailer } from "./core/integrations/mailer.js";
 import { createHttpLogger, type Logger } from "./core/logger.js";
 import type { Storage } from "./core/storage.js";
+import { createModuleRouters } from "./modules/index.js";
 
 const JSON_BODY_LIMIT = "256kb";
 const CORS_PREFLIGHT_MAX_AGE_SECONDS = 600;
@@ -50,6 +51,9 @@ export function createApp(deps: AppDeps): App {
 
   const api = Router();
   api.use(createHealthRouter({ ...deps, isShuttingDown }));
+  const modules = createModuleRouters(deps);
+  api.use(modules.auth);
+  api.use(modules.studio);
 
   const app = express();
   app.disable("x-powered-by");

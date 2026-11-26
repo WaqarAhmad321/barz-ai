@@ -27,11 +27,18 @@ export const cursor = z
   .regex(/^[A-Za-z0-9_-]+$/, "Must be a cursor returned by a previous page.")
   .meta({ description: "Opaque cursor from the previous page's next_cursor." });
 
-export const paginationQuery = z.object({
+export const paginationQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(PAGE_LIMIT_MAX).default(PAGE_LIMIT_DEFAULT),
   cursor: cursor.optional(),
 });
 export type PaginationQuery = z.infer<typeof paginationQuery>;
+
+export function rangeOrdered(
+  min: number | null | undefined,
+  max: number | null | undefined,
+): boolean {
+  return min === undefined || min === null || max === undefined || max === null || min <= max;
+}
 
 export function pageOf<Item extends z.ZodType>(item: Item) {
   return z.object({
