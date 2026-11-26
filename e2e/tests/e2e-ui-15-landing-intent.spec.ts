@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { openArtistSession } from "./support/session.js";
 import {
   authAvailable,
   createArtist,
@@ -10,10 +11,7 @@ import {
 const LANDING_PAGE = "https://landing.barz.test/";
 const HAND_OFF = "http://localhost:5173/sign-up?service=record&bars=a%5Cnb&bpm=300";
 
-test("E2E-UI-15 the landing hand-off is kept and cleaned from the address", async ({
-  page,
-  context,
-}) => {
+async function followHandOff(page: Page, context: BrowserContext): Promise<number> {
   await context.route(LANDING_PAGE, (route) =>
     route.fulfill({
       contentType: "text/html",
@@ -23,6 +21,14 @@ test("E2E-UI-15 the landing hand-off is kept and cleaned from the address", asyn
   await page.goto(LANDING_PAGE);
   const entriesBefore: unknown = await page.evaluate("history.length");
   await page.getByRole("link", { name: "Start writing" }).click();
+  return Number(entriesBefore);
+}
+
+test("E2E-UI-15 the landing hand-off is kept and cleaned from the address", async ({
+  page,
+  context,
+}) => {
+  const entriesBefore = await followHandOff(page, context);
   await expect(page).toHaveURL(/\/sign-up$/);
   const stored = await storedValue(page, "sessionStorage", "barz:landing-intent");
   expect(typeof stored === "string" ? JSON.parse(stored) : null).toEqual({
@@ -30,11 +36,28 @@ test("E2E-UI-15 the landing hand-off is kept and cleaned from the address", asyn
     bars: "a\nb",
   });
 
-  expect(await page.evaluate("history.length")).toBe(Number(entriesBefore) + 1);
+  expect(await page.evaluate("history.length")).toBe(entriesBefore + 1);
   await page.goBack();
   await expect(page).toHaveURL(LANDING_PAGE);
   await page.goForward();
   await expect(page).toHaveURL(/\/sign-up$/);
+});
+
+test("E2E-UI-15 a signed-in artist's hand-off redirects on without keeping the bars", async ({
+  page,
+  context,
+  request,
+}) => {
+  const session = await openArtistSession(context, request, { verified: false, onboarded: false });
+  await session.signIn();
+  const entriesBefore = await followHandOff(page, context);
+  await expect(page).toHaveURL("/verify-email");
+
+  expect(await page.evaluate("history.length")).toBe(entriesBefore + 1);
+  await page.goBack();
+  await expect(page).toHaveURL(LANDING_PAGE);
+  await page.goForward();
+  await expect(page).toHaveURL("/verify-email");
 });
 
 test("E2E-UI-15 another artist signing in clears the hand-off", async ({ page, request }) => {

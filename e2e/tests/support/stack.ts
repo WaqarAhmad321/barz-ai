@@ -98,6 +98,17 @@ export async function signInThroughPage(page: Page, artist: Artist): Promise<voi
   await page.getByRole("button", { name: /^(log in|sign in)$/i }).click();
 }
 
+// No screen calls a protected endpoint yet, so a journey sends one through the app's own axios
+// instance and its 401 handling, which the Vite dev server serves at this module URL.
+const APP_HTTP_MODULE = "/src/shared/api/http.ts";
+
+export async function saveProfileFromApp(page: Page): Promise<void> {
+  await page.evaluate(
+    `import(${JSON.stringify(APP_HTTP_MODULE)}).then(({ http }) =>
+      http.patch("/me/profile", {}).then(() => undefined, () => undefined))`,
+  );
+}
+
 export async function setTheme(page: Page, choice: "dark" | "light" | "system"): Promise<void> {
   await page.evaluate(`window.localStorage.setItem("barz:theme", ${JSON.stringify(choice)})`);
 }

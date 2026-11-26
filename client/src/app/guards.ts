@@ -8,14 +8,41 @@ import {
 import { sessionQuery } from "@/shared/session/session-query";
 import { queryClient } from "./query-client";
 
+interface ReplacedChain {
+  readonly shown: string;
+  readonly targets: ReadonlySet<string>;
+}
+
+// React Router commits only the last hop's history action, and the window keeps showing the
+// first URL until the chain settles, so later hops must know the chain started with a replace.
+// A hop's loaders run in parallel and the deepest redirect wins, so every target is kept.
+let replacedChain: ReplacedChain = { shown: "", targets: new Set() };
+
+function pathWithSearch(href: string): string {
+  const url = new URL(href, window.location.origin);
+  return `${url.pathname}${url.search}`;
+}
+
+function continuesReplacedChain(shown: string, requested: string): boolean {
+  return replacedChain.shown === shown && replacedChain.targets.has(requested);
+}
+
+function rememberReplace(shown: string, to: string): void {
+  const targets = replacedChain.shown === shown ? replacedChain.targets : [];
+  replacedChain = { shown, targets: new Set([...targets, to]) };
+}
+
 // A full load or Back/Forward has already put the requested URL in history, so the redirect
-// replaces that entry; an in-app navigation hasn't touched history yet, so a push keeps the
-// page the artist came from.
+// replaces that entry, and so does every later hop of that chain; an in-app navigation hasn't
+// touched history yet, so a push keeps the page the artist came from.
 export function redirectFrom(request: Request, to: string): Response {
-  const requested = new URL(request.url);
-  const shown =
-    requested.pathname === window.location.pathname && requested.search === window.location.search;
-  return shown ? replace(to) : redirect(to);
+  const shown = pathWithSearch(window.location.href);
+  const requested = pathWithSearch(request.url);
+  if (requested !== shown && !continuesReplacedChain(shown, requested)) {
+    return redirect(to);
+  }
+  rememberReplace(shown, pathWithSearch(to));
+  return replace(to);
 }
 
 export function guardLoader(access: RouteAccess) {

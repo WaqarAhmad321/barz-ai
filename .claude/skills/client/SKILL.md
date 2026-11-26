@@ -24,7 +24,7 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 - A 401 outside `/auth/*` and the session probe clears the query cache and redirects to sign-in once, with `next`.
 - The session probe turns 401 into `null`; any other error is a retryable error, never a sign-out.
 - `next` is used only when `safeNextPath` accepts it (one leading `/`, same origin).
-- Guard loaders `await queryClient.query(sessionQuery)` and return `redirectFrom(request, to)` (TanStack 5.108 deprecates `ensureQueryData`/`prefetchQuery`; lint forbids throwing a Response); the decision is the pure `decideAccess` in `shared/session/access.ts`. Every loader redirect goes through `redirectFrom`: `replace` when the browser already shows the requested URL, a push on in-app navigation.
+- Guard loaders `await queryClient.query(sessionQuery)` and return `redirectFrom(request, to)` (TanStack 5.108 deprecates `ensureQueryData`/`prefetchQuery`; lint forbids throwing a Response); the decision is the pure `decideAccess` in `shared/session/access.ts`. Every loader redirect goes through `redirectFrom`: `replace` when the browser already shows the requested URL or the request continues a chain that started with a replace (it remembers the targets; only the last hop's action is committed), a push on in-app navigation.
 - Key roots live in `shared/api/query-keys.ts`; features build factories on their root; cross-feature invalidation uses roots only. Keys include every query input.
 - Retries: queries twice for network, timeout and 5xx only; mutations never.
 - Toasts: mutations unless `meta.errorsShownInline`; queries only when they already had data.

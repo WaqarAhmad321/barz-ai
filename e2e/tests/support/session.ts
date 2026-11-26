@@ -1,4 +1,10 @@
-import { expect, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test";
+import {
+  expect,
+  type APIRequestContext,
+  type BrowserContext,
+  type Page,
+  type Route,
+} from "@playwright/test";
 import { API, authAvailable, createArtist, signInByApi, signInThroughPage } from "./stack.js";
 import type { Artist } from "./stack.js";
 
@@ -20,6 +26,7 @@ export interface ArtistSession {
 
 const STUB_USER_ID = "65f1c0ffee0123456789abce";
 const ME_ROUTE = `**${API}/me`;
+const PROFILE_ROUTE = `**${API}/me/profile`;
 const CURRENT_SESSION_ROUTE = `**${API}/auth/sessions/current`;
 const NO_CONTENT = 204;
 const UNAUTHENTICATED = 401;
@@ -32,6 +39,14 @@ const unauthenticatedProblem = {
   code: "unauthenticated",
   request_id: "3f9a2c1e-0b7d-4e8a-9c6f-1a2b3c4d5e6f",
 };
+
+function fulfillUnauthenticated(route: Route): Promise<void> {
+  return route.fulfill({
+    status: UNAUTHENTICATED,
+    json: unauthenticatedProblem,
+    contentType: "application/problem+json",
+  });
+}
 
 class ApiSession implements ArtistSession {
   readonly mode = "api";
@@ -72,7 +87,7 @@ class ApiSession implements ArtistSession {
   }
 }
 
-// Stands in for GET /me and sign-out while the auth lane's endpoints don't exist yet.
+// Stands in for GET /me, sign-out and the profile save while the auth lane's endpoints don't exist yet.
 class StubSession implements ArtistSession {
   readonly mode = "stub";
   private readonly verified: boolean;
@@ -86,13 +101,10 @@ class StubSession implements ArtistSession {
 
   async install(context: BrowserContext): Promise<void> {
     await context.route(ME_ROUTE, (route) =>
-      this.signedIn
-        ? route.fulfill({ json: this.user() })
-        : route.fulfill({
-            status: UNAUTHENTICATED,
-            json: unauthenticatedProblem,
-            contentType: "application/problem+json",
-          }),
+      this.signedIn ? route.fulfill({ json: this.user() }) : fulfillUnauthenticated(route),
+    );
+    await context.route(PROFILE_ROUTE, (route) =>
+      this.signedIn ? route.fallback() : fulfillUnauthenticated(route),
     );
     await context.route(CURRENT_SESSION_ROUTE, (route) => {
       if (route.request().method() !== "DELETE") {

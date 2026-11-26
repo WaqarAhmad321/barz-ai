@@ -1,11 +1,14 @@
-import { createMemoryRouter, type RouteObject } from "react-router";
+import { createBrowserRouter, createMemoryRouter, type RouteObject } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
 import { LANDING_INTENT_KEY } from "@/shared/session/landing-intent";
 import { sessionQuery, type SessionUser } from "@/shared/session/session-query";
-import { guardLoader, landingIntentLoader } from "./guards";
+import { guardLoader, landingIntentLoader, redirectFrom } from "./guards";
 import { queryClient } from "./query-client";
 
 type MemoryRouter = ReturnType<typeof createMemoryRouter>;
+
+const SONG_ID = "65f1c0ffee0123456789abcd";
+const SIGNED_IN_HAND_OFF = "/sign-up?service=record&bars=x";
 
 const routes: RouteObject[] = [
   {
@@ -17,7 +20,31 @@ const routes: RouteObject[] = [
       },
       { path: "verify-email" },
       { loader: guardLoader("onboarding"), children: [{ path: "onboarding" }] },
-      { loader: guardLoader("app"), children: [{ index: true }, { path: "beats" }] },
+      {
+        loader: guardLoader("app"),
+        children: [
+          { index: true },
+          { path: "beats" },
+          {
+            path: "settings",
+            children: [
+              { index: true, loader: ({ request }) => redirectFrom(request, "/settings/account") },
+              { path: "account" },
+            ],
+          },
+          {
+            path: "songs/:songId",
+            children: [
+              {
+                index: true,
+                loader: ({ params, request }) =>
+                  redirectFrom(request, `/songs/${params.songId ?? ""}/write`),
+              },
+              { path: "write" },
+            ],
+          },
+        ],
+      },
       { path: "credits" },
     ],
   },
@@ -62,6 +89,29 @@ async function fullLoad(path: string, from = "/credits"): Promise<MemoryRouter> 
 async function back(router: MemoryRouter): Promise<void> {
   await router.navigate(-1);
   await settled(router);
+}
+
+function navigated(router: MemoryRouter, act: () => void): Promise<void> {
+  const before = router.state.location.key;
+  const isDone = () =>
+    router.state.location.key !== before && router.state.navigation.state === "idle";
+  act();
+  return new Promise((resolve) => {
+    if (isDone()) {
+      resolve();
+      return;
+    }
+    const unsubscribe = router.subscribe(() => {
+      if (isDone()) {
+        unsubscribe();
+        resolve();
+      }
+    });
+  });
+}
+
+function windowPath(): string {
+  return `${window.location.pathname}${window.location.search}`;
 }
 
 function shownPath(router: MemoryRouter): string {
@@ -114,6 +164,69 @@ describe("guardLoader", () => {
     signedInAs(artist(true, true));
     const router = await fullLoad("/beats");
     expect(shownPath(router)).toBe("/beats");
+  });
+});
+
+describe("redirectFrom through a redirect chain", () => {
+  it.each([
+    ["/verify-email", artist(false, false)],
+    ["/onboarding", artist(true, false)],
+    ["/", artist(true, true)],
+  ])(
+    "replaces every hop of a signed-in hand-off to %s, so Back skips the bars",
+    async (expected, user) => {
+      signedInAs(user);
+      const router = await fullLoad(SIGNED_IN_HAND_OFF);
+      expect(shownPath(router)).toBe(expected);
+      expect(router.state.historyAction).toBe("REPLACE");
+      await back(router);
+      expect(shownPath(router)).toBe("/credits");
+    },
+  );
+
+  it.each([
+    ["/sign-in?next=%2Fsettings", artist(true, true), "/settings/account"],
+    [`/sign-in?next=%2Fsongs%2F${SONG_ID}`, artist(true, true), `/songs/${SONG_ID}/write`],
+    ["/settings", null, "/sign-in?next=%2Fsettings%2Faccount"],
+    [`/songs/${SONG_ID}`, null, `/sign-in?next=%2Fsongs%2F${SONG_ID}%2Fwrite`],
+  ])("replaces every hop from a fully loaded %s", async (path, user, expected) => {
+    signedInAs(user);
+    const router = await fullLoad(path);
+    expect(shownPath(router)).toBe(expected);
+    expect(router.state.historyAction).toBe("REPLACE");
+    await back(router);
+    expect(shownPath(router)).toBe("/credits");
+  });
+
+  it("pushes a chain that starts from an in-app link, keeping the page the artist came from", async () => {
+    signedInAs(artist(true, true));
+    window.history.replaceState(null, "", "/credits");
+    const router = createMemoryRouter(routes, { initialEntries: ["/credits"] });
+    await settled(router);
+    await router.navigate("/sign-in?next=%2Fsettings");
+    await settled(router);
+    expect(shownPath(router)).toBe("/settings/account");
+    expect(router.state.historyAction).toBe("PUSH");
+    await back(router);
+    expect(shownPath(router)).toBe("/credits");
+  });
+
+  it("leaves no browser history entry holding the bars after a signed-in hand-off", async () => {
+    signedInAs(artist(false, false));
+    window.history.replaceState(null, "", "/credits");
+    window.history.pushState(null, "", SIGNED_IN_HAND_OFF);
+    const router = createBrowserRouter(routes);
+    try {
+      await settled(router);
+      expect(windowPath()).toBe("/verify-email");
+      await navigated(router, () => {
+        window.history.back();
+      });
+      expect(windowPath()).toBe("/credits");
+      expect(shownPath(router)).toBe("/credits");
+    } finally {
+      router.dispose();
+    }
   });
 });
 
