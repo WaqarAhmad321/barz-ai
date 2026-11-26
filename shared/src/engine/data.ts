@@ -280,13 +280,23 @@ function isFragmentSpelling(word: string): boolean {
   return !ONSET_SECOND_LETTERS.includes(second);
 }
 
+const ALLOW_LANG = "allow";
+
+/** Headwords the owner reviewed as innocent although one of their spelling variants is blocked. */
+function parseBlockAllowlist(text: string | undefined): Set<string> {
+  const allowed = new Set<string>();
+  for (const [headword, lang] of dataRows(text))
+    if (headword !== undefined && lang === ALLOW_LANG) allowed.add(headword);
+  return allowed;
+}
+
 const ENGLISH_PLURALS = ["s", "es"] as const;
 
 /** Each row's headword and listed forms; an English headword also blocks its plurals (`whores`, `bitches`, `pussies`). */
 function parseBlocklist(text: string | undefined): Set<string> {
   const blocked = new Set<string>();
   for (const [headword, lang, forms] of dataRows(text)) {
-    if (headword === undefined || headword.length === 0) continue;
+    if (headword === undefined || headword.length === 0 || lang === ALLOW_LANG) continue;
     const listed = [headword, ...splitList(forms)];
     for (const form of listed) {
       blocked.add(form);
@@ -418,13 +428,25 @@ export function loadEngineData(files: EngineDataFiles | string): EngineData {
     homographs.set(word, { en, ru: ruMeaning, always: always === "always" });
   }
 
-  /** The finder's index leaves out function words, shorthand, vowelless and blocked words, fragments, and spellings whose written coda is not the one said (`aad` for آڑ, said with the flap). */
+  const variantsOf = new Map<string, string[]>();
+  for (const [variant, headword] of ruVariants) {
+    const list = variantsOf.get(headword);
+    if (list === undefined) variantsOf.set(headword, [variant]);
+    else list.push(variant);
+  }
+
+  const allowed = parseBlockAllowlist(map["blocklist.tsv"]);
+  const hasBlockedVariant = (word: string): boolean =>
+    !allowed.has(word) && (variantsOf.get(word) ?? []).some((variant) => blocked.has(variant));
+
+  /** The finder's index leaves out function words, shorthand, vowelless and blocked words and words with a blocked spelling variant, fragments, and spellings whose written coda is not the one said (`aad` for آڑ, said with the flap). */
   const suggestable = (word: string): boolean =>
     /[aeiou]/u.test(word) &&
     !stopRu.has(word) &&
     !stopEn.has(word) &&
     !shorthand.has(word) &&
-    !blocked.has(word);
+    !blocked.has(word) &&
+    !hasBlockedVariant(word);
   const words: IndexedWord[] = [];
   for (const entry of ru.values()) {
     if (!suggestable(entry.headword)) continue;
@@ -456,13 +478,6 @@ export function loadEngineData(files: EngineDataFiles | string): EngineData {
         rank: entry.rank,
         rare: entry.rank > RARE_RANK,
       });
-  }
-
-  const variantsOf = new Map<string, string[]>();
-  for (const [variant, headword] of ruVariants) {
-    const list = variantsOf.get(headword);
-    if (list === undefined) variantsOf.set(headword, [variant]);
-    else list.push(variant);
   }
 
   return {

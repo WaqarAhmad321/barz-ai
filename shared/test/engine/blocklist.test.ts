@@ -103,4 +103,24 @@ describe("slur and sexual-insult filter (blocklist.tsv)", () => {
     expect(engine.pronounce("bitch").length).toBeGreaterThan(0);
     expect(engine.scoreRhyme("bitch", "rich").kind).toBe("perfect");
   });
+
+  it("suggests no headword that has a blocked spelling variant, except the reviewed allowlist", () => {
+    const allowed = new Set(
+      readFileSync(BLOCKLIST, "utf8")
+        .split("\n")
+        .map((line) => line.split("\t"))
+        .filter(([, lang]) => lang === "allow")
+        .map(([word]) => word),
+    );
+    expect([...allowed].sort()).toEqual(["chooda", "dala", "hijri", "kutte"]);
+    const suggested = new Set(
+      [...data.index.buckets.values()].flatMap((words) => words.map((word) => word.text)),
+    );
+    const offered: string[] = [];
+    for (const [headword, variants] of data.variantsOf) {
+      if (allowed.has(headword) || !variants.some((variant) => data.blocked.has(variant))) continue;
+      if (suggested.has(headword)) offered.push(headword);
+    }
+    expect(offered).toEqual([]);
+  });
 });

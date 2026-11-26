@@ -31,8 +31,8 @@
       "bytes": 9131
     },
     "blocklist.tsv": {
-      "sha256": "1fb01830bdc641b01acc250b45f704ba7ada37cfa2456fae3ef9d4af991baae1",
-      "bytes": 1791
+      "sha256": "fd89d17b8336899c16fb6921f88a3d95f0a6aacbd1feed410aee43dba87e4b70",
+      "bytes": 1993
     },
     "langid.json": {
       "sha256": "3cff1c08e647ea91c73175e9685f372899cd5f5ecd4fef5b998b5eeb15840590",
@@ -171,5 +171,5 @@
       "attribution": "Zareen Sharf, Roman Urdu Data Set, UCI Machine Learning Repository, 2018."
     }
   ],
-  "hash": "64c5a7b3c7cbfd0130339be7e7dcd436cf5483c92920892c29916c1aeaccd19f"
+  "hash": "449e63d2e833db65e52883e2375b8fbaee448b1eb8fd7954b879847556fdfce9"
 }
