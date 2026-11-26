@@ -14,6 +14,8 @@ export interface AudioRequestOptions {
   timeoutMs?: number;
   requestId?: string;
   jobId?: string;
+  // The artist the call is made for: test-only fault injection arms faults per artist.
+  userId?: string;
 }
 
 export type AudioHealth = "ok" | "fail";
@@ -56,6 +58,12 @@ export class AudioRejectedError extends Error {
     this.name = "AudioRejectedError";
     this.serviceCode = serviceCode;
     this.httpStatus = httpStatus;
+  }
+}
+
+async function discardBody(response: Response): Promise<void> {
+  if (!response.bodyUsed) {
+    await response.body?.cancel();
   }
 }
 
@@ -127,6 +135,7 @@ export function createAudioClient({ audio, clock, logger }: AudioClientDeps): Au
         }
       }
       if (response.status >= 500) {
+        await discardBody(response);
         throw new AudioUnavailableError();
       }
       if (response.status >= 400) {
@@ -153,6 +162,7 @@ export function createAudioClient({ audio, clock, logger }: AudioClientDeps): Au
           { headers: { "X-Audio-Token": audio.token, Accept: "application/json" } },
           HEALTH_TIMEOUT_MS,
         );
+        await discardBody(response);
         return response.ok ? "ok" : "fail";
       } catch (error) {
         if (error instanceof AudioUnavailableError) {
