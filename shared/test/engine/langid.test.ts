@@ -12,10 +12,13 @@ function langOf(bar: string, word: string): string | undefined {
 }
 
 describe("hay is decided by its neighbours", () => {
-  it.each(["make hay while the sun shines", "rolling in the hay"])("tags hay as en in %s", (bar) => {
-    expect(langOf(bar, "hay")).toBe("en");
-    expect(langOf(bar, "the")).toBe("en");
-  });
+  it.each(["make hay while the sun shines", "rolling in the hay"])(
+    "tags hay as en in %s",
+    (bar) => {
+      expect(langOf(bar, "hay")).toBe("en");
+      expect(langOf(bar, "the")).toBe("en");
+    },
+  );
 
   it("tags hay as ru in a Roman Urdu bar", () => {
     expect(langOf("yeh sach hay", "hay")).toBe("ru");

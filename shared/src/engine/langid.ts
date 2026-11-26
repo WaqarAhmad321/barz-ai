@@ -14,6 +14,9 @@ import {
   LANG_TRIGRAM_FLOOR,
   LANG_ZIPF_NORMALISER,
   LANG_ZIPF_OFFSET,
+  LANG_EN_PATTERNS as EN_PATTERNS,
+  LANG_RU_PATTERNS as RU_PATTERNS,
+  LANG_RULES_ONLY_BASE as RULES_ONLY_BASE,
 } from "./weights.js";
 
 export type TokenLang = "ru" | "en" | "ur" | "none";
@@ -244,33 +247,7 @@ export const PUNJABI_MARKERS: ReadonlySet<string> = new Set([
   "saddi",
 ]);
 
-const RU_PATTERNS: readonly (readonly [RegExp, number])[] = [
-  [/aa/u, 2.5],
-  [/(kh|gh|bh|dh|jh|chh|rh)/u, 1.5],
-  [/(ain|ein|aan|oon|iyan|iye|ayi)$/u, 1.5],
-  [/[^aeiou]a$/u, 1.2],
-  [/[^aeiouy]i$/u, 1],
-  [/q[^u]|q$/u, 1.5],
-  [/^[^aeiou]+$/u, 1],
-  [/(ii|uu)/u, 1],
-];
-
-const EN_PATTERNS: readonly (readonly [RegExp, number])[] = [
-  [/(ing|tion|ght|ould|ness|ment)$/u, 2.5],
-  [/ck|wh|ph[aeiou]|x/u, 1.5],
-  [/'/u, 1.5],
-  [/(ea|ou|ow|oa|ie)/u, 0.8],
-  [/[^aeiou]y$/u, 1],
-  [/[^aeiou]e$/u, 0.6],
-  [/c[^h]/u, 1],
-  [/(ed|er|ly|es)$/u, 0.8],
-  [/^(str|spr|scr|st|sp|sk|sl|sm|sn|tr|dr|gr|br|cr|fr|pr|pl|cl|bl|fl|gl)/u, 1.5],
-  [/(nd|nt|ft|ld|lk|rk|ys|ff|ss|ll)$/u, 1.2],
-  [/(ay|oa|ee[^n])/u, 0.6],
-];
-
 const CLAUSE_PUNCT = new Set([",", ".", ";", "!", "?", ":", "-", "—", "–", "|", "/"]);
-const RULES_ONLY_BASE = -4;
 
 function zipf(rank: number): number {
   return -Math.log(rank + LANG_ZIPF_OFFSET) - LANG_ZIPF_NORMALISER;

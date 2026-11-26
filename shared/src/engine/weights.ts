@@ -219,3 +219,36 @@ export const SECTIONS_MAX = 40;
 export const SECTION_BARS_MAX = 64;
 export const DRAFT_BARS_MAX = 400;
 export const DRAFT_TEXT_MAX = 60_000;
+
+/** Language scores of a word when no trigram model is loaded. */
+export const LANG_RULES_ONLY_BASE = -4;
+
+/** Spelling cues for Roman Urdu: each pattern that matches adds its weight to the word's score. */
+export const LANG_RU_PATTERNS: readonly (readonly [RegExp, number])[] = [
+  [/aa/u, 2.5],
+  [/(kh|gh|bh|dh|jh|chh|rh)/u, 1.5],
+  [/(ain|ein|aan|oon|iyan|iye|ayi)$/u, 1.5],
+  [/[^aeiou]a$/u, 1.2],
+  [/[^aeiouy]i$/u, 1],
+  [/q[^u]|q$/u, 1.5],
+  [/^[^aeiou]+$/u, 1],
+  [/(ii|uu)/u, 1],
+];
+
+/** Spelling cues for English, weighed like the Roman Urdu ones. */
+export const LANG_EN_PATTERNS: readonly (readonly [RegExp, number])[] = [
+  [/(ing|tion|ght|ould|ness|ment)$/u, 2.5],
+  [/ck|wh|ph[aeiou]|x/u, 1.5],
+  [/'/u, 1.5],
+  [/(ea|ou|ow|oa|ie)/u, 0.8],
+  [/[^aeiou]y$/u, 1],
+  [/[^aeiou]e$/u, 0.6],
+  [/c[^h]/u, 1],
+  [/(ed|er|ly|es)$/u, 0.8],
+  [/^(str|spr|scr|st|sp|sk|sl|sm|sn|tr|dr|gr|br|cr|fr|pr|pl|cl|bl|fl|gl)/u, 1.5],
+  [/(nd|nt|ft|ld|lk|rk|ys|ff|ss|ll)$/u, 1.2],
+  [/(ay|oa|ee[^n])/u, 0.6],
+];
+
+/** Entries an analysis cache table holds before it is emptied. */
+export const ANALYSIS_CACHE_LIMIT = 4000;

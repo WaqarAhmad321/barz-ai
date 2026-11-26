@@ -36,6 +36,7 @@ import type { Script } from "./script.js";
 import { schemeBreaks, schemePattern, schemeLetter, type SchemePattern } from "./scheme.js";
 import { engineVersionFor } from "./version.js";
 import {
+  ANALYSIS_CACHE_LIMIT,
   DRAFT_BARS_MAX,
   DRAFT_TEXT_MAX,
   MONORHYME_MIN_BARS,
@@ -185,7 +186,7 @@ function barIn(cache: AnalysisCache, text: string): BarAnalysis {
   const known = cache.bars.get(text);
   if (known !== undefined) return known;
   const analysis = analyzeBarIn(cache.context, text);
-  if (cache.bars.size > 4000) cache.bars.clear();
+  if (cache.bars.size > ANALYSIS_CACHE_LIMIT) cache.bars.clear();
   cache.bars.set(text, analysis);
   return analysis;
 }
@@ -296,7 +297,7 @@ function endPhraseOf(cache: AnalysisCache, bar: WorkBar): void {
     return;
   }
   bar.endPhrase = phraseOf(parts, wordIdentity(endToken));
-  if (cache.ends.size > 4000) cache.ends.clear();
+  if (cache.ends.size > ANALYSIS_CACHE_LIMIT) cache.ends.clear();
   cache.ends.set(key, bar.endPhrase);
 }
 
@@ -341,7 +342,7 @@ function crossPairs(cache: AnalysisCache, left: WorkBar, right: WorkBar): readon
         pairs.push({ a, b, kind: pair.kind, chain: pair.chain });
     }
   }
-  if (cache.neighbours.size > 4000) cache.neighbours.clear();
+  if (cache.neighbours.size > ANALYSIS_CACHE_LIMIT) cache.neighbours.clear();
   cache.neighbours.set(key, pairs);
   return pairs;
 }
