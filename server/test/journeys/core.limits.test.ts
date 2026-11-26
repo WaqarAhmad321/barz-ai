@@ -58,6 +58,16 @@ afterAll(async () => {
 
 const health = () => request(ctx.app).get("/api/v1/health");
 
+async function fillWindow(app: TestApp, key: string, hits: number): Promise<void> {
+  await app.db
+    .collection<{ _id: string; hits: number; expires_at: Date }>("rate_limits")
+    .insertOne({
+      _id: `${GENERAL_POLICY.name}:${key}`,
+      hits,
+      expires_at: new Date(app.fakes.clock.now().getTime() + GENERAL_POLICY.window_ms),
+    });
+}
+
 async function rejection(promise: Promise<void>): Promise<unknown> {
   return promise.then(
     () => null,
@@ -85,6 +95,8 @@ describe("J-CORE-07 rate limits", () => {
     expect(limited.headers.ratelimit).toMatch(/^"general"; r=0; t=\d+$/);
     expect(Number(limited.headers["retry-after"])).toBeGreaterThan(0);
     expect(Number(limited.headers["retry-after"])).toBeLessThanOrEqual(60);
+    const spoofed = await health().set("X-Forwarded-For", "203.0.113.9");
+    expect(spoofed.status).toBe(429);
 
     const signedIn = await health().set("Cookie", artist.cookie);
     expect(signedIn.status).toBe(200);
@@ -94,6 +106,27 @@ describe("J-CORE-07 rate limits", () => {
     const after = await health();
     expect(after.status).toBe(200);
     expect(after.headers.ratelimit).toMatch(/^"general"; r=299; t=\d+$/);
+  });
+
+  it("keys a signed-in artist by account at 600 a minute, apart from the shared IP", async () => {
+    const neighbour = ctx.createUser();
+    await fillWindow(ctx, `user:${artist.id}`, GENERAL_POLICY.user_limit - 1);
+
+    const last = await health().set("Cookie", artist.cookie);
+    expect(last.status).toBe(200);
+    expect(last.headers.ratelimit).toMatch(/^"general"; r=0; t=\d+$/);
+    const limited = await health().set("Cookie", artist.cookie);
+    expect(limited.status).toBe(429);
+    expect(limited.headers["ratelimit-policy"]).toMatch(/^"general"; q=600; w=60;/);
+
+    expect((await health().set("Cookie", neighbour.cookie)).status).toBe(200);
+    expect((await health()).status).toBe(200);
+  });
+
+  it("ignores X-Forwarded-For with TRUST_PROXY_HOPS=0", async () => {
+    await fillWindow(ctx, "ip:203.0.113.7", GENERAL_POLICY.anonymous_limit);
+    const response = await health().set("X-Forwarded-For", "203.0.113.7");
+    expect(response.status).toBe(200);
   });
 
   it("keeps two policies on the same key in separate counters", async () => {
@@ -141,5 +174,29 @@ describe("J-CORE-07 rate limits", () => {
     await limits.hit(LOGIN_POLICY, key);
     await limits.hit(LOGIN_POLICY, key);
     expect(await rejection(limits.hit(LOGIN_POLICY, key))).toBeInstanceOf(RateLimitedError);
+  });
+});
+
+describe("J-CORE-07 rate limits behind one proxy hop", () => {
+  let proxied: TestApp;
+
+  beforeAll(async () => {
+    proxied = await buildTestApp({ env: { TRUST_PROXY_HOPS: "1" } });
+  });
+
+  afterAll(async () => {
+    await proxied.close();
+  });
+
+  it("keys anonymous requests by the client X-Forwarded-For names", async () => {
+    await fillWindow(proxied, "ip:203.0.113.7", GENERAL_POLICY.anonymous_limit);
+    const fromProxy = (client: string) =>
+      request(proxied.app).get("/api/v1/health").set("X-Forwarded-For", client);
+
+    const limited = await fromProxy("203.0.113.7");
+    expect(limited.status).toBe(429);
+    expect(problemDetails.parse(limited.body).code).toBe("rate_limited");
+    expect((await fromProxy("203.0.113.8")).status).toBe(200);
+    expect((await fromProxy("198.51.100.4, 203.0.113.7")).status).toBe(429);
   });
 });
