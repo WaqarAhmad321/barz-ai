@@ -15,6 +15,11 @@ export const PERFECT_THRESHOLD = 0.95;
 export const SLANT_THRESHOLD = 0.72;
 export const ASSONANCE_NUCLEUS_THRESHOLD = 0.85;
 export const WEAK_THRESHOLD = 0.55;
+/** Below this final-vowel similarity no coda can lift a pair to slant, and assonance needs more, so the pair is never a rhyme. */
+export const RHYME_NUCLEUS_FLOOR = Math.min(
+  (SLANT_THRESHOLD - FINAL_CODA_WEIGHT) / FINAL_NUCLEUS_WEIGHT,
+  ASSONANCE_NUCLEUS_THRESHOLD,
+);
 export const SUFFIX_PRECEDING_DIFFERENT = 0.7;
 
 export const VOWEL_UNLISTED = 0.2;
@@ -49,16 +54,28 @@ const VOWEL_PAIRS: readonly (readonly [Vowel, Vowel, number])[] = [
   ["AY", "II", 0.4],
 ];
 
-const VOWEL_TABLE: ReadonlyMap<string, number> = new Map(
-  VOWEL_PAIRS.flatMap(([a, b, value]) => [
-    [`${a}|${b}`, value],
-    [`${b}|${a}`, value],
-  ]),
-);
+/** Pair tables as nested maps, so a lookup never builds a string key. */
+function pairTable<T extends string>(
+  pairs: readonly (readonly [T, T, number])[],
+): ReadonlyMap<T, ReadonlyMap<T, number>> {
+  const table = new Map<T, Map<T, number>>();
+  const put = (a: T, b: T, value: number): void => {
+    const row = table.get(a) ?? new Map<T, number>();
+    row.set(b, value);
+    table.set(a, row);
+  };
+  for (const [a, b, value] of pairs) {
+    put(a, b, value);
+    put(b, a, value);
+  }
+  return table;
+}
+
+const VOWEL_TABLE = pairTable(VOWEL_PAIRS);
 
 export function vowelSimilarity(a: Vowel, b: Vowel): number {
   if (a === b) return 1;
-  return VOWEL_TABLE.get(`${a}|${b}`) ?? VOWEL_UNLISTED;
+  return VOWEL_TABLE.get(a)?.get(b) ?? VOWEL_UNLISTED;
 }
 
 export const CODA_SAME = 1;
@@ -95,16 +112,11 @@ const CONSONANT_PAIRS: readonly (readonly [Consonant, Consonant, number])[] = [
 const PLOSIVES: ReadonlySet<Consonant> = new Set(["P", "B", "T", "D", "K", "G"]);
 export const PLOSIVE_OTHER_PLACE = 0.65;
 
-const CONSONANT_TABLE: ReadonlyMap<string, number> = new Map(
-  CONSONANT_PAIRS.flatMap(([a, b, value]) => [
-    [`${a}|${b}`, value],
-    [`${b}|${a}`, value],
-  ]),
-);
+const CONSONANT_TABLE = pairTable(CONSONANT_PAIRS);
 
 export function consonantSimilarity(a: Consonant, b: Consonant): number {
   if (a === b) return CODA_SAME;
-  const listed = CONSONANT_TABLE.get(`${a}|${b}`);
+  const listed = CONSONANT_TABLE.get(a)?.get(b);
   if (listed !== undefined) return listed;
   if (PLOSIVES.has(a) && PLOSIVES.has(b)) return PLOSIVE_OTHER_PLACE;
   return CODA_UNRELATED;

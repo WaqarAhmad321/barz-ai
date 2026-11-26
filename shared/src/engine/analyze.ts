@@ -6,7 +6,7 @@ import {
   type BarAnalysis,
   type InternalPair,
 } from "./bar.js";
-import { makeContext, phraseOf, scoreIn, type EngineContext, type Phrase } from "./context.js";
+import { makeContext, phraseOf, verdictIn, type EngineContext, type Phrase } from "./context.js";
 import type { EngineData } from "./data.js";
 import {
   buildFamilies,
@@ -166,9 +166,14 @@ const TYPE_NAMES: Readonly<Record<string, string>> = {
 };
 
 export function createAnalysisCache(data?: EngineData | null): AnalysisCache {
+  return createAnalysisCacheIn(makeContext(data));
+}
+
+/** A cache whose pronunciations and pair scores live in an engine's memo tables, so a new cache still skips work the engine has done. */
+export function createAnalysisCacheIn(context: EngineContext): AnalysisCache {
   return {
-    data: data ?? null,
-    context: makeContext(data),
+    data: context.data,
+    context,
     bars: new Map(),
     neighbours: new Map(),
     ends: new Map(),
@@ -239,18 +244,25 @@ function wordIndexes(analysis: BarAnalysis): number[] {
 
 /** FR-LYR-08: the longest run of up to three identical trailing words that this bar shares with another bar of its section, provided a word stands before it. */
 function detectRadifs(bars: readonly WorkBar[]): void {
-  const trailing = bars.map((bar) =>
-    bar.words.map((index) => bar.analysis.tokens[index]?.norm ?? ""),
-  );
+  const tails = bars.map((bar) => {
+    const words = bar.words.map((index) => bar.analysis.tokens[index]?.norm ?? "");
+    return Array.from({ length: RADIF_MAX_TOKENS + 1 }, (_, length) =>
+      length >= 1 && words.length > length ? words.slice(-length).join(" ") : null,
+    );
+  });
+  const counts = Array.from({ length: RADIF_MAX_TOKENS + 1 }, (_, length) => {
+    const count = new Map<string, number>();
+    for (const tail of tails) {
+      const key = tail[length];
+      if (key !== null && key !== undefined) count.set(key, (count.get(key) ?? 0) + 1);
+    }
+    return count;
+  });
   bars.forEach((bar, position) => {
-    const mine = trailing[position] ?? [];
-    for (let length = Math.min(RADIF_MAX_TOKENS, mine.length - 1); length >= 1; length--) {
-      const tail = mine.slice(-length).join(" ");
-      const sharing = trailing.filter((other, otherPosition) => {
-        if (otherPosition === position || other.length <= length) return false;
-        return other.slice(-length).join(" ") === tail;
-      }).length;
-      if (sharing + 1 >= RADIF_MIN_BARS) {
+    for (let length = RADIF_MAX_TOKENS; length >= 1; length--) {
+      const tail = tails[position]?.[length];
+      if (tail === null || tail === undefined) continue;
+      if ((counts[length]?.get(tail) ?? 0) >= RADIF_MIN_BARS) {
         bar.radifLength = length;
         return;
       }
@@ -298,13 +310,14 @@ const COMPATIBLE_CLASSES: ReadonlySet<string> = new Set([
   "aa|ow",
 ]);
 
-function compatible(a: readonly Syllable[], b: readonly Syllable[]): boolean {
-  const lastA = a.at(-1);
-  const lastB = b.at(-1);
-  if (lastA === undefined || lastB === undefined) return false;
-  const classA = vowelClassOf(lastA.nucleus);
-  const classB = vowelClassOf(lastB.nucleus);
-  return classA === classB || COMPATIBLE_CLASSES.has(`${classA}|${classB}`);
+function endClass(syllables: readonly Syllable[]): string | null {
+  const last = syllables.at(-1);
+  return last === undefined ? null : vowelClassOf(last.nucleus);
+}
+
+function compatibleClasses(a: string | null, b: string | null): boolean {
+  if (a === null || b === null) return false;
+  return a === b || COMPATIBLE_CLASSES.has(`${a}|${b}`);
 }
 
 function crossPairs(cache: AnalysisCache, left: WorkBar, right: WorkBar): readonly CrossPair[] {
@@ -413,6 +426,14 @@ export function analyzeLyrics(
   >();
   const ends = all.filter((bar) => bar.endPhrase !== null && bar.endToken !== null);
   for (const bar of ends) nodeOf(bar.index, bar.endToken ?? 0, "end");
+  const classNames = ends.map((bar) => endClass(bar.endSyllables));
+  const distinctClasses = [...new Set(classNames)];
+  const classIds = classNames.map((name) => distinctClasses.indexOf(name));
+  const compatibleTable = distinctClasses.map((a) =>
+    distinctClasses.map((b) => compatibleClasses(a, b)),
+  );
+  const compatibleEnds = (i: number, j: number): boolean =>
+    compatibleTable[classIds[i] ?? -1]?.[classIds[j] ?? -1] === true;
   for (let i = 0; i < ends.length; i++) {
     const a = ends[i];
     if (a?.endPhrase === null || a === undefined) continue;
@@ -420,8 +441,8 @@ export function analyzeLyrics(
       const b = ends[j];
       if (b?.endPhrase === null || b === undefined) continue;
       const sameSection = a.sectionId === b.sectionId;
-      if (!sameSection && !compatible(a.endSyllables, b.endSyllables)) continue;
-      const result = scoreIn(cache.context, a.endPhrase, b.endPhrase);
+      if (!sameSection && !compatibleEnds(i, j)) continue;
+      const result = verdictIn(cache.context, a.endPhrase, b.endPhrase);
       const rhyme = isRhyme(result);
       const identical = result.kind === "identical";
       if (sameSection)

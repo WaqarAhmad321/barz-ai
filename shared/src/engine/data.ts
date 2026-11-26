@@ -218,6 +218,21 @@ function parseEnglishCode(code: string): Syllable[] | null {
   return decodeSyllables(code);
 }
 
+type Interner = (syllables: readonly Syllable[]) => Syllable[];
+
+/** One shared object per distinct syllable, so the parsed packs hold a few thousand syllables instead of one per word. */
+function syllableInterner(): Interner {
+  const pool = new Map<string, Syllable>();
+  return (syllables) =>
+    syllables.map((syllable) => {
+      const key = `${syllable.onset.join(" ")}|${syllable.nucleus}|${syllable.coda.join(" ")}|${String(syllable.stress)}|${syllable.nasal ? "~" : ""}`;
+      const shared = pool.get(key);
+      if (shared !== undefined) return shared;
+      pool.set(key, syllable);
+      return syllable;
+    });
+}
+
 function parseArpabet(arpabet: string): Syllable[] | null {
   const phones = fromArpabet(arpabet);
   if (phones === null || phones.length === 0) return null;
@@ -308,11 +323,15 @@ export function loadEngineData(files: EngineDataFiles | string): EngineData {
     throw new EngineDataError("the manifest hash does not match its file list");
   }
 
+  const intern = syllableInterner();
+  const interned = (syllables: readonly Syllable[] | null): Syllable[] | null =>
+    syllables === null ? null : intern(syllables);
   const ru = new Map<string, RuEntry>();
   const ruVariants = new Map<string, string>();
   dataRows(map["ru-lexicon.tsv"]).forEach(([headword, phones, tags, variants], index) => {
     if (headword === undefined || headword.length === 0) return;
-    const syllables = phones === undefined || phones.length === 0 ? null : decodeSyllables(phones);
+    const syllables =
+      phones === undefined || phones.length === 0 ? null : interned(decodeSyllables(phones));
     ru.set(headword, {
       headword,
       syllables,
@@ -329,7 +348,7 @@ export function loadEngineData(files: EngineDataFiles | string): EngineData {
     const syllables =
       respelling === undefined || respelling.length === 0
         ? (existing?.syllables ?? null)
-        : readRespelling(respelling);
+        : interned(readRespelling(respelling));
     const rank = Math.min(existing?.rank ?? Number.POSITIVE_INFINITY, index + 1);
     const merged = new Set<RuTag>([...(existing?.tags ?? []), ...parseTags(tags)]);
     let collapsedRank = rank;
@@ -358,16 +377,20 @@ export function loadEngineData(files: EngineDataFiles | string): EngineData {
   dataRows(map["en-pron.tsv"]).forEach(([word, ...codes], index) => {
     if (word === undefined || word.length === 0) return;
     const written = codes.filter((code) => code.length > 0);
-    const prons =
+    const prons = (
       written.length === 0
         ? [syllabifyEnglish(stressFirstSyllable(englishLetterToSound(word.replace(/'/gu, ""))))]
-        : written.map(parseEnglishCode).filter((pron): pron is Syllable[] => pron !== null);
+        : written.map(parseEnglishCode).filter((pron): pron is Syllable[] => pron !== null)
+    ).map(intern);
     if (prons.length > 0 && (prons[0]?.length ?? 0) > 0)
       en.set(word, { word, prons, rank: index + 1, source: "cmudict" });
   });
   dataRows(map["en-overrides.tsv"]).forEach(([word, ...arpabets]) => {
     if (word === undefined || word.length === 0) return;
-    const prons = arpabets.map(parseArpabet).filter((pron): pron is Syllable[] => pron !== null);
+    const prons = arpabets
+      .map(parseArpabet)
+      .filter((pron): pron is Syllable[] => pron !== null)
+      .map(intern);
     if (prons.length === 0) return;
     const rank = en.get(word)?.rank ?? en.size + 1;
     en.set(word, { word, prons, rank, source: "override" });
@@ -408,7 +431,7 @@ export function loadEngineData(files: EngineDataFiles | string): EngineData {
     const generated = entry.source === "lexicon";
     if (generated && isFragmentSpelling(entry.headword)) continue;
     const written = romanUrduRules(entry.headword).syllables;
-    const syllables = entry.syllables ?? written;
+    const syllables = entry.syllables ?? intern(written);
     const spelledAsSaid = tailClass(written).split("|")[1] === tailClass(syllables).split("|")[1];
     if (!spelledAsSaid) continue;
     const base = {

@@ -1,6 +1,7 @@
 import {
   analyzeLyrics as analyzeLyricsWith,
   createAnalysisCache as createCacheWith,
+  createAnalysisCacheIn,
   type AnalysisCache,
   type AnalyzeOptions,
   type DraftInput,
@@ -172,7 +173,7 @@ function scoreRhymeIn(
   if (left === null || right === null) {
     return { score: 0, kind: "none", chain: 0, final: 0, flags: [], explain: "nothing to compare" };
   }
-  return scoreIn(context, left, right);
+  return scoreIn(left, right);
 }
 
 function languageMixIn(
@@ -205,8 +206,12 @@ export function createEngine(data?: EngineData | null): Engine {
     scoreRhyme: (a, b) => scoreRhymeIn(context, a, b),
     findRhymes: (query, opts) => findRhymesIn(context, query, opts),
     analyzeBar: (text) => analyzeBarIn(context, text),
-    analyzeLyrics: (draft, opts) => analyzeLyricsWith(draft, loaded, opts),
-    createAnalysisCache: () => createCacheWith(loaded),
+    analyzeLyrics: (draft, opts) =>
+      analyzeLyricsWith(draft, loaded, {
+        ...opts,
+        cache: opts?.cache ?? createAnalysisCacheIn(context),
+      }),
+    createAnalysisCache: () => createAnalysisCacheIn(context),
     rhymeContract: (analysis, target) => rhymeContractIn(context, analysis, target),
     checkRhymes: (input) => checkRhymesIn(context, input),
     languageMix: (analysisOrBars) => languageMixIn(context, analysisOrBars),

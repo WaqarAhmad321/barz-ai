@@ -7,7 +7,7 @@ import {
 import { BEATS_PER_BAR } from "./weights.js";
 import { schemePattern, type SchemePattern } from "./scheme.js";
 import { analyzeBarIn, tokenPhrase, wordIdentity, type AnalyzedToken } from "./bar.js";
-import { makeContext, phraseFromText, scoreIn, type EngineContext } from "./context.js";
+import { makeContext, phraseFromText, verdictIn, type EngineContext } from "./context.js";
 import type { EngineData } from "./data.js";
 import { findRhymesIn, type RhymeCandidate } from "./finder.js";
 import { lookupForm } from "./normalize.js";
@@ -438,7 +438,7 @@ export function checkRhymesIn(
     for (const partner of requirement?.partners ?? []) {
       const partnerPhrase = phraseFromText(context, partner.text);
       if (endPhrase === null || partnerPhrase === null) continue;
-      const result = scoreIn(context, endPhrase, partnerPhrase);
+      const result = verdictIn(context, endPhrase, partnerPhrase);
       pairs.push({
         with: { bar_id: partner.bar_id, text: partner.text },
         score: result.score,
@@ -484,7 +484,7 @@ export function checkRhymesIn(
         checked[b] = { ...line, flags: [...line.flags, "not_a_rhyme"] };
       continue;
     }
-    const result = scoreIn(context, leftPhrase, rightPhrase);
+    const result = verdictIn(context, leftPhrase, rightPhrase);
     if (line === undefined) continue;
     const flags = new Set(line.flags);
     if (result.kind === "identical") flags.add("identical_rhyme");
@@ -514,7 +514,7 @@ export function checkRhymesIn(
         if (wordIdentity(end.token) === wordIdentity(other.token)) return false;
         const a = tokenPhrase(end.token);
         const b = tokenPhrase(other.token);
-        return a !== null && b !== null && isRhyme(scoreIn(context, a, b));
+        return a !== null && b !== null && isRhyme(verdictIn(context, a, b));
       }),
     ).length;
     share = ends.length === 0 ? 0 : Math.round((rhymed / ends.length) * 100) / 100;

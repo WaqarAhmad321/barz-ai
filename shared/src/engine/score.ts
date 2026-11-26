@@ -304,6 +304,15 @@ export function explainRanked(ranked: RankedPair): string {
   return explainFor(ranked.result.kind, ranked.comparison, ranked.result.flags);
 }
 
+export type RhymeVerdict = Omit<RhymeScore, "explain">;
+
+const NO_VERDICT: RhymeVerdict = { score: 0, kind: "none", chain: 0, final: 0, flags: [] };
+
+/** The strongest reading of two pronounced sides without its explanation, for the analysis passes that only need kind, score and chain. */
+export function verdictOf(left: readonly SoundSide[], right: readonly SoundSide[]): RhymeVerdict {
+  return rankSides(left, right)?.result ?? NO_VERDICT;
+}
+
 /** Scores two pronounced sides (§7.3); every alternative pair is tried and the strongest wins. */
 export function scoreSides(left: readonly SoundSide[], right: readonly SoundSide[]): RhymeScore {
   const ranked = rankSides(left, right);
