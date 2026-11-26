@@ -251,7 +251,7 @@ Each lives in the feature that owns it; shared primitives (knob, meter, waveform
 - Unplayed `ink-faint`, played `ink`, cursor 2px `ink`, selected region `selection`.
 - Heights: 40px (thumbnail), 64px (timeline lane), 120px (take detail).
 - States: loading (shimmer at the final height), ready, error ("Couldn't load audio. Retry"), processing (shimmer plus the job label).
-- Click or drag to seek; the waveform is a `role="slider"` with arrow keys moving one beat (or 1s without a BPM).
+- Click or drag to seek; the waveform is a `role="slider"` with arrow keys moving one beat (or 1s without a BPM). Where it takes a selection (a loop region), dragging selects, Shift with an arrow, Page or Home/End key extends the selection from the playhead (the edge farther from the playhead moves), and Esc clears it; the slider's value text names the selected range.
 
 **Timeline**
 

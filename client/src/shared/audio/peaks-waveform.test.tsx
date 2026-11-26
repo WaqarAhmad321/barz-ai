@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { PeaksWaveform } from "./peaks-waveform";
+import { PeaksWaveform, type TimeRange } from "./peaks-waveform";
 
 const peaks = {
   version: 1,
@@ -40,7 +40,36 @@ function SeekableWaveform({ bpm }: { bpm: number | null }) {
   );
 }
 
+function SelectableWaveform() {
+  const [selection, setSelection] = useState<TimeRange | null>(null);
+  return (
+    <PeaksWaveform
+      label="Loop"
+      state={{ kind: "ready", peaks }}
+      height={64}
+      positionSeconds={12}
+      onSeek={vi.fn()}
+      selection={selection}
+      onSelectionChange={setSelection}
+    />
+  );
+}
+
 describe("PeaksWaveform", () => {
+  it("extends a selection from the playhead with Shift+Arrow and clears it with Escape", async () => {
+    render(<SelectableWaveform />);
+    const slider = screen.getByRole("slider", { name: "Loop" });
+    slider.focus();
+    await userEvent.keyboard("{Shift>}{ArrowRight}{ArrowRight}{ArrowRight}{/Shift}");
+    expect(slider).toHaveAttribute("aria-valuetext", "0:12 of 3:20, selected 0:12 to 0:15");
+    await userEvent.keyboard("{Shift>}{ArrowLeft}{/Shift}");
+    expect(slider).toHaveAttribute("aria-valuetext", "0:12 of 3:20, selected 0:12 to 0:14");
+    await userEvent.keyboard("{Shift>}{ArrowLeft}{ArrowLeft}{ArrowLeft}{/Shift}");
+    expect(slider).toHaveAttribute("aria-valuetext", "0:12 of 3:20, selected 0:11 to 0:12");
+    await userEvent.keyboard("{Escape}");
+    expect(slider).toHaveAttribute("aria-valuetext", "0:12 of 3:20");
+  });
+
   it("is a slider that seeks by beat with the arrow keys", async () => {
     render(<SeekableWaveform bpm={120} />);
     const slider = screen.getByRole("slider", { name: "Beat waveform" });

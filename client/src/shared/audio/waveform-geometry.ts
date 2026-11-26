@@ -53,3 +53,28 @@ export function seekTarget(key: SeekKey, position: number, duration: number, ste
   };
   return Math.min(duration, Math.max(0, moves[key]));
 }
+
+export interface SelectionRange {
+  readonly start: number;
+  readonly end: number;
+}
+
+// The playhead anchors a keyboard selection: Shift+key moves the edge farther from it.
+export function extendSelection(
+  selection: SelectionRange | null,
+  key: SeekKey,
+  position: number,
+  duration: number,
+  step: number,
+): SelectionRange | null {
+  const movesEnd =
+    selection === null ||
+    Math.abs(selection.end - position) >= Math.abs(selection.start - position);
+  const anchor = selection === null ? position : movesEnd ? selection.start : selection.end;
+  const moving = selection === null ? position : movesEnd ? selection.end : selection.start;
+  const next = seekTarget(key, moving, duration, step);
+  if (next === anchor) {
+    return null;
+  }
+  return { start: Math.min(anchor, next), end: Math.max(anchor, next) };
+}

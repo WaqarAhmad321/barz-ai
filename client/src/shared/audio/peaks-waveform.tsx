@@ -10,6 +10,7 @@ import {
   BAR_WIDTH_PX,
   MIN_BAR_HEIGHT_PX,
   barCount,
+  extendSelection,
   isSeekKey,
   secondsAtOffset,
   seekTarget,
@@ -118,6 +119,13 @@ function ShimmerBlock({ height, label }: { height: WaveformHeight; label: string
   );
 }
 
+function valueText(position: number, duration: number, selection: TimeRange | null): string {
+  const where = `${formatDuration(position)} of ${formatDuration(duration)}`;
+  return selection === null
+    ? where
+    : `${where}, selected ${formatDuration(selection.start)} to ${formatDuration(selection.end)}`;
+}
+
 function ReadyWaveform({
   label,
   peaks,
@@ -208,13 +216,24 @@ function ReadyWaveform({
         aria-valuemin={0}
         aria-valuemax={Math.round(duration)}
         aria-valuenow={Math.round(positionSeconds)}
-        aria-valuetext={`${formatDuration(positionSeconds)} of ${formatDuration(duration)}`}
+        aria-valuetext={valueText(positionSeconds, duration, selection ?? null)}
         onKeyDown={(event) => {
+          const range = selection ?? null;
+          if (event.key === "Escape" && onSelectionChange !== undefined && range !== null) {
+            event.preventDefault();
+            onSelectionChange(null);
+            return;
+          }
           if (!isSeekKey(event.key)) {
             return;
           }
           event.preventDefault();
-          onSeek(seekTarget(event.key, positionSeconds, duration, stepSeconds(bpm)));
+          const step = stepSeconds(bpm);
+          if (event.shiftKey && onSelectionChange !== undefined) {
+            onSelectionChange(extendSelection(range, event.key, positionSeconds, duration, step));
+            return;
+          }
+          onSeek(seekTarget(event.key, positionSeconds, duration, step));
         }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
