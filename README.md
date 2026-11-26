@@ -59,4 +59,4 @@ The full guide, with seeding, every test layer and fixes for common problems, is
 
 ## Licence
 
-The audio service uses [pedalboard](https://github.com/spotify/pedalboard), which is licensed under the GPL. Because of that, the audio service (`audio/`) is distributed under the GPL-compatible terms that apply to it, and the corresponding source is available in this repository. Check the licence of each dependency before redistributing the project; the repository's own licence file, once added, states the terms for the rest of the code.
+The repository is private, all rights reserved. The audio service (`audio/`) uses [pedalboard](https://github.com/spotify/pedalboard), which is licensed under GPL-3.0, so if the code is ever open-sourced the audio service must be released under GPL-3.0 ([ADR 0009](docs/decisions/0009-dsp-with-pedalboard-pyloudnorm-and-librosa.md)). The lyric engine's data packs keep their own licences (CMUdict BSD-2-Clause; the Roman Urdu lexicon CC BY-SA 4.0), listed in `shared/data/NOTICE.md` and on the app's `/credits` page.

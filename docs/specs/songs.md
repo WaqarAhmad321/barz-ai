@@ -108,10 +108,10 @@ Out of scope: what the AI proposes (ai), rhyme highlights and the flow panel (ly
 - Given the purge job fails part-way, then it retries and finishes; every step is idempotent.
 
 **FR-SONG-16 Song and beat.** A song may use one beat from the artist's library. (PRD §4.6 "associate lyrics, beats and recordings")
-- Given the artist's own ready, unarchived beat, when they PATCH `{ "beat_id": "<id>" }`, then the song detail shows the beat's title, BPM and key; `null` unlinks it.
+- Given the artist's own ready, unarchived beat, when they PATCH `{ "beat_id": "<id>" }`, then the song detail shows the beat's title, BPM and key, and songs calls `beats.mark_beat_used`; `null` unlinks it.
 - Given a beat id that is not in the artist's library (another artist's, unknown or being deleted), then 404 `beat_not_found`, the same answer for every case, and the song is unchanged.
 - Given the artist's beat is archived or not ready yet, then 409 `beat_unavailable` for a new link; a song already linked to a beat that is archived later keeps it.
-- A beat in use cannot be deleted: beats asks songs `count_songs_using_beat` and answers 409 `beat_in_use` (beats spec FR-BEAT-16).
+- Songs never block a beat's deletion: beats counts songs with `count_songs_by_beat` to show its usage, and when it deletes a beat it calls `clear_beat_references`, which unlinks the beat from every song of the artist (beats spec FR-BEAT-16; takes and mixes are what block a delete).
 
 **FR-SONG-17 Script direction per bar.** Urdu-script bars render right to left; Roman Urdu and English bars left to right; each bar decides for itself. (PRD §4.1 A, ADR 0005)
 - The editor sets each bar's `dir` from the lyric engine's `detectScript(text)`: `urdu` → `rtl` with `lang="ur"`, `latin` → `ltr`, `mixed` → `auto`, `none` (empty or no letters) → the section direction (`ltr`).
@@ -139,6 +139,7 @@ Out of scope: what the AI proposes (ai), rhyme highlights and the flow panel (ly
 - A selection shows a floating toolbar above it with the bar tools slot (ai: rewrite, punch up, continue and others), Find rhymes (opens the Flow and rhymes pane on the bar's last word), Copy and Delete. With no selection, Ctrl/Cmd+K opens the same tools on the bar holding the caret.
 - The studio exposes the selection (section id, bar ids, their texts and the draft revision) through the studio context (`docs/specs/client.md` FR-UI-12); the bar tools never write the draft themselves.
 - Given the artist accepts an AI suggestion, the server's new draft is adopted into the editor as one undoable step, merged with any edits typed while the accept was running.
+- Find rhymes calls `openPanel("flow", { tab: "rhymes", query })`; the bar tools open the co-writer through `openPanel("cowriter", …)` (client FR-UI-12).
 
 **FR-SONG-21 Keyboard shortcuts.** Every studio action has a keyboard path; `?` lists them all.
 - While typing: Ctrl/Cmd+S save now; Ctrl/Cmd+Shift+S save a named version; Ctrl/Cmd+Z undo; Ctrl/Cmd+Shift+Z or Ctrl+Y redo; Enter new bar; Ctrl/Cmd+Enter new section after this one; Alt+Up/Down move the bar; Alt+Shift+Up/Down move the section; Ctrl/Cmd+K bar tools; Ctrl/Cmd+\ show or hide the side panel; Esc clear the selection, then leave the bar.
@@ -185,7 +186,7 @@ Visual design (tokens, type, components) is in `docs/design/app-ui.md`; this sec
 
 **Compare view.** Two pickers (From, To), each "Current draft" or a version; side by side at 1024 px and above, one column below. Changed words carry both colour and a strike or underline, and each bar carries a text marker (+, −, ~, moved), so colour is never the only signal. Actions: Restore From (when From is a version).
 
-**Song menu.** Duplicate (opens the copy), Archive or Unarchive, Delete (dialog names what goes: versions, takes, mixes and the co-writer chat, and that the beat stays; suggests Archive instead).
+**Song menu.** Duplicate (opens the copy), Archive or Unarchive, Download lyrics (.txt: a plain-text file of the current draft with section headings, built in the browser from the loaded draft, named `<title>.txt`; NFR-PRIV-06), Delete (dialog names what goes: versions, takes, mixes and the co-writer chat, and that the beat stays; suggests Archive instead).
 
 ## 4. API
 
@@ -239,7 +240,7 @@ Indexes (each serves the query beside it; all list queries also filter `deleted_
 - `{ owner_id: 1, archived_at: 1, created_at: -1, _id: -1 }`: sort by created.
 - `{ owner_id: 1, archived_at: 1, title: 1, _id: 1 }` with collation `{ locale: "en", strength: 2 }`: sort by title (the query uses the same collation).
 - `{ owner_id: 1, archived_at: 1, progress: -1, _id: -1 }`: sort by progress.
-- `{ owner_id: 1, beat_id: 1 }` partial on `beat_id` set: `count_songs_using_beat`.
+- `{ owner_id: 1, beat_id: 1 }` partial on `beat_id` set: `count_songs_by_beat` and `clear_beat_references`.
 - `{ expire_at: 1 }` TTL, `expireAfterSeconds: 0`: tombstone expiry.
 - Search scans `search_text` within one artist's songs through the owner index; the 500-song cap bounds that scan.
 
@@ -262,25 +263,33 @@ Retention: named and take-pinned versions until the song is deleted; rolling ver
 
 ## 6. Jobs and integrations
 
-**Job `purge_song`.** Registered with `jobs.register("purge_song", …)`; payload `{ song_id }`, owner from the job. DELETE first loads the song by `{ _id, owner_id }` (404 if absent), enqueues the job with `dedupe_key: "purge_song:<song_id>"`, then sets `deleted_at` and answers 204. The handler sets `deleted_at` itself if it is still missing (a crash between enqueue and mark), then calls in order `mix.delete_all_for_song`, `recordings.delete_all_for_song` (which removes take analyses), `ai.delete_all_for_song`, deletes `song_versions`, and wipes the song to a tombstone with `expire_at`. Each step is idempotent; a missing song is done, not an error. 5 attempts with backoff, 2-minute timeout per attempt.
+**Job `purge_song`.** Registered with `jobs.register("purge_song", …)` (concurrency 2); payload `{ song_id }`, owner from the job. DELETE first loads the song by `{ _id, owner_id }` (404 if absent), then in one transaction sets `deleted_at` and enqueues the job with `dedupe_key: "purge_song:<song_id>"` and the transaction's `session`, and answers 204. The handler sets `deleted_at` itself if it is still missing (a crash between enqueue and mark), then calls in order `mix.delete_all_for_song`, `recordings.delete_all_for_song` (which removes take analyses), `ai.delete_all_for_song`, deletes `song_versions`, and wipes the song to a tombstone with `expire_at`. Each step is idempotent; a missing song is done, not an error. 5 attempts with backoff, 2-minute timeout per attempt.
 
 **Functions songs exports** (all take `user_id` first, scope by owner and refuse deleted songs; errors are core's typed errors):
 - `get_song_for_owner(user_id, song_id)` → song record without draft (id, title, brief, status, beat_id, draft_revision, milestones, archived_at); throws `NotFoundError`.
 - `get_draft(user_id, song_id, { version_id? })` → `{ draft, revision, version_id }` (revision null for a version); throws `NotFoundError`.
-- `apply_suggestion(user_id, song_id, change, expected_revision, session)` → `{ draft, revision, version_id, applied_bar_ids }`. `change` is one of `replace_bars { section_id, bar_ids (contiguous), original_texts, new_bars [{ text }] }`, `insert_bars { section_id, after_bar_id | null, new_bars }`, `insert_sections { after_section_id | null, sections [{ type, label, bars }] }`, `set_title { title }`. In the caller's session: checks `expected_revision` (else `ConflictError("revision_conflict")` with `current: { revision }`), checks targets exist and `original_texts` match (else `ConflictError("draft_target_changed")`), checks bounds (else `ConflictError("draft_limit_reached")`), snapshots `ai_accept`, applies the change with new server ids, bumps the revision. Does not start or commit a transaction.
+- `apply_suggestion(user_id, song_id, change, expected_revision, session)` → `{ draft, revision, version_id, applied_bar_ids }`. `change` is one of:
+  - `replace_bars { section_id, bar_ids (contiguous), original_texts, new_bars [{ text }] }`;
+  - `insert_bars { section_id, after_bar_id | null, new_bars }`;
+  - `insert_sections { after_section_id | null, sections [{ type, label, bars }] }`, where a section's `bars` may be empty (the `structure` tool appends empty sections; an empty section shows one empty bar in the editor);
+  - `set_title { title }`;
+  - `update_brief { theme?, story?, notes_append? }` (the `concept` tool): `theme` and `story` replace those fields, `notes_append` is added to the end of `notes` after a blank line.
+
+  In the caller's session: checks `expected_revision` (else `ConflictError("revision_conflict")` with `current: { revision }`), checks targets exist and `original_texts` match (else `ConflictError("draft_target_changed")`), checks the draft and brief bounds (else `ConflictError("draft_limit_reached")`), snapshots `ai_accept`, applies the change with new server ids, and bumps the revision when the draft changed (`set_title` and `update_brief` leave the draft and its revision as they are). Does not start or commit a transaction.
 - `snapshot_version(user_id, song_id, reason, session?)` → `{ version_id, number }`. Recordings calls it with `take`; songs uses it internally for the other reasons. Dedupes by content hash and pins for `take`.
 - `pin_version(user_id, song_id, version_id, session?)`: recordings calls it when a take is re-pinned to another version of the same song; sets `pinned_by_take`; throws `NotFoundError` for a version of another song.
 - `set_song_milestones(user_id, song_id, patch, session?)` with `patch` ⊆ `{ has_main_take, has_mix, has_master }`: recordings sends its current truth after any take is created, deleted or changes role; mix after any mix or master render finishes or is deleted. Recomputes progress, auto-advances status, moves `activity_at`.
-- `count_songs_using_beat(user_id, beat_id)` → number of non-deleted songs (archived included) linked to the beat; beats calls it before deleting a beat.
+- `count_songs_by_beat(user_id, beat_ids)` → map of beat id to the number of non-deleted songs (archived included) linked to it (missing ids map to 0); beats uses it for a beat's usage and for matching freshness.
+- `clear_beat_references(user_id, beat_id, session?)` → number of songs unlinked: sets `beat_id: null` on every song and tombstone of the user that points at the beat, moving `activity_at` only on live songs; beats calls it when it deletes a beat. Idempotent.
 - `list_for_dashboard(user_id, { limit })` → most recently active, unarchived song summaries.
 - `get_song_stats(user_id)` → `{ by_status, archived, total, bars_written }`.
 - `get_song_titles(user_id, song_ids)` → map of id to title, deleted songs left out.
 - `list_recent_song_events(user_id, { limit })` → newest named versions, status changes and song creations across the artist's songs.
 - `delete_all_for_user(user_id)`.
 
-**Functions songs calls:** beats `get_beat_for_owner` and `get_beat_summaries` (link check, beat summary in detail and list); ai `list_suggestions_for_song`, recordings `list_takes_for_song`, mix `list_renders_for_song` (history); `delete_all_for_song` on mix, recordings and ai (purge); core `jobs.enqueue`, `jobs.register`, `with_transaction`.
+**Functions songs calls:** beats `get_beat_for_owner` (link check), `get_beat_summaries(user_id, beat_ids)` (beat summary in detail and list) and `mark_beat_used`; ai `list_suggestions_for_song`, recordings `list_takes_for_song`, mix `list_renders_for_song` (history); `mix.delete_all_for_song(user_id, song_id)`, `recordings.delete_all_for_song(user_id, song_id)`, `ai.delete_all_for_song(user_id, song_id)` (purge); core `jobs.enqueue`, `jobs.register`, `with_transaction`.
 
-**History sources contract.** Each source takes `(user_id, song_id, { before, limit })` where `before` is `{ at, id } | null`, returns at most `limit` items with `(at, id)` strictly older than `before` in `(at desc, id desc)` order, and has an index matching that sort. Songs asks each source for `limit` items, merges them by `(at, id)`, keeps the first `limit`, and encodes the last item's `(at, id)` as the cursor. Object ids are unique across collections, so `(at, id)` is a total order.
+**History sources contract.** Each source takes `(user_id, song_id, { before, limit })` where `before` is `{ at, id } | null`, returns at most `limit` items with `(at, id)` strictly older than `before` in `(at desc, id desc)` order, and has an index matching that sort. The sources: ai's decided suggestions (`at` = `decided_at`), recordings' takes (`at` = `created_at`), mix's ready full mixes and masters (`at` = `finished_at`); songs' own versions and status changes complete the timeline. Songs asks each source for `limit` items, merges them by `(at, id)`, keeps the first `limit`, and encodes the last item's `(at, id)` as the cursor. Object ids are unique across collections, so `(at, id)` is a total order.
 
 ## 7. Rules and edge cases
 
@@ -319,21 +328,21 @@ Journey tests (`server/test/journeys/songs.*.test.ts`), each run as anonymous (4
 - **J-SONG-04 Two tabs.** Tab A and B load rev n; A saves; B saves with base n → 409; B saves its client-merged draft with base n+1 → 200; GET shows both edits.
 - **J-SONG-05 Named versions.** Flush, POST version → 201; stale base → 409; list newest first with cursor; GET one; rename; name an automatic one; 201st named → 409 `version_limit_reached`; delete; version id of another song in the path → 404.
 - **J-SONG-06 Restore.** Save v1, edit, restore v1 → draft equals v1, a `before_restore` version holds the edited draft, revision bumped; stale base → 409 and nothing changed.
-- **J-SONG-07 apply_suggestion.** Through the service in a real transaction: success makes an `ai_accept` version and bumps the revision; wrong revision → `ConflictError("revision_conflict")`; changed target text → `ConflictError("draft_target_changed")`; over bounds → `ConflictError("draft_limit_reached")`; caller aborts → no version and no change remain.
+- **J-SONG-07 apply_suggestion.** Through the service in a real transaction: success makes an `ai_accept` version and bumps the revision; `insert_sections` with empty `bars` appends empty sections; `update_brief` sets theme and story and appends to notes without changing the draft revision; `set_title` changes the title; wrong revision → `ConflictError("revision_conflict")`; changed target text → `ConflictError("draft_target_changed")`; over bounds → `ConflictError("draft_limit_reached")`; caller aborts → no version and no change remain.
 - **J-SONG-08 Take snapshots.** `snapshot_version(take)` twice on the same lyrics → one version, pinned; DELETE it → 409 `version_in_use`; `pin_version` on a rolling version pins it; `pin_version` with another song's version → `NotFoundError`.
 - **J-SONG-09 Rolling retention.** 55 restores alternating between two versions (so every snapshot differs) → 50 rolling versions remain; named and pinned ones untouched.
 - **J-SONG-10 History.** Seed versions, status changes, decided suggestions, takes and renders through their modules' services, two of them at the same millisecond; page with `limit=3` to the end: newest first, no duplicates, no gaps; `types` filter; another user 404.
 - **J-SONG-11 Duplicate.** 201; copy has brief, draft and beat, no versions or takes, status by content; another user 404.
 - **J-SONG-12 Archive.** Archived song absent from the default list, present with `archived=true`; still accepts draft saves.
 - **J-SONG-13 Delete.** 204; detail, draft, versions, history and `get_song_for_owner` → 404 at once; after the purge job: no versions, takes, mix, renders, chat or suggestions for the song, the beat still exists; repeat DELETE → 204; another user 404; purge job run twice → no error.
-- **J-SONG-14 Beat link.** Own ready beat → detail shows title and BPM; another artist's or unknown beat → 404 `beat_not_found`, song unchanged; archived or processing beat → 409 `beat_unavailable`; `count_songs_using_beat` counts archived songs and skips deleted ones; `null` unlinks.
+- **J-SONG-14 Beat link.** Own ready beat → detail shows title and BPM; another artist's or unknown beat → 404 `beat_not_found`, song unchanged; archived or processing beat → 409 `beat_unavailable`; `count_songs_by_beat` counts archived songs and skips deleted ones, per beat id; `clear_beat_references` unlinks every song of the owner and none of another user's; `null` unlinks.
 - **J-SONG-15 List.** `q` finds by title, theme and a lyric substring in Roman Urdu and Urdu script; `q` of `.*` and `{"$ne":1}` match literally; status filter; each sort pages to the end without duplicates; bad cursor, unknown sort, `limit=101` → 400; `explain` shows an index scan.
 - **J-SONG-16 Account deletion.** `delete_all_for_user(A)` removes A's songs, tombstones and versions; B's are untouched.
 - **J-SONG-17 Limits.** `PUT /draft` past 120 per minute → 429 with `Retry-After`.
 
 Unit tests (Vitest): `mergeDrafts` (every rule in FR-SONG-06, plus retried save and bound overflow), `diffDrafts` and `diffBarWords` (Roman Urdu, English, Urdu script, whitespace-only, moved bars, identical), the autosave state machine (debounce, max wait, single flight, retry schedule, offline, conflict), paste parsing, split and merge id rules, `compute_progress`, content hash canonicalisation, NFC handling.
 
-Browser journeys (`e2e/`): **E2E-SONG-01** write, wait for Saved, reload, text intact; **E2E-SONG-02** two tabs edit the same bar, both texts present with a "two versions" mark; **E2E-SONG-03** go offline, type, reload, back online, text saved and recovered; **E2E-SONG-04** save version, edit, compare shows word changes, restore; **E2E-SONG-05** an Urdu-script bar renders `rtl` beside a Roman Urdu bar; **E2E-SONG-06** keyboard-only: create section, split and merge bars, open bar tools, switch tabs; **E2E-SONG-07** phone viewport: bottom tabs, sheets, no horizontal scroll.
+Browser journeys (`e2e/tests/e2e-song-NN-<slug>.spec.ts`): **E2E-SONG-01** write, wait for Saved, reload, text intact; **E2E-SONG-02** two tabs edit the same bar, both texts present with a "two versions" mark; **E2E-SONG-03** go offline, type, reload, back online, text saved and recovered; **E2E-SONG-04** save version, edit, compare shows word changes, restore; **E2E-SONG-05** an Urdu-script bar renders `rtl` beside a Roman Urdu bar; **E2E-SONG-06** keyboard-only: create section, split and merge bars, open bar tools, switch tabs; **E2E-SONG-07** phone viewport: bottom tabs, sheets, no horizontal scroll.
 
 ## 10. Open questions
 

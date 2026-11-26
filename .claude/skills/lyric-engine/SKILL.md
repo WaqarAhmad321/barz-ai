@@ -20,13 +20,13 @@ Deterministic TypeScript that turns lyrics into sound: pronunciations in one sou
 3. Lookup before rules: shorthand map, curated list, lexicon, English pack, overrides, then rules (Roman Urdu) or NRL letter-to-sound (English). Roman Urdu tokens never go through English rules.
 4. Scoring is tolerant exactly where spelling is ambiguous (`a`/`aa`, `e`/`ai`, `o`/`au`, nasal `n`), so a wrong guess moves a score a little, not a kind.
 5. Onsets never count toward end rhyme; the rhyme starts at the last nucleus (English: last stressed vowel).
-6. Radif is stripped before scheme labelling; identical words are repetition, never rhymes; suffix-only matches are `weak`.
+6. Radif is stripped before scheme labelling; identical words are repetition, never rhymes; suffix-only matches are `weak`, and the finder never shows `weak`, `identical` or `suffix_only` candidates.
 7. A family keeps its colour slot while it exists in the song; new families take the free slot nearest their sound hash (`opts.previous` carries the slot map), so nothing reshuffles as the artist types.
 8. Every weight and threshold is a named constant in `weights.ts`; changing one must keep the pair-fixture precision and recall.
-9. Every rule and note template has a unit test with a real Roman Urdu or English example. Fixtures are original lines, never released lyrics.
+9. Every rule and note template has a unit test with a real Roman Urdu or English example (internal rhymes in `internal-rhymes.test.ts`). Fixtures are original lines, never released lyrics, with at least 15 percent Punjabi.
 10. The main thread never parses packs or runs full analysis; the worker does, coalescing edits per bar.
-11. Packs ship with their attribution: the CMU notice in `en-pron.tsv` and `NOTICE.md`; the generated lexicon is CC BY-SA 4.0.
-12. Lyric-tools renders into the studio shell's slots; it never imports `features/studio` or `features/cowriter`.
+11. Packs ship with their attribution: the CMU notice in `en-pron.tsv` and `NOTICE.md`; the generated lexicon is CC BY-SA 4.0. The public credits page `/credits` lists the licences from `shared/data/NOTICE.md`: CMUdict (BSD-2-Clause), FrequencyWords, Dakshina, RUWV-NSR, the UCI Roman Urdu Data Set and the Roman Urdu lexicon (CC BY-SA 4.0, attribution required).
+12. Lyric-tools renders into the studio shell's slots (`FlowPane` hosts the Flow and Rhymes tabs); it never imports `features/studio` or `features/cowriter`.
 13. `shared/src/engine/` imports no Node built-in, DOM API or contract, and has no top-level side effects; it ships as `@barz/shared/engine` for the client worker, the server and the landing demo.
 
 ## Settled decisions
@@ -41,6 +41,8 @@ Deterministic TypeScript that turns lyrics into sound: pronunciations in one sou
 | Rules-only mode until packs load | The studio never waits on data |
 | Urdu script gets tails and estimated syllables only | ADR-0005: Roman Urdu first |
 | Notes are English templates quoting the artist | Deterministic, testable, no AI cost |
+| Wordplay comes from the hand-written `homographs.tsv` pack (`wordplayCandidates`) | Deterministic; words outside the list are never offered |
+| `formal_share` per section estimates register | The co-writer keeps the draft's register; at least 0.15 reads as poetic |
 
 ## Read next
 

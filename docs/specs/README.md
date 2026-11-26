@@ -14,7 +14,7 @@ Every spec uses these sections, in this order:
 6. **Jobs and integrations.** Background jobs (type, input, output, retries, timeouts) and external calls.
 7. **Rules and edge cases.** Numbered. Empty, duplicate, too large, concurrent edits, failures of each dependency, what wins on conflict.
 8. **Security and limits.** Ownership checks, rate limits, size limits, budgets, what is never logged.
-9. **Verification.** Journey tests `J-<CODE>-NN` (name, steps in client order, roles covered), unit test areas, browser journeys, and for audio and AI the evaluation method.
+9. **Verification.** Journey tests `J-<CODE>-NN` (name, steps in client order, roles covered), unit test areas, browser journeys `E2E-<CODE>-NN` (files `e2e/tests/<id in lower case>-<slug>.spec.ts`; cross-module ones are `E2E-NN` in `docs/verification/journeys.md`), and for audio and AI the evaluation method.
 10. **Open questions.** Only what truly needs the product owner; everything else is decided in the spec with a reason.
 
 ## Specs
@@ -31,7 +31,7 @@ Every spec uses these sections, in this order:
 | ai | [ai.md](ai.md) |
 | beats | [beats.md](beats.md) |
 | recordings | [recordings.md](recordings.md) |
-| analysis | [analysis.md](analysis.md) |
+| analysis | `analysis.md`: written, pending owner decision (not yet in the repo) |
 | mix | [mix.md](mix.md) |
 | landing | [../design/landing.md](../design/landing.md) |
 
