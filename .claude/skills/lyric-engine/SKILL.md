@@ -35,7 +35,7 @@ Deterministic TypeScript that turns lyrics into sound: pronunciations in one sou
 |---|---|
 | Own engine, not a library | Nothing handles Roman Urdu by sound; explainable rule by rule ([ADR-0008](../../../docs/decisions/0008-own-phonetic-lyric-engine.md)) |
 | One sound set; English `W` → `V`, `ER` → `A`+`R` | Lets Urdu and English rhyme on one scale; matches Pakistani pronunciation |
-| One lazy data bundle, at most 250 KB gzipped (246.6 KB now): the 15,750 most frequent CMUdict words (no code where letter-to-sound already agrees), 11,750 Roman Urdu headwords storing only variants the rules miss, each pack fitted to its gzip share by `build:data` | Fits the studio and the landing demo; rare words fall back to rules; 30,000 / 20,000 words do not fit 250 KB |
+| One lazy data bundle, at most 250 KB gzipped (244.5 KB now): the 15,750 most frequent CMUdict words (no code where letter-to-sound already agrees), 11,500 Roman Urdu headwords storing only variants the rules miss, each pack fitted to its gzip share by `build:data` | Fits the studio and the landing demo; rare words fall back to rules; 30,000 / 20,000 words do not fit 250 KB |
 | Roman Urdu lexicon built from Dakshina, RUWV-NSR, UCI plus curated lists | Attested spelling variants and real informal frequency; Urdu-script hints fix vowel length and nasals at build time |
 | Viterbi language detection with a switch penalty | Homographs (`main`, `to`, `is`, `par`) need context |
 | Rules-only mode until packs load | The studio never waits on data |

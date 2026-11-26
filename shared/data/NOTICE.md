@@ -14,7 +14,7 @@ The lyric engine's packs (`shared/data/*.tsv`, `langid.json` and the bundle `dis
 |---|---|---|---|
 | `en-pron.tsv` | 15,750 English words with pronunciations in the engine's sound set | CMU Pronouncing Dictionary, ordered and selected by FrequencyWords `en_50k` | BSD-2-Clause notice below; selection and order CC BY-SA 4.0 |
 | `en-overrides.tsv` | English pronunciations the dictionary lacks or gets wrong for rap | hand-written for BARZ AI | CC BY-SA 4.0 |
-| `ru-lexicon.tsv` | about 11,750 Roman Urdu and Punjabi headwords with attested spelling variants | Dakshina, RUWV-NSR and the UCI Roman Urdu Data Set | CC BY-SA 4.0 |
+| `ru-lexicon.tsv` | about 11,500 Roman Urdu and Punjabi headwords with attested spelling variants | Dakshina, RUWV-NSR and the UCI Roman Urdu Data Set | CC BY-SA 4.0 |
 | `ru-curated.tsv` | about 1,900 hand-checked rap, Punjabi, slang and formal words with respellings and variants | hand-written for BARZ AI | CC BY-SA 4.0 |
 | `ru-shorthand.tsv` | chat spellings (`bht`, `mjhe`, `he` for hai, `plz`) mapped to the word they stand for | hand-written for BARZ AI | CC BY-SA 4.0 |
 | `stopwords.tsv` | Roman Urdu and English function words | hand-written for BARZ AI | CC BY-SA 4.0 |

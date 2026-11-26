@@ -47,12 +47,17 @@ interface Entry {
   readonly attested: number;
 }
 
-/** Among the spellings at least half as many annotators gave as the top one, the one people write most in informal text; a stray annotator spelling that happens to be a common word (`bhai` for بھرے) never wins. */
+const FINAL_Y = /([^aeiou])y$/u;
+
+/** Among the spellings at least half as many annotators gave as the top one, the one people write most in informal text; a stray annotator spelling that happens to be a common word (`bhai` for بھرے) never wins. When a final `-y` and the `-i` spelling of the same word are both attested, `-i` wins (`namaindagi`, not `namaindagy`). */
 function preferredSpelling(romans: ReadonlyMap<string, number>, informal: ReadonlyMap<string, number>): string | undefined {
   const top = Math.max(...romans.values());
-  return [...romans.entries()]
+  const best = [...romans.entries()]
     .filter(([, count]) => count * PREFERRED_ANNOTATOR_SHARE_DIVISOR >= top)
     .sort((a, b) => (informal.get(b[0]) ?? 0) - (informal.get(a[0]) ?? 0) || b[1] - a[1] || a[0].length - b[0].length || (a[0] < b[0] ? -1 : 1))[0]?.[0];
+  if (best === undefined || !FINAL_Y.test(best)) return best;
+  const withI = best.replace(FINAL_Y, "$1i");
+  return romans.has(withI) ? withI : best;
 }
 
 function group(rows: readonly (readonly [string, string, number])[], informal: ReadonlyMap<string, number>): Entry[] {
@@ -246,6 +251,24 @@ export function buildLexicon(input: LexiconInput): { rows: LexiconRow[]; pairs: 
       building.variants.push(spelling);
       claimed.set(spelling, entry.canonical);
     }
+  }
+  /** A headword spelled with a final `-y` gives way to the `-i` spelling of the same sound when that spelling is attested too, in any group: `namaindagi`, `lagi`, `jagi`. */
+  const attestedRomans = new Set(input.urdu.map(([, roman]) => roman.toLowerCase()));
+  for (const [spelling, building] of [...headwords]) {
+    if (!FINAL_Y.test(spelling)) continue;
+    const preferred = spelling.replace(FINAL_Y, "$1i");
+    if (!attestedRomans.has(preferred) || rulesKey(preferred) !== rulesKey(spelling)) continue;
+    const curatedOwner = input.curated.get(preferred);
+    const existing = headwords.get(preferred);
+    if (curatedOwner === undefined && existing === undefined && !claimable(preferred)) continue;
+    headwords.delete(spelling);
+    for (const variant of building.variants) claimed.delete(variant);
+    const owner = curatedOwner ?? preferred;
+    const target = existing ?? { ...building, headword: preferred };
+    if (curatedOwner !== undefined) foldIntoCurated(owner, building.variants, building.score, building.attested);
+    else if (existing === undefined) headwords.set(preferred, target);
+    else target.variants.push(...building.variants);
+    if (curatedOwner === undefined) for (const variant of building.variants) claimed.set(variant, owner);
   }
   const rows = [...headwords.values(), ...folded.values()]
     .sort((a, b) => b.score - a.score || b.attested - a.attested || (a.headword < b.headword ? -1 : 1))
