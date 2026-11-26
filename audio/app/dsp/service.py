@@ -30,7 +30,6 @@ from app.dsp.models import (
     OutputFile,
     VocalMeasurements,
 )
-from app.dsp.plan import require_plan_hash
 from app.dsp.range import RenderWindow, full_window, range_window
 from app.dsp.timeline import SESSION_RATE_HZ, ms_to_samples, samples_to_ms
 from app.dsp.version import dsp_version
@@ -108,7 +107,6 @@ def _chain_window(request: ChainRequest, length: int) -> RenderWindow:
 
 
 def run_chain(ctx: CallContext, request: ChainRequest) -> ChainResponse:
-    require_plan_hash(request.plan, request.plan_hash)
     with ctx.step("read"):
         take = _read_conformed(ctx, request.take_key, 1)[0]
     take_length = take.size
@@ -168,7 +166,6 @@ def _mix_inputs(ctx: CallContext, request: MixRequest) -> MixInputs:
 
 
 def run_mix(ctx: CallContext, request: MixRequest) -> MixResponse:
-    require_plan_hash(request.plan, request.plan_hash)
     plan = request.plan
     with ctx.step("read"):
         inputs = _mix_inputs(ctx, request)
@@ -268,7 +265,6 @@ def _encode_mp3(
 
 
 def run_master(ctx: CallContext, request: MasterRequest) -> MasterResponse:
-    require_plan_hash(request.plan, request.plan_hash)
     plan = request.plan
     with ctx.step("read"):
         mix = resample(_read_conformed(ctx, request.mix_key, 2), SESSION_RATE_HZ, plan.output_rate)

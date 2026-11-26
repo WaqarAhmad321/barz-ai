@@ -131,7 +131,7 @@ Identical requests reuse one render. A render always renders the plan it was has
 - Given a queued or running render with the same hash, when it's requested again, then the answer is 202 with the same render and job.
 - Given the mix changes after a render was queued, when the job runs, then it renders the stored plan, not the new mix state.
 - Given any change to any input, parameter, range, variant, solo set or format, when the hash is computed, then it differs.
-- Given a render request to the audio service, when its `plan_hash` isn't the hash of its `plan`, then the audio service refuses it with 422 `plan_hash_mismatch` before doing any work.
+- Given a render request to the audio service, when its `plan_hash` isn't the hash of its `plan`, then the audio service refuses it with 422 `plan_hash_mismatch` before doing any work, even when every render slot is busy.
 
 ### FR-MIX-19 Render status, progress, supersede and failure
 Renders report status, a progress percentage and a named stage. A newer preview replaces a queued older one, and failures are clear and retryable. (PRD §9)

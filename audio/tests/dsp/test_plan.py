@@ -1,4 +1,5 @@
 import json
+from contextlib import ExitStack
 from pathlib import Path
 
 import numpy as np
@@ -148,7 +149,7 @@ def test_presets_catalogue(client: TestClient, headers: dict[str, str]) -> None:
     assert client.get("/v1/dsp/presets").status_code == 401
 
 
-def test_renders_refuse_a_plan_that_does_not_match_its_hash(
+def test_renders_refuse_a_plan_that_does_not_match_its_hash_even_when_busy(
     client: TestClient, headers: dict[str, str], take_key: str, storage_dir: Path
 ) -> None:
     chain = _chain_body(take_key, "dsp-hash-chain")
@@ -159,13 +160,17 @@ def test_renders_refuse_a_plan_that_does_not_match_its_hash(
     mix["plan"]["tracks"][0]["gain_trim_db"] = 3.0
     master = _master_body(_store_mix(storage_dir, np.zeros((2, 4800)), "dsp-hash-m"), "h", False)
     master["plan"]["air_db"] = 1.0
-    for path, body in (
-        ("/v1/dsp/chain", chain),
-        ("/v1/dsp/mix", mix),
-        ("/v1/dsp/master", master),
-    ):
-        response = client.post(path, json=body, headers=headers)
-        assert response.status_code == 422, path
-        assert response.json()["code"] == "plan_hash_mismatch"
-        for key in body["output"].values():
-            assert key is None or not (storage_dir / key).exists()
+    limiter = client.app.state.limiter  # type: ignore[attr-defined]
+    with ExitStack() as busy:
+        for _ in range(limiter.capacity["render"]):
+            busy.enter_context(limiter.slot("render"))
+        for path, body in (
+            ("/v1/dsp/chain", chain),
+            ("/v1/dsp/mix", mix),
+            ("/v1/dsp/master", master),
+        ):
+            response = client.post(path, json=body, headers=headers)
+            assert response.status_code == 422, path
+            assert response.json()["code"] == "plan_hash_mismatch"
+            for key in body["output"].values():
+                assert key is None or not (storage_dir / key).exists()

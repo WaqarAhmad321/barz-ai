@@ -11,13 +11,21 @@ from app.dsp.errors import DspError
 from app.dsp.models import (
     ChainRequest,
     ChainResponse,
+    DspModel,
     MasterRequest,
     MasterResponse,
     MixRequest,
     MixResponse,
     VersionResponse,
 )
-from app.dsp.plan import PlanRequest, PlanResponse, PresetCatalogue, preset_catalogue, resolve_plan
+from app.dsp.plan import (
+    PlanRequest,
+    PlanResponse,
+    PresetCatalogue,
+    preset_catalogue,
+    require_plan_hash,
+    resolve_plan,
+)
 from app.dsp.service import run_chain, run_master, run_mix
 from app.dsp.version import dsp_components, dsp_version
 
@@ -40,8 +48,12 @@ def require_render_outputs(inputs: list[str], outputs: list[str]) -> None:
     require_distinct_keys(inputs, outputs)
 
 
-def _render[T](ctx: CallContext, work: Callable[[], T]) -> T | JSONResponse:
+def _render[T](
+    ctx: CallContext, plan: DspModel, plan_hash: str, work: Callable[[], T]
+) -> T | JSONResponse:
+    """The plan hash is checked before taking a render slot, so a bad hash is 422, never 503."""
     try:
+        require_plan_hash(plan, plan_hash)
         with ctx.heavy("render"):
             return work()
     except DspError as error:
@@ -68,7 +80,7 @@ def plan(body: Annotated[PlanRequest, Body()]) -> PlanResponse:
 def chain(body: ChainRequest, ctx: Context) -> ChainResponse | JSONResponse:
     outputs = [body.output.audio_key, body.output.peaks_key]
     require_render_outputs([body.take_key], outputs)
-    return _render(ctx, lambda: run_chain(ctx, body))
+    return _render(ctx, body.plan, body.plan_hash, lambda: run_chain(ctx, body))
 
 
 @router.post("/mix", response_model=MixResponse)
@@ -83,7 +95,7 @@ def mix(body: MixRequest, ctx: Context) -> MixResponse | JSONResponse:
         *([output.listen_key] if output.listen_key else []),
     ]
     require_render_outputs(inputs, outputs)
-    return _render(ctx, lambda: run_mix(ctx, body))
+    return _render(ctx, body.plan, body.plan_hash, lambda: run_mix(ctx, body))
 
 
 @router.post("/master", response_model=MasterResponse)
@@ -91,4 +103,4 @@ def master(body: MasterRequest, ctx: Context) -> MasterResponse | JSONResponse:
     output = body.output
     outputs = [output.wav_key, output.peaks_key, *([output.mp3_key] if output.mp3_key else [])]
     require_render_outputs([body.mix_key], outputs)
-    return _render(ctx, lambda: run_master(ctx, body))
+    return _render(ctx, body.plan, body.plan_hash, lambda: run_master(ctx, body))
