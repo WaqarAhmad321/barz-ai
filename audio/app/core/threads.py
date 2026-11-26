@@ -1,14 +1,9 @@
-import os
-
 import numba
 from threadpoolctl import threadpool_limits
 
-THREAD_ENV_VARS = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")
-
 
 def pin_threads(threads: int) -> None:
-    """Caps OpenMP, BLAS and numba pools for this worker; ONNX sessions get the same number."""
-    for name in THREAD_ENV_VARS:
-        os.environ[name] = str(threads)
+    """Caps the BLAS, OpenMP and numba pools already loaded in this worker. The process entry
+    sets OMP_NUM_THREADS and friends before any library loads; ONNX sessions get their own."""
     threadpool_limits(limits=threads)
     numba.set_num_threads(min(threads, numba.config.NUMBA_NUM_THREADS))
