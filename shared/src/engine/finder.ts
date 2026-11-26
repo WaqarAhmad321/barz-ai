@@ -1,7 +1,7 @@
 import { makeContext, phraseFromText, type EngineContext } from "./context.js";
 import type { EngineData } from "./data.js";
 import { vowelClassOf } from "./families.js";
-import type { Dialect } from "./phones.js";
+import type { Dialect, Syllable } from "./phones.js";
 import { readableTail } from "./readable.js";
 import type { IndexedWord } from "./rhyme-index.js";
 import { KIND_RANK, isRhyme, scoreSides, type RhymeKind } from "./score.js";
@@ -65,6 +65,36 @@ const CODA_NEIGHBOURS: Readonly<Record<string, readonly string[]>> = {
   y: ["y", ""],
 };
 const NEIGHBOUR_BUCKET_CAP = 400;
+const CONFUSABLE_ONSETS: ReadonlySet<string> = new Set([
+  "Z|JH",
+  "JH|Z",
+  "Z|ZH",
+  "ZH|Z",
+  "K|X",
+  "X|K",
+  "G|GH",
+  "GH|G",
+  "P|F",
+  "F|P",
+  "V|B",
+  "B|V",
+  "S|SH",
+  "SH|S",
+]);
+
+/** Another spelling of the query rather than a rhyme: the same syllables, at most differing in a first consonant writers swap (`jindagi` for `zindagi`). */
+function isRespelling(query: readonly Syllable[], candidate: readonly Syllable[]): boolean {
+  if (query.length !== candidate.length || query.length === 0) return false;
+  return query.every((syllable, index) => {
+    const other = candidate[index];
+    if (other === undefined) return false;
+    const sameRest =
+      syllable.nucleus === other.nucleus && syllable.coda.join() === other.coda.join();
+    if (index > 0 || syllable.onset.join() === other.onset.join())
+      return sameRest && syllable.onset.join() === other.onset.join();
+    return sameRest && CONFUSABLE_ONSETS.has(`${syllable.onset.join("")}|${other.onset.join("")}`);
+  });
+}
 const ASSONANCE_BUCKET_CAP = 120;
 
 function matchesFilter(kind: RhymeKind, chain: number, filter: FinderFilter): boolean {
@@ -148,6 +178,8 @@ export function findRhymesIn(
   const scored: RhymeCandidate[] = [];
   for (const word of pool.values()) {
     if (!matchesSyllables(word.syllables.length, wantedSyllables)) continue;
+    if (data.stopwords.ru.has(word.text) || data.stopwords.en.has(word.text)) continue;
+    if (phrase.sides.some((side) => isRespelling(side.syllables, word.syllables))) continue;
     const result = scoreSides(phrase.sides, [
       { syllables: word.syllables, lang: word.lang, identity: word.text, estimated: false },
     ]);

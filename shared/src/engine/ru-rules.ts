@@ -35,6 +35,7 @@ const VOWEL_LETTERS = new Set(["a", "e", "i", "o", "u"]);
 
 const TRIGRAPHS: ReadonlyMap<string, readonly Consonant[]> = new Map([
   ["chh", ["CH"]],
+  ["tch", ["CH"]],
   ["cch", ["CH"]],
   ["khw", ["X"]],
 ]);
@@ -210,6 +211,7 @@ function readRun(letters: string, context: RunContext): Nucleus[] {
     else if (two === "ai" || two === "ay") out.push(nucleus("AE"));
     else if (two === "au" || two === "aw") out.push(nucleus("AU"));
     else if (two === "ei" || two === "ey") out.push(nucleus("E"));
+    else if (two === "ie" && atRunEnd && context.wordFinal) out.push(nucleus("II"));
     else if (two === "ou") out.push(nucleus("O"));
     else if (two === "ae" && !(atRunEnd && context.wordFinal)) out.push(nucleus("AE"));
     else {
@@ -323,7 +325,7 @@ function applyFinalNasal(word: string, units: readonly Unit[], pieces: Piece[]):
       (letters.endsWith("o") && letters !== "oo" && syllableCount >= 2) ||
       (letters === "i" && isH(beforeRun));
     if (!nasal) return;
-    const vowel: Vowel = closed ? "UU" : vowelPiece.vowel;
+    const vowel: Vowel = closed ? "UU" : letters === "i" ? "II" : vowelPiece.vowel;
     pieces.splice(pieces.length - 2, 2, nucleus(vowel, true));
     return;
   }

@@ -1,4 +1,5 @@
-import { fromArpabet, syllabifyEnglish } from "./english.js";
+import { englishLetterToSound } from "./en-g2p.js";
+import { fromArpabet, stressFirstSyllable, syllabifyEnglish } from "./english.js";
 import { decodeSyllables, type Syllable } from "./phones.js";
 import { buildRhymeIndex, type IndexedWord, type RhymeIndex } from "./rhyme-index.js";
 import { readRespelling, romanUrduRules } from "./ru-rules.js";
@@ -271,15 +272,22 @@ export function loadEngineData(files: EngineDataFiles | string): EngineData {
     ru.set(word, { headword: word, syllables, tags: merged, rank, source: "curated" });
     ruVariants.delete(word);
     for (const variant of splitList(variants)) {
-      if (variant !== word) ruVariants.set(variant, word);
+      if (variant === word) continue;
+      if (ru.get(variant)?.source === "lexicon") ru.delete(variant);
+      ruVariants.set(variant, word);
     }
   });
 
   const en = new Map<string, EnEntry>();
   dataRows(map["en-pron.tsv"]).forEach(([word, ...codes], index) => {
     if (word === undefined || word.length === 0) return;
-    const prons = codes.map(parseEnglishCode).filter((pron): pron is Syllable[] => pron !== null);
-    if (prons.length > 0) en.set(word, { word, prons, rank: index + 1, source: "cmudict" });
+    const written = codes.filter((code) => code.length > 0);
+    const prons =
+      written.length === 0
+        ? [syllabifyEnglish(stressFirstSyllable(englishLetterToSound(word.replace(/'/gu, ""))))]
+        : written.map(parseEnglishCode).filter((pron): pron is Syllable[] => pron !== null);
+    if (prons.length > 0 && (prons[0]?.length ?? 0) > 0)
+      en.set(word, { word, prons, rank: index + 1, source: "cmudict" });
   });
   dataRows(map["en-overrides.tsv"]).forEach(([word, ...arpabets]) => {
     if (word === undefined || word.length === 0) return;
