@@ -19,11 +19,12 @@ from app.analysis.align.schemas import (
     WordOut,
 )
 from app.analysis.align.tokens import accepted_tokens, class_scores, token_ids
-from app.analysis.runtime import ALIGNER_NAME, AnalysisModels
+from app.analysis.runtime import ALIGNER_NAME, EMISSIONS_LOCK, AnalysisModels
 from app.analysis.version import ANALYZER_VERSION, params_hash
 from app.core.audio_files import read_mono
 from app.core.context import CallContext
 from app.core.deadline import Deadline
+from app.core.exclusive import exclusive
 from app.core.logging import log_event
 
 logger = logging.getLogger(__name__)
@@ -200,7 +201,7 @@ def run_take_align(
         audio, rate = read_mono(ctx.storage.input_path(request.input_key))
         audio16 = np.asarray(soxr.resample(audio, rate, ALIGN_SAMPLE_RATE), dtype=np.float32)
     ctx.log(input_duration_ms=round(audio.size / rate * MS), bars=len(bars))
-    with ctx.step("emissions"):
+    with ctx.step("emissions"), exclusive(EMISSIONS_LOCK, ctx.deadline, "emissions"):
         include = _deadline_checked(_speech_windows(models, audio16), ctx.deadline)
         log_posteriors = models.aligner.log_posteriors(audio16, include)
     with ctx.step("viterbi"):

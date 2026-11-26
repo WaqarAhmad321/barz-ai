@@ -7,7 +7,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.analysis.align.emissions import Window, frame_count, plan_windows, stitch_windows
-from app.analysis.runtime import AnalysisModels, load_analysis_models
+from app.analysis.runtime import EMISSIONS_LOCK, AnalysisModels, load_analysis_models
+from app.core.deadline import Deadline
+from app.core.exclusive import exclusive
 from app.core.settings import Settings
 from app.main import create_app
 from tests.analysis.take_helpers import ANALYSIS_ID, store_audio
@@ -245,6 +247,23 @@ def test_deadline_is_checked_between_emission_windows(
     assert response.status_code == 504
     assert response.json()["code"] == "deadline_exceeded"
     assert 1 <= model.windows_run < len(plan_windows(100 * 16_000))
+
+
+def test_emissions_wait_for_another_worker_within_the_deadline(
+    settings: Settings, headers: dict[str, str], storage_dir: Path, tmp_path: Path
+) -> None:
+    timeline, _ = _performance([0, 1, 2, 3])
+    with _client(settings, AnalysisModels(aligner=PlantedPhonemeModel(timeline))) as client:
+        key = store_audio(storage_dir, tmp_path, synth.silence(12.0), "take", "locked")
+        body = {"analysis_id": ANALYSIS_ID, "input_key": key, "bars": _bars()}
+        with exclusive(EMISSIONS_LOCK, Deadline(None), "test"):
+            waited = client.post(
+                ROUTE, json=body, headers={**headers, "X-Deadline-Ms": _deadline_in(1.0)}
+            )
+        released = client.post(ROUTE, json=body, headers=headers)
+    assert (waited.status_code, waited.json()["code"]) == (504, "deadline_exceeded")
+    assert released.status_code == 200
+    assert released.json()["method"] == "ctc"
 
 
 @pytest.fixture

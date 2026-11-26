@@ -1,5 +1,7 @@
 import logging
+import tempfile
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 
@@ -16,12 +18,14 @@ from app.core.models import (
     verify_model,
 )
 from app.core.settings import Settings
+from app.core.threads import available_cpus
 
 logger = logging.getLogger(__name__)
 
 ALIGNER_NAME = "aligner"
 VAD_NAME = "vad"
 WARM_UP_SECONDS = 1.0
+EMISSIONS_LOCK = Path(tempfile.gettempdir()) / "barz-audio-emissions.lock"
 
 
 @dataclass
@@ -50,6 +54,8 @@ class AnalysisModels:
 
 def load_analysis_models(settings: Settings) -> AnalysisModels:
     """Loads the aligner and Silero VAD once per worker and runs one warm-up inference each.
+    The aligner session uses every available CPU: only one worker runs emissions at a time
+    (EMISSIONS_LOCK), and idle session threads do not spin.
 
     A missing manifest leaves the worker not ready; a file failing its SHA-256 stops startup.
     """
@@ -62,11 +68,10 @@ def load_analysis_models(settings: Settings) -> AnalysisModels:
     missing = [name for name in (ALIGNER_NAME, VAD_NAME) if name not in entries]
     if missing:
         raise ModelIntegrityError(f"model manifest lacks {', '.join(missing)}")
-    threads = settings.audio_threads_per_worker
     aligner_files = verify_model(settings.model_dir, entries[ALIGNER_NAME]).paths
     vad_files = verify_model(settings.model_dir, entries[VAD_NAME]).paths
     aligner = Wav2Vec2PhonemeModel.from_files(
-        onnx_session(aligner_files["model"], threads), aligner_files["vocab"]
+        onnx_session(aligner_files["model"], available_cpus()), aligner_files["vocab"]
     )
     vad = SileroVad(onnx_session(vad_files["model"], 1))
     silence = np.zeros(int(WARM_UP_SECONDS * ALIGN_SAMPLE_RATE), dtype=np.float32)
