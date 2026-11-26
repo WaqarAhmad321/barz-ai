@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { performance } from "node:perf_hooks";
@@ -204,6 +205,10 @@ export function createJobQueue(deps: JobQueueDeps): JobQueue {
     sweepIntervalMs: deps.timings?.sweepIntervalMs ?? SWEEP_INTERVAL_MS,
   };
   const random = deps.random ?? Math.random;
+  // Mongoose keeps a caller's transaction session in AsyncLocalStorage, and timers and promises
+  // inherit the context they start in. Every timer and handler runs in the context the queue was
+  // built in, so an enqueue inside a transaction never binds the worker to that session.
+  const detached = AsyncLocalStorage.snapshot();
   const workerId = `${hostname()}:${String(process.pid)}:${randomUUID().slice(0, 8)}`;
   const registry = new Map<JobType, RegisteredJob>();
   const groups = new Map<string, number>();
@@ -507,12 +512,14 @@ export function createJobQueue(deps: JobQueueDeps): JobQueue {
       done: Promise.resolve(),
     };
     running.set(job.id, entry);
-    entry.done = execute(job, definition, lease, controller)
-      .catch(logFailure("settling a job failed"))
-      .finally(() => {
-        running.delete(job.id);
-        kick();
-      });
+    entry.done = detached(() =>
+      execute(job, definition, lease, controller)
+        .catch(logFailure("settling a job failed"))
+        .finally(() => {
+          running.delete(job.id);
+          kick();
+        }),
+    );
     return entry;
   }
 
@@ -561,7 +568,7 @@ export function createJobQueue(deps: JobQueueDeps): JobQueue {
 
   function kick(): void {
     if (worker.started && !worker.stopping) {
-      schedulePoll(0);
+      detached(schedulePoll, 0);
     }
   }
 
@@ -745,10 +752,12 @@ export function createJobQueue(deps: JobQueueDeps): JobQueue {
         return;
       }
       worker.started = true;
-      worker.sweepTimer = setInterval(() => {
-        recoverExpiredLeases().catch(logFailure("the stuck-job sweep failed"));
-      }, timings.sweepIntervalMs);
-      schedulePoll(0);
+      detached(() => {
+        worker.sweepTimer = setInterval(() => {
+          recoverExpiredLeases().catch(logFailure("the stuck-job sweep failed"));
+        }, timings.sweepIntervalMs);
+        schedulePoll(0);
+      });
     },
 
     async stop(graceMs) {

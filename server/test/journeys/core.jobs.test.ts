@@ -1,4 +1,5 @@
-import { Types } from "mongoose";
+import { setTimeout as sleep } from "node:timers/promises";
+import { Schema, Types } from "mongoose";
 import request from "supertest";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -6,7 +7,10 @@ import { job as jobContract, problemDetails, type JobType } from "@barz/shared";
 import { AppError } from "../../src/core/http/errors.js";
 import { AudioBusyError } from "../../src/core/integrations/audio-service.js";
 import { JobDeferred, PermanentJobError } from "../../src/core/jobs/errors.js";
-import { createJobsRepository } from "../../src/core/jobs/jobs.repository.js";
+import {
+  createJobsRepository,
+  type JobsRepository,
+} from "../../src/core/jobs/jobs.repository.js";
 import { createJobQueue, type JobContext, type JobQueue } from "../../src/core/jobs/queue.js";
 import { createLogger } from "../../src/core/logger.js";
 import { buildTestApp, type TestApp, type TestUser } from "../support/app.js";
@@ -34,13 +38,20 @@ afterAll(async () => {
   await ctx.close();
 });
 
-function newQueue(options: { heartbeatMs?: number; concurrency?: number } = {}): JobQueue {
+interface QueueOptions {
+  heartbeatMs?: number;
+  concurrency?: number;
+  pollIntervalMs?: number;
+  repository?: JobsRepository;
+}
+
+function newQueue(options: QueueOptions = {}): JobQueue {
   const queue = createJobQueue({
-    repository: createJobsRepository(ctx.db),
+    repository: options.repository ?? createJobsRepository(ctx.db),
     clock: ctx.fakes.clock,
     logger: createLogger("silent"),
     concurrency: options.concurrency ?? 4,
-    pollIntervalMs: 20,
+    pollIntervalMs: options.pollIntervalMs ?? 20,
     random: () => 0.5,
     timings: { heartbeatMs: options.heartbeatMs ?? 20_000 },
   });
@@ -559,5 +570,60 @@ describe("J-CORE-06 leases, limits, schedules and concurrency", () => {
       attempts: 0,
       lease_token: null,
     });
+  });
+});
+
+describe("J-CORE-06 the worker outside the caller's transaction", () => {
+  it("keeps polling after an enqueue inside a transaction and commits handler writes on their own", async () => {
+    const repository = createJobsRepository(ctx.db);
+    let markIdle: () => void = () => undefined;
+    const idle = new Promise<void>((resolve) => {
+      markIdle = resolve;
+    });
+    const queue = newQueue({
+      pollIntervalMs: 250,
+      repository: {
+        ...repository,
+        async claim(input) {
+          const claimed = await repository.claim(input);
+          if (claimed === null) {
+            markIdle();
+          }
+          return claimed;
+        },
+      },
+    });
+    const probes = ctx.db.model("JobWriteProbe", new Schema({ job_id: String }), "job_write_probes");
+    const committedOnTheirOwn: boolean[] = [];
+    register(queue, "purge_song", async (_payload, jobCtx) => {
+      await probes.create({ job_id: jobCtx.job_id });
+      const seen = await ctx.db.collection("job_write_probes").findOne({ job_id: jobCtx.job_id });
+      committedOnTheirOwn.push(seen !== null);
+      return undefined;
+    });
+    queue.start();
+    await idle;
+
+    const first = await ctx.core.withTransaction(async (session) => {
+      const ref = await queue.enqueue("purge_song", SONG, owner.id, { session });
+      await sleep(50);
+      return ref;
+    });
+    await waitFor(async () => (await stored(first.id))?.status === "succeeded");
+
+    const now = ctx.fakes.clock.now();
+    const second = await repository.insert(
+      {
+        type: "purge_song",
+        owner_id: owner.id,
+        payload: SONG,
+        max_attempts: 3,
+        run_at: now,
+        dedupe_key: null,
+      },
+      now,
+    );
+    await waitFor(async () => (await stored(second.id))?.status === "succeeded");
+    expect(committedOnTheirOwn).toEqual([true, true]);
   });
 });
