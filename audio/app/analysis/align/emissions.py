@@ -11,7 +11,7 @@ ALIGN_SAMPLE_RATE = 16_000
 FRAME_S = 0.02
 SAMPLES_PER_FRAME = 320
 WINDOW_S = 20.0
-CONTEXT_S = 1.0
+CONTEXT_S = 0.5
 NORMALISE_EPSILON = 1e-7
 BLANK_TOKEN = "<pad>"  # noqa: S105
 CTC_ONSET_LEAD_S = 0.03
@@ -54,7 +54,7 @@ def frame_count(samples: int) -> int:
 
 
 def plan_windows(samples: int) -> list[Window]:
-    """20 s windows with 1 s of context each side; context frames are dropped when stitching."""
+    """20 s windows with 0.5 s of context each side; context frames are dropped when stitching."""
     window = int(WINDOW_S * ALIGN_SAMPLE_RATE)
     context = int(CONTEXT_S * ALIGN_SAMPLE_RATE)
     windows: list[Window] = []
