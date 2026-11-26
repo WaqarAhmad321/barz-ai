@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Container } from "@/components/container";
 import { SiteFooter } from "@/components/site-footer";
+import { Wordmark } from "@/components/wordmark";
 import { credits } from "@/content/home";
 import { buildEngineData, engineDataNotice } from "@/lib/page-data";
 
@@ -56,7 +57,14 @@ export default function CreditsPage() {
   return (
     <>
       <header className="border-b border-line">
-        <Container className="flex h-16 items-center md:h-[72px]">
+        <Container className="flex h-16 items-center justify-between md:h-[72px]">
+          <Link
+            href="/"
+            aria-label={credits.home}
+            className="-mx-2 inline-flex min-h-11 items-center rounded-lg px-2 text-ink"
+          >
+            <Wordmark className="h-[22px] w-auto md:h-6" />
+          </Link>
           <Link
             href="/"
             className="ui inline-flex min-h-11 items-center text-ink-soft hover:text-ink"

@@ -1,10 +1,9 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { barBox, closeSection } from "@/content/home";
 import { appLinks } from "@/lib/app-links";
-import { splitBars } from "@/lib/bars";
-import { useLiveEngine } from "@/lib/live-engine-store";
+import { useBarAnalysis } from "@/lib/live-engine-store";
 import { headlineRise, usePlayOnceInView } from "@/lib/motion";
 import { BarBox } from "./bar-box";
 import { Container } from "./container";
@@ -14,12 +13,7 @@ import { SectionHeading } from "./section-heading";
 export function CloseSection({ engineDataUrl }: { engineDataUrl: string | null }) {
   const scope = useRef<HTMLElement>(null);
   const [bars, setBars] = useState("");
-  const live = useLiveEngine(engineDataUrl);
-  const { engine } = live;
-  const analysis = useMemo(
-    () => (engine ? engine.analyze(splitBars(bars), null) : null),
-    [engine, bars],
-  );
+  const live = useBarAnalysis(engineDataUrl, bars, null);
 
   usePlayOnceInView(scope, (timeline) => {
     headlineRise(timeline, "[data-headline]");
@@ -49,7 +43,7 @@ export function CloseSection({ engineDataUrl }: { engineDataUrl: string | null }
             label={closeSection.label}
             value={bars}
             onValueChange={setBars}
-            analysis={analysis}
+            analysis={live.analysis}
             sharpening={live.sharpening}
             onFirstFocus={live.load}
             placeholder={barBox.placeholder}

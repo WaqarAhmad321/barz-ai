@@ -9,7 +9,7 @@ export function SiteFooter() {
     <footer data-menu-inert aria-label={footer.label} className="border-t border-line">
       <Container className="flex flex-col gap-5 py-10 md:flex-row md:items-center md:justify-between md:py-12">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-6">
-          <Wordmark className="h-6 w-auto text-ink" />
+          <Wordmark className="h-6 w-auto self-start text-ink md:self-auto" />
           <p className="ui text-ink-soft">{footer.copyright}</p>
         </div>
         <ul className="-mx-3 flex flex-wrap items-center">

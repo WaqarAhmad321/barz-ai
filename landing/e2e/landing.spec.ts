@@ -133,14 +133,35 @@ test("J-LAND-03 the Record tab keeps the bars", async ({ page }) => {
   await expect(recordTab).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("tabpanel", { name: "Record" })).toBeVisible();
 
+  // The BPM comes from the taps' own event times, so compare against those, not the test's clock.
+  await page.evaluate(() => {
+    const stamps: number[] = [];
+    Object.assign(window, { tapStamps: stamps });
+    document.addEventListener(
+      "click",
+      (event) => {
+        if (
+          event.target instanceof Element &&
+          event.target.closest("button")?.textContent === "Tap"
+        ) {
+          stamps.push(event.timeStamp);
+        }
+      },
+      { capture: true },
+    );
+  });
   const tap = page.getByRole("button", { name: /Tap/ });
   for (let count = 0; count < 4; count += 1) {
     await tap.click();
     await page.waitForTimeout(650);
   }
-  const tapped = Number(await page.getByLabel("Beat ka BPM").inputValue());
-  expect(tapped).toBeGreaterThanOrEqual(80);
-  expect(tapped).toBeLessThanOrEqual(100);
+  const stamps = await page.evaluate(() =>
+    "tapStamps" in window && Array.isArray(window.tapStamps) ? window.tapStamps.map(Number) : [],
+  );
+  expect(stamps).toHaveLength(4);
+  const averageMs = ((stamps.at(-1) ?? 0) - (stamps[0] ?? 0)) / 3;
+  const expected = Math.min(200, Math.max(60, Math.round(60_000 / averageMs)));
+  await expect(page.getByLabel("Beat ka BPM")).toHaveValue(String(expected));
 
   await page.getByLabel("Beat ka BPM").fill("92");
   for (const number of [1, 2]) {

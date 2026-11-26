@@ -70,7 +70,7 @@ export function WriteSection({ query, groups }: WriteSectionProps) {
                 <h3 className="ui border-b border-line pb-3 text-ink-soft">
                   {writeSection.groups[group.kind]}
                 </h3>
-                <ul className="lyric mt-3 flex flex-col">
+                <ul className="lyric mt-3 flex flex-wrap gap-x-6 md:flex-col md:gap-0">
                   {group.words.map((word) => (
                     <li key={word.text} className="py-1">
                       <RhymeText text={word.text} marks={word.marks} />

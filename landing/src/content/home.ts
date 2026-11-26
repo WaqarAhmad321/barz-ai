@@ -90,6 +90,7 @@ export const credits = {
   headline: "Credits",
   line: "Is page pe jo fonts aur data lagta hai, us ke banane walon ka shukriya. Har ek ka licence yahan hai.",
   back: "Wapas shuru pe",
+  home: "BARZ AI, shuru pe jao",
   fontsHeading: "Fonts",
   dataHeading: "Lyric engine ka data",
   dataLine: "Rhymes aur syllables in sources se bane data pe chalte hain.",

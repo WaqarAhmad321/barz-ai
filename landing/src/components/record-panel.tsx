@@ -1,28 +1,23 @@
 "use client";
 
-import { useId, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useId, useRef, useState, type MouseEvent } from "react";
 import { barReadout, hero, paceWord, perBeat } from "@/content/home";
 import { appLinks, BPM_MAX, BPM_MIN } from "@/lib/app-links";
-import { splitBars } from "@/lib/bars";
-import type { LiveEngine } from "@/lib/live-engine";
+import { useBarAnalysis } from "@/lib/live-engine-store";
 import { addTap, bpmFromTaps, parseBpm } from "@/lib/tempo";
 import { PrimaryButton } from "./primary-button";
 
 interface RecordPanelProps {
   bars: string;
-  engine: LiveEngine | null;
-  onFirstUse: () => void;
+  engineDataUrl: string | null;
 }
 
-export function RecordPanel({ bars, engine, onFirstUse }: RecordPanelProps) {
+export function RecordPanel({ bars, engineDataUrl }: RecordPanelProps) {
   const id = useId();
   const [bpmText, setBpmText] = useState("");
   const taps = useRef<number[]>([]);
   const bpm = parseBpm(bpmText);
-  const analysis = useMemo(
-    () => (engine ? engine.analyze(splitBars(bars), bpm) : null),
-    [engine, bars, bpm],
-  );
+  const { analysis, load: onFirstUse } = useBarAnalysis(engineDataUrl, bars, bpm);
   const filled = (analysis ?? []).filter((bar) => bar.text.trim());
 
   const onTap = (event: MouseEvent<HTMLButtonElement>) => {

@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { barBox, hero } from "@/content/home";
 import { appLinks } from "@/lib/app-links";
 import { splitBars } from "@/lib/bars";
-import { useLiveEngine } from "@/lib/live-engine-store";
+import { useBarAnalysis } from "@/lib/live-engine-store";
 import { MOTION_OK } from "@/lib/motion";
 import { firstFrame, nextFrame, visibleBars, type ExampleTrack } from "@/lib/typing";
 import { BarBox } from "./bar-box";
@@ -24,12 +24,7 @@ export function HeroTabs({ tracks, engineDataUrl }: HeroTabsProps) {
   const [active, setActive] = useState<TabId>("write");
   const [bars, setBars] = useState("");
   const tabRefs = useRef(new Map<TabId, HTMLButtonElement>());
-  const live = useLiveEngine(engineDataUrl);
-  const { engine } = live;
-  const analysis = useMemo(
-    () => (engine ? engine.analyze(splitBars(bars), null) : null),
-    [engine, bars],
-  );
+  const live = useBarAnalysis(engineDataUrl, bars, null);
   const typing = useExampleTyping(tracks, active !== "write");
 
   const select = (tab: TabId, focus: boolean) => {
@@ -114,7 +109,7 @@ export function HeroTabs({ tracks, engineDataUrl }: HeroTabsProps) {
               label={hero.write.label}
               value={bars}
               onValueChange={setBars}
-              analysis={analysis}
+              analysis={live.analysis}
               sharpening={live.sharpening}
               onFirstFocus={live.load}
               placeholder={barBox.placeholder}
@@ -135,7 +130,7 @@ export function HeroTabs({ tracks, engineDataUrl }: HeroTabsProps) {
           aria-labelledby={tabId("record")}
           hidden={active !== "record"}
         >
-          <RecordPanel bars={bars} engine={engine} onFirstUse={live.load} />
+          <RecordPanel bars={bars} engineDataUrl={engineDataUrl} />
         </div>
       </div>
     </div>
