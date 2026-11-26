@@ -6,6 +6,7 @@ class DspErrorCode(StrEnum):
     MIX_TOO_LONG = "mix_too_long"
     SILENT_INPUT = "silent_input"
     PLAN_HASH_MISMATCH = "plan_hash_mismatch"
+    STAGING_STALE = "staging_stale"
 
 
 STATUS_BY_DSP_CODE: dict[DspErrorCode, int] = {
@@ -13,6 +14,7 @@ STATUS_BY_DSP_CODE: dict[DspErrorCode, int] = {
     DspErrorCode.MIX_TOO_LONG: 422,
     DspErrorCode.SILENT_INPUT: 422,
     DspErrorCode.PLAN_HASH_MISMATCH: 422,
+    DspErrorCode.STAGING_STALE: 422,
 }
 
 

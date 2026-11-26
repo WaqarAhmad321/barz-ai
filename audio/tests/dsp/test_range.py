@@ -158,6 +158,8 @@ def test_range_with_stored_staging_matches_full_and_reads_only_the_window(
 
 
 def test_staging_must_match_the_tracks() -> None:
-    staging = MixStaging(beat_gain_db=0.0, vocal_active_db=None, main_active_db=None, tracks=[])
-    with pytest.raises(ValueError, match="staging"):
-        mix_plan([track()], staging=staging)
+    staging = MixStaging(
+        basis="0" * 64, beat_gain_db=0.0, vocal_active_db=None, main_active_db=None, tracks=[]
+    )
+    with pytest.raises(ValueError, match="every track"):
+        mix_plan([track()], range_ms=(0, 10_000), staging=staging)

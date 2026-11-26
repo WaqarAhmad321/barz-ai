@@ -322,6 +322,44 @@ def test_mix_full_and_range(
     assert 20 * np.log10(residual) <= -60
 
 
+def _with_plan(body: dict, plan: dict) -> dict:
+    return body | {"plan": plan, "plan_hash": settings_hash(plan)}
+
+
+def test_mix_preview_reuses_staging_only_for_its_own_inputs(
+    client: TestClient,
+    headers: dict[str, str],
+    take_key: str,
+    beat_key: str,
+    storage_dir: Path,
+) -> None:
+    stem_key = _render_stem(client, headers, take_key, "dsp-staging-stem")
+    full_body = _mix_body(stem_key, beat_key, "dsp-staging")
+    staging = _post(client, "/v1/dsp/mix", full_body, headers)["staging"]
+    work, _ = read_audio(storage_dir / full_body["output"]["audio_key"])
+    preview_body = _mix_body(stem_key, beat_key, "dsp-staging-preview", (4000, 10000))
+    preview_plan = preview_body["plan"] | {"staging": staging}
+    preview = _post(client, "/v1/dsp/mix", _with_plan(preview_body, preview_plan), headers)
+    assert preview["staging"] == staging
+    audio, _ = read_audio(storage_dir / preview_body["output"]["audio_key"])
+    restored = audio / 10 ** (preview["playback_gain_db"] / 20)
+    cut = work[:, 4 * SR : 10 * SR]
+    assert 20 * np.log10(np.max(np.abs(restored - cut)) / np.max(np.abs(cut))) <= -60
+
+    stale_body = _mix_body(stem_key, beat_key, "dsp-staging-stale", (4000, 10000))
+    trimmed = json.loads(json.dumps(preview_plan))
+    trimmed["tracks"][0]["gain_trim_db"] = 3.0
+    response = client.post("/v1/dsp/mix", json=_with_plan(stale_body, trimmed), headers=headers)
+    assert response.status_code == 422
+    assert response.json()["code"] == "staging_stale"
+    assert not (storage_dir / stale_body["output"]["audio_key"]).exists()
+
+    full_plan = full_body["plan"] | {"staging": staging}
+    response = client.post("/v1/dsp/mix", json=_with_plan(full_body, full_plan), headers=headers)
+    assert response.status_code == 400
+    assert response.json()["code"] == "invalid_request"
+
+
 def test_mix_without_listen_key_for_full_render_is_rejected(
     client: TestClient, headers: dict[str, str], take_key: str, beat_key: str
 ) -> None:

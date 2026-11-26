@@ -339,9 +339,12 @@ class TrackStaging(DspModel):
 
 
 class MixStaging(DspModel):
-    """Whole-song values a full mix computes and a range render can reuse: the beat gain, each
-    track's auto gain, and the vocal and main bus levels the glue and ducking key on."""
+    """Whole-song values a mix computes and a range render can reuse: the beat gain, each
+    track's auto gain, and the vocal and main bus levels the glue and ducking key on. `basis`
+    hashes every plan input these values depend on; a range refuses staging whose basis isn't
+    its own."""
 
+    basis: PlanHash
     beat_gain_db: float | None = Field(ge=-LEVEL_LIMIT_DB, le=LEVEL_LIMIT_DB)
     vocal_active_db: float | None = Field(ge=-LEVEL_LIMIT_DB, le=LEVEL_LIMIT_DB)
     main_active_db: float | None = Field(ge=-LEVEL_LIMIT_DB, le=LEVEL_LIMIT_DB)
@@ -370,6 +373,8 @@ class MixPlan(DspModel):
         if not self.tracks and self.beat.key is None:
             raise ValueError("a mix needs a beat or at least one track")
         if self.staging is not None:
+            if self.range is None:
+                raise ValueError("staging is for range renders only: a full mix measures its own")
             staged = [entry.track_id for entry in self.staging.tracks]
             if sorted(staged) != sorted(ids):
                 raise ValueError("staging must list every track of the plan exactly once")

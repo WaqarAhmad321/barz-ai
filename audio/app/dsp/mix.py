@@ -34,6 +34,7 @@ from app.dsp.filters import (
     butter_sos,
     db_to_gain,
 )
+from app.dsp.hashing import Json, settings_hash
 from app.dsp.meters import (
     ABSOLUTE_GATE_LUFS,
     LUFS_BLOCK_S,
@@ -104,6 +105,21 @@ ECHO_DUCK_MAX_DB = 12.0
 LISTEN_PEAK_DBFS = -1.0
 GAIN_STEPS_PER_DB = 1000
 REPORT_DECIMALS = 2
+
+STAGING_TRACK_FIELDS = (
+    "id",
+    "role",
+    "stem_key",
+    "offset_ms",
+    "nudge_ms",
+    "clip",
+    "gain_trim_db",
+    "auto_level",
+    "level_offset_lu",
+    "pan",
+    "mute",
+)
+STAGING_BEAT_FIELDS = ("key", "gain_trim_db", "auto_level")
 
 LEVEL_FRAME_SAMPLES = seconds_to_samples(LEVEL_BLOCK_S)
 CHUNK_SAMPLES = LEVEL_FRAME_SAMPLES * CHUNK_LEVEL_BLOCKS
@@ -288,18 +304,27 @@ def _effect_decays(plan: MixPlan) -> tuple[float | None, float | None]:
     return echo, tail
 
 
+def _vocal_end(plan: MixPlan, sources: Mapping[str, AudioSource]) -> int:
+    ends = (placement(t, sources[t.id].length).end for t in plan.tracks if not t.mute)
+    return max(ends, default=0)
+
+
+def content_length(
+    plan: MixPlan, sources: Mapping[str, AudioSource], beat: AudioSource | None
+) -> int:
+    """Where the beat and the unmuted stems end, before any effect tail: the extent staging
+    measures, so reverb and delay settings never change it."""
+    return max(0 if beat is None else beat.length, _vocal_end(plan, sources))
+
+
 def timeline_length(
     plan: MixPlan, sources: Mapping[str, AudioSource], beat: AudioSource | None
 ) -> int:
-    beat_end = 0 if beat is None else beat.length
-    vocal_end = 0
-    for track in plan.tracks:
-        if not track.mute:
-            vocal_end = max(vocal_end, placement(track, sources[track.id].length).end)
+    vocal_end = _vocal_end(plan, sources)
     echo, reverb = _effect_decays(plan)
     tails = [s for s in (echo, reverb) if s is not None]
     tail = seconds_to_samples(min(max(tails), MAX_TAIL_S)) if tails and vocal_end > 0 else 0
-    return max(beat_end, vocal_end + tail)
+    return max(content_length(plan, sources, beat), vocal_end + tail)
 
 
 def _active_blocks(loudness: Audio) -> NDArray[np.bool_]:
@@ -674,15 +699,52 @@ def mix_window(plan: MixPlan, length: int) -> RenderWindow:
     return range_window(start, end, length, effect_preroll_s(echo, reverb))
 
 
+def staging_basis(plan: MixPlan) -> str:
+    """Hash of every plan input whole-song staging depends on: the beat file and its gain
+    settings, each track's stem, placement, levels, pan and mute, and the solo set. Bus and send
+    settings stay out: staging measures the dry stems and beat over their own extent."""
+    beat = plan.beat
+    inputs: Json = {
+        "beat": None
+        if beat.key is None
+        else beat.model_dump(mode="json", include=set(STAGING_BEAT_FIELDS)),
+        "solo": sorted(plan.solo),
+        "tracks": [
+            track.model_dump(mode="json", include=set(STAGING_TRACK_FIELDS))
+            for track in plan.tracks
+        ],
+    }
+    return settings_hash(inputs)
+
+
+def _stored_staging(plan: MixPlan, basis: str) -> MixStaging | None:
+    if plan.staging is None:
+        return None
+    if plan.staging.basis != basis:
+        raise DspError(
+            DspErrorCode.STAGING_STALE,
+            "The stored staging was measured with other stems, placement, levels, solo or beat "
+            "settings. Render this range without staging, or render the full mix again and "
+            "store its staging.",
+        )
+    return plan.staging
+
+
 def _staging(
-    plan: MixPlan, sources: Mapping[str, AudioSource], beat: AudioSource | None, length: int
+    plan: MixPlan,
+    sources: Mapping[str, AudioSource],
+    beat: AudioSource | None,
+    length: int,
+    basis: str,
 ) -> MixStaging:
-    """The stored staging when the plan carries it, else gains from the full-length inputs
-    (bus levels are filled in later)."""
-    if plan.staging is not None:
-        return plan.staging
+    """The stored staging when its basis matches, else gains from the full-length inputs (bus
+    levels are filled in later)."""
+    stored = _stored_staging(plan, basis)
+    if stored is not None:
+        return stored
     beat_gain, beat_blocks = _beat_staging(plan, beat, length)
     return MixStaging(
+        basis=basis,
         beat_gain_db=beat_gain,
         vocal_active_db=None,
         main_active_db=None,
@@ -708,7 +770,8 @@ def render_mix(plan: MixPlan, inputs: MixInputs) -> MixResult:
             "Mixes are limited to 10 minutes. Trim the beat or the takes.",
         )
     window = mix_window(plan, length)
-    staging = _staging(plan, sources, beat, length)
+    content = content_length(plan, sources, beat)
+    staging = _staging(plan, sources, beat, content, staging_basis(plan))
     staged = {entry.track_id: entry for entry in staging.tracks}
     gains = {track.id: track_gain(track, staged[track.id]) for track in plan.tracks}
     tracks, beat_on = _audible(plan)
@@ -722,10 +785,10 @@ def render_mix(plan: MixPlan, inputs: MixInputs) -> MixResult:
         for track in tracks
     ]
     processed = plan.variant == "processed"
-    measure_buses = plan.staging is None and window.is_full
+    measure_buses = window.is_full
     levels = _Levels(staging.vocal_active_db, staging.main_active_db)
-    if plan.staging is None and not window.is_full and processed:
-        levels = _Levels(*_streamed_levels(feeds, length))
+    if plan.staging is None and not window.is_full:
+        levels = _Levels(*_streamed_levels(feeds, content))
     start, stop = window.window_start, window.window_end
     total = np.zeros((2, window.window_length), dtype=np.float32)
     report: list[StageReport] = []

@@ -78,6 +78,7 @@
     }
   ],
   "staging": {
+    "basis": "0b948ce724a246fcb86073bafe05fc5a804acc16ce5fb4f57f6455cd628ed7c9",
     "beat_gain_db": 15.167,
     "main_active_db": -20.02864181557005,
     "tracks": [
