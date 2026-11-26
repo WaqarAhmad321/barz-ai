@@ -5,6 +5,7 @@ import { urduScriptSyllables } from "../../src/engine/script.js";
 export const HEADWORDS_MAX = 20_000;
 const INFORMAL_WEIGHT = 3;
 const MIN_SENTENCE_EVIDENCE = 2;
+const PREFERRED_ANNOTATOR_SHARE_DIVISOR = 2;
 const ROMAN = /^[a-z]+$/u;
 const NOON_GHUNNA = "ں";
 const NOON = "ن";
@@ -34,7 +35,8 @@ export interface LexiconInput {
   readonly informal: ReadonlyMap<string, number>;
   readonly sentences: ReadonlyMap<string, number>;
   readonly ruwvGroups: readonly { readonly forms: readonly string[]; readonly common: string }[];
-  readonly curated: ReadonlySet<string>;
+  /** Every curated word and variant, mapped to its curated headword. */
+  readonly curated: ReadonlyMap<string, string>;
   readonly english: ReadonlySet<string>;
 }
 
@@ -45,7 +47,15 @@ interface Entry {
   readonly attested: number;
 }
 
-function group(rows: readonly (readonly [string, string, number])[]): Entry[] {
+/** Among the spellings at least half as many annotators gave as the top one, the one people write most in informal text; a stray annotator spelling that happens to be a common word (`bhai` for بھرے) never wins. */
+function preferredSpelling(romans: ReadonlyMap<string, number>, informal: ReadonlyMap<string, number>): string | undefined {
+  const top = Math.max(...romans.values());
+  return [...romans.entries()]
+    .filter(([, count]) => count * PREFERRED_ANNOTATOR_SHARE_DIVISOR >= top)
+    .sort((a, b) => (informal.get(b[0]) ?? 0) - (informal.get(a[0]) ?? 0) || b[1] - a[1] || a[0].length - b[0].length || (a[0] < b[0] ? -1 : 1))[0]?.[0];
+}
+
+function group(rows: readonly (readonly [string, string, number])[], informal: ReadonlyMap<string, number>): Entry[] {
   const byNative = new Map<string, Map<string, number>>();
   for (const [native, roman, count] of rows) {
     const spelling = roman.toLowerCase();
@@ -56,10 +66,9 @@ function group(rows: readonly (readonly [string, string, number])[]): Entry[] {
   }
   const entries: Entry[] = [];
   for (const [native, romans] of byNative) {
-    const ranked = [...romans.entries()].sort((a, b) => b[1] - a[1] || a[0].length - b[0].length || (a[0] < b[0] ? -1 : 1));
-    const canonical = ranked[0]?.[0];
+    const canonical = preferredSpelling(romans, informal);
     if (canonical === undefined) continue;
-    entries.push({ native, romans, canonical, attested: ranked.reduce((sum, [, count]) => sum + count, 0) });
+    entries.push({ native, romans, canonical, attested: [...romans.values()].reduce((sum, count) => sum + count, 0) });
   }
   return entries;
 }
@@ -135,8 +144,28 @@ export function buildLexicon(input: LexiconInput): { rows: LexiconRow[]; pairs: 
   const taken = (spelling: string): boolean => headwords.has(spelling) || claimed.has(spelling) || input.curated.has(spelling);
   const claimable = (spelling: string): boolean => !taken(spelling) && !input.english.has(spelling);
   const pairs: VariantPair[] = [];
-  const canonicals = new Set(group(input.urdu).map((entry) => entry.canonical));
-  const urdu = group(input.urdu)
+  const folded = new Map<string, Building>();
+  /** A group whose preferred spelling is curated is that curated word: its other used spellings become the word's variants and its evidence ranks it, so a misspelling never stands beside its word. */
+  const foldIntoCurated = (owner: string, spellings: readonly string[], score: number, attested: number): void => {
+    const known = folded.get(owner);
+    const target: Building = {
+      headword: owner,
+      syllables: [],
+      tags: [],
+      variants: known?.variants ?? [],
+      score: Math.max(known?.score ?? 0, score),
+      attested: Math.max(known?.attested ?? 0, attested),
+    };
+    folded.set(owner, target);
+    const key = rulesKey(owner);
+    for (const spelling of spellings) {
+      if (spelling === owner || !claimable(spelling) || canonicals.has(spelling) || rulesKey(spelling) === key) continue;
+      target.variants.push(spelling);
+      claimed.set(spelling, owner);
+    }
+  };
+  const canonicals = new Set(group(input.urdu, input.informal).map((entry) => entry.canonical));
+  const urdu = group(input.urdu, input.informal)
     .map((entry) => ({ entry, ...evidence(entry.romans.keys(), input) }))
     .sort((a, b) => b.informal - a.informal || b.sentences - a.sentences || b.entry.attested - a.entry.attested || (a.entry.native < b.entry.native ? -1 : 1));
   for (const { entry, informal, sentences } of urdu) {
@@ -151,6 +180,11 @@ export function buildLexicon(input: LexiconInput): { rows: LexiconRow[]; pairs: 
       }
     }
     if (informal === 0 && sentences < MIN_SENTENCE_EVIDENCE) continue;
+    const curatedOwner = input.curated.get(entry.canonical);
+    if (curatedOwner !== undefined) {
+      foldIntoCurated(curatedOwner, spellings.filter((spelling) => used(spelling, entry, input)), informal * INFORMAL_WEIGHT + sentences, entry.attested);
+      continue;
+    }
     if (!claimable(entry.canonical)) continue;
     const syllables = scriptInformed(entry.canonical, entry.native);
     const building: Building = {
@@ -195,9 +229,15 @@ export function buildLexicon(input: LexiconInput): { rows: LexiconRow[]; pairs: 
       claimed.set(form, owner);
     }
   }
-  for (const entry of group(input.punjabi)) {
+  for (const entry of group(input.punjabi, input.informal)) {
     const { informal } = evidence(entry.romans.keys(), input);
-    if (informal === 0 || taken(entry.canonical) || input.english.has(entry.canonical)) continue;
+    if (informal === 0) continue;
+    const curatedOwner = input.curated.get(entry.canonical);
+    if (curatedOwner !== undefined) {
+      foldIntoCurated(curatedOwner, [...entry.romans.keys()].filter((spelling) => used(spelling, entry, input)), informal * INFORMAL_WEIGHT, entry.attested);
+      continue;
+    }
+    if (taken(entry.canonical) || input.english.has(entry.canonical)) continue;
     const syllables = romanUrduRules(entry.canonical).syllables;
     const building: Building = { headword: entry.canonical, syllables, tags: ["pa"], variants: [], score: informal * INFORMAL_WEIGHT, attested: entry.attested };
     headwords.set(entry.canonical, building);
@@ -207,14 +247,14 @@ export function buildLexicon(input: LexiconInput): { rows: LexiconRow[]; pairs: 
       claimed.set(spelling, entry.canonical);
     }
   }
-  const rows = [...headwords.values()]
+  const rows = [...headwords.values(), ...folded.values()]
     .sort((a, b) => b.score - a.score || b.attested - a.attested || (a.headword < b.headword ? -1 : 1))
     .slice(0, HEADWORDS_MAX)
     .map((building) => {
       const rules = keyOf(romanUrduRules(building.headword).syllables);
       return {
         headword: building.headword,
-        code: keyOf(building.syllables) === rules ? "" : encodeSyllables(building.syllables),
+        code: building.syllables.length === 0 || keyOf(building.syllables) === rules ? "" : encodeSyllables(building.syllables),
         tags: building.tags,
         variants: [...building.variants].sort(),
         score: building.score,

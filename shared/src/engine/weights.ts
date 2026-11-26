@@ -162,6 +162,23 @@ export const LANG_PUNJABI_SHARE = 0.5;
 
 export const FINDER_QUERY_MAX = 40;
 export const FINDER_RESULT_LIMIT = 60;
+/** Buckets are read in frequency order up to these caps, except the words that share a multi's last onset (`-gi` for `zindagi`), which are read whole so a rare echo (`bandagi`) is always scored. The Multi filter and a syllable filter read every bucket whole. */
+export const FINDER_CHAIN_BUCKET_CAP = 800;
+export const FINDER_EXACT_BUCKET_CAP = 800;
+export const FINDER_NEIGHBOUR_BUCKET_CAP = 200;
+export const FINDER_ASSONANCE_BUCKET_CAP = 80;
+/** Up to a third of the results are kept for each language's multisyllabic rhymes, so English multis still show for an Urdu query. */
+export const FINDER_MULTI_SHARE_DIVISOR = 3;
+/** A word past this rank in its frequency list (FrequencyWords for English, informal counts for the lexicon) is rare: it ranks a little lower and carries a chip. */
+export const RARE_RANK = 10_000;
+/** Generated headwords this short are often fragments or rare spellings, so they rank as rare too. */
+export const RARE_FRAGMENT_LETTERS = 3;
+export const RARE_PENALTY = 0.05;
+/** A generated spelling with this many vowel letters in a row (`gaeea`) is an annotator's one-off, never a suggestion. */
+export const FRAGMENT_VOWEL_RUN = 4;
+/** Letters that can follow a first consonant in a Roman Urdu or English onset (`bh`, `pyaar`, `khwab`, `kr`, `pl`); any other opening pair (`kcha`) is a fragment. */
+export const ONSET_SECOND_LETTERS = "hyrlwv";
+export const ONSET_S_CLUSTER_LETTERS = "ptkmnlwchq";
 
 /** A target flow is met when every new bar lands within this many syllables per beat of the target. */
 export const FLOW_TOLERANCE_PER_BEAT = 0.5;

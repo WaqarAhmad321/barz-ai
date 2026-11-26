@@ -11,8 +11,8 @@
       "bytes": 1783
     },
     "ru-lexicon.tsv": {
-      "sha256": "cd6f231699b322dc2ead8db06ff80e16fa49153513b7c53a6e7336d414bb00ac",
-      "bytes": 225681
+      "sha256": "3fbaac4ec6e489bd308f4b82a9e4f983c7370d8d5cff796c404bfd2a3d0d7106",
+      "bytes": 223549
     },
     "ru-curated.tsv": {
       "sha256": "8b7ecd6628cea8875107f76d3ae606da95d049ccadf660aa8ea4da52274dd9e3",
@@ -30,9 +30,13 @@
       "sha256": "512be362c312caa1ddbfecf4bf50027b7f22119971766ddce80cf65648c4c75e",
       "bytes": 3733
     },
+    "blocklist.tsv": {
+      "sha256": "1fb01830bdc641b01acc250b45f704ba7ada37cfa2456fae3ef9d4af991baae1",
+      "bytes": 1791
+    },
     "langid.json": {
-      "sha256": "348ed36148211ee94a0c07307d3a8422ab212ee8a523ca3eecd877e4d09fc499",
-      "bytes": 31023
+      "sha256": "e55a6fbb390b14fb7658dea106b79448ebe125a9a2085a4c864e05d18f345f8c",
+      "bytes": 31005
     }
   },
   "sources": [
@@ -42,6 +46,18 @@
       "url": "https://github.com/cmusphinx/cmudict",
       "version": "74790861f652b15e4ac49015a90074ad62a27690",
       "sha256": "81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22",
+      "files": [
+        {
+          "name": "cmudict.dict",
+          "url": "https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/cmudict.dict",
+          "sha256": "81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22"
+        },
+        {
+          "name": "cmudict.LICENSE",
+          "url": "https://raw.githubusercontent.com/cmusphinx/cmudict/74790861f652b15e4ac49015a90074ad62a27690/LICENSE",
+          "sha256": "bd4ce8e44170a5f9f481310ca85c51de3c4f851a65e679b40e603b143bd3542a"
+        }
+      ],
       "licence": "BSD-2-Clause",
       "licence_url": "https://github.com/cmusphinx/cmudict/blob/74790861f652b15e4ac49015a90074ad62a27690/LICENSE",
       "attribution": "Copyright (C) 1993-2015 Carnegie Mellon University. All rights reserved."
@@ -52,6 +68,13 @@
       "url": "https://github.com/hermitdave/FrequencyWords",
       "version": "525f9b560de45753a5ea01069454e72e9aa541c6",
       "sha256": "5351ff405b1126ef555791dd4d9798a48e3e9a501a9fc481a9da957752cfb458",
+      "files": [
+        {
+          "name": "en_50k.txt",
+          "url": "https://raw.githubusercontent.com/hermitdave/FrequencyWords/525f9b560de45753a5ea01069454e72e9aa541c6/content/2018/en/en_50k.txt",
+          "sha256": "5351ff405b1126ef555791dd4d9798a48e3e9a501a9fc481a9da957752cfb458"
+        }
+      ],
       "licence": "CC BY-SA 4.0",
       "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/",
       "attribution": "Hermit Dave, FrequencyWords, content licensed CC BY-SA 4.0."
@@ -62,6 +85,48 @@
       "url": "https://github.com/google-research-datasets/dakshina",
       "version": "1.0",
       "sha256": "83530bec211893d9df429298f42e63c350c25ad56f9f5172f85edb0575ee5b03",
+      "files": [
+        {
+          "name": "ur/lexicons/ur.translit.sampled.train.tsv",
+          "url": "https://storage.googleapis.com/gresearch/dakshina/dakshina_dataset_v1.0.tar",
+          "sha256": "41f4f4109e60813f578a70a75b19189acb907e800a862401b7205f6f4a51e7f2"
+        },
+        {
+          "name": "ur/lexicons/ur.translit.sampled.dev.tsv",
+          "url": "https://storage.googleapis.com/gresearch/dakshina/dakshina_dataset_v1.0.tar",
+          "sha256": "5ad67a8f4a2bdecd69c50cdd522880c6b4f5da2e35f5f29930b699bae7eb1f71"
+        },
+        {
+          "name": "ur/lexicons/ur.translit.sampled.test.tsv",
+          "url": "https://storage.googleapis.com/gresearch/dakshina/dakshina_dataset_v1.0.tar",
+          "sha256": "c57a804a5f7bf0e51486c0a8258ec41ed62ebc4612aed741e0f3bff47d703fd8"
+        },
+        {
+          "name": "pa/lexicons/pa.translit.sampled.train.tsv",
+          "url": "https://storage.googleapis.com/gresearch/dakshina/dakshina_dataset_v1.0.tar",
+          "sha256": "5f169b8a0c4823d4efc45d60afc63c9943418e1ba03dba60e904353ab920e104"
+        },
+        {
+          "name": "pa/lexicons/pa.translit.sampled.dev.tsv",
+          "url": "https://storage.googleapis.com/gresearch/dakshina/dakshina_dataset_v1.0.tar",
+          "sha256": "01fa73d8ac9871ca60141b2fd97046d8396d0228e8cfaca79aed8576c3d5b03e"
+        },
+        {
+          "name": "pa/lexicons/pa.translit.sampled.test.tsv",
+          "url": "https://storage.googleapis.com/gresearch/dakshina/dakshina_dataset_v1.0.tar",
+          "sha256": "ae0b5543fa7625d15cbc50b82d595c426e67a979ece3ad297bb2d914b52f2482"
+        },
+        {
+          "name": "ur/romanized/ur.romanized.rejoined.tsv",
+          "url": "https://storage.googleapis.com/gresearch/dakshina/dakshina_dataset_v1.0.tar",
+          "sha256": "018202e0ae75393bafa23fe333ef8060946081d0bb1a56180126df72c3120148"
+        },
+        {
+          "name": "README.md",
+          "url": "https://storage.googleapis.com/gresearch/dakshina/dakshina_dataset_v1.0.tar",
+          "sha256": "c1a017e640c639b3938912c359683d4f3e9c93ddc0cf367d142cf1a1add91335"
+        }
+      ],
       "licence": "CC BY-SA 4.0",
       "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/",
       "attribution": "Roark, Wolf-Sonkin, Kirov, Mielke, Johny, Demirsahin and Hall, Processing South Asian Languages Written in the Latin Script: the Dakshina Dataset, LREC 2020."
@@ -72,6 +137,18 @@
       "url": "https://doi.org/10.17632/v5jfhsvtmd.5",
       "version": "5",
       "sha256": "662a6a073401b59591a5f28ac0e8bade26c64e4d38271ed45af92fb1669fcf3e",
+      "files": [
+        {
+          "name": "ruwv-words.csv",
+          "url": "https://data.mendeley.com/public-files/datasets/v5jfhsvtmd/files/93e86bce-f01b-4526-866a-74fce80dfe0d/file_downloaded",
+          "sha256": "662a6a073401b59591a5f28ac0e8bade26c64e4d38271ed45af92fb1669fcf3e"
+        },
+        {
+          "name": "ruwv-reviews.csv",
+          "url": "https://data.mendeley.com/public-files/datasets/v5jfhsvtmd/files/95ae45fe-47eb-423b-b9af-eef1d8985ec0/file_downloaded",
+          "sha256": "253895a9518e262dba87d1221d401842cd72315b1d119365dd3882c248d493d8"
+        }
+      ],
       "licence": "CC BY 4.0",
       "licence_url": "https://creativecommons.org/licenses/by/4.0/",
       "attribution": "Mudasar Ahmed, RUWV-NSR, Mendeley Data, V5, doi:10.17632/v5jfhsvtmd.5."
@@ -82,10 +159,17 @@
       "url": "https://archive.ics.uci.edu/dataset/458/roman+urdu+data+set",
       "version": "2018",
       "sha256": "78e7cd1d7b0dc8e960a52c9151fc3114c70a3809111d3421581bbad931a6f5a8",
+      "files": [
+        {
+          "name": "uci-roman-urdu.zip",
+          "url": "https://archive.ics.uci.edu/static/public/458/roman+urdu+data+set.zip",
+          "sha256": "78e7cd1d7b0dc8e960a52c9151fc3114c70a3809111d3421581bbad931a6f5a8"
+        }
+      ],
       "licence": "CC BY 4.0",
       "licence_url": "https://creativecommons.org/licenses/by/4.0/",
       "attribution": "Zareen Sharf, Roman Urdu Data Set, UCI Machine Learning Repository, 2018."
     }
   ],
-  "hash": "ee2b4ce17cdf42db8a457229aa8d071fd9052365c9cc0d01ce55a559e45195dc"
+  "hash": "8c89a9f373e90da621a5c54231f00594e6598687869380a1dcf74a1ee20c2e98"
 }

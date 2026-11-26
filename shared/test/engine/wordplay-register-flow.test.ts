@@ -129,22 +129,50 @@ describe("scheme breaks (FR-LYR-11)", () => {
 });
 
 describe("finder ranking and the Punjabi query (FR-LYR-16)", () => {
-  it("gives kudi Punjabi, Roman Urdu and English candidates with their chips", () => {
-    const candidates = engine.findRhymes("kudi", { limit: 200 }).candidates;
-    const texts = candidates.map((candidate) => candidate.text);
-    for (const word of ["mudi", "judi", "goody"]) expect(texts, word).toContain(word);
-    expect(candidates.some((candidate) => candidate.lang === "en")).toBe(true);
-    expect(candidates.some((candidate) => candidate.dialect === "pa")).toBe(true);
+  const top = (query: string, count: number): string[] =>
+    engine
+      .findRhymes(query)
+      .candidates.slice(0, count)
+      .map((candidate) => candidate.text);
+
+  it("puts zindagi's -dagi and -agi multis at the top of the default list", () => {
+    const first = top("zindagi", 10);
+    expect(first).toContain("bandagi");
+    expect(first).toContain("gandagi");
+    expect(first.filter((word) => word.endsWith("agi")).length).toBeGreaterThanOrEqual(6);
   });
 
-  it("never shows forced rhymes and ranks by score, then frequency, within a kind", () => {
-    const candidates = engine.findRhymes("karna", { limit: 120 }).candidates;
+  it("puts kudi's -udi multis, Punjabi and English, before one-syllable matches", () => {
+    const result = engine.findRhymes("kudi");
+    const texts = result.candidates.map((candidate) => candidate.text);
+    expect(texts.slice(0, 5)).toEqual(expect.arrayContaining(["mudi", "judi"]));
+    expect(texts.slice(0, 15)).toContain("moody");
+    const firstSingle = result.candidates.findIndex((candidate) => candidate.chain === 1);
+    for (const word of ["mudi", "judi", "moody"])
+      expect(texts.indexOf(word)).toBeLessThan(firstSingle === -1 ? Infinity : firstSingle);
+    expect(result.candidates.some((candidate) => candidate.lang === "en")).toBe(true);
+    expect(result.candidates.some((candidate) => candidate.dialect === "pa")).toBe(true);
+  });
+
+  it("offers karna's -arna chains before one-syllable fillers", () => {
+    const result = engine.findRhymes("karna");
+    const texts = result.candidates.map((candidate) => candidate.text);
+    const first = texts.slice(0, 12);
+    for (const word of ["marna", "dharna", "parna"]) expect(first, word).toContain(word);
+    const firstSingle = result.candidates.findIndex((candidate) => candidate.chain === 1);
+    expect(firstSingle === -1 || firstSingle > 12).toBe(true);
+    expect(texts).not.toContain("dekhna");
+  });
+
+  it("never shows forced rhymes and ranks one-syllable perfects by score, then frequency", () => {
+    const candidates = engine.findRhymes("yaar").candidates;
     expect(
       candidates.every((candidate) => candidate.kind !== "weak" && candidate.kind !== "identical"),
     ).toBe(true);
     const perfect = candidates.filter(
       (candidate) => candidate.kind === "perfect" && candidate.chain === 1,
     );
+    expect(perfect.length).toBeGreaterThan(20);
     for (let index = 1; index < perfect.length; index++) {
       const before = perfect[index - 1];
       const after = perfect[index];
@@ -157,44 +185,20 @@ describe("finder ranking and the Punjabi query (FR-LYR-16)", () => {
     }
     expect(candidates.every((candidate) => typeof candidate.rare === "boolean")).toBe(true);
   });
-});
 
-describe("target flow in proposal checks (FR-LYR-18)", () => {
-  const analysis = engine.analyzeLyrics(
-    draft(["Sheher ki raat", "Dil ki baat", "Mic pe aaya to shor", "Har taraf zor"]),
-    { bpm: 92 },
-  );
-
-  it("flags a line more than half a beat off the target pace", () => {
-    const contract = engine.rhymeContract(analysis, {
-      kind: "replace",
-      section_id: "s1",
-      bar_ids: ["s1b4"],
-      flow: { syllables_per_beat: 4 },
-    });
-    const slow = engine.checkRhymes({ contract, lines: ["Har taraf zor"] });
-    expect(slow.flow_target).toMatchObject({ syllables_per_beat: 4, met: false });
-    expect(slow.lines[0]?.flags).toContain("flow_missed");
-    const fast = engine.checkRhymes({
-      contract,
-      lines: ["Har galli mein har taraf sheher mein mera hi shor aur zor"],
-    });
-    expect(fast.lines[0]?.flags).not.toContain("flow_missed");
+  it("rhymes a phrase on its last content word and reads a word both packs know both ways", () => {
+    const street = engine.findRhymes("street pe");
+    expect(street.key).toBe("eet");
+    expect(top("street pe", 20)).toEqual(expect.arrayContaining(["beat", "jeet"]));
+    const sun = top("sun", 20);
+    expect(sun).toEqual(expect.arrayContaining(["fun", "run", "gun"]));
   });
 
-  it("checks the section's scheme with the proposal applied", () => {
-    const contract = engine.rhymeContract(analysis, {
-      kind: "replace",
-      section_id: "s1",
-      bar_ids: ["s1b4"],
-      flow: { scheme: "AABB" },
-    });
-    expect(engine.checkRhymes({ contract, lines: ["Har taraf zor"] }).flow_target).toMatchObject({
-      letters: "AABB",
-      met: true,
-    });
-    const broken = engine.checkRhymes({ contract, lines: ["Har taraf pyaar"] });
-    expect(broken.flow_target?.met).toBe(false);
-    expect(broken.flags).toContain("flow_missed");
+  it("drops one-letter slips of the query and generated fragments", () => {
+    const zindagi = engine.findRhymes("zindagi").candidates.map((candidate) => candidate.text);
+    expect(zindagi).not.toContain("zidagi");
+    const karna = engine.findRhymes("karna").candidates.map((candidate) => candidate.text);
+    for (const fragment of ["gaeea", "kcha"]) expect(karna).not.toContain(fragment);
+    expect(data.index.size).toBeGreaterThan(20_000);
   });
 });

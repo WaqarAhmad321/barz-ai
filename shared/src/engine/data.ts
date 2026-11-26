@@ -2,9 +2,17 @@ import { englishLetterToSound } from "./en-g2p.js";
 import { fromArpabet, stressFirstSyllable, syllabifyEnglish } from "./english.js";
 import { decodeSyllables, type Syllable } from "./phones.js";
 import { tailClass } from "./families.js";
+import { lookupForm, normalizeWord } from "./normalize.js";
 import { buildRhymeIndex, type IndexedWord, type RhymeIndex } from "./rhyme-index.js";
 import { readRespelling, romanUrduRules } from "./ru-rules.js";
 import { sha256Hex } from "./sha256.js";
+import {
+  FRAGMENT_VOWEL_RUN,
+  ONSET_SECOND_LETTERS,
+  ONSET_S_CLUSTER_LETTERS,
+  RARE_FRAGMENT_LETTERS,
+  RARE_RANK,
+} from "./weights.js";
 
 export const PACK_FILES = [
   "en-pron.tsv",
@@ -14,14 +22,13 @@ export const PACK_FILES = [
   "ru-shorthand.tsv",
   "stopwords.tsv",
   "homographs.tsv",
+  "blocklist.tsv",
   "langid.json",
 ] as const;
 
 export type PackFile = (typeof PACK_FILES)[number];
 export const MANIFEST_FILE = "manifest.json";
 export const BUNDLE_MARKER = "@@ ";
-/** Generated headwords this short are often fragments or rare spellings, so the finder ranks them as rare. */
-const FRAGMENT_LETTERS = 3;
 
 export type RuTag = "pa" | "slang" | "formal" | "name" | "en_loan";
 const RU_TAGS: ReadonlySet<string> = new Set(["pa", "slang", "formal", "name", "en_loan"]);
@@ -75,6 +82,8 @@ export interface EngineData {
   readonly stopwords: { readonly ru: ReadonlySet<string>; readonly en: ReadonlySet<string> };
   readonly langid: LangModel | null;
   readonly homographs: ReadonlyMap<string, Homograph>;
+  /** Every listed form of a slur or sexual insult (`blocklist.tsv`); the finder never suggests one. */
+  readonly blocked: ReadonlySet<string>;
   readonly sources: readonly SourceInfo[];
   readonly index: RhymeIndex;
 }
@@ -240,6 +249,48 @@ function parseLangModel(text: string | undefined): LangModel | null {
   return { floor: parsed.floor, en: table(parsed.en), ru: table(parsed.ru) };
 }
 
+const VOWEL_LETTERS = "aeiou";
+
+/** A generated spelling no writer would choose: a run of four vowel letters (`gaeea`) or an opening consonant pair no onset allows (`kcha`). */
+function isFragmentSpelling(word: string): boolean {
+  let run = 0;
+  for (const letter of word) {
+    run = VOWEL_LETTERS.includes(letter) ? run + 1 : 0;
+    if (run >= FRAGMENT_VOWEL_RUN) return true;
+  }
+  const [first = "", second = ""] = word;
+  if (VOWEL_LETTERS.includes(first) || VOWEL_LETTERS.includes(second) || second === "")
+    return false;
+  if (first === "s") return !ONSET_S_CLUSTER_LETTERS.includes(second);
+  return !ONSET_SECOND_LETTERS.includes(second);
+}
+
+const ENGLISH_PLURALS = ["s", "es"] as const;
+
+/** Each row's headword and listed forms; an English headword also blocks its plurals (`whores`, `bitches`, `pussies`). */
+function parseBlocklist(text: string | undefined): Set<string> {
+  const blocked = new Set<string>();
+  for (const [headword, lang, forms] of dataRows(text)) {
+    if (headword === undefined || headword.length === 0) continue;
+    const listed = [headword, ...splitList(forms)];
+    for (const form of listed) {
+      blocked.add(form);
+      if (lang !== "en") continue;
+      for (const plural of ENGLISH_PLURALS) blocked.add(`${form}${plural}`);
+      if (form.endsWith("y")) blocked.add(`${form.slice(0, -1)}ies`);
+    }
+  }
+  return blocked;
+}
+
+/** True when a word, after normalisation, is a listed form of a slur or sexual insult or a spelling variant of one. */
+export function isBlockedWord(word: string, data: EngineData): boolean {
+  const letters = lookupForm(normalizeWord(word.trim()));
+  if (data.blocked.has(letters)) return true;
+  const headword = data.ruVariants.get(letters);
+  return headword !== undefined && data.blocked.has(headword);
+}
+
 /** Parses the packs (the bundle text or a map of file name to text) after checking every file against the manifest. */
 export function loadEngineData(files: EngineDataFiles | string): EngineData {
   const map = typeof files === "string" ? splitBundle(files) : files;
@@ -281,13 +332,26 @@ export function loadEngineData(files: EngineDataFiles | string): EngineData {
         : readRespelling(respelling);
     const rank = Math.min(existing?.rank ?? Number.POSITIVE_INFINITY, index + 1);
     const merged = new Set<RuTag>([...(existing?.tags ?? []), ...parseTags(tags)]);
-    ru.set(word, { headword: word, syllables, tags: merged, rank, source: "curated" });
+    let collapsedRank = rank;
     ruVariants.delete(word);
     for (const variant of splitList(variants)) {
       if (variant === word) continue;
-      if (ru.get(variant)?.source === "lexicon") ru.delete(variant);
+      const misspelt = ru.get(variant);
+      if (misspelt?.source === "lexicon") {
+        ru.delete(variant);
+        collapsedRank = Math.min(collapsedRank, misspelt.rank);
+        for (const [spelling, headword] of ruVariants)
+          if (headword === variant) ruVariants.set(spelling, word);
+      }
       ruVariants.set(variant, word);
     }
+    ru.set(word, {
+      headword: word,
+      syllables,
+      tags: merged,
+      rank: collapsedRank,
+      source: "curated",
+    });
   });
 
   const en = new Map<string, EnEntry>();
@@ -323,38 +387,51 @@ export function loadEngineData(files: EngineDataFiles | string): EngineData {
     else stopRu.add(word);
   }
 
+  const blocked = parseBlocklist(map["blocklist.tsv"]);
+
   const homographs = new Map<string, Homograph>();
   for (const [word, en, ruMeaning, always] of dataRows(map["homographs.tsv"])) {
     if (word === undefined || en === undefined || ruMeaning === undefined) continue;
     homographs.set(word, { en, ru: ruMeaning, always: always === "always" });
   }
 
+  /** The finder's index leaves out function words, shorthand, vowelless and blocked words, fragments, and spellings whose written coda is not the one said (`aad` for آڑ, said with the flap). */
+  const suggestable = (word: string): boolean =>
+    /[aeiou]/u.test(word) &&
+    !stopRu.has(word) &&
+    !stopEn.has(word) &&
+    !shorthand.has(word) &&
+    !blocked.has(word);
   const words: IndexedWord[] = [];
   for (const entry of ru.values()) {
+    if (!suggestable(entry.headword)) continue;
+    const generated = entry.source === "lexicon";
+    if (generated && isFragmentSpelling(entry.headword)) continue;
     const written = romanUrduRules(entry.headword).syllables;
     const syllables = entry.syllables ?? written;
+    const spelledAsSaid = tailClass(written).split("|")[1] === tailClass(syllables).split("|")[1];
+    if (!spelledAsSaid) continue;
     const base = {
       text: entry.headword,
       lang: "ru" as const,
       syllables,
       rank: entry.rank,
       rare:
+        entry.rank > RARE_RANK ||
         entry.tags.has("name") ||
-        (entry.source === "lexicon" && entry.headword.length <= FRAGMENT_LETTERS),
-      spelledAsSaid: tailClass(written).split("|")[1] === tailClass(syllables).split("|")[1],
+        (generated && entry.headword.length <= RARE_FRAGMENT_LETTERS),
     };
     words.push(entry.tags.has("pa") ? { ...base, dialect: "pa" } : base);
   }
   for (const entry of en.values()) {
     const syllables = entry.prons[0];
-    if (syllables !== undefined && /^[a-z]+$/u.test(entry.word))
+    if (syllables !== undefined && /^[a-z]+$/u.test(entry.word) && suggestable(entry.word))
       words.push({
         text: entry.word,
         lang: "en",
         syllables,
         rank: entry.rank,
-        rare: false,
-        spelledAsSaid: true,
+        rare: entry.rank > RARE_RANK,
       });
   }
 
@@ -376,6 +453,7 @@ export function loadEngineData(files: EngineDataFiles | string): EngineData {
     stopwords: { ru: stopRu, en: stopEn },
     langid: parseLangModel(map["langid.json"]),
     homographs,
+    blocked,
     sources: manifest.sources,
   };
 }

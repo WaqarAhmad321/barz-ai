@@ -1,9 +1,17 @@
-import { makeContext, phraseFromText, type EngineContext } from "./context.js";
+import { makeContext, phraseOf, pronounceIn, type EngineContext, type Phrase } from "./context.js";
 import type { EngineData } from "./data.js";
 import { vowelClassOf } from "./families.js";
-import type { Dialect, Syllable } from "./phones.js";
+import { detectLanguage } from "./langid.js";
+import {
+  flatPhones,
+  isVowel,
+  type Dialect,
+  type Lang,
+  type Pronunciation,
+  type Syllable,
+} from "./phones.js";
 import { readableTail } from "./readable.js";
-import { chainClass, type IndexedWord } from "./rhyme-index.js";
+import { chainClass, echoClass, type IndexedWord } from "./rhyme-index.js";
 import {
   KIND_RANK,
   explainRanked,
@@ -13,7 +21,16 @@ import {
   type RhymeKind,
 } from "./score.js";
 import { tokenize } from "./tokenize.js";
-import { FINDER_QUERY_MAX, FINDER_RESULT_LIMIT } from "./weights.js";
+import {
+  FINDER_ASSONANCE_BUCKET_CAP,
+  FINDER_CHAIN_BUCKET_CAP,
+  FINDER_EXACT_BUCKET_CAP,
+  FINDER_MULTI_SHARE_DIVISOR,
+  FINDER_NEIGHBOUR_BUCKET_CAP,
+  FINDER_QUERY_MAX,
+  FINDER_RESULT_LIMIT,
+  RARE_PENALTY,
+} from "./weights.js";
 
 export type FinderFilter = "all" | "perfect" | "slant" | "multi";
 export type FinderLanguage = "ru" | "en";
@@ -73,35 +90,6 @@ const CODA_NEIGHBOURS: Readonly<Record<string, readonly string[]>> = {
   ch: ["ch"],
   y: ["y"],
 };
-const NEIGHBOUR_BUCKET_CAP = 400;
-const EXACT_BUCKET_CAP = 1500;
-/** Words past this frequency rank in both packs, and names, are rare: they rank a little lower and carry a chip. */
-const RARE_RANK = 20_000;
-const RARE_PENALTY = 0.05;
-/** Up to a third of the results are kept for multisyllabic rhymes, so the finder's Multi group is never crowded out by one-syllable matches that score higher. */
-const MULTI_SHARE_DIVISOR = 3;
-/** Slurs and the crudest sexual words stay pronounceable and scorable but are never offered as suggestions. */
-const NEVER_SUGGESTED: ReadonlySet<string> = new Set([
-  "nigger",
-  "nigga",
-  "niggas",
-  "faggot",
-  "fag",
-  "retard",
-  "retarded",
-  "chink",
-  "spic",
-  "kike",
-  "tranny",
-  "paki",
-  "pussy",
-  "cunt",
-  "whore",
-  "slut",
-  "rape",
-  "raped",
-  "rapist",
-]);
 const CONFUSABLE_ONSETS: ReadonlySet<string> = new Set([
   "Z|JH",
   "JH|Z",
@@ -132,7 +120,93 @@ function isRespelling(query: readonly Syllable[], candidate: readonly Syllable[]
     return sameRest && CONFUSABLE_ONSETS.has(`${syllable.onset.join("")}|${other.onset.join("")}`);
   });
 }
-const ASSONANCE_BUCKET_CAP = 80;
+
+/** How much of the query's ending a multisyllabic candidate repeats: sounds counted back from the end while they agree (vowels by class, consonants exactly). `bandagi` echoes five sounds of `zindagi`, `kabhi` one; a one-syllable rhyme echoes nothing, since a shared onset there is repetition. */
+function echoOf(a: readonly Syllable[], b: readonly Syllable[], chain: number): number {
+  if (chain < 2) return 0;
+  const left = flatPhones(a);
+  const right = flatPhones(b);
+  let echo = 0;
+  for (let offset = 1; offset <= Math.min(left.length, right.length); offset++) {
+    const x = left[left.length - offset];
+    const y = right[right.length - offset];
+    if (x === undefined || y === undefined) break;
+    const same = x === y || (isVowel(x) && isVowel(y) && vowelClassOf(x) === vowelClassOf(y));
+    if (!same) break;
+    echo++;
+  }
+  return echo;
+}
+
+/** A one-letter slip of the query's spelling rather than another word: one letter dropped after the first (`zidagi`) or two neighbours swapped. */
+function isTypoOf(query: string, candidate: string): boolean {
+  if (query.length === candidate.length) {
+    const differ: number[] = [];
+    for (let index = 0; index < query.length; index++)
+      if (query[index] !== candidate[index]) differ.push(index);
+    const [first, second] = differ;
+    return (
+      differ.length === 2 &&
+      first !== undefined &&
+      second === first + 1 &&
+      query[first] === candidate[second] &&
+      query[second] === candidate[first]
+    );
+  }
+  const [longer, shorter] =
+    query.length > candidate.length ? [query, candidate] : [candidate, query];
+  if (longer.length !== shorter.length + 1 || !longer.startsWith(shorter.slice(0, 1))) return false;
+  for (let index = 1; index < longer.length; index++) {
+    if (longer.slice(0, index) + longer.slice(index + 1) === shorter) return true;
+  }
+  return false;
+}
+
+function isParticle(word: QueryWord, data: EngineData | null): boolean {
+  if (data === null) return false;
+  if (word.lang === "ru") return data.stopwords.ru.has(word.norm);
+  if (word.lang === "en") return data.stopwords.en.has(word.norm);
+  return data.stopwords.ru.has(word.norm) || data.stopwords.en.has(word.norm);
+}
+
+interface QueryWord {
+  readonly norm: string;
+  readonly lang: Lang | undefined;
+}
+
+/** The query's sound: its last content word with the words before it, trailing particles dropped (`street pe` rhymes on `street`); a word both packs know is read both ways (`sun`). */
+function queryPhrase(context: EngineContext, text: string): Phrase | null {
+  const tokens = tokenize(text);
+  const labels = detectLanguage(tokens, context.data);
+  const words: QueryWord[] = [];
+  tokens.forEach((token, index) => {
+    if (token.kind !== "word") return;
+    const lang = labels[index]?.lang;
+    words.push({
+      norm: token.norm,
+      lang: lang === undefined || lang === "none" ? undefined : lang,
+    });
+  });
+  let anchor = words.length - 1;
+  while (anchor > 0 && isParticle(words[anchor] ?? { norm: "", lang: undefined }, context.data))
+    anchor--;
+  const parts: (readonly Pronunciation[])[] = [];
+  const identities: string[] = [];
+  words.slice(0, anchor + 1).forEach((word, index) => {
+    const prons =
+      index === anchor
+        ? [...pronounceIn(context, word.norm)].sort(
+            (x, y) => Number(y.lang === word.lang) - Number(x.lang === word.lang),
+          )
+        : pronounceIn(context, word.norm, word.lang);
+    const first = prons[0];
+    if (first === undefined) return;
+    parts.push(prons);
+    identities.push(first.headword ?? first.word);
+  });
+  if (parts.length === 0) return null;
+  return phraseOf(parts, identities.join(" "));
+}
 
 function matchesFilter(kind: RhymeKind, chain: number, filter: FinderFilter): boolean {
   if (kind === "identical" || kind === "none" || kind === "weak") return false;
@@ -152,7 +226,7 @@ function variantsOf(headword: string, data: EngineData): Set<string> {
   return new Set<string>([headword, ...(data.variantsOf.get(headword) ?? [])]);
 }
 
-/** Ranked rhymes for a word or phrase from both packs (FR-LYR-16): by kind, then chain length, score and word frequency. */
+/** Ranked rhymes for a word or phrase from both packs (FR-LYR-16): by kind, then how much of the ending a multi echoes, chain length, score and word frequency. */
 export function findRhymesIn(
   context: EngineContext,
   query: string,
@@ -165,7 +239,7 @@ export function findRhymesIn(
     return { query: trimmed, key: "", candidates: [], reason: "no_word" };
   }
   const data = context.data;
-  const phrase = phraseFromText(context, trimmed);
+  const phrase = queryPhrase(context, trimmed);
   if (phrase === null) return { query: trimmed, key: "", candidates: [], reason: "no_word" };
   const key =
     phrase.sides[0]?.syllables.length === undefined
@@ -183,15 +257,19 @@ export function findRhymesIn(
     for (const variant of variantsOf(identity, data)) excluded.add(variant);
 
   const pool = new Map<string, IndexedWord>();
-  const exactCap = wantedSyllables === "any" ? EXACT_BUCKET_CAP : Number.POSITIVE_INFINITY;
+  const uncapped = wantedSyllables !== "any" || filter === "multi";
+  const exactCap = uncapped ? Number.POSITIVE_INFINITY : FINDER_EXACT_BUCKET_CAP;
+  const chainCap = uncapped ? Number.POSITIVE_INFINITY : FINDER_CHAIN_BUCKET_CAP;
+  const admit = (word: IndexedWord): void => {
+    if (languages.has(word.lang) && !excluded.has(word.text))
+      pool.set(`${word.lang}:${word.text}`, word);
+  };
   for (const side of phrase.sides) {
+    const echo = echoClass(side.syllables);
+    if (echo !== null) for (const word of data.index.echoes.get(echo) ?? []) admit(word);
     const chain = chainClass(side.syllables);
-    for (const word of chain === null
-      ? []
-      : (data.index.chains.get(chain) ?? []).slice(0, EXACT_BUCKET_CAP)) {
-      if (languages.has(word.lang) && !excluded.has(word.text))
-        pool.set(`${word.lang}:${word.text}`, word);
-    }
+    if (chain !== null)
+      for (const word of (data.index.chains.get(chain) ?? []).slice(0, chainCap)) admit(word);
   }
   for (const side of phrase.sides) {
     const last = side.syllables.at(-1);
@@ -208,25 +286,25 @@ export function findRhymesIn(
         const cap = exact
           ? exactCap
           : near
-            ? NEIGHBOUR_BUCKET_CAP
+            ? FINDER_NEIGHBOUR_BUCKET_CAP
             : bucketVowel === vowelClass
-              ? ASSONANCE_BUCKET_CAP
+              ? FINDER_ASSONANCE_BUCKET_CAP
               : 0;
-        for (const word of words.slice(0, cap)) {
-          if (!languages.has(word.lang) || excluded.has(word.text)) continue;
-          pool.set(`${word.lang}:${word.text}`, word);
-        }
+        for (const word of words.slice(0, cap)) admit(word);
       }
     }
   }
 
-  const scored: { candidate: Omit<RhymeCandidate, "reason">; ranked: RankedPair }[] = [];
+  interface Scored {
+    readonly candidate: Omit<RhymeCandidate, "reason">;
+    readonly ranked: RankedPair;
+    readonly echo: number;
+  }
+  const scored: Scored[] = [];
   for (const word of pool.values()) {
     if (!matchesSyllables(word.syllables.length, wantedSyllables)) continue;
-    if (data.stopwords.ru.has(word.text) || data.stopwords.en.has(word.text)) continue;
-    if (data.shorthand.has(word.text) || !/[aeiou]/u.test(word.text)) continue;
-    if (NEVER_SUGGESTED.has(word.text) || !word.spelledAsSaid) continue;
     if (phrase.sides.some((side) => isRespelling(side.syllables, word.syllables))) continue;
+    if (isTypoOf(lastWord, word.text)) continue;
     const ranked = rankSides(phrase.sides, [
       { syllables: word.syllables, lang: word.lang, identity: word.text, estimated: false },
     ]);
@@ -240,21 +318,28 @@ export function findRhymesIn(
       chain: ranked.result.chain,
       syllables: word.syllables.length,
       rank: word.rank,
-      rare: word.rank > RARE_RANK || word.rare,
+      rare: word.rare,
     };
     scored.push({
       candidate: word.dialect === undefined ? candidate : { ...candidate, dialect: word.dialect },
       ranked,
+      echo: echoOf(ranked.comparison.a, ranked.comparison.b, ranked.result.chain),
     });
   }
   const rankingScore = (candidate: Omit<RhymeCandidate, "reason">): number =>
     candidate.score - (candidate.rare ? RARE_PENALTY : 0);
   scored.sort(
-    ({ candidate: a }, { candidate: b }) =>
-      KIND_RANK[b.kind] - KIND_RANK[a.kind] ||
-      rankingScore(b) - rankingScore(a) ||
-      a.rank - b.rank ||
-      (a.text < b.text ? -1 : a.text > b.text ? 1 : 0),
+    (left, right) =>
+      KIND_RANK[right.candidate.kind] - KIND_RANK[left.candidate.kind] ||
+      right.echo - left.echo ||
+      right.candidate.chain - left.candidate.chain ||
+      rankingScore(right.candidate) - rankingScore(left.candidate) ||
+      left.candidate.rank - right.candidate.rank ||
+      (left.candidate.text < right.candidate.text
+        ? -1
+        : left.candidate.text > right.candidate.text
+          ? 1
+          : 0),
   );
   const unique: typeof scored = [];
   const seen = new Set<string>();
@@ -263,7 +348,7 @@ export function findRhymesIn(
     seen.add(entry.candidate.text);
     unique.push(entry);
   }
-  const multiSlots = Math.floor(limit / MULTI_SHARE_DIVISOR);
+  const multiSlots = Math.floor(limit / FINDER_MULTI_SHARE_DIVISOR);
   const chosen = new Set<(typeof unique)[number]>();
   for (const lang of languages) {
     const quota = Math.ceil(multiSlots / languages.size);
