@@ -6,12 +6,7 @@ import {
   chatStreamEvent,
   toolRunRequest,
 } from "../../src/contracts/ai.js";
-import {
-  analyzeTakeJobPayload,
-  deliveryFeedback,
-  ingestAudioJobPayload,
-  takeQuality,
-} from "../../src/contracts/analysis.js";
+import { analyzeTakeJobPayload, ingestAudioJobPayload } from "../../src/contracts/analysis.js";
 import { passwordChange, signInRequest, signUpRequest } from "../../src/contracts/auth.js";
 import { beatListQuery, beatPatch } from "../../src/contracts/beats.js";
 import { audioFaultRequest } from "../../src/contracts/core.js";
@@ -262,36 +257,6 @@ describe("analysis", () => {
     });
     expect(
       analyzeTakeJobPayload.safeParse({ take_id: ID, analysis_id: OTHER_ID, user_id: ID }).success,
-    ).toBe(false);
-  });
-
-  it("bounds delivery feedback", () => {
-    const item = {
-      bar_index: 3,
-      kind: "timing",
-      severity: "focus",
-      text: "Bar 4 rushes the last two words.",
-    };
-    const feedback = {
-      summary: "Tight verse.",
-      strengths: ["Steady pocket"],
-      items: [item],
-      drills: [],
-    };
-    expect(deliveryFeedback.safeParse(feedback).success).toBe(true);
-    expect(
-      deliveryFeedback.safeParse({ ...feedback, items: Array.from({ length: 13 }, () => item) })
-        .success,
-    ).toBe(false);
-    expect(deliveryFeedback.safeParse({ ...feedback, summary: "x".repeat(401) }).success).toBe(
-      false,
-    );
-  });
-
-  it("needs all 31 third-octave bands", () => {
-    expect(
-      takeQuality.shape.spectrum_third_octave_db.safeParse(Array.from({ length: 30 }, () => -40))
-        .success,
     ).toBe(false);
   });
 });

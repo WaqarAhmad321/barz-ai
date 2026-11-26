@@ -4419,8 +4419,10 @@ components:
                 properties:
                   name:
                     type: string
+                    maxLength: 128
                   revision:
                     type: string
+                    maxLength: 128
                 required:
                   - name
                   - revision
@@ -4432,6 +4434,9 @@ components:
               pattern: ^[0-9a-fA-F]{24}$
               description: JSON file with the large arrays (contours, curves), from `/files/{file_id}`.
               example: 65f1c0ffee0123456789abcd
+            duration_ms:
+              type: integer
+              minimum: 0
             created_at:
               type: string
               format: date-time
@@ -4468,10 +4473,16 @@ components:
                       - bpm
                       - score
                   maxItems: 5
+                source:
+                  type: string
+                  enum:
+                    - detected
+                    - hint
               required:
                 - bpm
                 - confidence
                 - candidates
+                - source
             grid:
               type: object
               properties:
@@ -4488,6 +4499,13 @@ components:
                 measure_count:
                   type: integer
                   minimum: 0
+                pickup_beats:
+                  type: integer
+                  minimum: 0
+                  maximum: 3
+                beat_period_ms:
+                  type: number
+                  exclusiveMinimum: 0
                 constant_tempo:
                   type: boolean
                 drift_ms:
@@ -4497,13 +4515,20 @@ components:
                   type: number
                   minimum: 0
                   maximum: 1
+                downbeat_shift:
+                  type: integer
+                  minimum: 0
+                  maximum: 3
               required:
                 - beats_ms
                 - downbeats_ms
                 - measure_count
+                - pickup_beats
+                - beat_period_ms
                 - constant_tempo
                 - drift_ms
                 - downbeat_confidence
+                - downbeat_shift
             key:
               type: object
               properties:
@@ -4514,21 +4539,46 @@ components:
                   description: 0 = C, 1 = C#/Db, … 11 = B.
                 mode:
                   $ref: "#/components/schemas/KeyMode"
+                name:
+                  type: string
+                  maxLength: 16
+                  example: Ab minor
+                camelot:
+                  type: string
+                  pattern: ^(1[0-2]|[1-9])[AB]$
                 confidence:
                   type: number
                   minimum: 0
                   maximum: 1
                 runner_up:
-                  $ref: "#/components/schemas/MusicalKey"
-                camelot:
-                  type: string
-                  pattern: ^(1[0-2]|[1-9])[AB]$
+                  type: object
+                  properties:
+                    pitch_class:
+                      type: integer
+                      minimum: 0
+                      maximum: 11
+                      description: 0 = C, 1 = C#/Db, … 11 = B.
+                    mode:
+                      $ref: "#/components/schemas/KeyMode"
+                    name:
+                      type: string
+                      maxLength: 16
+                      example: Ab minor
+                    camelot:
+                      type: string
+                      pattern: ^(1[0-2]|[1-9])[AB]$
+                  required:
+                    - pitch_class
+                    - mode
+                    - name
+                    - camelot
               required:
                 - pitch_class
                 - mode
+                - name
+                - camelot
                 - confidence
                 - runner_up
-                - camelot
             loudness:
               type: object
               properties:
@@ -4537,11 +4587,19 @@ components:
                     - number
                     - "null"
                 true_peak_dbtp:
-                  type: number
+                  type:
+                    - number
+                    - "null"
+                  description: Null when the signal is silent; never an infinity.
                 sample_peak_dbfs:
-                  type: number
+                  type:
+                    - number
+                    - "null"
+                  description: Null when the signal is silent; never an infinity.
                 lra_lu:
-                  type: number
+                  type:
+                    - number
+                    - "null"
                   minimum: 0
               required:
                 - integrated_lufs
@@ -4613,6 +4671,7 @@ components:
             - analyzer_version
             - models
             - data_file_id
+            - duration_ms
             - created_at
             - completed_at
             - tempo
@@ -4710,8 +4769,10 @@ components:
                 properties:
                   name:
                     type: string
+                    maxLength: 128
                   revision:
                     type: string
+                    maxLength: 128
                 required:
                   - name
                   - revision
@@ -4723,6 +4784,9 @@ components:
               pattern: ^[0-9a-fA-F]{24}$
               description: JSON file with the large arrays (contours, curves), from `/files/{file_id}`.
               example: 65f1c0ffee0123456789abcd
+            duration_ms:
+              type: integer
+              minimum: 0
             created_at:
               type: string
               format: date-time
@@ -4737,23 +4801,6 @@ components:
               example: 2026-11-26T10:15:00.000Z
             quality:
               $ref: "#/components/schemas/TakeQuality"
-            alignment:
-              $ref: "#/components/schemas/Alignment"
-            bars:
-              type: array
-              items:
-                $ref: "#/components/schemas/PerformedBar"
-              maxItems: 600
-            words:
-              type: array
-              items:
-                $ref: "#/components/schemas/AlignedWord"
-              maxItems: 4000
-            pauses:
-              type: array
-              items:
-                $ref: "#/components/schemas/Pause"
-              maxItems: 1000
             breaths:
               type: array
               items:
@@ -4763,35 +4810,188 @@ components:
                     type: number
                   end_ms:
                     type: number
+                  level_db:
+                    type: number
                 required:
                   - start_ms
                   - end_ms
+                  - level_db
               maxItems: 1000
-            summary:
-              $ref: "#/components/schemas/DeliverySummary"
             pitch:
               $ref: "#/components/schemas/TakePitch"
-            double_sync:
-              $ref: "#/components/schemas/DoubleSync"
             bleed:
               $ref: "#/components/schemas/BeatBleed"
+            bleed_skipped_reason:
+              type:
+                - string
+                - "null"
+              enum:
+                - no_beat
+            take_tempo:
+              $ref: "#/components/schemas/TakeTempo"
+            alignment:
+              type:
+                - object
+                - "null"
+              properties:
+                method:
+                  type: string
+                  enum:
+                    - ctc
+                    - onset_fallback
+                model:
+                  type:
+                    - object
+                    - "null"
+                  properties:
+                    name:
+                      type: string
+                      maxLength: 128
+                    revision:
+                      type: string
+                      maxLength: 128
+                    variant:
+                      type: string
+                      maxLength: 128
+                  required:
+                    - name
+                    - revision
+                    - variant
+                coverage:
+                  type: number
+                  minimum: 0
+                  maximum: 1
+                mean_confidence:
+                  type:
+                    - number
+                    - "null"
+                  minimum: 0
+                  maximum: 1
+                margin_per_frame:
+                  type:
+                    - number
+                    - "null"
+                failure_reason:
+                  type:
+                    - string
+                    - "null"
+                  enum:
+                    - low_coverage
+                    - no_lyrics
+                    - role_adlib
+                    - model_error
+                    - null
+                skipped_bar_refs:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/DraftId"
+                  maxItems: 400
+                repeated:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      bar_ref:
+                        $ref: "#/components/schemas/DraftId"
+                      occurrences:
+                        type: integer
+                        minimum: 2
+                    required:
+                      - bar_ref
+                      - occurrences
+                  maxItems: 100
+                unplaced:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      bar_ref:
+                        $ref: "#/components/schemas/DraftId"
+                      index:
+                        type: integer
+                        minimum: 0
+                    required:
+                      - bar_ref
+                      - index
+                  maxItems: 4000
+              required:
+                - method
+                - model
+                - coverage
+                - mean_confidence
+                - margin_per_frame
+                - failure_reason
+                - skipped_bar_refs
+                - repeated
+                - unplaced
+              description: Null when the take has no alignment run.
+            timing_unit:
+              type: string
+              enum:
+                - bars
+                - measures
+            grid_source:
+              type:
+                - string
+                - "null"
+              enum:
+                - beat
+                - estimated_from_take
+                - null
+            timing_skipped_reason:
+              type:
+                - string
+                - "null"
+              enum:
+                - no_beat
+            summary:
+              $ref: "#/components/schemas/DeliverySummary"
+            bars:
+              type: array
+              items:
+                $ref: "#/components/schemas/PerformedBar"
+              maxItems: 600
+            words:
+              type: array
+              items:
+                $ref: "#/components/schemas/WordTiming"
+              maxItems: 4000
+            pauses:
+              type: array
+              items:
+                $ref: "#/components/schemas/Pause"
+              maxItems: 1000
+            breath_plan:
+              $ref: "#/components/schemas/BreathPlan"
+            pronunciation:
+              $ref: "#/components/schemas/PronunciationSummary"
+            double_sync:
+              $ref: "#/components/schemas/DoubleSync"
           required:
             - id
             - analyzer_version
             - models
             - data_file_id
+            - duration_ms
             - created_at
             - completed_at
             - quality
+            - breaths
+            - pitch
+            - bleed
+            - bleed_skipped_reason
+            - take_tempo
             - alignment
+            - timing_unit
+            - grid_source
+            - timing_skipped_reason
+            - summary
             - bars
             - words
             - pauses
-            - breaths
-            - summary
-            - pitch
+            - breath_plan
+            - pronunciation
             - double_sync
-            - bleed
           description: The newest ready result, kept while a re-run is in progress.
         outdated:
           type: boolean
@@ -4810,42 +5010,13 @@ components:
     TakeQuality:
       type: object
       properties:
+        vocal_found:
+          type: boolean
         integrated_lufs:
           type:
             - number
             - "null"
         active_level_dbfs:
-          type:
-            - number
-            - "null"
-        level_drift_db:
-          type:
-            - number
-            - "null"
-          description: Change of the active level from the first to the last third.
-        sample_peak_dbfs:
-          type: number
-        true_peak_dbtp:
-          type: number
-        clipped_sample_ratio:
-          type: number
-          minimum: 0
-          maximum: 1
-        clipping_events:
-          type: array
-          items:
-            type: object
-            properties:
-              time_ms:
-                type: number
-              length_samples:
-                type: integer
-                minimum: 3
-            required:
-              - time_ms
-              - length_samples
-          maxItems: 1000
-        crest_factor_db:
           type:
             - number
             - "null"
@@ -4857,21 +5028,110 @@ components:
           type:
             - number
             - "null"
-        hum:
+        true_peak_dbtp:
           type:
-            - object
+            - number
             - "null"
+          description: Null when the signal is silent; never an infinity.
+        sample_peak_dbfs:
+          type:
+            - number
+            - "null"
+          description: Null when the signal is silent; never an infinity.
+        crest_factor_db:
+          type:
+            - number
+            - "null"
+        clipped_sample_ratio:
+          type: number
+          minimum: 0
+          maximum: 1
+        dc_offset:
+          type: number
+        f0_median_hz:
+          type:
+            - number
+            - "null"
+          minimum: 0
+        f0_p10_hz:
+          type:
+            - number
+            - "null"
+          minimum: 0
+        bandwidth_hz:
+          type: number
+          minimum: 0
+        room_decay_db_per_s:
+          type:
+            - number
+            - "null"
+        spectrum_third_octave_db:
+          type: array
+          items:
+            type: number
+          description: 31 third-octave bands, 20 Hz to 20 kHz, 0 dB at 1 kHz.
+        clipping:
+          type: object
           properties:
-            freq_hz:
+            count:
+              type: integer
+              minimum: 0
+            events:
+              type: array
+              items:
+                type: object
+                properties:
+                  time_ms:
+                    type: number
+                  duration_ms:
+                    type: number
+                    minimum: 0
+                required:
+                  - time_ms
+                  - duration_ms
+              maxItems: 1000
+            clipped_sample_ratio:
               type: number
               minimum: 0
+              maximum: 1
+            status:
+              $ref: "#/components/schemas/QualityStatus"
+            note:
+              type:
+                - string
+                - "null"
+              maxLength: 200
+          required:
+            - count
+            - events
+            - clipped_sample_ratio
+            - status
+            - note
+        hum:
+          type: object
+          properties:
+            freq_hz:
+              anyOf:
+                - type: number
+                  enum:
+                    - 50
+                - type: number
+                  enum:
+                    - 60
+                - type: "null"
             level_dbfs:
+              type:
+                - number
+                - "null"
+            prominence_db:
               type: number
+            status:
+              $ref: "#/components/schemas/QualityStatus"
           required:
             - freq_hz
             - level_dbfs
-        dc_offset:
-          type: number
+            - prominence_db
+            - status
         plosives:
           type: object
           properties:
@@ -4891,9 +5151,12 @@ components:
                   - time_ms
                   - low_band_peak_db
               maxItems: 1000
+            status:
+              $ref: "#/components/schemas/QualityStatus"
           required:
             - per_minute
             - events
+            - status
         sibilance:
           type: object
           properties:
@@ -4916,44 +5179,75 @@ components:
                 properties:
                   time_ms:
                     type: number
+                  duration_ms:
+                    type: number
+                    minimum: 0
+                  ratio_db:
+                    type: number
                 required:
                   - time_ms
+                  - duration_ms
+                  - ratio_db
               maxItems: 1000
+            status:
+              $ref: "#/components/schemas/QualityStatus"
           required:
             - ratio_p95_db
             - peak_hz
             - per_minute
             - events
-        room_decay_ms:
-          type:
-            - number
-            - "null"
-          minimum: 0
-        bandwidth_hz:
-          type: number
-          minimum: 0
-        f0_median_hz:
-          type:
-            - number
-            - "null"
-          minimum: 0
-        f0_p10_hz:
-          type:
-            - number
-            - "null"
-          minimum: 0
-        spectrum_third_octave_db:
-          type: array
-          items:
-            type: number
-          description: 31 third-octave bands, 20 Hz to 20 kHz.
-        levels:
+            - status
+        level_consistency:
+          type: object
+          properties:
+            window_ms:
+              type: integer
+              exclusiveMinimum: 0
+            hop_ms:
+              type: integer
+              exclusiveMinimum: 0
+            drift_lu:
+              type:
+                - number
+                - "null"
+            spans:
+              type: array
+              items:
+                type: object
+                properties:
+                  start_ms:
+                    type: number
+                  end_ms:
+                    type: number
+                  kind:
+                    type: string
+                    enum:
+                      - dip
+                      - jump
+                  delta_lu:
+                    type: number
+                required:
+                  - start_ms
+                  - end_ms
+                  - kind
+                  - delta_lu
+              maxItems: 1000
+            status:
+              $ref: "#/components/schemas/QualityStatus"
+          required:
+            - window_ms
+            - hop_ms
+            - drift_lu
+            - spans
+            - status
+          description: "Short-term level over 3 s windows: overall drift, dips and jumps."
+        statuses:
           type: object
           properties:
             true_peak: &a1
-              $ref: "#/components/schemas/QualityLevel"
+              $ref: "#/components/schemas/QualityStatus"
             clipping: *a1
-            peak: *a1
+            level: *a1
             noise_floor: *a1
             snr: *a1
             hum: *a1
@@ -4961,283 +5255,256 @@ components:
             plosives: *a1
             sibilance: *a1
             bandwidth: *a1
+            level_consistency: *a1
             bleed: *a1
+        metrics:
+          type: array
+          items:
+            $ref: "#/components/schemas/QualityMetric"
+          maxItems: 12
+        notes:
+          type: array
+          items:
+            type: string
+            maxLength: 200
+          maxItems: 10
       required:
+        - vocal_found
         - integrated_lufs
         - active_level_dbfs
-        - level_drift_db
-        - sample_peak_dbfs
-        - true_peak_dbtp
-        - clipped_sample_ratio
-        - clipping_events
-        - crest_factor_db
         - noise_floor_dbfs
         - snr_db
-        - hum
+        - true_peak_dbtp
+        - sample_peak_dbfs
+        - crest_factor_db
+        - clipped_sample_ratio
         - dc_offset
-        - plosives
-        - sibilance
-        - room_decay_ms
-        - bandwidth_hz
         - f0_median_hz
         - f0_p10_hz
+        - bandwidth_hz
+        - room_decay_db_per_s
         - spectrum_third_octave_db
-        - levels
-    QualityLevel:
+        - clipping
+        - hum
+        - plosives
+        - sibilance
+        - level_consistency
+        - statuses
+        - metrics
+        - notes
+      description: The audio service's signal quality, stored as-is.
+    QualityStatus:
       type: string
       enum:
         - ok
         - check
         - problem
-    Alignment:
+    QualityMetric:
       type: object
       properties:
-        method:
+        metric:
           type: string
           enum:
-            - ctc
-            - fallback
-        model:
-          type:
-            - string
-            - "null"
-        coverage:
-          type: number
-          minimum: 0
-          maximum: 1
-        mean_confidence:
+            - integrated_lufs
+            - true_peak_dbtp
+            - clipped_sample_ratio
+            - noise_floor_dbfs
+            - snr_db
+            - hum_prominence_db
+            - dc_offset
+            - plosives_per_minute
+            - sibilance_per_minute
+            - bandwidth_hz
+            - level_drift_lu
+            - bleed_level_db
+        value:
           type:
             - number
             - "null"
-          minimum: 0
-          maximum: 1
-        failure_reason:
-          type:
-            - string
-            - "null"
+        unit:
+          type: string
           enum:
-            - low_coverage
-            - no_lyrics
-            - role_adlib
-            - model_error
-            - null
-        skipped_bar_refs:
-          type: array
-          items:
-            type: string
-            maxLength: 36
-          maxItems: 400
-        repeated:
+            - LUFS
+            - dBTP
+            - ratio
+            - dBFS
+            - dB
+            - /min
+            - Hz
+            - LU
+        status:
+          $ref: "#/components/schemas/QualityStatus"
+        lower_is_better:
+          type: boolean
+      required:
+        - metric
+        - value
+        - unit
+        - status
+        - lower_is_better
+      description: One A/B-comparable number with its status.
+    TakePitch:
+      type: object
+      properties:
+        has_sung_parts:
+          type: boolean
+        sung_s:
+          type: number
+          minimum: 0
+        notes:
           type: array
           items:
             type: object
             properties:
-              bar_id:
-                type: string
-                maxLength: 36
-              occurrences:
+              start_ms:
+                type: number
+              end_ms:
+                type: number
+              midi:
                 type: integer
-                minimum: 2
+              name:
+                type: string
+                maxLength: 4
+              cents_off:
+                type: number
             required:
-              - bar_id
-              - occurrences
-          maxItems: 100
+              - start_ms
+              - end_ms
+              - midi
+              - name
+              - cents_off
+          maxItems: 2000
+        stability_cents:
+          type:
+            - number
+            - "null"
+          minimum: 0
+        range:
+          type:
+            - object
+            - "null"
+          properties:
+            low_midi:
+              type: integer
+            high_midi:
+              type: integer
+            low_name:
+              type: string
+              maxLength: 4
+            high_name:
+              type: string
+              maxLength: 4
+          required:
+            - low_midi
+            - high_midi
+            - low_name
+            - high_name
+        in_key_pct:
+          type:
+            - number
+            - "null"
+          minimum: 0
+          maximum: 100
       required:
-        - method
-        - model
-        - coverage
-        - mean_confidence
-        - failure_reason
-        - skipped_bar_refs
-        - repeated
-    PerformedBar:
-      type: object
+        - has_sung_parts
+        - sung_s
+        - notes
+        - stability_cents
+        - range
+        - in_key_pct
+    BeatBleed:
+      type:
+        - object
+        - "null"
       properties:
-        index:
-          type: integer
-          minimum: 0
-        bar_id:
-          type:
-            - string
-            - "null"
-          maxLength: 36
-          description: Null when timing is per measure (fallback).
-        measure:
-          type:
-            - integer
-            - "null"
-        occurrence:
-          type: integer
-          minimum: 1
-        start_ms:
-          type: number
-        end_ms:
-          type: number
-        subdivision:
-          type: string
-          enum:
-            - straight
-            - triplet
-        class:
-          $ref: "#/components/schemas/BarClass"
-        mean_rel_ms:
-          type:
-            - number
-            - "null"
-        spread_ms:
-          type:
-            - number
-            - "null"
-          minimum: 0
-        drift_ms_per_beat:
-          type:
-            - number
-            - "null"
-        written_syllables:
-          type:
-            - integer
-            - "null"
-          minimum: 0
-        delivered_syllables:
-          type: integer
-          minimum: 0
-        rate_per_s:
-          type: number
-          minimum: 0
-        syllable_flag:
+        detected:
           type: boolean
-        unclear_words:
-          type: integer
-          minimum: 0
-      required:
-        - index
-        - bar_id
-        - measure
-        - occurrence
-        - start_ms
-        - end_ms
-        - subdivision
-        - class
-        - mean_rel_ms
-        - spread_ms
-        - drift_ms_per_beat
-        - written_syllables
-        - delivered_syllables
-        - rate_per_s
-        - syllable_flag
-        - unclear_words
-    BarClass:
-      type: string
-      enum:
-        - in_pocket
-        - slightly_ahead
-        - slightly_behind
-        - rushed
-        - late
-        - unknown
-    AlignedWord:
-      type: object
-      properties:
-        bar_index:
-          type: integer
-          minimum: 0
-        text:
-          type: string
-        start_ms:
+        level_db:
           type:
             - number
             - "null"
-        end_ms:
+        measured_offset_ms:
           type:
             - number
             - "null"
-        timing_ms:
+        offset_difference_ms:
           type:
             - number
             - "null"
-        timing_source:
-          type:
-            - string
-            - "null"
-          enum:
-            - vowel_onset
-            - aligned
-            - null
-        deviation_ms:
-          type:
-            - number
-            - "null"
+        normalised_peak:
+          type: number
+        peak_to_median:
+          type: number
         confidence:
           type: number
           minimum: 0
           maximum: 1
+        searched_ms:
+          type: number
+          minimum: 0
         status:
+          $ref: "#/components/schemas/QualityStatus"
+      required:
+        - detected
+        - level_db
+        - measured_offset_ms
+        - offset_difference_ms
+        - normalised_peak
+        - peak_to_median
+        - confidence
+        - searched_ms
+        - status
+    TakeTempo:
+      type:
+        - object
+        - "null"
+      properties:
+        source:
           type: string
           enum:
-            - aligned
-            - low_confidence
-            - unplaced
-        flags:
+            - estimated_from_take
+        bpm:
+          type: number
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        candidates:
           type: array
           items:
-            type: string
-            enum:
-              - unclear_to_aligner
-              - muffled
-              - unplaced
-              - pronunciation
+            type: object
+            properties:
+              bpm:
+                type: number
+              score:
+                type: number
+                minimum: 0
+                maximum: 1
+            required:
+              - bpm
+              - score
+          maxItems: 5
+        beats_ms:
+          type: array
+          items:
+            type: number
+          maxItems: 2400
+        downbeats_ms:
+          type: array
+          items:
+            type: number
+          maxItems: 600
       required:
-        - bar_index
-        - text
-        - start_ms
-        - end_ms
-        - timing_ms
-        - timing_source
-        - deviation_ms
+        - source
+        - bpm
         - confidence
-        - status
-        - flags
-    Pause:
-      type: object
-      properties:
-        start_ms:
-          type: number
-        duration_ms:
-          type: number
-          minimum: 0
-        measure:
-          type:
-            - integer
-            - "null"
-        beat_position:
-          type:
-            - number
-            - "null"
-        after_bar_index:
-          type:
-            - integer
-            - "null"
-          minimum: 0
-        kind:
-          type: string
-          enum:
-            - breath
-            - silence
-      required:
-        - start_ms
-        - duration_ms
-        - measure
-        - beat_position
-        - after_bar_index
-        - kind
+        - candidates
+        - beats_ms
+        - downbeats_ms
+      description: The tempo and grid estimated from a take without a beat.
     DeliverySummary:
       type: object
       properties:
-        timing_unit:
-          type: string
-          enum:
-            - bars
-            - measures
         pocket_ms:
           type:
             - number
@@ -5262,168 +5529,344 @@ components:
             - "null"
           minimum: 0
           maximum: 100
+        tolerance_ms:
+          type:
+            - number
+            - "null"
+          minimum: 0
         delivered_rate:
           type:
             - number
             - "null"
           minimum: 0
-        tempo_estimate_bpm:
-          type:
-            - number
-            - "null"
-          description: For takes without a beat.
-        longest_run_s:
-          type:
-            - number
-            - "null"
-          minimum: 0
-        breaths_per_minute:
-          type:
-            - number
-            - "null"
-          minimum: 0
-        mid_bar_breaths:
+        confident_words:
           type: integer
           minimum: 0
-        suggested_nudge:
+        suggested_nudge_ms:
           type:
-            - object
+            - number
             - "null"
-          properties:
-            ms:
-              type: integer
-            reason:
-              type: string
-              enum:
-                - possible_latency_error
-                - beat_in_take
-          required:
-            - ms
-            - reason
-        skipped:
-          type: array
-          items:
-            type: string
-            enum:
-              - timing
-              - double_sync
-              - bleed
+        nudge_reason:
+          type:
+            - string
+            - "null"
+          enum:
+            - possible_latency_error
+            - beat_in_take
+            - null
       required:
-        - timing_unit
         - pocket_ms
         - pocket_label
         - tightness_ms
         - on_grid_pct
+        - tolerance_ms
         - delivered_rate
-        - tempo_estimate_bpm
-        - longest_run_s
-        - breaths_per_minute
-        - mid_bar_breaths
-        - suggested_nudge
-        - skipped
-    TakePitch:
+        - confident_words
+        - suggested_nudge_ms
+        - nudge_reason
+    PerformedBar:
       type: object
       properties:
-        has_sung_parts:
-          type: boolean
-        notes:
-          type: array
-          items:
-            type: object
-            properties:
-              start_ms:
-                type: number
-              end_ms:
-                type: number
-              midi:
-                type: integer
-              cents_off:
-                type: number
-            required:
-              - start_ms
-              - end_ms
-              - midi
-              - cents_off
-          maxItems: 2000
-        in_key_pct:
+        ref:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{8,36}$
+          description: The lyric bar id, or `measure-<n>` when timing is per measure.
+        occurrence:
+          type: integer
+          minimum: 1
+        measure:
           type:
-            - number
+            - integer
             - "null"
-          minimum: 0
-          maximum: 100
-        stability_cents:
-          type:
-            - number
-            - "null"
-          minimum: 0
-        range:
-          type:
-            - object
-            - "null"
-          properties:
-            low_midi:
-              type: integer
-            high_midi:
-              type: integer
-          required:
-            - low_midi
-            - high_midi
-      required:
-        - has_sung_parts
-        - notes
-        - in_key_pct
-        - stability_cents
-        - range
-    DoubleSync:
-      type:
-        - object
-        - "null"
-      properties:
-        main_take_id:
-          $ref: "#/components/schemas/ObjectId"
-        median_abs_ms:
+        start_ms:
           type: number
-          minimum: 0
-        within_30ms_pct:
+        end_ms:
           type: number
-          minimum: 0
-          maximum: 100
-        bars_over_25ms:
-          type: array
-          items:
-            type: integer
-            minimum: 0
-      required:
-        - main_take_id
-        - median_abs_ms
-        - within_30ms_pct
-        - bars_over_25ms
-    BeatBleed:
-      type:
-        - object
-        - "null"
-      properties:
-        detected:
-          type: boolean
-        level_db:
+        subdivision:
+          type:
+            - string
+            - "null"
+          enum:
+            - straight
+            - triplet
+            - null
+        grid_step_ms:
           type:
             - number
             - "null"
-        measured_offset_ms:
+          exclusiveMinimum: 0
+        mean_rel_ms:
+          type:
+            - number
+            - "null"
+        spread_ms:
+          type:
+            - number
+            - "null"
+          minimum: 0
+        drift_ms_per_beat:
+          type:
+            - number
+            - "null"
+        bar_class:
+          $ref: "#/components/schemas/BarClass"
+        confident_words:
+          type: integer
+          minimum: 0
+        written:
+          type:
+            - integer
+            - "null"
+          minimum: 0
+          description: Written syllables; null per measure.
+        delivered:
+          type: integer
+          minimum: 0
+          description: Delivered syllable nuclei.
+        rate_per_s:
+          type:
+            - number
+            - "null"
+          minimum: 0
+        syllable_flag:
+          type: boolean
+        mid_bar_breaths:
+          type: integer
+          minimum: 0
+      required:
+        - ref
+        - occurrence
+        - measure
+        - start_ms
+        - end_ms
+        - subdivision
+        - grid_step_ms
+        - mean_rel_ms
+        - spread_ms
+        - drift_ms_per_beat
+        - bar_class
+        - confident_words
+        - written
+        - delivered
+        - rate_per_s
+        - syllable_flag
+        - mid_bar_breaths
+      description: One delivery of a lyric bar, or a measure.
+    BarClass:
+      type: string
+      enum:
+        - in_pocket
+        - slightly_ahead
+        - slightly_behind
+        - rushed
+        - late
+        - unknown
+    WordTiming:
+      type: object
+      properties:
+        bar_ref:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{8,36}$
+          description: The lyric bar id, or `measure-<n>` when timing is per measure.
+        occurrence:
+          type: integer
+          minimum: 1
+        index:
+          type: integer
+          minimum: 0
+          description: The word's position in its bar.
+        timing_point_ms:
+          type: number
+        beat_time_ms:
+          type: number
+        timing_source:
+          type: string
+          enum:
+            - vowel_onset
+            - aligned
+        deviation_ms:
           type:
             - number
             - "null"
         confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        clarity_flags:
+          type: array
+          items:
+            type: string
+            enum:
+              - unclear_to_aligner
+              - muffled
+              - unplaced
+        clarity_ratio_db:
+          type:
+            - number
+            - "null"
+        pronunciation:
+          $ref: "#/components/schemas/WordPronunciation"
+      required:
+        - bar_ref
+        - occurrence
+        - index
+        - timing_point_ms
+        - beat_time_ms
+        - timing_source
+        - deviation_ms
+        - confidence
+        - clarity_flags
+        - clarity_ratio_db
+        - pronunciation
+    WordPronunciation:
+      type:
+        - object
+        - "null"
+      properties:
+        flag:
+          type: boolean
+        weakest_code:
+          type:
+            - string
+            - "null"
+          maxLength: 4
+        expected_ipa:
+          type: array
+          items:
+            type: string
+            maxLength: 8
+          maxItems: 10
+        heard_ipa:
+          type:
+            - string
+            - "null"
+          maxLength: 8
+        weakest_confidence:
           type:
             - number
             - "null"
           minimum: 0
           maximum: 1
+        muffled:
+          type: boolean
       required:
-        - detected
-        - level_db
-        - measured_offset_ms
-        - confidence
+        - flag
+        - weakest_code
+        - expected_ipa
+        - heard_ipa
+        - weakest_confidence
+        - muffled
+    Pause:
+      type: object
+      properties:
+        start_ms:
+          type: number
+        duration_ms:
+          type: number
+          minimum: 0
+        measure:
+          type:
+            - integer
+            - "null"
+        beat_position:
+          type:
+            - number
+            - "null"
+        after_ref:
+          type:
+            - string
+            - "null"
+          pattern: ^[A-Za-z0-9_-]{8,36}$
+          description: The lyric bar id, or `measure-<n>` when timing is per measure.
+        kind:
+          type: string
+          enum:
+            - breath
+            - silence
+      required:
+        - start_ms
+        - duration_ms
+        - measure
+        - beat_position
+        - after_ref
+        - kind
+    BreathPlan:
+      type: object
+      properties:
+        breaths_per_minute:
+          type: number
+          minimum: 0
+        longest_run_s:
+          type: number
+          minimum: 0
+        longest_run_flagged:
+          type: boolean
+        mid_bar_breaths:
+          type: integer
+          minimum: 0
+      required:
+        - breaths_per_minute
+        - longest_run_s
+        - longest_run_flagged
+        - mid_bar_breaths
+    PronunciationSummary:
+      type: object
+      properties:
+        available:
+          type: boolean
+        reason:
+          type:
+            - string
+            - "null"
+          enum:
+            - alignment_not_confident
+            - too_few_words
+            - no_alignment
+            - null
+        flagged_words:
+          type: integer
+          minimum: 0
+      required:
+        - available
+        - reason
+        - flagged_words
+    DoubleSync:
+      type:
+        - object
+        - "null"
+      properties:
+        available:
+          type: boolean
+        reason:
+          type:
+            - string
+            - "null"
+          enum:
+            - no_best_main
+            - no_shared_words
+            - null
+        median_abs_ms:
+          type:
+            - number
+            - "null"
+          minimum: 0
+        within_30ms_pct:
+          type:
+            - number
+            - "null"
+          minimum: 0
+          maximum: 100
+        loose_bar_refs:
+          type: array
+          items:
+            $ref: "#/components/schemas/DraftId"
+          maxItems: 600
+      required:
+        - available
+        - reason
+        - median_abs_ms
+        - within_30ms_pct
+        - loose_bar_refs
     TakeAnalysisRequest:
       type: object
       properties:
@@ -5466,7 +5909,7 @@ components:
                   - object
                   - "null"
                 properties:
-                  class:
+                  bar_class:
                     $ref: "#/components/schemas/BarClass"
                   mean_rel_ms:
                     type:
@@ -5477,24 +5920,24 @@ components:
                       - number
                       - "null"
                     minimum: 0
-                  delivered_syllables:
+                  delivered:
                     type: integer
                     minimum: 0
                   unclear_words:
                     type: integer
                     minimum: 0
                 required:
-                  - class
+                  - bar_class
                   - mean_rel_ms
                   - spread_ms
-                  - delivered_syllables
+                  - delivered
                   - unclear_words
               b:
                 type:
                   - object
                   - "null"
                 properties:
-                  class:
+                  bar_class:
                     $ref: "#/components/schemas/BarClass"
                   mean_rel_ms:
                     type:
@@ -5505,17 +5948,17 @@ components:
                       - number
                       - "null"
                     minimum: 0
-                  delivered_syllables:
+                  delivered:
                     type: integer
                     minimum: 0
                   unclear_words:
                     type: integer
                     minimum: 0
                 required:
-                  - class
+                  - bar_class
                   - mean_rel_ms
                   - spread_ms
-                  - delivered_syllables
+                  - delivered
                   - unclear_words
               tighter:
                 type: string
@@ -5637,9 +6080,13 @@ components:
     DeliveryFeedbackItem:
       type: object
       properties:
-        bar_index:
+        bar_ref:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{8,36}$
+          description: The lyric bar id, or `measure-<n>` when timing is per measure.
+        occurrence:
           type: integer
-          minimum: 0
+          minimum: 1
         kind:
           type: string
           enum:
@@ -5658,10 +6105,12 @@ components:
           minLength: 1
           maxLength: 240
       required:
-        - bar_index
+        - bar_ref
+        - occurrence
         - kind
         - severity
         - text
+      description: Points at one performed bar by `ref` and `occurrence`.
     FeedbackFailure:
       type:
         - object

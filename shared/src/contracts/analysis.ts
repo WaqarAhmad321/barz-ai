@@ -2,10 +2,11 @@ import type { RouteConfig } from "@asteasolutions/zod-to-openapi";
 import { z } from "zod";
 import { objectId, timestamp } from "./common.js";
 import { jobAccepted, jobRef } from "./core.js";
-import { beatParams } from "./beats.js";
+import { beatParams, DOWNBEAT_SHIFT_MAX } from "./beats.js";
 import { endpoint, ok } from "./http.js";
 import { musicalKey } from "./music.js";
 import { takeParams } from "./recordings.js";
+import { DRAFT_BARS_MAX, draftId } from "./songs.js";
 
 export const ANALYSIS_RUN_STATUSES = ["queued", "running", "ready", "failed", "cancelled"] as const;
 export const analysisRunStatus = z.enum(ANALYSIS_RUN_STATUSES).meta({ id: "AnalysisRunStatus" });
@@ -30,13 +31,14 @@ export const staleReason = z.enum(STALE_REASONS).meta({ id: "StaleReason" });
 
 export const RERUN_STAGES = ["all", "delivery"] as const;
 
-export const QUALITY_LEVELS = ["ok", "check", "problem"] as const;
-export const qualityLevel = z.enum(QUALITY_LEVELS).meta({ id: "QualityLevel" });
+export const QUALITY_STATUSES = ["ok", "check", "problem"] as const;
+export const qualityStatus = z.enum(QUALITY_STATUSES).meta({ id: "QualityStatus" });
+export type QualityStatus = z.infer<typeof qualityStatus>;
 
-export const QUALITY_METRICS = [
+export const QUALITY_CHECKS = [
   "true_peak",
   "clipping",
-  "peak",
+  "level",
   "noise_floor",
   "snr",
   "hum",
@@ -44,7 +46,33 @@ export const QUALITY_METRICS = [
   "plosives",
   "sibilance",
   "bandwidth",
+  "level_consistency",
   "bleed",
+] as const;
+
+export const QUALITY_METRICS = [
+  "integrated_lufs",
+  "true_peak_dbtp",
+  "clipped_sample_ratio",
+  "noise_floor_dbfs",
+  "snr_db",
+  "hum_prominence_db",
+  "dc_offset",
+  "plosives_per_minute",
+  "sibilance_per_minute",
+  "bandwidth_hz",
+  "level_drift_lu",
+  "bleed_level_db",
+] as const;
+export const QUALITY_METRIC_UNITS = [
+  "LUFS",
+  "dBTP",
+  "ratio",
+  "dBFS",
+  "dB",
+  "/min",
+  "Hz",
+  "LU",
 ] as const;
 
 export const BAR_CLASSES = [
@@ -57,8 +85,8 @@ export const BAR_CLASSES = [
 ] as const;
 export const barClass = z.enum(BAR_CLASSES).meta({ id: "BarClass" });
 
-export const WORD_STATUSES = ["aligned", "low_confidence", "unplaced"] as const;
-export const WORD_FLAGS = ["unclear_to_aligner", "muffled", "unplaced", "pronunciation"] as const;
+export const ALIGNMENT_METHODS = ["ctc", "onset_fallback"] as const;
+export const CLARITY_FLAGS = ["unclear_to_aligner", "muffled", "unplaced"] as const;
 export const ALIGNMENT_FAILURE_REASONS = [
   "low_coverage",
   "no_lyrics",
@@ -67,8 +95,16 @@ export const ALIGNMENT_FAILURE_REASONS = [
 ] as const;
 export const POCKET_LABELS = ["on_the_beat", "laid_back", "pushing"] as const;
 export const NUDGE_REASONS = ["possible_latency_error", "beat_in_take"] as const;
+export const GRID_SOURCES = ["beat", "estimated_from_take"] as const;
+export const PRONUNCIATION_SKIP_REASONS = [
+  "alignment_not_confident",
+  "too_few_words",
+  "no_alignment",
+] as const;
+export const DOUBLE_SYNC_SKIP_REASONS = ["no_best_main", "no_shared_words"] as const;
 export const SECTION_HINTS = ["intro", "outro", "possible_hook"] as const;
 export const ENERGY_LEVELS = ["low", "mid", "high"] as const;
+export const TEMPO_SOURCES = ["detected", "hint"] as const;
 export const COMPARISON_BASES = ["bars", "measures", "summary"] as const;
 
 export const FEEDBACK_STATUSES = ["none", "queued", "running", "ready", "failed"] as const;
@@ -92,29 +128,48 @@ const TEMPO_CANDIDATES_MAX = 5;
 const GRID_BEATS_MAX = 2400;
 const GRID_DOWNBEATS_MAX = 600;
 const MEASURES_MAX = 600;
+const PICKUP_BEATS_MAX = 3;
 const BEAT_SECTIONS_MAX = 40;
+const KEY_NAME_MAX = 16;
 const SPECTRUM_BANDS = 31;
 const EVENTS_MAX = 1000;
+const QUALITY_NOTES_MAX = 10;
+const QUALITY_NOTE_MAX = 200;
 const MODELS_MAX = 5;
-const SKIPPED_BARS_MAX = 400;
+const MODEL_FIELD_MAX = 128;
 const REPEATED_BARS_MAX = 100;
 const PERFORMED_BARS_MAX = 600;
 const WORDS_MAX = 4000;
 const PAUSES_MAX = 1000;
 const NOTES_MAX = 2000;
+const NOTE_NAME_MAX = 4;
+const PHONE_CODE_MAX = 4;
+const IPA_MAX = 8;
+const IPA_OPTIONS_MAX = 10;
 const GUIDANCE_MAX = 20;
 export const FEEDBACK_SUMMARY_MAX = 400;
 export const FEEDBACK_STRENGTHS_MAX = 3;
 export const FEEDBACK_ITEMS_MAX = 12;
 export const FEEDBACK_ITEM_TEXT_MAX = 240;
 export const FEEDBACK_DRILLS_MAX = 3;
-const DRAFT_REF_MAX = 36;
 const SEMVER = /^\d+\.\d+\.\d+$/;
+const CAMELOT = /^(1[0-2]|[1-9])[AB]$/;
 
 const ms = z.number();
+const nonNegative = z.number().min(0);
 const ratio = z.number().min(0).max(1);
 const percent = z.number().min(0).max(100);
-const timeEvent = z.object({ time_ms: ms });
+const count = z.number().int().min(0);
+const span = { start_ms: ms, end_ms: ms };
+
+const peakLevel = z
+  .number()
+  .nullable()
+  .meta({ description: "Null when the signal is silent; never an infinity." });
+
+const barRef = draftId.meta({
+  description: "The lyric bar id, or `measure-<n>` when timing is per measure.",
+});
 
 export const analyzerVersion = z
   .string()
@@ -124,13 +179,28 @@ export const analyzerVersion = z
 const analysisMeta = {
   id: objectId,
   analyzer_version: analyzerVersion,
-  models: z.array(z.object({ name: z.string(), revision: z.string() })).max(MODELS_MAX),
+  models: z
+    .array(
+      z.object({
+        name: z.string().max(MODEL_FIELD_MAX),
+        revision: z.string().max(MODEL_FIELD_MAX),
+      }),
+    )
+    .max(MODELS_MAX),
   data_file_id: objectId.nullable().meta({
     description: "JSON file with the large arrays (contours, curves), from `/files/{file_id}`.",
   }),
+  duration_ms: count,
   created_at: timestamp,
   completed_at: timestamp.nullable(),
 };
+
+const tempoCandidate = z.object({ bpm: z.number(), score: ratio });
+
+const keyRef = musicalKey.extend({
+  name: z.string().max(KEY_NAME_MAX).meta({ example: "Ab minor" }),
+  camelot: z.string().regex(CAMELOT),
+});
 
 export const beatAnalysis = z
   .object({
@@ -138,26 +208,26 @@ export const beatAnalysis = z
     tempo: z.object({
       bpm: z.number(),
       confidence: ratio,
-      candidates: z.array(z.object({ bpm: z.number(), score: ratio })).max(TEMPO_CANDIDATES_MAX),
+      candidates: z.array(tempoCandidate).max(TEMPO_CANDIDATES_MAX),
+      source: z.enum(TEMPO_SOURCES),
     }),
     grid: z.object({
       beats_ms: z.array(ms).max(GRID_BEATS_MAX),
       downbeats_ms: z.array(ms).max(GRID_DOWNBEATS_MAX),
-      measure_count: z.number().int().min(0),
+      measure_count: count,
+      pickup_beats: z.number().int().min(0).max(PICKUP_BEATS_MAX),
+      beat_period_ms: z.number().positive(),
       constant_tempo: z.boolean(),
-      drift_ms: z.number().min(0),
+      drift_ms: nonNegative,
       downbeat_confidence: ratio,
+      downbeat_shift: z.number().int().min(0).max(DOWNBEAT_SHIFT_MAX),
     }),
-    key: musicalKey.extend({
-      confidence: ratio,
-      runner_up: musicalKey,
-      camelot: z.string().regex(/^(1[0-2]|[1-9])[AB]$/),
-    }),
+    key: keyRef.extend({ confidence: ratio, runner_up: keyRef }),
     loudness: z.object({
       integrated_lufs: z.number().nullable(),
-      true_peak_dbtp: z.number(),
-      sample_peak_dbfs: z.number(),
-      lra_lu: z.number().min(0),
+      true_peak_dbtp: peakLevel,
+      sample_peak_dbfs: peakLevel,
+      lra_lu: nonNegative.nullable(),
     }),
     energy: z.object({ per_measure: z.array(ratio).max(MEASURES_MAX), mean: ratio }),
     vocal_band_density: z.array(ratio).max(MEASURES_MAX),
@@ -176,147 +246,242 @@ export const beatAnalysis = z
   .meta({ id: "BeatAnalysis" });
 export type BeatAnalysis = z.infer<typeof beatAnalysis>;
 
+const timedEvent = { time_ms: ms, duration_ms: nonNegative };
+
+export const qualityMetric = z
+  .object({
+    metric: z.enum(QUALITY_METRICS),
+    value: z.number().nullable(),
+    unit: z.enum(QUALITY_METRIC_UNITS),
+    status: qualityStatus,
+    lower_is_better: z.boolean(),
+  })
+  .meta({ id: "QualityMetric", description: "One A/B-comparable number with its status." });
+
 export const takeQuality = z
   .object({
+    vocal_found: z.boolean(),
     integrated_lufs: z.number().nullable(),
     active_level_dbfs: z.number().nullable(),
-    level_drift_db: z
-      .number()
-      .nullable()
-      .meta({ description: "Change of the active level from the first to the last third." }),
-    sample_peak_dbfs: z.number(),
-    true_peak_dbtp: z.number(),
-    clipped_sample_ratio: ratio,
-    clipping_events: z
-      .array(timeEvent.extend({ length_samples: z.number().int().min(3) }))
-      .max(EVENTS_MAX),
-    crest_factor_db: z.number().nullable(),
     noise_floor_dbfs: z.number().nullable(),
     snr_db: z.number().nullable(),
-    hum: z.object({ freq_hz: z.number().min(0), level_dbfs: z.number() }).nullable(),
+    true_peak_dbtp: peakLevel,
+    sample_peak_dbfs: peakLevel,
+    crest_factor_db: z.number().nullable(),
+    clipped_sample_ratio: ratio,
     dc_offset: z.number(),
-    plosives: z.object({
-      per_minute: z.number().min(0),
-      events: z.array(timeEvent.extend({ low_band_peak_db: z.number() })).max(EVENTS_MAX),
-    }),
-    sibilance: z.object({
-      ratio_p95_db: z.number().nullable(),
-      peak_hz: z.number().min(0).nullable(),
-      per_minute: z.number().min(0),
-      events: z.array(timeEvent).max(EVENTS_MAX),
-    }),
-    room_decay_ms: z.number().min(0).nullable(),
-    bandwidth_hz: z.number().min(0),
-    f0_median_hz: z.number().min(0).nullable(),
-    f0_p10_hz: z.number().min(0).nullable(),
+    f0_median_hz: nonNegative.nullable(),
+    f0_p10_hz: nonNegative.nullable(),
+    bandwidth_hz: nonNegative,
+    room_decay_db_per_s: z.number().nullable(),
     spectrum_third_octave_db: z
       .array(z.number())
       .length(SPECTRUM_BANDS)
-      .meta({ description: "31 third-octave bands, 20 Hz to 20 kHz." }),
-    levels: z.partialRecord(z.enum(QUALITY_METRICS), qualityLevel),
+      .meta({ description: "31 third-octave bands, 20 Hz to 20 kHz, 0 dB at 1 kHz." }),
+    clipping: z.object({
+      count,
+      events: z.array(z.object(timedEvent)).max(EVENTS_MAX),
+      clipped_sample_ratio: ratio,
+      status: qualityStatus,
+      note: z.string().max(QUALITY_NOTE_MAX).nullable(),
+    }),
+    hum: z.object({
+      freq_hz: z.union([z.literal(50), z.literal(60)]).nullable(),
+      level_dbfs: z.number().nullable(),
+      prominence_db: z.number(),
+      status: qualityStatus,
+    }),
+    plosives: z.object({
+      per_minute: nonNegative,
+      events: z.array(z.object({ time_ms: ms, low_band_peak_db: z.number() })).max(EVENTS_MAX),
+      status: qualityStatus,
+    }),
+    sibilance: z.object({
+      ratio_p95_db: z.number().nullable(),
+      peak_hz: nonNegative.nullable(),
+      per_minute: nonNegative,
+      events: z.array(z.object({ ...timedEvent, ratio_db: z.number() })).max(EVENTS_MAX),
+      status: qualityStatus,
+    }),
+    level_consistency: z
+      .object({
+        window_ms: z.number().int().positive(),
+        hop_ms: z.number().int().positive(),
+        drift_lu: z.number().nullable(),
+        spans: z
+          .array(z.object({ ...span, kind: z.enum(["dip", "jump"]), delta_lu: z.number() }))
+          .max(EVENTS_MAX),
+        status: qualityStatus,
+      })
+      .meta({ description: "Short-term level over 3 s windows: overall drift, dips and jumps." }),
+    statuses: z.partialRecord(z.enum(QUALITY_CHECKS), qualityStatus),
+    metrics: z.array(qualityMetric).max(QUALITY_METRICS.length),
+    notes: z.array(z.string().max(QUALITY_NOTE_MAX)).max(QUALITY_NOTES_MAX),
   })
-  .meta({ id: "TakeQuality" });
+  .meta({ id: "TakeQuality", description: "The audio service's signal quality, stored as-is." });
+export type TakeQuality = z.infer<typeof takeQuality>;
 
-const draftRef = z.string().max(DRAFT_REF_MAX);
+export const takeTempo = z
+  .object({
+    source: z.literal("estimated_from_take"),
+    bpm: z.number(),
+    confidence: ratio,
+    candidates: z.array(tempoCandidate).max(TEMPO_CANDIDATES_MAX),
+    beats_ms: z.array(ms).max(GRID_BEATS_MAX),
+    downbeats_ms: z.array(ms).max(GRID_DOWNBEATS_MAX),
+  })
+  .meta({
+    id: "TakeTempo",
+    description: "The tempo and grid estimated from a take without a beat.",
+  });
 
 export const alignment = z
   .object({
-    method: z.enum(["ctc", "fallback"]),
-    model: z.string().nullable(),
+    method: z.enum(ALIGNMENT_METHODS),
+    model: z
+      .object({
+        name: z.string().max(MODEL_FIELD_MAX),
+        revision: z.string().max(MODEL_FIELD_MAX),
+        variant: z.string().max(MODEL_FIELD_MAX),
+      })
+      .nullable(),
     coverage: ratio,
     mean_confidence: ratio.nullable(),
+    margin_per_frame: z.number().nullable(),
     failure_reason: z.enum(ALIGNMENT_FAILURE_REASONS).nullable(),
-    skipped_bar_refs: z.array(draftRef).max(SKIPPED_BARS_MAX),
+    skipped_bar_refs: z.array(draftId).max(DRAFT_BARS_MAX),
     repeated: z
-      .array(z.object({ bar_id: draftRef, occurrences: z.number().int().min(2) }))
+      .array(z.object({ bar_ref: draftId, occurrences: z.number().int().min(2) }))
       .max(REPEATED_BARS_MAX),
+    unplaced: z.array(z.object({ bar_ref: draftId, index: count })).max(WORDS_MAX),
   })
   .meta({ id: "Alignment" });
 
 export const performedBar = z
   .object({
-    index: z.number().int().min(0),
-    bar_id: draftRef
-      .nullable()
-      .meta({ description: "Null when timing is per measure (fallback)." }),
-    measure: z.number().int().nullable(),
+    ref: barRef,
     occurrence: z.number().int().min(1),
+    measure: z.number().int().nullable(),
     start_ms: ms,
     end_ms: ms,
-    subdivision: z.enum(["straight", "triplet"]),
-    class: barClass,
+    subdivision: z.enum(["straight", "triplet"]).nullable(),
+    grid_step_ms: z.number().positive().nullable(),
     mean_rel_ms: z.number().nullable(),
-    spread_ms: z.number().min(0).nullable(),
+    spread_ms: nonNegative.nullable(),
     drift_ms_per_beat: z.number().nullable(),
-    written_syllables: z.number().int().min(0).nullable(),
-    delivered_syllables: z.number().int().min(0),
-    rate_per_s: z.number().min(0),
+    bar_class: barClass,
+    confident_words: count,
+    written: count.nullable().meta({ description: "Written syllables; null per measure." }),
+    delivered: count.meta({ description: "Delivered syllable nuclei." }),
+    rate_per_s: nonNegative.nullable(),
     syllable_flag: z.boolean(),
-    unclear_words: z.number().int().min(0),
+    mid_bar_breaths: count,
   })
-  .meta({ id: "PerformedBar" });
+  .meta({ id: "PerformedBar", description: "One delivery of a lyric bar, or a measure." });
 
-export const alignedWord = z
+export const wordPronunciation = z
   .object({
-    bar_index: z.number().int().min(0),
-    text: z.string(),
-    start_ms: ms.nullable(),
-    end_ms: ms.nullable(),
-    timing_ms: ms.nullable(),
-    timing_source: z.enum(["vowel_onset", "aligned"]).nullable(),
+    flag: z.boolean(),
+    weakest_code: z.string().max(PHONE_CODE_MAX).nullable(),
+    expected_ipa: z.array(z.string().max(IPA_MAX)).max(IPA_OPTIONS_MAX),
+    heard_ipa: z.string().max(IPA_MAX).nullable(),
+    weakest_confidence: ratio.nullable(),
+    muffled: z.boolean(),
+  })
+  .meta({ id: "WordPronunciation" });
+
+export const wordTiming = z
+  .object({
+    bar_ref: barRef,
+    occurrence: z.number().int().min(1),
+    index: count.meta({ description: "The word's position in its bar." }),
+    timing_point_ms: ms,
+    beat_time_ms: ms,
+    timing_source: z.enum(["vowel_onset", "aligned"]),
     deviation_ms: z.number().nullable(),
     confidence: ratio,
-    status: z.enum(WORD_STATUSES),
-    flags: z.array(z.enum(WORD_FLAGS)),
+    clarity_flags: z.array(z.enum(CLARITY_FLAGS)),
+    clarity_ratio_db: z.number().nullable(),
+    pronunciation: wordPronunciation.nullable(),
   })
-  .meta({ id: "AlignedWord" });
+  .meta({ id: "WordTiming" });
 
 export const pause = z
   .object({
     start_ms: ms,
-    duration_ms: z.number().min(0),
+    duration_ms: nonNegative,
     measure: z.number().int().nullable(),
     beat_position: z.number().nullable(),
-    after_bar_index: z.number().int().min(0).nullable(),
+    after_ref: barRef.nullable(),
     kind: z.enum(["breath", "silence"]),
   })
   .meta({ id: "Pause" });
 
 export const deliverySummary = z
   .object({
-    timing_unit: z.enum(["bars", "measures"]),
     pocket_ms: z.number().nullable(),
     pocket_label: z.enum(POCKET_LABELS).nullable(),
-    tightness_ms: z.number().min(0).nullable(),
+    tightness_ms: nonNegative.nullable(),
     on_grid_pct: percent.nullable(),
-    delivered_rate: z.number().min(0).nullable(),
-    tempo_estimate_bpm: z.number().nullable().meta({ description: "For takes without a beat." }),
-    longest_run_s: z.number().min(0).nullable(),
-    breaths_per_minute: z.number().min(0).nullable(),
-    mid_bar_breaths: z.number().int().min(0),
-    suggested_nudge: z.object({ ms: z.number().int(), reason: z.enum(NUDGE_REASONS) }).nullable(),
-    skipped: z.array(z.enum(["timing", "double_sync", "bleed"])),
+    tolerance_ms: nonNegative.nullable(),
+    delivered_rate: nonNegative.nullable(),
+    confident_words: count,
+    suggested_nudge_ms: z.number().nullable(),
+    nudge_reason: z.enum(NUDGE_REASONS).nullable(),
   })
   .meta({ id: "DeliverySummary" });
+
+export const breathPlan = z
+  .object({
+    breaths_per_minute: nonNegative,
+    longest_run_s: nonNegative,
+    longest_run_flagged: z.boolean(),
+    mid_bar_breaths: count,
+  })
+  .meta({ id: "BreathPlan" });
+
+export const pronunciationSummary = z
+  .object({
+    available: z.boolean(),
+    reason: z.enum(PRONUNCIATION_SKIP_REASONS).nullable(),
+    flagged_words: count,
+  })
+  .meta({ id: "PronunciationSummary" });
 
 export const takePitch = z
   .object({
     has_sung_parts: z.boolean(),
+    sung_s: nonNegative,
     notes: z
-      .array(z.object({ start_ms: ms, end_ms: ms, midi: z.number().int(), cents_off: z.number() }))
+      .array(
+        z.object({
+          ...span,
+          midi: z.number().int(),
+          name: z.string().max(NOTE_NAME_MAX),
+          cents_off: z.number(),
+        }),
+      )
       .max(NOTES_MAX),
+    stability_cents: nonNegative.nullable(),
+    range: z
+      .object({
+        low_midi: z.number().int(),
+        high_midi: z.number().int(),
+        low_name: z.string().max(NOTE_NAME_MAX),
+        high_name: z.string().max(NOTE_NAME_MAX),
+      })
+      .nullable(),
     in_key_pct: percent.nullable(),
-    stability_cents: z.number().min(0).nullable(),
-    range: z.object({ low_midi: z.number().int(), high_midi: z.number().int() }).nullable(),
   })
   .meta({ id: "TakePitch" });
 
 export const doubleSync = z
   .object({
-    main_take_id: objectId,
-    median_abs_ms: z.number().min(0),
-    within_30ms_pct: percent,
-    bars_over_25ms: z.array(z.number().int().min(0)),
+    available: z.boolean(),
+    reason: z.enum(DOUBLE_SYNC_SKIP_REASONS).nullable(),
+    median_abs_ms: nonNegative.nullable(),
+    within_30ms_pct: percent.nullable(),
+    loose_bar_refs: z.array(draftId).max(PERFORMED_BARS_MAX),
   })
   .meta({ id: "DoubleSync" });
 
@@ -325,7 +490,12 @@ export const beatBleed = z
     detected: z.boolean(),
     level_db: z.number().nullable(),
     measured_offset_ms: z.number().nullable(),
-    confidence: ratio.nullable(),
+    offset_difference_ms: z.number().nullable(),
+    normalised_peak: z.number(),
+    peak_to_median: z.number(),
+    confidence: ratio,
+    searched_ms: nonNegative,
+    status: qualityStatus,
   })
   .meta({ id: "BeatBleed" });
 
@@ -333,17 +503,30 @@ export const takeAnalysis = z
   .object({
     ...analysisMeta,
     quality: takeQuality,
-    alignment,
-    bars: z.array(performedBar).max(PERFORMED_BARS_MAX),
-    words: z.array(alignedWord).max(WORDS_MAX),
-    pauses: z.array(pause).max(PAUSES_MAX),
-    breaths: z.array(z.object({ start_ms: ms, end_ms: ms })).max(EVENTS_MAX),
-    summary: deliverySummary,
+    breaths: z.array(z.object({ ...span, level_db: z.number() })).max(EVENTS_MAX),
     pitch: takePitch,
-    double_sync: doubleSync.nullable(),
     bleed: beatBleed.nullable(),
+    bleed_skipped_reason: z.literal("no_beat").nullable(),
+    take_tempo: takeTempo.nullable(),
+    alignment: alignment
+      .nullable()
+      .meta({ description: "Null when the take has no alignment run." }),
+    timing_unit: z.enum(["bars", "measures"]),
+    grid_source: z.enum(GRID_SOURCES).nullable(),
+    timing_skipped_reason: z.literal("no_beat").nullable(),
+    summary: deliverySummary,
+    bars: z.array(performedBar).max(PERFORMED_BARS_MAX),
+    words: z.array(wordTiming).max(WORDS_MAX),
+    pauses: z.array(pause).max(PAUSES_MAX),
+    breath_plan: breathPlan,
+    pronunciation: pronunciationSummary,
+    double_sync: doubleSync.nullable(),
   })
-  .meta({ id: "TakeAnalysis" });
+  .meta({
+    id: "TakeAnalysis",
+    description:
+      "The audio service's signal, alignment and delivery results under their own names.",
+  });
 export type TakeAnalysis = z.infer<typeof takeAnalysis>;
 
 const analysisProgress = z
@@ -377,16 +560,16 @@ export const takeAnalysisRequest = z
   });
 export type TakeAnalysisRequest = z.infer<typeof takeAnalysisRequest>;
 
-export const comparisonQuery = z.object({
+export const comparisonQuery = z.strictObject({
   with: objectId.meta({ description: "The other take of the same song." }),
 });
 
 const unitDelivery = z.object({
-  class: barClass,
+  bar_class: barClass,
   mean_rel_ms: z.number().nullable(),
-  spread_ms: z.number().min(0).nullable(),
-  delivered_syllables: z.number().int().min(0),
-  unclear_words: z.number().int().min(0),
+  spread_ms: nonNegative.nullable(),
+  delivered: count,
+  unclear_words: count,
 });
 
 export const takeComparison = z
@@ -400,7 +583,7 @@ export const takeComparison = z
     units: z
       .array(
         z.object({
-          index: z.number().int().min(0),
+          index: count,
           label: z.string(),
           a: unitDelivery.nullable(),
           b: unitDelivery.nullable(),
@@ -416,12 +599,16 @@ export type TakeComparison = z.infer<typeof takeComparison>;
 
 export const deliveryFeedbackItem = z
   .object({
-    bar_index: z.number().int().min(0),
+    bar_ref: barRef,
+    occurrence: z.number().int().min(1),
     kind: z.enum(FEEDBACK_ITEM_KINDS),
     severity: z.enum(FEEDBACK_SEVERITIES),
     text: z.string().min(1).max(FEEDBACK_ITEM_TEXT_MAX),
   })
-  .meta({ id: "DeliveryFeedbackItem" });
+  .meta({
+    id: "DeliveryFeedbackItem",
+    description: "Points at one performed bar by `ref` and `occurrence`.",
+  });
 
 export const deliveryFeedback = z
   .object({

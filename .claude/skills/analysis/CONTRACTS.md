@@ -145,33 +145,6 @@ Queues `delivery_feedback` once per analysis. 10 an hour plus the daily AI budge
 
 ## Schemas
 
-### AlignedWord
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| `bar_index` | integer | yes | min 0 |
-| `text` | string | yes |  |
-| `start_ms` | number \| null | yes |  |
-| `end_ms` | number \| null | yes |  |
-| `timing_ms` | number \| null | yes |  |
-| `timing_source` | `"vowel_onset"` \| `"aligned"` \| `null` | yes |  |
-| `deviation_ms` | number \| null | yes |  |
-| `confidence` | number | yes | min 0; max 1 |
-| `status` | `"aligned"` \| `"low_confidence"` \| `"unplaced"` | yes |  |
-| `flags` | `"unclear_to_aligner"` \| `"muffled"` \| `"unplaced"` \| `"pronunciation"`[] | yes |  |
-
-### Alignment
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| `method` | `"ctc"` \| `"fallback"` | yes |  |
-| `model` | string \| null | yes |  |
-| `coverage` | number | yes | min 0; max 1 |
-| `mean_confidence` | number \| null | yes | min 0; max 1 |
-| `failure_reason` | `"low_coverage"` \| `"no_lyrics"` \| `"role_adlib"` \| `"model_error"` \| `null` | yes |  |
-| `skipped_bar_refs` | string[] | yes |  |
-| `repeated` | object[] | yes |  |
-
 ### AnalysisProgress
 
 | Field | Type | Required | Notes |
@@ -209,7 +182,21 @@ Queues `delivery_feedback` once per analysis. 10 an hour plus the daily AI budge
 | `detected` | boolean | yes |  |
 | `level_db` | number \| null | yes |  |
 | `measured_offset_ms` | number \| null | yes |  |
-| `confidence` | number \| null | yes | min 0; max 1 |
+| `offset_difference_ms` | number \| null | yes |  |
+| `normalised_peak` | number | yes |  |
+| `peak_to_median` | number | yes |  |
+| `confidence` | number | yes | min 0; max 1 |
+| `searched_ms` | number | yes | min 0 |
+| `status` | `QualityStatus` | yes |  |
+
+### BreathPlan
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `breaths_per_minute` | number | yes | min 0 |
+| `longest_run_s` | number | yes | min 0 |
+| `longest_run_flagged` | boolean | yes |  |
+| `mid_bar_breaths` | integer | yes | min 0 |
 
 ### DeliveryFeedback
 
@@ -224,9 +211,12 @@ Plain guidance; no scores or verdicts.
 
 ### DeliveryFeedbackItem
 
+Points at one performed bar by `ref` and `occurrence`.
+
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `bar_index` | integer | yes | min 0 |
+| `bar_ref` | string | yes | The lyric bar id, or `measure-<n>` when timing is per measure.; pattern `^[A-Za-z0-9_-]{8,36}$` |
+| `occurrence` | integer | yes | min 1 |
 | `kind` | `"timing"` \| `"breath"` \| `"clarity"` \| `"energy"` \| `"pronunciation"` | yes |  |
 | `severity` | `"tip"` \| `"focus"` | yes |  |
 | `text` | string | yes | min length 1; max length 240 |
@@ -235,27 +225,31 @@ Plain guidance; no scores or verdicts.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `timing_unit` | `"bars"` \| `"measures"` | yes |  |
 | `pocket_ms` | number \| null | yes |  |
 | `pocket_label` | `"on_the_beat"` \| `"laid_back"` \| `"pushing"` \| `null` | yes |  |
 | `tightness_ms` | number \| null | yes | min 0 |
 | `on_grid_pct` | number \| null | yes | min 0; max 100 |
+| `tolerance_ms` | number \| null | yes | min 0 |
 | `delivered_rate` | number \| null | yes | min 0 |
-| `tempo_estimate_bpm` | number \| null | yes | For takes without a beat. |
-| `longest_run_s` | number \| null | yes | min 0 |
-| `breaths_per_minute` | number \| null | yes | min 0 |
-| `mid_bar_breaths` | integer | yes | min 0 |
-| `suggested_nudge` | object \| null | yes |  |
-| `skipped` | `"timing"` \| `"double_sync"` \| `"bleed"`[] | yes |  |
+| `confident_words` | integer | yes | min 0 |
+| `suggested_nudge_ms` | number \| null | yes |  |
+| `nudge_reason` | `"possible_latency_error"` \| `"beat_in_take"` \| `null` | yes |  |
 
 ### DoubleSync
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `main_take_id` | `ObjectId` | yes |  |
-| `median_abs_ms` | number | yes | min 0 |
-| `within_30ms_pct` | number | yes | min 0; max 100 |
-| `bars_over_25ms` | integer[] | yes |  |
+| `available` | boolean | yes |  |
+| `reason` | `"no_best_main"` \| `"no_shared_words"` \| `null` | yes |  |
+| `median_abs_ms` | number \| null | yes | min 0 |
+| `within_30ms_pct` | number \| null | yes | min 0; max 100 |
+| `loose_bar_refs` | `DraftId`[] | yes |  |
+
+### DraftId
+
+A section or bar id, stable across edits and moves.
+
+string
 
 ### FeedbackFailure
 
@@ -301,13 +295,6 @@ A queued job; poll `/jobs/{id}` for its progress.
 
 `"major"` \| `"minor"`
 
-### MusicalKey
-
-| Field | Type | Required | Notes |
-|---|---|---|---|
-| `pitch_class` | integer | yes | 0 = C, 1 = C#/Db, … 11 = B.; min 0; max 11 |
-| `mode` | `KeyMode` | yes |  |
-
 ### ObjectId
 
 A 24-character hexadecimal record id.
@@ -322,31 +309,54 @@ string
 | `duration_ms` | number | yes | min 0 |
 | `measure` | integer \| null | yes |  |
 | `beat_position` | number \| null | yes |  |
-| `after_bar_index` | integer \| null | yes | min 0 |
+| `after_ref` | string \| null | yes | The lyric bar id, or `measure-<n>` when timing is per measure.; pattern `^[A-Za-z0-9_-]{8,36}$` |
 | `kind` | `"breath"` \| `"silence"` | yes |  |
 
 ### PerformedBar
 
+One delivery of a lyric bar, or a measure.
+
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `index` | integer | yes | min 0 |
-| `bar_id` | string \| null | yes | Null when timing is per measure (fallback).; max length 36 |
-| `measure` | integer \| null | yes |  |
+| `ref` | string | yes | The lyric bar id, or `measure-<n>` when timing is per measure.; pattern `^[A-Za-z0-9_-]{8,36}$` |
 | `occurrence` | integer | yes | min 1 |
+| `measure` | integer \| null | yes |  |
 | `start_ms` | number | yes |  |
 | `end_ms` | number | yes |  |
-| `subdivision` | `"straight"` \| `"triplet"` | yes |  |
-| `class` | `BarClass` | yes |  |
+| `subdivision` | `"straight"` \| `"triplet"` \| `null` | yes |  |
+| `grid_step_ms` | number \| null | yes |  |
 | `mean_rel_ms` | number \| null | yes |  |
 | `spread_ms` | number \| null | yes | min 0 |
 | `drift_ms_per_beat` | number \| null | yes |  |
-| `written_syllables` | integer \| null | yes | min 0 |
-| `delivered_syllables` | integer | yes | min 0 |
-| `rate_per_s` | number | yes | min 0 |
+| `bar_class` | `BarClass` | yes |  |
+| `confident_words` | integer | yes | min 0 |
+| `written` | integer \| null | yes | Written syllables; null per measure.; min 0 |
+| `delivered` | integer | yes | Delivered syllable nuclei.; min 0 |
+| `rate_per_s` | number \| null | yes | min 0 |
 | `syllable_flag` | boolean | yes |  |
-| `unclear_words` | integer | yes | min 0 |
+| `mid_bar_breaths` | integer | yes | min 0 |
 
-### QualityLevel
+### PronunciationSummary
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `available` | boolean | yes |  |
+| `reason` | `"alignment_not_confident"` \| `"too_few_words"` \| `"no_alignment"` \| `null` | yes |  |
+| `flagged_words` | integer | yes | min 0 |
+
+### QualityMetric
+
+One A/B-comparable number with its status.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `metric` | `"integrated_lufs"` \| `"true_peak_dbtp"` \| `"clipped_sample_ratio"` \| `"noise_floor_dbfs"` \| `"snr_db"` \| `"hum_prominence_db"` \| `"dc_offset"` \| `"plosives_per_minute"` \| `"sibilance_per_minute"` \| `"bandwidth_hz"` \| `"level_drift_lu"` \| `"bleed_level_db"` | yes |  |
+| `value` | number \| null | yes |  |
+| `unit` | `"LUFS"` \| `"dBTP"` \| `"ratio"` \| `"dBFS"` \| `"dB"` \| `"/min"` \| `"Hz"` \| `"LU"` | yes |  |
+| `status` | `QualityStatus` | yes |  |
+| `lower_is_better` | boolean | yes |  |
+
+### QualityStatus
 
 `"ok"` \| `"check"` \| `"problem"`
 
@@ -390,32 +400,78 @@ string
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `has_sung_parts` | boolean | yes |  |
+| `sung_s` | number | yes | min 0 |
 | `notes` | object[] | yes |  |
-| `in_key_pct` | number \| null | yes | min 0; max 100 |
 | `stability_cents` | number \| null | yes | min 0 |
 | `range` | object \| null | yes |  |
+| `in_key_pct` | number \| null | yes | min 0; max 100 |
 
 ### TakeQuality
 
+The audio service's signal quality, stored as-is.
+
 | Field | Type | Required | Notes |
 |---|---|---|---|
+| `vocal_found` | boolean | yes |  |
 | `integrated_lufs` | number \| null | yes |  |
 | `active_level_dbfs` | number \| null | yes |  |
-| `level_drift_db` | number \| null | yes | Change of the active level from the first to the last third. |
-| `sample_peak_dbfs` | number | yes |  |
-| `true_peak_dbtp` | number | yes |  |
-| `clipped_sample_ratio` | number | yes | min 0; max 1 |
-| `clipping_events` | object[] | yes |  |
-| `crest_factor_db` | number \| null | yes |  |
 | `noise_floor_dbfs` | number \| null | yes |  |
 | `snr_db` | number \| null | yes |  |
-| `hum` | object \| null | yes |  |
+| `true_peak_dbtp` | number \| null | yes | Null when the signal is silent; never an infinity. |
+| `sample_peak_dbfs` | number \| null | yes | Null when the signal is silent; never an infinity. |
+| `crest_factor_db` | number \| null | yes |  |
+| `clipped_sample_ratio` | number | yes | min 0; max 1 |
 | `dc_offset` | number | yes |  |
-| `plosives` | object | yes |  |
-| `sibilance` | object | yes |  |
-| `room_decay_ms` | number \| null | yes | min 0 |
-| `bandwidth_hz` | number | yes | min 0 |
 | `f0_median_hz` | number \| null | yes | min 0 |
 | `f0_p10_hz` | number \| null | yes | min 0 |
-| `spectrum_third_octave_db` | number[] | yes | 31 third-octave bands, 20 Hz to 20 kHz. |
-| `levels` | object | yes |  |
+| `bandwidth_hz` | number | yes | min 0 |
+| `room_decay_db_per_s` | number \| null | yes |  |
+| `spectrum_third_octave_db` | number[] | yes | 31 third-octave bands, 20 Hz to 20 kHz, 0 dB at 1 kHz. |
+| `clipping` | object | yes |  |
+| `hum` | object | yes |  |
+| `plosives` | object | yes |  |
+| `sibilance` | object | yes |  |
+| `level_consistency` | object | yes | Short-term level over 3 s windows: overall drift, dips and jumps. |
+| `statuses` | object | yes |  |
+| `metrics` | `QualityMetric`[] | yes |  |
+| `notes` | string[] | yes |  |
+
+### TakeTempo
+
+The tempo and grid estimated from a take without a beat.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `source` | `"estimated_from_take"` | yes |  |
+| `bpm` | number | yes |  |
+| `confidence` | number | yes | min 0; max 1 |
+| `candidates` | object[] | yes |  |
+| `beats_ms` | number[] | yes |  |
+| `downbeats_ms` | number[] | yes |  |
+
+### WordPronunciation
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `flag` | boolean | yes |  |
+| `weakest_code` | string \| null | yes | max length 4 |
+| `expected_ipa` | string[] | yes |  |
+| `heard_ipa` | string \| null | yes | max length 8 |
+| `weakest_confidence` | number \| null | yes | min 0; max 1 |
+| `muffled` | boolean | yes |  |
+
+### WordTiming
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `bar_ref` | string | yes | The lyric bar id, or `measure-<n>` when timing is per measure.; pattern `^[A-Za-z0-9_-]{8,36}$` |
+| `occurrence` | integer | yes | min 1 |
+| `index` | integer | yes | The word's position in its bar.; min 0 |
+| `timing_point_ms` | number | yes |  |
+| `beat_time_ms` | number | yes |  |
+| `timing_source` | `"vowel_onset"` \| `"aligned"` | yes |  |
+| `deviation_ms` | number \| null | yes |  |
+| `confidence` | number | yes | min 0; max 1 |
+| `clarity_flags` | `"unclear_to_aligner"` \| `"muffled"` \| `"unplaced"`[] | yes |  |
+| `clarity_ratio_db` | number \| null | yes |  |
+| `pronunciation` | `WordPronunciation` | yes |  |
