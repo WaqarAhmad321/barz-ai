@@ -217,3 +217,67 @@ def chord_progression(
         decay = np.exp(-np.arange(bass.size) / sr * 1.2)
         place(out, (bass * decay).astype(np.float32), m * measure_s, sr)
     return out
+
+
+FORMANTS_A = ((700.0, 130.0), (1220.0, 70.0), (2600.0, 160.0))
+
+
+def _formant_filter(
+    x: np.ndarray, sr: int, formants: tuple[tuple[float, float], ...]
+) -> np.ndarray:
+    out = np.zeros_like(x)
+    for freq, bandwidth in formants:
+        b, a = signal.iirpeak(freq, freq / bandwidth, fs=sr)
+        out += signal.lfilter(b, a, x)
+    return out.astype(np.float32)
+
+
+def vowel(f0: float, seconds: float, sr: int = SR, *, vibrato_cents: float = 0.0) -> np.ndarray:
+    """Glottal pulse train through /a/ formants, 10 ms attack and 30 ms release."""
+    n = round(seconds * sr)
+    t = np.arange(n) / sr
+    inst = f0 * 2 ** (vibrato_cents / 1200 * np.sin(2 * np.pi * 5.5 * t))
+    phase = np.cumsum(inst) / sr
+    pulses = np.diff(np.floor(phase), prepend=0.0).astype(np.float32)
+    voiced = _formant_filter(signal.lfilter([1.0], [1.0, -0.95], pulses), sr, FORMANTS_A)
+    voiced /= max(np.abs(voiced).max(), 1e-9)
+    rng = np.random.default_rng(round(f0 * 10))
+    aspiration = signal.sosfilt(
+        signal.butter(2, 4000, btype="high", fs=sr, output="sos"), rng.standard_normal(n)
+    )
+    envelope = np.minimum(1.0, t / 0.01) * np.minimum(1.0, (seconds - t) / 0.03)
+    shaped = (voiced + 0.02 * aspiration) * envelope
+    return (shaped / max(np.abs(shaped).max(), 1e-9)).astype(np.float32)
+
+
+def consonant_burst(seconds: float = 0.04, seed: int = SEED, sr: int = SR) -> np.ndarray:
+    noise = white_noise(seconds, 1.0, seed, sr)
+    burst = bandpass(noise, 2500, 7000, sr) * np.hanning(noise.size)
+    return (burst / max(np.abs(burst).max(), 1e-9)).astype(np.float32)
+
+
+def breath_noise(seconds: float = 0.35, seed: int = SEED, sr: int = SR) -> np.ndarray:
+    noise = bandpass(white_noise(seconds, 1.0, seed, sr), 700, 5500, sr)
+    return (noise * np.hanning(noise.size) / max(np.abs(noise).max(), 1e-9)).astype(np.float32)
+
+
+def synthetic_take(
+    vowel_onsets_s: list[float],
+    *,
+    seconds: float,
+    syllable_s: float = 0.16,
+    f0: float = 140.0,
+    level: float = 0.3,
+    breaths_s: tuple[float, ...] = (),
+    noise_db: float = -70.0,
+    seed: int = SEED,
+    sr: int = SR,
+) -> np.ndarray:
+    """Voiced /a/ syllables whose vowels start at known times, each after a consonant burst."""
+    out = white_noise(seconds, db_to_amp(noise_db), seed + 1, sr)
+    for index, onset in enumerate(vowel_onsets_s):
+        place(out, 0.25 * level * consonant_burst(seed=seed + index, sr=sr), onset - 0.045, sr)
+        place(out, level * vowel(f0 * (1 + 0.03 * (index % 3)), syllable_s, sr), onset, sr)
+    for index, start in enumerate(breaths_s):
+        place(out, db_to_amp(-32) * breath_noise(seed=seed + 100 + index, sr=sr), start, sr)
+    return out
