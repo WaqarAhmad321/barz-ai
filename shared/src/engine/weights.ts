@@ -139,7 +139,7 @@ export const SUFFIX_SYLLABLES: ReadonlySet<string> = new Set([
   "yE",
 ]);
 
-/** Inside a bar and between neighbours, a match on one open syllable (`bana`/`mera`) is too common in Urdu to mark; it needs a chain of this length. */
+/** Inside a bar and between neighbours, a match on one open final syllable of two longer words (`bana`/`mera`) is too common in Urdu to mark; it needs a chain of this length. One-syllable words (`fly`/`high`) are exempt. */
 export const INTERNAL_OPEN_MIN_CHAIN = 2;
 export const RADIF_MAX_TOKENS = 3;
 export const RADIF_MIN_BARS = 2;

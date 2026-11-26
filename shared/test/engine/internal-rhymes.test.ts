@@ -55,4 +55,19 @@ describe("internal rhymes (FR-LYR-09)", () => {
       false,
     );
   });
+
+  it("marks open one-syllable rhymes (fly/high/sky, flow/show, day/way)", () => {
+    const sky = rhymingPairs("Fly high in the sky");
+    for (const pair of ["fly/high", "fly/sky", "high/sky"])
+      expect(
+        sky.some((found) => found.startsWith(pair)),
+        pair,
+      ).toBe(true);
+    expect(
+      rhymingPairs("I got the flow, put on a show").some((found) => found.startsWith("flow/show")),
+    ).toBe(true);
+    expect(
+      rhymingPairs("Day by day I find my way").some((found) => found.startsWith("day/way")),
+    ).toBe(true);
+  });
 });

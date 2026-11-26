@@ -223,7 +223,8 @@ export function pairBetween(
     return { kind: "identical", score: result.score, chain: result.chain, repetition: true };
   }
   if (!isRhyme(result)) return null;
-  if (result.chain < INTERNAL_OPEN_MIN_CHAIN && openFinal(a) && openFinal(b)) return null;
+  if (result.chain < INTERNAL_OPEN_MIN_CHAIN && openMultisyllable(a) && openMultisyllable(b))
+    return null;
   return { kind: result.kind, score: result.score, chain: result.chain, repetition: false };
 }
 
@@ -243,10 +244,11 @@ function mayRhyme(a: Phrase, b: Phrase): boolean {
   return false;
 }
 
-function openFinal(phrase: Phrase): boolean {
+/** A word of two or more syllables ending on an open syllable (`mera`, `bana`): such endings are too common in Urdu to mark alone. One-syllable words (`fly`, `high`, `sky`) are exempt. */
+function openMultisyllable(phrase: Phrase): boolean {
   return phrase.sides.every((side) => {
     const last = side.syllables.at(-1);
-    if (last === undefined) return false;
+    if (last === undefined || side.syllables.length < 2) return false;
     return last.coda.length === 0 && !last.nasal;
   });
 }
