@@ -1,0 +1,329 @@
+import { fromArpabet, syllabifyEnglish } from "./english.js";
+import { decodeSyllables, type Syllable } from "./phones.js";
+import { buildRhymeIndex, type IndexedWord, type RhymeIndex } from "./rhyme-index.js";
+import { readRespelling, romanUrduRules } from "./ru-rules.js";
+import { sha256Hex } from "./sha256.js";
+
+export const PACK_FILES = [
+  "en-pron.tsv",
+  "en-overrides.tsv",
+  "ru-lexicon.tsv",
+  "ru-curated.tsv",
+  "ru-shorthand.tsv",
+  "stopwords.tsv",
+  "langid.json",
+] as const;
+
+export type PackFile = (typeof PACK_FILES)[number];
+export const MANIFEST_FILE = "manifest.json";
+export const BUNDLE_MARKER = "@@ ";
+
+export type RuTag = "pa" | "slang" | "formal" | "name" | "en_loan";
+const RU_TAGS: ReadonlySet<string> = new Set(["pa", "slang", "formal", "name", "en_loan"]);
+
+export interface RuEntry {
+  readonly headword: string;
+  readonly syllables: readonly Syllable[] | null;
+  readonly tags: ReadonlySet<RuTag>;
+  readonly rank: number;
+  readonly source: "lexicon" | "curated";
+}
+
+export interface EnEntry {
+  readonly word: string;
+  readonly prons: readonly (readonly Syllable[])[];
+  readonly rank: number;
+  readonly source: "cmudict" | "override";
+}
+
+export interface ShorthandEntry {
+  readonly target: string;
+  readonly lang: "ru" | "en";
+}
+
+export interface LangModel {
+  readonly floor: number;
+  readonly en: ReadonlyMap<string, number>;
+  readonly ru: ReadonlyMap<string, number>;
+}
+
+export interface SourceInfo {
+  readonly id: string;
+  readonly name: string;
+  readonly url: string;
+  readonly licence: string;
+}
+
+export interface EngineData {
+  readonly manifestHash: string;
+  readonly ru: ReadonlyMap<string, RuEntry>;
+  readonly ruVariants: ReadonlyMap<string, string>;
+  readonly en: ReadonlyMap<string, EnEntry>;
+  readonly shorthand: ReadonlyMap<string, ShorthandEntry>;
+  readonly stopwords: { readonly ru: ReadonlySet<string>; readonly en: ReadonlySet<string> };
+  readonly langid: LangModel | null;
+  readonly sources: readonly SourceInfo[];
+  readonly index: RhymeIndex;
+}
+
+export class EngineDataError extends Error {
+  override readonly name = "EngineDataError";
+}
+
+export type EngineDataFiles = Readonly<Record<string, string>>;
+
+/** Splits the one-file bundle (`@@ <name>` markers) back into its files. */
+export function splitBundle(bundle: string): Record<string, string> {
+  const files: Record<string, string> = {};
+  let current: string | null = null;
+  let lines: string[] = [];
+  const flush = (): void => {
+    if (current !== null) files[current] = lines.length === 0 ? "" : `${lines.join("\n")}\n`;
+  };
+  for (const line of bundle.split("\n")) {
+    if (line.startsWith(BUNDLE_MARKER)) {
+      flush();
+      current = line.slice(BUNDLE_MARKER.length).trim();
+      lines = [];
+      continue;
+    }
+    if (current !== null) lines.push(line);
+  }
+  if (current !== null && lines.at(-1) === "") lines.pop();
+  flush();
+  return files;
+}
+
+export function joinBundle(
+  header: string,
+  files: Readonly<Record<string, string>>,
+  order: readonly string[],
+): string {
+  let out = header.endsWith("\n") ? header : `${header}\n`;
+  for (const name of order) {
+    const text = files[name];
+    if (text === undefined) continue;
+    out += `${BUNDLE_MARKER}${name}\n${text.endsWith("\n") ? text : `${text}\n`}`;
+  }
+  return out;
+}
+
+export function manifestHashOf(fileHashes: Readonly<Record<string, string>>): string {
+  const listing = Object.keys(fileHashes)
+    .sort()
+    .map((name) => `${name} ${fileHashes[name] ?? ""}`)
+    .join("\n");
+  return sha256Hex(listing);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function stringField(record: Record<string, unknown>, key: string): string {
+  const value = record[key];
+  if (typeof value !== "string") throw new EngineDataError(`manifest field "${key}" is missing`);
+  return value;
+}
+
+interface Manifest {
+  readonly hash: string;
+  readonly files: Readonly<Record<string, string>>;
+  readonly sources: readonly SourceInfo[];
+}
+
+function parseManifest(text: string): Manifest {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new EngineDataError("manifest.json is not valid JSON; rebuild the packs with build:data");
+  }
+  if (!isRecord(parsed) || !isRecord(parsed.files))
+    throw new EngineDataError("manifest.json has no files table");
+  const files: Record<string, string> = {};
+  for (const [name, entry] of Object.entries(parsed.files)) {
+    if (!isRecord(entry)) throw new EngineDataError(`manifest entry for ${name} is malformed`);
+    files[name] = stringField(entry, "sha256");
+  }
+  const sources: SourceInfo[] = [];
+  if (Array.isArray(parsed.sources)) {
+    for (const source of parsed.sources) {
+      if (!isRecord(source)) continue;
+      sources.push({
+        id: stringField(source, "id"),
+        name: stringField(source, "name"),
+        url: stringField(source, "url"),
+        licence: stringField(source, "licence"),
+      });
+    }
+  }
+  return { hash: stringField(parsed, "hash"), files, sources };
+}
+
+function dataRows(text: string | undefined): string[][] {
+  if (text === undefined) return [];
+  const rows: string[][] = [];
+  for (const line of text.split("\n")) {
+    if (line.length === 0 || line.startsWith("#")) continue;
+    rows.push(line.split("\t"));
+  }
+  return rows;
+}
+
+function splitList(value: string | undefined): string[] {
+  if (value === undefined || value.length === 0) return [];
+  return value
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+}
+
+function parseTags(value: string | undefined): Set<RuTag> {
+  const tags = new Set<RuTag>();
+  for (const tag of splitList(value)) {
+    if (
+      RU_TAGS.has(tag) &&
+      (tag === "pa" || tag === "slang" || tag === "formal" || tag === "name" || tag === "en_loan")
+    ) {
+      tags.add(tag);
+    }
+  }
+  return tags;
+}
+
+function parseEnglishCode(code: string): Syllable[] | null {
+  return decodeSyllables(code);
+}
+
+function parseArpabet(arpabet: string): Syllable[] | null {
+  const phones = fromArpabet(arpabet);
+  if (phones === null || phones.length === 0) return null;
+  const syllables = syllabifyEnglish(phones);
+  return syllables.length === 0 ? null : syllables;
+}
+
+function parseLangModel(text: string | undefined): LangModel | null {
+  if (text === undefined) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new EngineDataError("langid.json is not valid JSON; rebuild the packs with build:data");
+  }
+  if (!isRecord(parsed) || typeof parsed.floor !== "number")
+    throw new EngineDataError("langid.json is malformed");
+  const table = (value: unknown): Map<string, number> => {
+    const out = new Map<string, number>();
+    if (typeof value !== "string")
+      throw new EngineDataError("langid.json trigram table is malformed");
+    for (const item of value.split(" ")) {
+      if (item.length < 4) continue;
+      const tenths = Number(item.slice(3));
+      if (Number.isFinite(tenths)) out.set(item.slice(0, 3), -tenths / 10);
+    }
+    return out;
+  };
+  return { floor: parsed.floor, en: table(parsed.en), ru: table(parsed.ru) };
+}
+
+/** Parses the packs (the bundle text or a map of file name to text) after checking every file against the manifest. */
+export function loadEngineData(files: EngineDataFiles | string): EngineData {
+  const map = typeof files === "string" ? splitBundle(files) : files;
+  const manifestText = map[MANIFEST_FILE];
+  if (manifestText === undefined)
+    throw new EngineDataError("manifest.json is missing from the packs");
+  const manifest = parseManifest(manifestText);
+  for (const [name, expected] of Object.entries(manifest.files)) {
+    const text = map[name];
+    if (text === undefined) throw new EngineDataError(`${name} is missing from the packs`);
+    if (sha256Hex(text) !== expected)
+      throw new EngineDataError(`${name} does not match its manifest hash`);
+  }
+  if (manifestHashOf(manifest.files) !== manifest.hash) {
+    throw new EngineDataError("the manifest hash does not match its file list");
+  }
+
+  const ru = new Map<string, RuEntry>();
+  const ruVariants = new Map<string, string>();
+  dataRows(map["ru-lexicon.tsv"]).forEach(([headword, phones, tags, variants], index) => {
+    if (headword === undefined || headword.length === 0) return;
+    const syllables = phones === undefined || phones.length === 0 ? null : decodeSyllables(phones);
+    ru.set(headword, {
+      headword,
+      syllables,
+      tags: parseTags(tags),
+      rank: index + 1,
+      source: "lexicon",
+    });
+    for (const variant of splitList(variants))
+      if (!ruVariants.has(variant)) ruVariants.set(variant, headword);
+  });
+  dataRows(map["ru-curated.tsv"]).forEach(([word, respelling, tags, variants], index) => {
+    if (word === undefined || word.length === 0) return;
+    const existing = ru.get(word);
+    const syllables =
+      respelling === undefined || respelling.length === 0
+        ? (existing?.syllables ?? null)
+        : readRespelling(respelling);
+    const rank = Math.min(existing?.rank ?? Number.POSITIVE_INFINITY, index + 1);
+    const merged = new Set<RuTag>([...(existing?.tags ?? []), ...parseTags(tags)]);
+    ru.set(word, { headword: word, syllables, tags: merged, rank, source: "curated" });
+    ruVariants.delete(word);
+    for (const variant of splitList(variants)) {
+      if (variant !== word) ruVariants.set(variant, word);
+    }
+  });
+
+  const en = new Map<string, EnEntry>();
+  dataRows(map["en-pron.tsv"]).forEach(([word, ...codes], index) => {
+    if (word === undefined || word.length === 0) return;
+    const prons = codes.map(parseEnglishCode).filter((pron): pron is Syllable[] => pron !== null);
+    if (prons.length > 0) en.set(word, { word, prons, rank: index + 1, source: "cmudict" });
+  });
+  dataRows(map["en-overrides.tsv"]).forEach(([word, ...arpabets]) => {
+    if (word === undefined || word.length === 0) return;
+    const prons = arpabets.map(parseArpabet).filter((pron): pron is Syllable[] => pron !== null);
+    if (prons.length === 0) return;
+    const rank = en.get(word)?.rank ?? en.size + 1;
+    en.set(word, { word, prons, rank, source: "override" });
+  });
+
+  const shorthand = new Map<string, ShorthandEntry>();
+  for (const [key, target, lang] of dataRows(map["ru-shorthand.tsv"])) {
+    if (key === undefined || target === undefined || target.length === 0) continue;
+    shorthand.set(key, { target, lang: lang === "en" ? "en" : "ru" });
+  }
+
+  const stopRu = new Set<string>();
+  const stopEn = new Set<string>();
+  for (const [word, lang] of dataRows(map["stopwords.tsv"])) {
+    if (word === undefined) continue;
+    if (lang === "en") stopEn.add(word);
+    else stopRu.add(word);
+  }
+
+  const words: IndexedWord[] = [];
+  for (const entry of ru.values()) {
+    const syllables = entry.syllables ?? romanUrduRules(entry.headword).syllables;
+    const base = { text: entry.headword, lang: "ru" as const, syllables, rank: entry.rank };
+    words.push(entry.tags.has("pa") ? { ...base, dialect: "pa" } : base);
+  }
+  for (const entry of en.values()) {
+    const syllables = entry.prons[0];
+    if (syllables !== undefined && /^[a-z]+$/u.test(entry.word))
+      words.push({ text: entry.word, lang: "en", syllables, rank: entry.rank });
+  }
+
+  return {
+    index: buildRhymeIndex(words),
+    manifestHash: manifest.hash,
+    ru,
+    ruVariants,
+    en,
+    shorthand,
+    stopwords: { ru: stopRu, en: stopEn },
+    langid: parseLangModel(map["langid.json"]),
+    sources: manifest.sources,
+  };
+}
