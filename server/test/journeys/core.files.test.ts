@@ -1,10 +1,11 @@
 import { once } from "node:events";
 import { request as httpRequest } from "node:http";
+import { readdirSync, readlinkSync } from "node:fs";
 import { readdir, utimes, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { Types } from "mongoose";
 import request from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { MIB, problemDetails, type UploadKind } from "@barz/shared";
 import { getRequestUser } from "../../src/core/http/session.js";
 import { APP_ORIGIN, buildTestApp, type TestApp, type TestUser } from "../support/app.js";
@@ -53,6 +54,18 @@ async function tempFiles(): Promise<string[]> {
   return (await readdir(join(ctx.storageDir, "tmp")).catch(() => [])).filter((name) =>
     name.endsWith(".part"),
   );
+}
+
+// Linux only: the server runs in this process, so its open files show under /proc/self/fd.
+function isOpenNow(path: string): boolean {
+  const name = basename(path);
+  return readdirSync("/proc/self/fd").some((fd) => {
+    try {
+      return readlinkSync(`/proc/self/fd/${fd}`).includes(name);
+    } catch {
+      return false;
+    }
+  });
 }
 
 async function fileCount(): Promise<number> {
@@ -215,6 +228,14 @@ describe("J-CORE-09 uploads and quota", () => {
     expect(await tempFiles()).toEqual([]);
   });
 
+  it("answers 413 at the cap without reading the rest of an endless stream", async () => {
+    const result = await endlessUpload(owner, "avatar", 64 * MIB);
+    expect(result.status).toBe(413);
+    expect(result.body).toContain("file_too_large");
+    expect(result.sentAll).toBe(false);
+    await expect.poll(tempFiles, { timeout: 3_000 }).toEqual([]);
+  });
+
   it("answers 413 quota_exceeded near the quota, and deleting a file frees the space", async () => {
     const artist = ctx.createUser();
     const big = await ctx.core.files.storeBuffer(
@@ -241,6 +262,24 @@ describe("J-CORE-09 uploads and quota", () => {
     await abortedUpload(owner, "beat", wavBytes(2 * MIB));
     await expect.poll(tempFiles, { timeout: 3_000 }).toEqual([]);
     expect(await fileCount()).toBe(before);
+  });
+
+  it("deletes a cut-off upload's temp file only after its write stream closed", async () => {
+    const storage = ctx.core.storage;
+    const deleteTemp = storage.deleteTemp.bind(storage);
+    const openWhenDeleted: boolean[] = [];
+    const spy = vi.spyOn(storage, "deleteTemp").mockImplementation((tempPath) => {
+      openWhenDeleted.push(isOpenNow(tempPath));
+      return deleteTemp(tempPath);
+    });
+    try {
+      await abortedUpload(owner, "beat", wavBytes(2 * MIB));
+      await expect.poll(() => openWhenDeleted.length, { timeout: 3_000 }).toBe(1);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(openWhenDeleted).toEqual([false]);
+    await expect.poll(tempFiles, { timeout: 3_000 }).toEqual([]);
   });
 
   it("answers 401 to an anonymous upload", async () => {
@@ -386,6 +425,71 @@ function abortedUpload(user: TestUser, kind: string, content: Buffer): Promise<v
             setTimeout(resolve, 200);
           }, 200);
         });
+      }),
+  );
+}
+
+interface EndlessUploadResult extends RawResponse {
+  sentAll: boolean;
+}
+
+const STREAM_CHUNK_BYTES = 64 * 1024;
+
+// Streams up to totalBytes, waiting for drain, and stops once the server has answered.
+function endlessUpload(
+  user: TestUser,
+  kind: string,
+  totalBytes: number,
+): Promise<EndlessUploadResult> {
+  return withServer(
+    (port) =>
+      new Promise((resolve, reject) => {
+        let answered = false;
+        let sentAll = false;
+        const req = httpRequest(
+          {
+            host: "127.0.0.1",
+            port,
+            method: "PUT",
+            path: `/api/v1/test-uploads/${kind}`,
+            headers: {
+              Origin: APP_ORIGIN,
+              Cookie: user.cookie,
+              "Content-Type": `multipart/form-data; boundary=${BOUNDARY}`,
+              "Transfer-Encoding": "chunked",
+            },
+          },
+          (res) => {
+            answered = true;
+            let body = "";
+            res.setEncoding("utf8");
+            res.on("error", () => undefined);
+            res.on("data", (chunk: string) => (body += chunk));
+            res.on("end", () => {
+              req.destroy();
+              resolve({ status: res.statusCode ?? 0, body, sentAll });
+            });
+          },
+        );
+        req.on("error", (error) => {
+          if (!answered) {
+            reject(error);
+          }
+        });
+        const chunk = Buffer.alloc(STREAM_CHUNK_BYTES);
+        const send = async () => {
+          req.write(Buffer.concat([multipartHead("big.png"), pngBytes()]));
+          for (let sent = 0; sent < totalBytes && !answered; sent += chunk.length) {
+            if (!req.write(chunk)) {
+              await Promise.race([once(req, "drain"), once(req, "close")]);
+            }
+          }
+          if (!answered) {
+            sentAll = true;
+            req.end(Buffer.from(`\r\n--${BOUNDARY}--\r\n`));
+          }
+        };
+        send().catch(() => undefined);
       }),
   );
 }

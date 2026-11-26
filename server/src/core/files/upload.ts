@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { basename } from "node:path";
 import { Transform, type Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
+import { finished, pipeline } from "node:stream/promises";
 import busboy from "busboy";
 import type { Request } from "express";
 import { fileTypeFromBuffer } from "file-type";
@@ -113,6 +113,58 @@ interface FilePart {
   written: Promise<void>;
 }
 
+// The request is piped into the parser by hand: stream/promises' pipeline would destroy the
+// request (and its socket) when the parser stops early, and the 413 could never be sent.
+function readBody(req: Request, parser: busboy.Busboy, stopped: AbortSignal): Promise<void> {
+  const cutOff = new Promise<never>((_resolve, reject) => {
+    req.once("close", () => {
+      if (!req.complete) {
+        reject(new Error("The request closed before its body ended."));
+      }
+    });
+  });
+  const stoppedEarly = new Promise<void>((resolve) => {
+    stopped.addEventListener("abort", () => {
+      resolve();
+    });
+  });
+  cutOff.catch(() => undefined);
+  req.pipe(parser);
+  return Promise.race([finished(parser), cutOff, stoppedEarly]);
+}
+
+// Stops reading at the cap. Node would otherwise read the rest of the body to keep the connection
+// alive, so the answer closes it instead.
+function stopReading(req: Request, parser: busboy.Busboy, stop: AbortController): void {
+  req.unpipe(parser);
+  parser.destroy();
+  req.res?.setHeader("Connection", "close");
+  stop.abort();
+}
+
+// The temp file is opened lazily and closed after a destroy; deleting it before then can leave a
+// file (or an open descriptor) behind.
+async function settleWrite(part: FilePart | null): Promise<void> {
+  if (part === null) {
+    return;
+  }
+  part.stream.destroy();
+  await part.written.catch(() => undefined);
+}
+
+function receiveFailure(error: unknown, failure: AppError | null, req: Request): AppError {
+  if (error instanceof AppError) {
+    return error;
+  }
+  if (failure !== null) {
+    return failure;
+  }
+  if (req.destroyed || !req.complete) {
+    return new UploadAbortedError({ cause: error });
+  }
+  return uploadMissing();
+}
+
 export interface ReceiveUploadDeps {
   storage: Storage;
   checkQuota(ownerId: string, bytes: number): Promise<void>;
@@ -163,6 +215,7 @@ export async function receiveUpload(
   const fail = (error: AppError) => {
     state.failure ??= error;
   };
+  const stop = new AbortController();
 
   parser.on("file", (name, stream, info) => {
     if (name !== FILE_FIELD || state.part !== null) {
@@ -173,6 +226,7 @@ export async function receiveUpload(
     const sink = new FilePartSink();
     stream.on("limit", () => {
       fail(tooLarge(kind));
+      stopReading(req, parser, stop);
     });
     const written = pipeline(stream, sink, createWriteStream(tempPath, { flush: true }));
     written.catch(() => undefined);
@@ -196,18 +250,17 @@ export async function receiveUpload(
   });
 
   try {
-    await pipeline(req, parser);
+    await readBody(req, parser, stop.signal);
     const { part } = state;
-    if (part === null) {
-      fail(uploadMissing());
-    } else {
-      await part.written;
-      if (part.stream.truncated === true) {
-        fail(tooLarge(kind));
-      }
+    if (state.failure !== null) {
+      throw state.failure;
     }
-    if (state.failure !== null || part === null) {
-      throw state.failure ?? uploadMissing();
+    if (part === null) {
+      throw uploadMissing();
+    }
+    await part.written;
+    if (part.stream.truncated === true) {
+      throw tooLarge(kind);
     }
     if (part.sink.bytes === 0) {
       throw uploadMissing();
@@ -230,14 +283,9 @@ export async function receiveUpload(
   } catch (error) {
     req.unpipe(parser);
     parser.destroy();
+    await settleWrite(state.part);
     await deps.storage.deleteTemp(tempPath);
-    if (error instanceof AppError) {
-      throw error;
-    }
-    if (req.destroyed || !req.complete) {
-      throw new UploadAbortedError({ cause: error });
-    }
-    throw uploadMissing();
+    throw receiveFailure(error, state.failure, req);
   }
 }
 
