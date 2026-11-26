@@ -34,7 +34,7 @@ Every sort breaks ties by id. Archived songs only with `archived=true`. Never ca
 
 Title defaults to "Untitled song", status `idea`, an empty draft at revision 0, language mix Roman Urdu and English, balanced.
 
-Request body (required): `SongCreateRequest` as `application/json`
+Request body: `SongCreateRequest` as `application/json`
 
 | Status | Body | Description |
 |---|---|---|

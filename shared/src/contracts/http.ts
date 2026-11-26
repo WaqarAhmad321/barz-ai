@@ -128,6 +128,16 @@ function errorResponse(
       "Retry-After": z.string().meta({ description: "Seconds until a retry can succeed." }),
     });
   }
+  if (status === 503 && codes.includes("ai_unavailable")) {
+    response.headers = z.object({
+      "Retry-After": z
+        .string()
+        .optional()
+        .meta({
+          description: "Seconds until the AI may answer again; sent with `ai_unavailable`.",
+        }),
+    });
+  }
   return response;
 }
 
@@ -158,6 +168,10 @@ function inferredErrors(spec: EndpointSpec): ErrorCodes {
     inferred[405] = ["method_not_allowed"];
   }
   return inferred;
+}
+
+function bodyRequired(body: EndpointBody): boolean {
+  return body.kind === "merge_patch" || !body.schema.safeParse({}).success;
 }
 
 function isNonEmpty<Item>(items: readonly Item[]): items is readonly [Item, ...Item[]] {
@@ -193,7 +207,7 @@ export function endpoint(spec: EndpointSpec): RouteConfig {
   }
   if (spec.body !== undefined) {
     request.body = {
-      required: true,
+      required: bodyRequired(spec.body),
       content: bodyContent(spec.body),
       ...(spec.body.description === undefined ? {} : { description: spec.body.description }),
     };

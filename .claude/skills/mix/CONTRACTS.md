@@ -43,7 +43,7 @@ Holds the song's beat and the chosen takes with auto settings. Pre-warming a ste
 |---|---|---|---|---|
 | `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
 
-Request body (required): `MixCreateRequest` as `application/json`
+Request body: `MixCreateRequest` as `application/json`
 
 | Status | Body | Description |
 |---|---|---|

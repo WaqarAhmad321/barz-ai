@@ -68,7 +68,7 @@ Merges into a queued run, or marks a running one for one follow-up. 30 re-runs a
 |---|---|---|---|---|
 | `take_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
 
-Request body (required): `TakeAnalysisRequest` as `application/json`
+Request body: `TakeAnalysisRequest` as `application/json`
 
 | Status | Body | Description |
 |---|---|---|
@@ -141,7 +141,7 @@ Queues `delivery_feedback` once per analysis. 10 an hour plus the daily AI budge
 | 409 | object (`application/problem+json`) | 409 `analysis_not_ready`. |
 | 429 | object (`application/problem+json`), `Retry-After` header | 429 `ai_budget_exceeded`, `job_limit_reached`, `rate_limited`. |
 | 500 | object (`application/problem+json`) | 500 `internal_error`. |
-| 503 | object (`application/problem+json`) | 503 `ai_unavailable`, `ai_paused`. |
+| 503 | object (`application/problem+json`), `Retry-After` header | 503 `ai_unavailable`, `ai_paused`. |
 
 ## Schemas
 

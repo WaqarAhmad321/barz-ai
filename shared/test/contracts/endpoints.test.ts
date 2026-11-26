@@ -102,6 +102,49 @@ describe("registered endpoints", () => {
     }
   });
 
+  it.each(apiEndpoints.map((route) => [label(route), route] as const))(
+    "%s documents Retry-After on 503 ai_unavailable",
+    (_, route) => {
+      const response = route.responses["503"];
+      if (!isResponseConfig(response) || !problemCodes(response).includes("ai_unavailable")) {
+        return;
+      }
+      const headers = response.headers;
+      expect(headers instanceof z.ZodObject && "Retry-After" in headers.shape).toBe(true);
+    },
+  );
+
+  it("marks a body required only when it has required fields", () => {
+    const required = new Map(
+      apiEndpoints.map((route) => [route.operationId, route.request?.body?.required]),
+    );
+    expect(required.get("rejectSuggestion")).toBe(false);
+    expect(required.get("rerunTakeAnalysis")).toBe(false);
+    expect(required.get("createSong")).toBe(false);
+    expect(required.get("acceptSuggestion")).toBe(true);
+    expect(required.get("uploadBeat")).toBe(true);
+    expect(required.get("updateMix")).toBe(true);
+  });
+
+  it("writes patterns without regex flags", () => {
+    const patterns: string[] = [];
+    const collect = (node: unknown): void => {
+      if (typeof node !== "object" || node === null) {
+        return;
+      }
+      for (const [key, value] of Object.entries(node)) {
+        if (key === "pattern" && typeof value === "string") {
+          patterns.push(value);
+        } else {
+          collect(value);
+        }
+      }
+    };
+    collect(buildOpenApiDocument(apiEndpoints));
+    expect(patterns).toContain("^[\\p{L}\\p{N} -]+$");
+    expect(patterns.filter((pattern) => /(?<!\\)\/[a-z]+$/.test(pattern))).toEqual([]);
+  });
+
   it("builds an OpenAPI 3.1 document with every path", () => {
     const document = buildOpenApiDocument(apiEndpoints);
     const paths = new Set(apiEndpoints.map((route) => route.path));

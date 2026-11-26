@@ -510,7 +510,7 @@ components:
             type: string
             minLength: 2
             maxLength: 30
-            pattern: ^[\p{L}\p{M}\p{N} &'.-]+$/u
+            pattern: ^[\p{L}\p{M}\p{N} &'.-]+$
             description: NFC, trimmed, inner spaces collapsed, 2–30 characters. An entry matching a list id or label (ignoring case, spaces and hyphens) is saved as that id.
           maxItems: 3
         languages:
@@ -529,7 +529,7 @@ components:
             type: string
             minLength: 2
             maxLength: 30
-            pattern: ^[\p{L}\p{M}\p{N} &'.-]+$/u
+            pattern: ^[\p{L}\p{M}\p{N} &'.-]+$
             description: NFC, trimmed, inner spaces collapsed, 2–30 characters. An entry matching a list id or label (ignoring case, spaces and hyphens) is saved as that id.
           maxItems: 2
       additionalProperties: false
@@ -3805,7 +3805,7 @@ components:
             type: string
             minLength: 2
             maxLength: 30
-            pattern: ^[\p{L}\p{N} -]+$/u
+            pattern: ^[\p{L}\p{N} -]+$
             description: Lower-cased, trimmed, inner spaces collapsed; 2–30 letters, digits, spaces or hyphens.
           maxItems: 10
           description: Duplicates collapse to one.
@@ -14551,7 +14551,7 @@ paths:
       summary: Create a song
       description: Title defaults to "Untitled song", status `idea`, an empty draft at revision 0, language mix Roman Urdu and English, balanced.
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
@@ -19647,6 +19647,13 @@ paths:
                 additionalProperties: {}
         "503":
           description: 503 `ai_unavailable`, `ai_paused`.
+          headers:
+            Retry-After:
+              schema:
+                type: string
+                description: Seconds until the AI may answer again; sent with `ai_unavailable`.
+              required: false
+              description: Seconds until the AI may answer again; sent with `ai_unavailable`.
           content:
             application/problem+json:
               schema:
@@ -20657,6 +20664,13 @@ paths:
                 additionalProperties: {}
         "503":
           description: 503 `ai_unavailable`, `ai_paused`.
+          headers:
+            Retry-After:
+              schema:
+                type: string
+                description: Seconds until the AI may answer again; sent with `ai_unavailable`.
+              required: false
+              description: Seconds until the AI may answer again; sent with `ai_unavailable`.
           content:
             application/problem+json:
               schema:
@@ -21424,6 +21438,13 @@ paths:
                 additionalProperties: {}
         "503":
           description: 503 `ai_unavailable`, `ai_paused`.
+          headers:
+            Retry-After:
+              schema:
+                type: string
+                description: Seconds until the AI may answer again; sent with `ai_unavailable`.
+              required: false
+              description: Seconds until the AI may answer again; sent with `ai_unavailable`.
           content:
             application/problem+json:
               schema:
@@ -22445,7 +22466,7 @@ paths:
           name: suggestion_id
           in: path
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
@@ -23276,6 +23297,13 @@ paths:
                 additionalProperties: {}
         "503":
           description: 503 `ai_unavailable`, `ai_paused`.
+          headers:
+            Retry-After:
+              schema:
+                type: string
+                description: Seconds until the AI may answer again; sent with `ai_unavailable`.
+              required: false
+              description: Seconds until the AI may answer again; sent with `ai_unavailable`.
           content:
             application/problem+json:
               schema:
@@ -26164,6 +26192,13 @@ paths:
                 additionalProperties: {}
         "503":
           description: 503 `ai_unavailable`, `ai_paused`.
+          headers:
+            Retry-After:
+              schema:
+                type: string
+                description: Seconds until the AI may answer again; sent with `ai_unavailable`.
+              required: false
+              description: Seconds until the AI may answer again; sent with `ai_unavailable`.
           content:
             application/problem+json:
               schema:
@@ -28896,7 +28931,7 @@ paths:
           name: take_id
           in: path
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
@@ -29891,6 +29926,13 @@ paths:
                 additionalProperties: {}
         "503":
           description: 503 `ai_unavailable`, `ai_paused`.
+          headers:
+            Retry-After:
+              schema:
+                type: string
+                description: Seconds until the AI may answer again; sent with `ai_unavailable`.
+              required: false
+              description: Seconds until the AI may answer again; sent with `ai_unavailable`.
           content:
             application/problem+json:
               schema:
@@ -30361,7 +30403,7 @@ paths:
           name: song_id
           in: path
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
