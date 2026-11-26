@@ -1,0 +1,301 @@
+@import "tailwindcss";
+@import "../../../shared/styles/tokens.css";
+
+@theme inline {
+  --font-sans: var(--font-archivo-face), system-ui, sans-serif;
+  --font-lyric: var(--font-nastaliq-face), var(--font-archivo-face), system-ui, sans-serif;
+}
+
+@custom-variant night {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme="light"]), :root:not([data-theme="light"]) *) {
+      @slot;
+    }
+  }
+}
+
+@custom-variant light {
+  &:where([data-theme="light"], [data-theme="light"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: light) {
+    &:where(:root:not([data-theme="dark"]), :root:not([data-theme="dark"]) *) {
+      @slot;
+    }
+  }
+}
+
+@layer base {
+  html {
+    background: var(--page);
+    color: var(--ink);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background: var(--page);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::selection {
+    background: var(--selection);
+    color: var(--ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  html.menu-open {
+    overflow: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@utility display-hero {
+  font-stretch: 72%;
+  font-weight: 850;
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  font-size: 52px;
+  @media (width >= 64rem) {
+    font-size: 112px;
+  }
+}
+
+@utility display-section {
+  font-stretch: 75%;
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.015em;
+  font-size: 36px;
+  @media (width >= 64rem) {
+    font-size: 60px;
+  }
+}
+
+@utility lead {
+  color: var(--ink-soft);
+  font-weight: 400;
+  line-height: 1.5;
+  font-size: 16px;
+  @media (width >= 64rem) {
+    font-size: 19px;
+  }
+}
+
+@utility lyric {
+  font-weight: 500;
+  line-height: 1.6;
+  font-size: 19px;
+  @media (width >= 64rem) {
+    font-size: 24px;
+  }
+}
+
+@utility data {
+  font-stretch: 85%;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  @media (width >= 64rem) {
+    font-size: 14px;
+  }
+}
+
+@utility ui {
+  font-weight: 600;
+  font-size: 15px;
+  @media (width >= 64rem) {
+    font-size: 16px;
+  }
+}
+
+@utility panel-shadow {
+  box-shadow: 0 14px 32px -12px rgb(17 19 23 / 0.16);
+  &:where([data-theme="dark"] *) {
+    box-shadow: 0 40px 80px -20px rgb(0 0 0 / 0.6);
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme="light"]) *) {
+      box-shadow: 0 40px 80px -20px rgb(0 0 0 / 0.6);
+    }
+  }
+}
+
+@utility frosted {
+  background: color-mix(in srgb, var(--page) 80%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
+  backdrop-filter: blur(20px) saturate(1.5);
+}
+
+/*
+ * Rhyme light: a 3px underline under the rhyming word plus a tint behind it; the text stays ink.
+ * Plain CSS, not @utility: the slot classes are built at runtime, so Tailwind cannot see them.
+ * The tint mixes with transparent so it reads the same on page and surface.
+ */
+@layer components {
+  .rhyme {
+    position: relative;
+    border-radius: var(--radius-xs);
+    background: color-mix(in srgb, var(--rhyme) var(--rhyme-tint-percent), transparent);
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+
+  .rhyme-line {
+    position: absolute;
+    inset-inline: 0;
+    bottom: -0.06em;
+    height: 3px;
+    border-radius: 1px;
+    background: var(--rhyme);
+  }
+
+  .rhyme-line-internal {
+    background: repeating-linear-gradient(to right, var(--rhyme) 0 3px, transparent 3px 6px);
+  }
+
+  .rhyme-slot-1 {
+    --rhyme: var(--rhyme-1);
+  }
+  .rhyme-slot-2 {
+    --rhyme: var(--rhyme-2);
+  }
+  .rhyme-slot-3 {
+    --rhyme: var(--rhyme-3);
+  }
+  .rhyme-slot-4 {
+    --rhyme: var(--rhyme-4);
+  }
+  .rhyme-slot-5 {
+    --rhyme: var(--rhyme-5);
+  }
+  .rhyme-slot-6 {
+    --rhyme: var(--rhyme-6);
+  }
+  .rhyme-slot-7 {
+    --rhyme: var(--rhyme-7);
+  }
+  .rhyme-slot-8 {
+    --rhyme: var(--rhyme-8);
+  }
+  .rhyme-slot-9 {
+    --rhyme: var(--rhyme-9);
+  }
+  .rhyme-slot-10 {
+    --rhyme: var(--rhyme-10);
+  }
+
+  .phone-menu {
+    clip-path: inset(0 0 100% 0);
+    visibility: hidden;
+    transition:
+      clip-path 200ms cubic-bezier(0.4, 0, 1, 1),
+      visibility 0s linear 200ms;
+  }
+
+  .phone-menu[data-open] {
+    clip-path: inset(0 0 0 0);
+    visibility: visible;
+    transition:
+      clip-path 380ms cubic-bezier(0.32, 0.72, 0, 1),
+      visibility 0s;
+  }
+}
+
+@keyframes rhyme-wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes rhyme-tint-in {
+  from {
+    background-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-fresh] {
+    animation: rhyme-tint-in 120ms ease-out;
+  }
+  [data-fresh] > .rhyme-line {
+    animation: rhyme-wipe 180ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  }
+}
+
+/* The bar box: the mirror and the textarea share one grid cell, so the mirror sizes the box. */
+.bar-box {
+  display: grid;
+  font-family: var(--font-lyric);
+}
+
+.bar-box > * {
+  grid-area: 1 / 1;
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
+  tab-size: 4;
+  unicode-bidi: plaintext;
+}
+
+.bar-box[data-script="urdu"] {
+  line-height: 2.3;
+}
+
+.bar-box > textarea {
+  resize: none;
+  overflow: hidden;
+  background: transparent;
+  color: var(--ink);
+  caret-color: var(--ink);
+}
+
+.bar-box > textarea::placeholder {
+  color: var(--ink-faint);
+  opacity: 1;
+}
+
+.bar-box[data-examples] > textarea:not(:focus)::placeholder {
+  color: transparent;
+}
+
+.bar-box > .bar-example {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.bar-box > textarea:placeholder-shown:not(:focus) ~ .bar-example {
+  visibility: visible;
+}
+
+.bar-box[data-examples-stopped] > .bar-example {
+  visibility: hidden;
+}
+
+.bar-box > .bar-mirror {
+  color: transparent;
+}
