@@ -1,8 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { isIPv4, isIPv6 } from "node:net";
+import type { Request, Response } from "express";
+import { ipKeyGenerator } from "express-rate-limit";
 import { pino, type DestinationStream, type Logger } from "pino";
 import { pinoHttp, type HttpLogger } from "pino-http";
 import { API_BASE_PATH } from "@barz/shared";
 import type { LogLevel } from "../config.js";
+import { findRequestUser } from "./http/session.js";
 
 export type { Logger } from "pino";
 
@@ -14,6 +18,8 @@ const MAX_CAUSE_DEPTH = 4;
 const DUPLICATE_KEY_VALUE = /dup key: \{.*?\}/gs;
 const QUOTED_VALUE = /\(`[^`]*`\)|"[^"]*"/g;
 const LIVENESS_PATH = `${API_BASE_PATH}/health`;
+const IPV4_MAPPED_PREFIX = "::ffff:";
+const LOGGED_IPV6_PREFIX_BITS = 48;
 
 const SENSITIVE_KEYS = [
   "password",
@@ -125,9 +131,34 @@ function pathWithoutQuery(url: string): string {
   return queryStart === -1 ? url : url.slice(0, queryStart);
 }
 
-export function createHttpLogger(logger: Logger): HttpLogger {
-  return pinoHttp({
+// The network, not the address: /24 for IPv4, /48 for IPv6.
+export function truncatedIp(ip: string | undefined): string | null {
+  if (ip === undefined) {
+    return null;
+  }
+  const unmapped = ip.startsWith(IPV4_MAPPED_PREFIX) ? ip.slice(IPV4_MAPPED_PREFIX.length) : ip;
+  if (isIPv4(unmapped)) {
+    return `${unmapped.split(".").slice(0, 3).join(".")}.0/24`;
+  }
+  return isIPv6(ip) ? ipKeyGenerator(ip, LOGGED_IPV6_PREFIX_BITS) : null;
+}
+
+// Read when the response finishes, after the session loader has run.
+function requestFacts(req: Request): { user_id: string | null; ip: string | null } {
+  return { user_id: findRequestUser(req)?.id ?? null, ip: truncatedIp(req.ip) };
+}
+
+export function createHttpLogger(logger: Logger): HttpLogger<Request, Response> {
+  return pinoHttp<Request, Response>({
     logger,
+    customSuccessObject: (req, _res, logged: Record<string, unknown>) => ({
+      ...logged,
+      ...requestFacts(req),
+    }),
+    customErrorObject: (req, _res, _error, logged: Record<string, unknown>) => ({
+      ...logged,
+      ...requestFacts(req),
+    }),
     genReqId(req, res) {
       const incoming = req.headers[REQUEST_ID_HEADER];
       const id =

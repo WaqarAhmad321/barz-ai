@@ -1,7 +1,7 @@
 import { Writable } from "node:stream";
 import mongoose from "mongoose";
 import { describe, expect, it } from "vitest";
-import { createLogger } from "./logger.js";
+import { createLogger, truncatedIp } from "./logger.js";
 
 function captureLogger() {
   const lines: string[] = [];
@@ -109,5 +109,15 @@ describe("createLogger", () => {
     logger.error({ err: validation }, "save failed");
     expect(output()).not.toContain("artist@example.com");
     expect(output()).toContain("ValidationError");
+  });
+});
+
+describe("truncatedIp", () => {
+  it("keeps the /24 of IPv4, also when mapped into IPv6, and the /48 of IPv6", () => {
+    expect(truncatedIp("203.0.113.77")).toBe("203.0.113.0/24");
+    expect(truncatedIp("::ffff:203.0.113.77")).toBe("203.0.113.0/24");
+    expect(truncatedIp("2001:db8:abcd:12:1:2:3:4")).toBe("2001:db8:abcd::/48");
+    expect(truncatedIp(undefined)).toBeNull();
+    expect(truncatedIp("not-an-ip")).toBeNull();
   });
 });
