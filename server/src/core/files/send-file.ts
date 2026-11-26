@@ -49,6 +49,19 @@ function matchesEtag(header: string | undefined, etag: string): boolean {
     .some((tag) => tag === "*" || tag === etag);
 }
 
+const RFC5987_RESERVED = /['()*]/g;
+const NOT_PLAIN_ASCII = /[^\x20-\x7e]|["\\%]/g;
+
+// RFC 6266: an ASCII filename for old clients and a UTF-8 filename* for everyone else.
+export function attachmentDisposition(name: string): string {
+  const fallback = name.replaceAll(NOT_PLAIN_ASCII, "_");
+  const encoded = encodeURIComponent(name).replaceAll(
+    RFC5987_RESERVED,
+    (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`;
+}
+
 function fallbackName(file: FileRecord): string {
   return `barz-${file.kind}-${file.id}.${file.ext}`;
 }
@@ -81,11 +94,10 @@ export async function sendStoredFile(input: SendStoredFileInput): Promise<void> 
   const attachmentName =
     options.attachment_name ??
     (options.as_attachment === true ? (file.download_name ?? fallbackName(file)) : undefined);
-  if (attachmentName === undefined) {
-    res.set("Content-Disposition", "inline");
-  } else {
-    res.attachment(attachmentName);
-  }
+  res.set(
+    "Content-Disposition",
+    attachmentName === undefined ? "inline" : attachmentDisposition(attachmentName),
+  );
   res.set({
     "Content-Type": file.mime,
     "Accept-Ranges": "bytes",

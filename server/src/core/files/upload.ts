@@ -126,6 +126,9 @@ export async function receiveUpload(
   ownerId: string,
   kind: UploadKind,
 ): Promise<ReceivedUpload> {
+  // A client that keeps sending after an early 413 or drops mid-upload makes Node emit "aborted"
+  // on the request once nothing reads it; without a listener that is an uncaught error.
+  req.on("error", () => undefined);
   if (req.is(MULTIPART) !== MULTIPART) {
     throw new UnsupportedMediaTypeError(
       "Send the file as multipart/form-data with one part named file.",
@@ -171,12 +174,9 @@ export async function receiveUpload(
     stream.on("limit", () => {
       fail(tooLarge(kind));
     });
-    state.part = {
-      sink,
-      stream,
-      filename: info.filename,
-      written: pipeline(stream, sink, createWriteStream(tempPath, { flush: true })),
-    };
+    const written = pipeline(stream, sink, createWriteStream(tempPath, { flush: true }));
+    written.catch(() => undefined);
+    state.part = { sink, stream, filename: info.filename, written };
   });
   parser.on("field", (name, value, info) => {
     if (info.nameTruncated || info.valueTruncated) {
