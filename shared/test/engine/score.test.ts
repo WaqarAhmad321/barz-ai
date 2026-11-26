@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createEngine, pronounce, scoreRhyme } from "../../src/engine/index.js";
 import { fromArpabet } from "../../src/engine/english.js";
 import { isRhyme } from "../../src/engine/score.js";
-import { consonantSimilarity, vowelSimilarity } from "../../src/engine/weights.js";
+import { RARE_RANK, consonantSimilarity, vowelSimilarity } from "../../src/engine/weights.js";
 import { tailClass } from "../../src/engine/families.js";
 import { romanUrduRules } from "../../src/engine/ru-rules.js";
 import { english, fixtureRows, loadPacks, respelled } from "./helpers.js";
@@ -180,7 +180,7 @@ describe("perfect means an identical rhyme tail", () => {
     expect(scoreRhyme(ru("yaar"), ru("aad")).kind).not.toBe("perfect");
   });
 
-  it("offers no finder word for yaar whose spelling ends on another sound, and ranks fragments down", () => {
+  it("offers no finder word for yaar whose spelling ends on another sound, and ranks rare words below common ones", () => {
     const candidates = packs.findRhymes("yaar", { limit: 200 }).candidates;
     const texts = candidates.map((candidate) => candidate.text);
     expect(texts).not.toContain("aad");
@@ -191,10 +191,22 @@ describe("perfect means an identical rhyme tail", () => {
       expect(tailClass(romanUrduRules(candidate.text).syllables), candidate.text).toBe("aa|r");
     }
     expect(candidates[0]?.rare).toBe(false);
-    const aar = candidates.find((candidate) => candidate.text === "aar");
-    if (aar !== undefined) {
-      expect(aar.rare).toBe(true);
-      expect(texts.indexOf("aar")).toBeGreaterThan(texts.indexOf("pyaar"));
-    }
+    expect(candidates.filter((item) => item.rank > RARE_RANK).every((item) => item.rare)).toBe(
+      true,
+    );
+    const rare = candidates.filter((item) => item.rare);
+    const paired = rare.flatMap((item) => {
+      const common = candidates.find(
+        (other) =>
+          !other.rare &&
+          other.kind === item.kind &&
+          other.chain === item.chain &&
+          other.score === item.score,
+      );
+      return common === undefined ? [] : [{ rare: item, common }];
+    });
+    expect(paired.length).toBeGreaterThan(0);
+    for (const { rare: item, common } of paired)
+      expect(texts.indexOf(common.text), item.text).toBeLessThan(texts.indexOf(item.text));
   });
 });

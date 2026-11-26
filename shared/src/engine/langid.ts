@@ -7,6 +7,8 @@ import {
   LANG_HOMOGRAPH_CUE_LOG,
   LANG_OOV_LOG,
   LANG_OTHER_KNOWN_LOG,
+  LANG_PUNJABI_PAIR_SHARE,
+  LANG_PUNJABI_PAIR_WORDS,
   LANG_PUNJABI_SHARE,
   LANG_SWITCH_LOG,
   LANG_TRIGRAM_FLOOR,
@@ -210,6 +212,35 @@ export const PUNJABI_MARKERS: ReadonlySet<string> = new Set([
   "kende",
   "dasso",
   "dass",
+  "ae",
+  "si",
+  "hun",
+  "jado",
+  "jadon",
+  "kise",
+  "chahida",
+  "chahidi",
+  "saadi",
+  "saade",
+  "tuhadi",
+  "tuhade",
+  "kehnde",
+  "kehnda",
+  "painda",
+  "kalla",
+  "kalli",
+  "da",
+  "dian",
+  "diyan",
+  "nu",
+  "ton",
+  "ithon",
+  "kithon",
+  "kinna",
+  "kinni",
+  "assan",
+  "sadde",
+  "saddi",
 ]);
 
 const RU_PATTERNS: readonly (readonly [RegExp, number])[] = [
@@ -441,7 +472,11 @@ export function detectLanguage(
       ? { lang, dialect: "pa", confidence: round3(confidence) }
       : { lang, confidence: round3(confidence) };
   });
-  if (punjabi > 0 && punjabi / ruPositions.length >= LANG_PUNJABI_SHARE) {
+  const share = ruPositions.length === 0 ? 0 : punjabi / ruPositions.length;
+  if (
+    (punjabi > 0 && share >= LANG_PUNJABI_SHARE) ||
+    (punjabi >= LANG_PUNJABI_PAIR_WORDS && share >= LANG_PUNJABI_PAIR_SHARE)
+  ) {
     for (const index of ruPositions) {
       const label = labels[index];
       if (label !== undefined) labels[index] = { ...label, dialect: "pa" };

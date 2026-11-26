@@ -170,7 +170,11 @@ export const LANG_OOV_LOG = Math.log(0.04);
 export const LANG_OTHER_KNOWN_LOG = Math.log(0.05);
 export const LANG_TRIGRAM_FLOOR = -9;
 export const LANG_HOMOGRAPH_CUE_LOG = 2.5;
+/** A bar is Punjabi throughout, so shared words (haan, dil, yaar) in it are tagged pa too, when Punjabi-only words make up this share of its Roman Urdu tokens... */
 export const LANG_PUNJABI_SHARE = 0.5;
+/** ...or when at least this many Punjabi-only words make up this smaller share. */
+export const LANG_PUNJABI_PAIR_WORDS = 2;
+export const LANG_PUNJABI_PAIR_SHARE = 0.15;
 
 export const FINDER_QUERY_MAX = 40;
 export const FINDER_RESULT_LIMIT = 60;

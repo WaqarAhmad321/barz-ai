@@ -54,11 +54,10 @@ describe("labelled fixtures with the real packs (§9)", () => {
         const want = expected[position] ?? "";
         total++;
         if (want === "pa") punjabiTotal++;
-        const correct =
-          got === want || (want === "pa" && got === "ru") || (want === "ru" && got === "pa");
+        const correct = got === want;
         if (correct) hit++;
         if (correct && want === "pa") punjabiHit++;
-        else misses.push(`${token.norm}:${got}/${want}`);
+        if (!correct) misses.push(`${token.norm}:${got}/${want}`);
       });
     }
     expect(total).toBeGreaterThanOrEqual(2000);
@@ -106,7 +105,7 @@ describe("labelled fixtures with the real packs (§9)", () => {
       ([a = "", b = ""]) =>
         engine.scoreRhyme(engine.pronounce(a, "ru"), engine.pronounce(b, "ru")).score === 1,
     );
-    expect(share(perfect.length, known.length)).toBeGreaterThanOrEqual(0.99);
+    expect(known.length - perfect.length).toBe(0);
   });
 
   it("FR-LYR-04: rule-path agreement on the 3,000-pair sample stays at or above its measured floor (spec target 70% / 95% is not met)", () => {
