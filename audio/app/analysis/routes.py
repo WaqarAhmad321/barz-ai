@@ -6,6 +6,8 @@ from app.analysis.align.pipeline import run_take_align
 from app.analysis.align.schemas import TakeAlignRequest, TakeAlignResponse
 from app.analysis.beat.pipeline import run_beat_analysis
 from app.analysis.beat.schemas import BeatAnalysisRequest, BeatAnalysisResponse
+from app.analysis.delivery.pipeline import run_take_delivery
+from app.analysis.delivery.schemas import TakeDeliveryRequest, TakeDeliveryResponse
 from app.analysis.ingest.pipeline import run_ingest
 from app.analysis.ingest.schemas import IngestRequest, IngestResponse
 from app.analysis.runtime import AnalysisModels
@@ -47,3 +49,9 @@ def analyze_take_align(
 ) -> TakeAlignResponse:
     with ctx.heavy():
         return run_take_align(body, ctx, models)
+
+
+@router.post("/analyze/take/delivery")
+def analyze_take_delivery(body: TakeDeliveryRequest, ctx: Context) -> TakeDeliveryResponse:
+    with ctx.heavy():
+        return run_take_delivery(body, ctx)
