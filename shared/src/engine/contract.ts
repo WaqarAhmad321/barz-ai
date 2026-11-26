@@ -87,6 +87,7 @@ export interface RhymeContract {
 
 export type CheckFlag =
   | "not_a_rhyme"
+  | "line_count"
   | "identical_rhyme"
   | "suffix_only"
   | "rare_word"
@@ -417,7 +418,7 @@ function knownWord(token: AnalyzedToken, data: EngineData | null): boolean {
   );
 }
 
-/** Checks proposed lines against a contract (FR-LYR-18): every required pair with its score and kind, forced-rhyme flags, and whether the contract is met. */
+/** Checks proposed lines against a contract (FR-LYR-18): every required pair with its score and kind, forced-rhyme flags, and whether the contract is met. A proposal with no lines or another line count than the contract's never meets it. */
 export function checkRhymesIn(
   context: EngineContext,
   input: { readonly contract: RhymeContract; readonly lines: readonly string[] },
@@ -472,14 +473,18 @@ export function checkRhymesIn(
     };
   });
   for (const [a, b] of contract.pairs_within) {
-    const left = ends[a]?.token;
-    const right = ends[b]?.token;
-    if (left === null || right === null || left === undefined || right === undefined) continue;
-    const leftPhrase = tokenPhrase(left);
-    const rightPhrase = tokenPhrase(right);
-    if (leftPhrase === null || rightPhrase === null) continue;
-    const result = scoreIn(context, leftPhrase, rightPhrase);
+    const left = ends[a]?.token ?? null;
+    const right = ends[b]?.token ?? null;
+    const leftPhrase = left === null ? null : tokenPhrase(left);
+    const rightPhrase = right === null ? null : tokenPhrase(right);
     const line = checked[b];
+    if (left === null || right === null || leftPhrase === null || rightPhrase === null) {
+      met = false;
+      if (line !== undefined && !line.flags.includes("not_a_rhyme"))
+        checked[b] = { ...line, flags: [...line.flags, "not_a_rhyme"] };
+      continue;
+    }
+    const result = scoreIn(context, leftPhrase, rightPhrase);
     if (line === undefined) continue;
     const flags = new Set(line.flags);
     if (result.kind === "identical") flags.add("identical_rhyme");
@@ -531,6 +536,10 @@ export function checkRhymesIn(
   }
   const all = new Set<CheckFlag>(checked.flatMap((line) => line.flags));
   if (flow !== null && !flow.met) all.add("flow_missed");
+  if (input.lines.length === 0 || input.lines.length !== contract.lines.length) {
+    all.add("line_count");
+    met = false;
+  }
   return {
     engine_version: engineVersionFor(context.data),
     lines: checked,

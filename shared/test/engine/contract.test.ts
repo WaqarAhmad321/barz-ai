@@ -122,4 +122,50 @@ describe("proposal checks (FR-LYR-18)", () => {
     const drift = engine.checkRhymes({ contract, lines: ["Street"] });
     expect(drift.lines[0]?.flags).toContain("syllable_drift");
   });
+
+  it("never passes a proposal with no lines or another line count than the contract's", () => {
+    const empty = engine.checkRhymes({ contract, lines: [] });
+    expect(empty.contract_met).toBe(false);
+    expect(empty.flags).toContain("line_count");
+    const extra = engine.checkRhymes({
+      contract,
+      lines: ["Purani galiyon se nikla, ab meri street", "Aur ek line"],
+    });
+    expect(extra.contract_met).toBe(false);
+    expect(extra.flags).toContain("line_count");
+    const hook = engine.rhymeContract(analysis, {
+      kind: "new_section",
+      section_type: "hook",
+      bar_count: 4,
+    });
+    expect(engine.checkRhymes({ contract: hook, lines: [] }).contract_met).toBe(false);
+  });
+
+  it("flags a required pair whose end word is missing or empty as not a rhyme", () => {
+    const insert = engine.rhymeContract(analysis, {
+      kind: "insert",
+      section_id: "s1",
+      after_bar_id: "s1b4",
+      bar_count: 2,
+    });
+    expect(insert.pairs_within).toEqual([[0, 1]]);
+    const blank = engine.checkRhymes({ contract: insert, lines: ["Dil mein hai aag", ""] });
+    expect(blank.contract_met).toBe(false);
+    expect(blank.lines[1]?.flags).toContain("not_a_rhyme");
+    const punctuation = engine.checkRhymes({
+      contract: insert,
+      lines: ["Dil mein hai aag", "..."],
+    });
+    expect(punctuation.contract_met).toBe(false);
+    expect(punctuation.lines[1]?.flags).toContain("not_a_rhyme");
+    const short = engine.checkRhymes({ contract: insert, lines: ["Dil mein hai aag"] });
+    expect(short.contract_met).toBe(false);
+    expect(short.flags).toContain("line_count");
+    const pair = engine.checkRhymes({
+      contract: insert,
+      lines: ["Dil mein hai aag", "Sab se alag"],
+    });
+    expect(pair.contract_met).toBe(true);
+    expect(pair.flags).toEqual([]);
+  });
 });
