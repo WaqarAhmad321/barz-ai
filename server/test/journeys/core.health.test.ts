@@ -109,6 +109,11 @@ describe("J-CORE-02 problem responses", () => {
     }
   });
 
+  it("answers an anonymous unknown /api/v1 path with 401, so private routes stay unlisted", async () => {
+    const response = await request(ctx.app).get("/api/v1/nope").expect(401);
+    expect(problemDetails.parse(response.body).code).toBe("unauthenticated");
+  });
+
   it.each(["post", "put", "patch", "delete"] as const)(
     "answers %s on the health routes with 405 and Allow",
     async (method) => {
