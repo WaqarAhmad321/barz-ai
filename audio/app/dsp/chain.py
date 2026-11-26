@@ -20,7 +20,7 @@ from pedalboard import (
 
 from app.dsp.denoise import NoiseProfile, denoise_window, find_quiet_frames, frames_level_db
 from app.dsp.double import double
-from app.dsp.dynamic_band import Ballistics, DynamicBandSettings, dynamic_band
+from app.dsp.dynamic_band import Ballistics, DynamicBandSettings, Neighbours, dynamic_band
 from app.dsp.filters import (
     NYQUIST_FRACTION_LIMIT,
     Audio,
@@ -62,9 +62,10 @@ PLOSIVE_REFERENCE_BAND = Band(200.0, 2000.0)
 PLOSIVE_DETECTOR = DynamicBandSettings(
     band=PLOSIVE_BAND,
     detector_band=PLOSIVE_BAND,
-    detector=Ballistics(attack_ms=0.5, release_ms=80.0),
-    reference=Ballistics(attack_ms=5.0, release_ms=120.0),
+    detector=Ballistics(attack_ms=0.5, release_ms=20.0),
+    reference=Ballistics(attack_ms=5.0, release_ms=20.0),
     reference_band=PLOSIVE_REFERENCE_BAND,
+    neighbours=Neighbours(gap_ms=40.0, span_ms=100.0),
     threshold_db=4.0,
     ratio=20.0,
     depth_db=0.0,

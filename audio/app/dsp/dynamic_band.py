@@ -1,14 +1,15 @@
 """Split-band dynamics: one band of a signal is turned down while a detector exceeds a threshold.
 
 Drives the de-esser and plosive control (relative detector on the signal itself, against the full
-band or a reference band), beat ducking
-(the beat's presence band keyed by the main vocal) and ducked echoes (the delay return keyed by
-the vocal bus). y = x + (g - 1) * band, so g = 1 returns the input exactly.
+band or a reference band; plosive control also against the neighbouring frames' level), beat
+ducking (the beat's presence band keyed by the main vocal) and ducked echoes (the delay return
+keyed by the vocal bus). y = x + (g - 1) * band, so g = 1 returns the input exactly.
 """
 
 from dataclasses import dataclass
 
 import numpy as np
+from numpy.lib.stride_tricks import sliding_window_view
 from numpy.typing import NDArray
 
 from app.dsp.filters import WIDEBAND, Audio, Band, band_component, storage_dtype
@@ -16,6 +17,8 @@ from app.dsp.meters import frame_power, power_db
 
 FRAME_SAMPLES = 64
 GAIN_BLOCK_SAMPLES = 1 << 16
+MEDIAN_BLOCK_FRAMES = 1 << 14
+MIN_SPAN_FRAMES = 1
 MS_PER_SECOND = 1000.0
 
 
@@ -23,6 +26,16 @@ MS_PER_SECOND = 1000.0
 class Ballistics:
     attack_ms: float
     release_ms: float
+
+
+@dataclass(frozen=True)
+class Neighbours:
+    """Measure each frame against the median level of the frames gap_ms to gap_ms + span_ms
+    before it and after it, the higher side, so a level the surrounding signal shares never
+    triggers, only a short rise above it."""
+
+    gap_ms: float
+    span_ms: float
 
 
 @dataclass(frozen=True)
@@ -38,6 +51,7 @@ class DynamicBandSettings:
     knee_db: float = 3.0
     lookahead_ms: float = 2.0
     floor_db: float = -80.0
+    neighbours: Neighbours | None = None
 
 
 @dataclass(frozen=True)
@@ -87,6 +101,52 @@ def gain_reduction_db(over_db: Audio, ratio: float, knee_db: float, depth_db: fl
     return np.minimum(np.maximum(reduction, 0.0), depth_db)
 
 
+def _window_medians(values: Audio, span: int) -> Audio:
+    """Median of values[i : i + span] for every i, with frames past the end counting as -inf."""
+    padded = np.concatenate([values, np.full(span - 1, -np.inf)])
+    windows = sliding_window_view(padded, span)
+    out = np.empty(values.size)
+    for start in range(0, values.size, MEDIAN_BLOCK_FRAMES):
+        stop = min(start + MEDIAN_BLOCK_FRAMES, values.size)
+        out[start:stop] = np.median(windows[start:stop], axis=1)
+    return out
+
+
+def neighbour_level_db(
+    level_db: Audio, sounding: NDArray[np.bool_], neighbours: Neighbours, rate_hz: int
+) -> Audio:
+    """The higher of the median levels gap..gap+span before and after each frame. Frames with no
+    signal of their own count as -inf, so a side that is mostly silence gives -inf."""
+    frame_ms = FRAME_SAMPLES * MS_PER_SECOND / rate_hz
+    gap = round(neighbours.gap_ms / frame_ms)
+    span = max(MIN_SPAN_FRAMES, round(neighbours.span_ms / frame_ms))
+    medians = _window_medians(np.where(sounding, level_db, -np.inf), span)
+    count = level_db.size
+    before = np.full(count, -np.inf)
+    after = np.full(count, -np.inf)
+    if count > gap + span:
+        before[gap + span :] = medians[: count - gap - span]
+    if count > gap + 1:
+        after[: count - gap - 1] = medians[gap + 1 :]
+    return np.maximum(before, after)
+
+
+def _above_neighbours(
+    level_db: Audio,
+    active: NDArray[np.bool_],
+    sounding: NDArray[np.bool_],
+    neighbours: Neighbours,
+    rate_hz: int,
+) -> Audio:
+    """Level over the neighbours; -inf (no reduction) for a frame with no sounding side, such
+    as a short shout between silences."""
+    baseline = neighbour_level_db(level_db, sounding, neighbours, rate_hz)
+    excess = np.full(level_db.shape, -np.inf)
+    measured = active & np.isfinite(baseline)
+    excess[measured] = level_db[measured] - baseline[measured]
+    return excess
+
+
 def detector_level_db(
     key: Audio,
     settings: DynamicBandSettings,
@@ -102,9 +162,13 @@ def detector_level_db(
     if settings.reference is None:
         return detector_db, detector_db > settings.floor_db
     reference = band_component(key, settings.reference_band, rate_hz)
-    reference_power = envelope(frame_power(reference, FRAME_SAMPLES), settings.reference, rate_hz)
-    reference_db = power_db(reference_power)
-    return detector_db - reference_db, reference_db > settings.floor_db
+    reference_frames = frame_power(reference, FRAME_SAMPLES)
+    reference_db = power_db(envelope(reference_frames, settings.reference, rate_hz))
+    level_db, active = detector_db - reference_db, reference_db > settings.floor_db
+    if settings.neighbours is not None:
+        sounding = power_db(reference_frames) > settings.floor_db
+        level_db = _above_neighbours(level_db, active, sounding, settings.neighbours, rate_hz)
+    return level_db, active
 
 
 def dynamic_band(

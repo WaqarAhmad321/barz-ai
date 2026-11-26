@@ -196,3 +196,98 @@ def synthetic_beat(
             hat *= np.exp(-np.arange(hat_len) / (0.008 * SR))
             out[:, start + half : start + half + hat_len] += 0.25 * hat
     return out * (db_to_gain(level_dbfs) / np.max(np.abs(out)))
+
+
+VOWEL_FORMANTS: dict[str, tuple[tuple[float, float, float], ...]] = {
+    "a": ((700, 130, 4.0), (1200, 150, 2.5), (2600, 250, 1.2)),
+    "i": ((280, 60, 4.0), (2250, 200, 2.0), (2900, 250, 1.2)),
+    "u": ((310, 60, 4.0), (870, 100, 1.5), (2250, 200, 0.6)),
+    "m": ((250, 60, 5.0), (1000, 200, 0.3), (2200, 300, 0.2)),
+}
+VOWEL_TOP_HZ = 7000.0
+
+
+def _formant_gain(freq: Audio | float, shape: str) -> Audio | float:
+    return sum(
+        gain / (1 + ((freq - centre) / width) ** 2) for centre, width, gain in VOWEL_FORMANTS[shape]
+    )
+
+
+def proximity_vowel(
+    f0_hz: float, duration_s: float, shape: str, tilt: float, rms_dbfs: float = -20.0
+) -> Audio:
+    """A vowel with harmonics falling as 1/k^tilt: 1 for a voice at a distance, 1.5 to 2 for a
+    close mic's proximity boost, where the fundamental dominates."""
+    t = np.arange(seconds(duration_s)) / SR
+    out = np.zeros_like(t)
+    harmonics = int(VOWEL_TOP_HZ // f0_hz)
+    phases = np.random.default_rng(round(f0_hz * 7)).uniform(0, 2 * np.pi, harmonics + 1)
+    for k in range(1, harmonics):
+        freq = k * f0_hz
+        out += (
+            (1.0 + _formant_gain(freq, shape)) / k**tilt * np.sin(2 * np.pi * freq * t + phases[k])
+        )
+    return rms_scaled(out, rms_dbfs)
+
+
+def vibrato_vowel(
+    f0_hz: float, depth: float, rate_hz: float, duration_s: float, tilt: float
+) -> Audio:
+    """An /a/ whose pitch swings f0 * (1 +- depth) at rate_hz."""
+    t = np.arange(seconds(duration_s)) / SR
+    pitch = f0_hz * (1 + depth * np.sin(2 * np.pi * rate_hz * t))
+    phase = 2 * np.pi * np.cumsum(pitch) / SR
+    out = np.zeros_like(t)
+    for k in range(1, int(VOWEL_TOP_HZ // (f0_hz * (1 + depth)))):
+        out += (1.0 + _formant_gain(k * pitch, "a")) / k**tilt * np.sin(k * phase)
+    return faded(rms_scaled(out, -20.0))
+
+
+def syllables(
+    f0s: list[float], tilt: float, seed: int, gap_s: tuple[float, float] = (0.03, 0.08)
+) -> Audio:
+    """Rap-like /a/ syllables of 0.16-0.28 s at the given pitches with gap_s silences between."""
+    rng = np.random.default_rng(seed)
+    parts = [np.zeros(seconds(0.5))]
+    for f0 in f0s:
+        length = seconds(float(rng.uniform(0.16, 0.28)))
+        level = float(rng.uniform(-22.0, -16.0))
+        vowel = proximity_vowel(f0, length / SR, "a", tilt, level)
+        parts += [
+            vowel * envelope(length, 480, 1440),
+            np.zeros(seconds(float(rng.uniform(*gap_s)))),
+        ]
+    parts.append(np.zeros(seconds(0.5)))
+    return np.concatenate(parts)
+
+
+def pop_thump(length: int, peak: float, freq_hz: float, seed: int) -> Audio:
+    """A damped low-frequency thump plus low-passed turbulence, like air hitting the capsule."""
+    t = np.arange(length) / SR
+    rng = np.random.default_rng(seed)
+    thump = np.sin(2 * np.pi * freq_hz * t) * np.exp(-t * 40.0)
+    turbulence = np.convolve(rng.standard_normal(length), np.hanning(200) / 100.0, mode="same")
+    pop = thump + 0.3 * turbulence * np.exp(-t * 60.0)
+    return peak * pop / np.max(np.abs(pop))
+
+
+def popped_phrase(f0_hz: float, pop: str, peak: float, count: int = 4) -> SyntheticVocal:
+    """Syllables, each followed by a 40 ms closure and a 50 ms pop that the next syllable starts
+    5 ms into; `pop` is a thump frequency in Hz or "noise" for turbulence under 140 Hz."""
+    audio = np.zeros(seconds(0.5 + count * 0.4 + 0.5))
+    events: list[Event] = []
+    position = seconds(0.5)
+    for index in range(count):
+        syllable = faded(proximity_vowel(f0_hz, 0.3, "a", 1.0), 10.0)
+        audio[position : position + syllable.size] += syllable
+        position += syllable.size + seconds(0.04)
+        length = seconds(0.05)
+        if pop == "noise":
+            burst = band_noise(None, 140, -16.0, length / SR, index) * envelope(length, 48, 960)
+            burst *= peak / np.max(np.abs(burst))
+        else:
+            burst = pop_thump(length, peak, float(pop), index)
+        audio[position : position + length] += burst
+        events.append(Event("pop", position, position + length))
+        position += seconds(0.005)
+    return SyntheticVocal(audio, events)

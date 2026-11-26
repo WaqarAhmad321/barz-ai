@@ -40,8 +40,8 @@ Harsh "s", "sh" and "ch" sounds are reduced in their own frequency band only, wi
 
 ### FR-MIX-05 Plosive, hum and breath control
 The chain softens "p" and "b" pops, notches out mains hum, and turns breaths down instead of cutting them. (PRD §9)
-- Given low-frequency pops, when plosive control runs, then energy under 160 Hz in the pops drops by at least 6 dB, and steady voiced content changes by at most 0.5 dB.
-- Given a pop-free vowel at f0 85, 95 or 110 Hz on the Trap chain, when plosive control runs, then energy under 160 Hz changes by at most 0.3 dB (the detector compares the low band with 200 Hz–2 kHz, not the full band).
+- Given low-frequency pops that have been through the high-pass (thumps or turbulence before the vowel they release into), when plosive control runs at depth 10 dB, then energy under 160 Hz in the pops drops by at least 6 dB at the stage, with the 70 Hz auto high-pass and with the Trap preset's 90 Hz, and the pops stay lower at the chain's output; steady voiced content between pops changes by at most 0.5 dB.
+- Given a pop-free close-mic vowel (harmonics falling as 1/k^1.5 or 1/k^2, so the fundamental dominates) at f0 85, 95 or 110 Hz with the 70 Hz auto high-pass, when plosive control runs, then energy under 160 Hz changes by at most 0.5 dB. The same holds for deep syllabic rap, short shouts between silences, syllables crossing 160 Hz and vibrato across it.
 - Given analysis that finds hum at 50 Hz (the Pakistani mains frequency) or 60 Hz, when the chain runs, then notches at the fundamental and its next three harmonics cut each by at least 20 dB, and a 1 kHz tone changes by at most 0.5 dB.
 - Given breath regions from analysis, when breath control is on, then each breath is lowered by the set depth (default 6 dB) with 15 ms fades, and audio outside the breaths is unchanged.
 
@@ -293,7 +293,7 @@ The chain runs in float64 for our own stages, one stage at a time, so only a sta
 | 2 | hum | `PeakFilter` notches at f, 2f, 3f and 4f, Q 30 | `depth_db` −40..0 |
 | 3 | denoise | noisereduce, stationary, profile from quiet frames (§6.2) | `amount` 0..0.9 |
 | 4 | high_pass | Our 4th-order Butterworth (24 dB/oct, `filters.highpass`); pedalboard's `HighpassFilter` is first order | `cutoff_hz` 40..600 |
-| 5 | plosive | `dynamic_band`, under 160 Hz against the 200 Hz–2 kHz band (fires above +4 dB), attack 0.5 ms, release 80 ms | `depth_db` 0..12 |
+| 5 | plosive | `dynamic_band`: the level under 160 Hz against 200 Hz–2 kHz (attack 0.5 and 5 ms, both release 20 ms), measured against the median of that ratio 40–140 ms before and after (the higher side; silent frames don't count, and a frame with no sounding side is left alone); fires 4 dB above it, ratio 20 | `depth_db` 0..12 |
 | 6 | breath | Gain inside analysis breath regions, 15 ms fades | `depth_db` 0..15 |
 | 7 | gate | `NoiseGate` as a downward expander, ratio 2, attack 1 ms, release 120 ms | `threshold_db`, `ratio` 1..4 |
 | 8 | eq_corrective | Up to 3 `PeakFilter` bells | `freq_hz` 100..8000, `gain_db` −12..0, `q` 0.5..8 |
@@ -493,7 +493,7 @@ The ai module writes the text in the artist's language. Mix validates every sugg
 |---|---|
 | `tests/dsp/test_chain.py` | input stage −30 → −20 ±0.1 LUFS; high-pass 100 Hz cuts 50 Hz by ≥ 18 dB and keeps 1 kHz within 0.1 dB; `PeakFilter` +6 dB at 1 kHz gives +6 ±0.2; compressor −10 dBFS through −20 at 4:1 gives −17.5 ±0.5; explicit makeup; 50 Hz hum notches ≥ 20 dB down; bypass equals removal; short buffers use an explicit (channels, samples) layout |
 | `tests/dsp/test_denoise.py` | noise frames −10 dB or more, voice within 1.5 dB; fallback path below 0.5 s of quiet audio |
-| `tests/dsp/test_dynamic_band.py` | de-ess band ≥ 6 dB down with 300 Hz–3 kHz within 0.5 dB; transparent below threshold; plosive band ≥ 6 dB down; ducking 3 ±1 dB with recovery under 300 ms |
+| `tests/dsp/test_dynamic_band.py` | de-ess band ≥ 6 dB down with 300 Hz–3 kHz within 0.5 dB; transparent below threshold; real pops after the 70 and 90 Hz high-pass ≥ 6 dB down at the stage and still lower at the output; deep close-mic vowels (1/k^1.5, 1/k^2, f0 85–110 Hz), deep syllables, shouts between silences and vibrato across 160 Hz within 0.5 dB under 160 Hz; ducking 3 ±1 dB with recovery under 300 ms |
 | `tests/dsp/test_saturation.py` | mix 0 is the identity; unity small-signal gain; aliasing ≤ −70 dB; no DC |
 | `tests/dsp/test_double.py` | correlation 0.3–0.95; mono sum within 1.5 dB |
 | `tests/dsp/test_meters.py` | a faded fs/4 sine at 45° reads −3.01 dB sample peak and 0.0 ±0.1 dBTP; 997 Hz within 0.05 dB; silence gives LUFS null |

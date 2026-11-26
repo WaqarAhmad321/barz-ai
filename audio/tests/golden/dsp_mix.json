@@ -7,11 +7,11 @@
   "duration_ms": 16250.0,
   "measurements": {
     "correlation": 0.818,
-    "integrated_lufs": -16.414,
-    "lra_lu": 7.648,
-    "plr_db": 16.436,
+    "integrated_lufs": -16.415,
+    "lra_lu": 7.644,
+    "plr_db": 16.437,
     "sample_peak_dbfs": 0.021,
-    "short_term_max_lufs": -15.144,
+    "short_term_max_lufs": -15.148,
     "silent": false,
     "true_peak_dbtp": 0.021
   },
@@ -19,17 +19,17 @@
     {
       "bytes": 6240058,
       "key": "render/7c/7c5f5e0ffd4769b31e0253243431645d.wav",
-      "sha256": "5ce3c49fa14b45a3f68a947708bdaf95d0a197d7043bdc169e81e90b81461f14"
+      "sha256": "5f04dc42b65290838e8e1dbe25b5a85af6506bf28a16a2efac979a5f38b65961"
     },
     {
-      "bytes": 2505658,
+      "bytes": 2505787,
       "key": "render/5a/5a6ed8fcec95086ef2928c93b49b9060.flac",
-      "sha256": "55eeed7061a32b1590ddca9d892b7a4788d4b7f3196a58a798393ff80803b5b9"
+      "sha256": "026b36b8750d283886a917a5e1e0b29ab5c62f9453a8b76fe1ac5cf223039d35"
     },
     {
       "bytes": 9050,
       "key": "render/88/88d70e5b28803f88633a3e3cd29d6964.json",
-      "sha256": "72789ca57bea4ab8c5eeba63edc4a30c3fe213988e02fd7086f913ec73b4610d"
+      "sha256": "0eb60db03eae711a1b51cdb0958800d48ad2b9076496cd00b77bc687f2c281fa"
     }
   ],
   "plan_hash": "e3fcf780e0c7623a1c08efa5ea40c44cfab035ee1da91d458eb71601c5ddc051",
@@ -80,15 +80,15 @@
   "staging": {
     "basis": "0b948ce724a246fcb86073bafe05fc5a804acc16ce5fb4f57f6455cd628ed7c9",
     "beat_gain_db": 15.167,
-    "main_active_db": -20.02864181557005,
+    "main_active_db": -20.033604595522256,
     "tracks": [
       {
-        "auto_gain_db": 2.190403782176748,
-        "over_beat_unity_lu": -0.19040378217674814,
+        "auto_gain_db": 2.190404536356022,
+        "over_beat_unity_lu": -0.19040453635602184,
         "track_id": "main1"
       }
     ],
-    "vocal_active_db": -20.02864181557005
+    "vocal_active_db": -20.033604595522256
   },
   "start_ms": 0.0,
   "track_gains": [

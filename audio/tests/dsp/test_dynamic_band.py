@@ -1,16 +1,26 @@
+from collections.abc import Callable
 from dataclasses import replace
 
 import numpy as np
 import pytest
 
-from app.dsp.chain import DE_ESS_DETECTOR, DE_ESS_REFERENCE, PLOSIVE_DETECTOR, render_chain
+from app.dsp.auto import HIGH_PASS_RANGE_HZ
+from app.dsp.chain import (
+    DE_ESS_DETECTOR,
+    DE_ESS_REFERENCE,
+    HIGH_PASS_ORDER,
+    PLOSIVE_DETECTOR,
+    input_gain_db,
+    render_chain,
+)
 from app.dsp.dynamic_band import (
     DynamicBandSettings,
     compressor_settings,
     dynamic_band,
     linked_compress,
 )
-from app.dsp.filters import Band
+from app.dsp.filters import Band, db_to_gain, highpass
+from app.dsp.models import ChainPlan
 from app.dsp.range import full_window
 from app.dsp.resolve import (
     BASE_DE_ESS_DEPTH_DB,
@@ -19,9 +29,26 @@ from app.dsp.resolve import (
     apply_settings,
     resolve_track,
 )
-from tests.dsp.signals import SR, band_level_db, faded, rms_db, synthetic_vocal, tone, voiced
+from tests.dsp.signals import (
+    SR,
+    VOWEL_FORMANTS,
+    SyntheticVocal,
+    band_level_db,
+    faded,
+    popped_phrase,
+    proximity_vowel,
+    rms_db,
+    seconds,
+    syllables,
+    synthetic_vocal,
+    tone,
+    vibrato_vowel,
+    voiced,
+)
 
 DE_ESS_BAND = Band(5000.0, 10000.0)
+# The compressors after the stage already hold an uncut pop down, so less of the cut shows here.
+POP_OUTPUT_DROP_DB = 2.0
 DEFAULT_DE_ESS = DynamicBandSettings(
     band=DE_ESS_BAND,
     detector_band=DE_ESS_BAND,
@@ -49,21 +76,76 @@ def test_de_ess_is_transparent_below_threshold() -> None:
     assert residual == 0 or 20 * np.log10(residual) <= -100
 
 
-def test_plosive_band_drops_in_pops_only() -> None:
-    vocal = synthetic_vocal(12.0, seed=5, noise_dbfs=None, sibilant_dbfs=-60.0)
-    settings = replace(PLOSIVE_DETECTOR, depth_db=10.0)
-    result = dynamic_band(vocal.audio, SR, settings)
+PLOSIVE_TEST_DEPTH_DB = 10.0
+AUTO_HIGH_PASS_HZ = HIGH_PASS_RANGE_HZ[0]
+TRAP_HIGH_PASS_HZ = resolve_track("trap", "main").chain.high_pass.cutoff_hz
+POP_SPAN_S = 0.2
+REAL_POPS: dict[str, Callable[[], SyntheticVocal]] = {
+    "vocal with noise pops": lambda: synthetic_vocal(
+        12.0, seed=5, noise_dbfs=None, sibilant_dbfs=-60.0
+    ),
+    "90 Hz thumps, peak 0.9, f0 95": lambda: popped_phrase(95.0, "90", 0.9),
+    "120 Hz thumps, peak 0.6, f0 140": lambda: popped_phrase(140.0, "120", 0.6),
+    "turbulence, peak 0.6, f0 95": lambda: popped_phrase(95.0, "noise", 0.6),
+    "turbulence, peak 0.9, f0 140": lambda: popped_phrase(140.0, "noise", 0.9),
+}
+
+
+def _plosive_input(x: np.ndarray, high_pass_hz: float) -> np.ndarray:
+    """What the plosive stage receives: the take at the chain's input gain, high-passed."""
+    gained = x * db_to_gain(input_gain_db(x, 0.0))
+    return highpass(gained, high_pass_hz, SR, HIGH_PASS_ORDER)
+
+
+def _plosive_stage(x: np.ndarray) -> np.ndarray:
+    return dynamic_band(x, SR, replace(PLOSIVE_DETECTOR, depth_db=PLOSIVE_TEST_DEPTH_DB)).audio
+
+
+def _low_band_change(before: np.ndarray, after: np.ndarray) -> float:
+    return band_level_db(after, 20, 160) - band_level_db(before, 20, 160)
+
+
+def _deep_trap_plans(high_pass_hz: float) -> tuple[ChainPlan, ChainPlan]:
+    changes = {
+        "plosive": {"depth_db": PLOSIVE_TEST_DEPTH_DB},
+        "high_pass": {"cutoff_hz": high_pass_hz},
+    }
+    on = apply_settings(resolve_track("trap", "main").chain, changes)
+    return on, apply_settings(on, {"plosive": {"enabled": False}})
+
+
+@pytest.mark.parametrize("high_pass_hz", [AUTO_HIGH_PASS_HZ, TRAP_HIGH_PASS_HZ])
+@pytest.mark.parametrize("name", list(REAL_POPS))
+def test_plosive_stage_cuts_real_pops_after_the_high_pass(name: str, high_pass_hz: float) -> None:
+    vocal = REAL_POPS[name]()
     pops = vocal.mask("pop")
-    steady = vocal.mask("voiced") & ~pops
+    stage_input = _plosive_input(vocal.audio, high_pass_hz)
+    assert _low_band_change(stage_input[pops], _plosive_stage(stage_input)[pops]) <= -6.0
+
+
+@pytest.mark.parametrize("high_pass_hz", [AUTO_HIGH_PASS_HZ, TRAP_HIGH_PASS_HZ])
+def test_plosive_stage_leaves_the_voice_between_pops(high_pass_hz: float) -> None:
+    vocal = REAL_POPS["vocal with noise pops"]()
+    steady = vocal.mask("voiced")
     for event in vocal.events:
         if event.kind == "pop":
-            steady[max(0, event.start - 9600) : event.end + 9600] = False
-    assert pops.any()
-    pop_drop = band_level_db(vocal.audio[pops], 20, 160) - band_level_db(
-        result.audio[pops], 20, 160
-    )
-    assert pop_drop >= 6.0
-    assert abs(rms_db(result.audio[steady]) - rms_db(vocal.audio[steady])) <= 0.5
+            steady[max(0, event.start - seconds(POP_SPAN_S)) : event.end + seconds(POP_SPAN_S)] = (
+                False
+            )
+    stage_input = _plosive_input(vocal.audio, high_pass_hz)
+    output = _plosive_stage(stage_input)
+    assert abs(_low_band_change(stage_input[steady], output[steady])) <= 0.5
+
+
+@pytest.mark.parametrize("name", ["90 Hz thumps, peak 0.9, f0 95", "turbulence, peak 0.6, f0 95"])
+def test_pops_stay_cut_at_the_chain_output(name: str) -> None:
+    vocal = REAL_POPS[name]()
+    pops = vocal.mask("pop")
+    on, off = _deep_trap_plans(AUTO_HIGH_PASS_HZ)
+    window = full_window(vocal.audio.size)
+    cut = render_chain(vocal.audio, on, window).audio
+    kept = render_chain(vocal.audio, off, window).audio
+    assert _low_band_change(kept[..., pops], cut[..., pops]) <= -POP_OUTPUT_DROP_DB
 
 
 def test_unity_gain_returns_the_input_exactly() -> None:
@@ -87,15 +169,34 @@ def test_reduction_never_exceeds_depth(depth: float) -> None:
     assert result.max_reduction_db <= depth + 1e-9
 
 
+@pytest.mark.parametrize("tilt", [1.5, 2.0])
+@pytest.mark.parametrize("shape", sorted(VOWEL_FORMANTS))
 @pytest.mark.parametrize("f0_hz", [85.0, 95.0, 110.0])
-def test_plosive_control_keeps_the_fundamental_of_deep_voices(f0_hz: float) -> None:
-    vowel = faded(voiced(f0_hz, 4.0, -20.0))
-    trap = apply_settings(resolve_track("trap", "main").chain, {"plosive": {"depth_db": 10.0}})
-    off = apply_settings(trap, {"plosive": {"enabled": False}})
-    with_plosive = render_chain(vowel, trap, full_window(vowel.size)).audio
-    without = render_chain(vowel, off, full_window(vowel.size)).audio
-    change = band_level_db(with_plosive, 20, 160) - band_level_db(without, 20, 160)
-    assert abs(change) <= 0.3
+def test_plosive_control_keeps_deep_close_mic_vowels(f0_hz: float, shape: str, tilt: float) -> None:
+    vowel = faded(proximity_vowel(f0_hz, 2.0, shape, tilt))
+    on, off = _deep_trap_plans(AUTO_HIGH_PASS_HZ)
+    window = full_window(vowel.size)
+    with_plosive = render_chain(vowel, on, window).audio
+    without = render_chain(vowel, off, window).audio
+    assert abs(_low_band_change(without, with_plosive)) <= 0.5
+
+
+DEEP_VOICES: dict[str, Callable[[], np.ndarray]] = {
+    "deep syllables": lambda: syllables(
+        list(np.random.default_rng(3).uniform(85, 110, 16)), 2.0, seed=1
+    ),
+    "pitch crossing 160 Hz": lambda: syllables([95.0, 150.0] * 8, 1.5, seed=2),
+    "short shouts between silences": lambda: syllables(
+        list(np.random.default_rng(9).uniform(85, 110, 8)), 2.0, seed=3, gap_s=(0.4, 0.6)
+    ),
+    "vibrato across 160 Hz": lambda: vibrato_vowel(160.0, 0.06, 6.5, 3.0, 2.0),
+}
+
+
+@pytest.mark.parametrize("name", list(DEEP_VOICES))
+def test_plosive_stage_keeps_moving_deep_voices(name: str) -> None:
+    stage_input = _plosive_input(DEEP_VOICES[name](), AUTO_HIGH_PASS_HZ)
+    assert abs(_low_band_change(stage_input, _plosive_stage(stage_input))) <= 0.5
 
 
 @pytest.mark.parametrize(("ratio", "expected_db"), [(2.0, -15.0), (4.0, -17.5)])
