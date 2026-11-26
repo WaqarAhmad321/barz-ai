@@ -13,7 +13,15 @@ from app.dsp.mix import MixInputs, beat_duck_settings, delay_time_s, pan_gains, 
 from app.dsp.models import DelayBus, Sends
 from app.dsp.resolve import style_buses
 from tests.dsp.mixing import beat_plan, clip, mix_plan, track
-from tests.dsp.signals import SR, band_level_db, seconds, synthetic_beat, synthetic_vocal, voiced
+from tests.dsp.signals import (
+    SR,
+    band_level_db,
+    rms_db,
+    seconds,
+    synthetic_beat,
+    synthetic_vocal,
+    voiced,
+)
 
 
 def _vocal(duration_s: float = 20.0, seed: int = 7) -> np.ndarray:
@@ -237,3 +245,28 @@ def test_beat_auto_gain_is_clamped_like_tracks(level_db: float, expected_db: flo
     inputs = MixInputs({"main1": _vocal(8.0)}, beat)
     result = render_mix(mix_plan([track()], solo=["beat"], variant="bypass"), inputs)
     assert result.beat_gain_db == expected_db
+
+
+def test_vocal_glue_moves_both_sides_together() -> None:
+    steady = voiced(150.0, 6.0, -26.0)
+    burst = steady.copy()
+    burst[2 * SR : 3 * SR] *= db_to_gain(14.0)
+    inputs = MixInputs({"left": burst[None, :], "right": steady[None, :]}, None)
+    tracks = [
+        track("left", pan=-100.0, auto_level=False),
+        track("right", pan=100.0, auto_level=False),
+    ]
+    buses = style_buses("clean", 90.0)
+
+    def render(glue: float) -> np.ndarray:
+        plan = mix_plan(
+            tracks, beat=beat_plan(key=None), buses=buses.model_copy(update={"vocal_glue": glue})
+        )
+        return render_mix(plan, inputs).audio
+
+    glued, dry = render(100.0), render(0.0)
+    during = slice(round(2.2 * SR), round(2.9 * SR))
+    left_drop = rms_db(dry[0, during]) - rms_db(glued[0, during])
+    right_drop = rms_db(dry[1, during]) - rms_db(glued[1, during])
+    assert left_drop > 3.0
+    assert right_drop == pytest.approx(left_drop, abs=0.5)

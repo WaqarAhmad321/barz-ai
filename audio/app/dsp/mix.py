@@ -3,10 +3,16 @@
 from dataclasses import dataclass, field
 
 import numpy as np
-from pedalboard import Compressor, Delay, Plugin, Reverb
+from pedalboard import Delay, Plugin, Reverb
 
 from app.dsp.chain import measured_reduction
-from app.dsp.dynamic_band import Ballistics, DynamicBandSettings, dynamic_band
+from app.dsp.dynamic_band import (
+    Ballistics,
+    DynamicBandSettings,
+    compressor_settings,
+    dynamic_band,
+    linked_compress,
+)
 from app.dsp.errors import DspError, DspErrorCode
 from app.dsp.filters import WIDEBAND, Audio, Band, db_to_gain, highpass, lowpass, run_plugins
 from app.dsp.meters import (
@@ -41,6 +47,7 @@ GLUE_ATTACK_MS = 10.0
 GLUE_RELEASE_MS = 120.0
 GLUE_ABOVE_ACTIVE_DB = 4.0
 GLUE_RANGE_DB = 6.0
+GLUE_MAX_REDUCTION_DB = 20.0
 RETURN_HIGHPASS_HZ = 300.0
 RETURN_FILTER_ORDER = 2
 WIDE_DELAY_MS = 15.0
@@ -315,9 +322,7 @@ def _sum_tracks(
 
 
 def _active_rms_db(x: Audio) -> float | None:
-    return active_level_db(
-        frame_power(x, seconds_to_samples(LEVEL_BLOCK_S))
-    )
+    return active_level_db(frame_power(x, seconds_to_samples(LEVEL_BLOCK_S)))
 
 
 def _duck_settings(band: Band, threshold_db: float, depth_db: float) -> DynamicBandSettings:
@@ -367,9 +372,10 @@ def _glue(vocal: Audio, plan: MixPlan, levels: _SongLevels, report: list[StageRe
     threshold = float(
         min(levels.vocal_active_db + GLUE_ABOVE_ACTIVE_DB - GLUE_RANGE_DB * amount, 0.0)
     )
-    glued = run_plugins(
-        vocal, SESSION_RATE_HZ, [Compressor(threshold, GLUE_RATIO, GLUE_ATTACK_MS, GLUE_RELEASE_MS)]
+    settings = compressor_settings(
+        threshold, GLUE_RATIO, GLUE_ATTACK_MS, GLUE_RELEASE_MS, GLUE_MAX_REDUCTION_DB
     )
+    glued = linked_compress(vocal, SESSION_RATE_HZ, settings).audio
     average, maximum = measured_reduction(vocal, glued)
     report.append(
         StageReport(

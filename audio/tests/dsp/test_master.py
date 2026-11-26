@@ -157,3 +157,21 @@ def test_clipper_keeps_the_top_octave_where_nothing_clips() -> None:
         before = _tone_level_db(song[:, quiet], freq, OUTPUT_RATE)
         after = _tone_level_db(clipped[:, quiet], freq, OUTPUT_RATE)
         assert abs(after - before) <= 0.5, freq
+
+
+def test_master_glue_moves_both_sides_together() -> None:
+    rng = np.random.default_rng(4)
+    stereo = rng.standard_normal((2, OUTPUT_RATE * 6)) * 0.03
+    stereo[0, OUTPUT_RATE * 3 : OUTPUT_RATE * 4] *= 5.0
+    plan = master_plan().model_copy(update={"glue": 100.0, "mono_bass_hz": None})
+    glued = tone_and_dynamics(stereo, plan, OUTPUT_RATE, [])
+    dry = tone_and_dynamics(stereo, plan.model_copy(update={"glue": 0.0}), OUTPUT_RATE, [])
+    during = slice(round(3.2 * OUTPUT_RATE), round(3.9 * OUTPUT_RATE))
+
+    def drop(channel: int) -> float:
+        before = np.mean(dry[channel, during] ** 2)
+        after = np.mean(glued[channel, during] ** 2)
+        return float(10 * np.log10(before / after))
+
+    assert drop(0) > 2.0
+    assert drop(1) == pytest.approx(drop(0), abs=0.5)

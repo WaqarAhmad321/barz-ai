@@ -4,7 +4,12 @@ import numpy as np
 import pytest
 
 from app.dsp.chain import DE_ESS_DETECTOR, DE_ESS_REFERENCE, PLOSIVE_DETECTOR, render_chain
-from app.dsp.dynamic_band import DynamicBandSettings, dynamic_band
+from app.dsp.dynamic_band import (
+    DynamicBandSettings,
+    compressor_settings,
+    dynamic_band,
+    linked_compress,
+)
 from app.dsp.filters import Band
 from app.dsp.range import full_window
 from app.dsp.resolve import (
@@ -14,7 +19,7 @@ from app.dsp.resolve import (
     apply_settings,
     resolve_track,
 )
-from tests.dsp.signals import SR, band_level_db, faded, rms_db, synthetic_vocal, voiced
+from tests.dsp.signals import SR, band_level_db, faded, rms_db, synthetic_vocal, tone, voiced
 
 DE_ESS_BAND = Band(5000.0, 10000.0)
 DEFAULT_DE_ESS = DynamicBandSettings(
@@ -91,3 +96,13 @@ def test_plosive_control_keeps_the_fundamental_of_deep_voices(f0_hz: float) -> N
     without = render_chain(vowel, off, full_window(vowel.size)).audio
     change = band_level_db(with_plosive, 20, 160) - band_level_db(without, 20, 160)
     assert abs(change) <= 0.3
+
+
+@pytest.mark.parametrize(("ratio", "expected_db"), [(2.0, -15.0), (4.0, -17.5)])
+def test_linked_compressor_static_curve(ratio: float, expected_db: float) -> None:
+    sine = tone(1000.0, -10.0 + 3.0103, 3.0)
+    stereo = np.vstack([sine, sine])
+    out = linked_compress(stereo, SR, compressor_settings(-20.0, ratio, 10.0, 120.0, 20.0)).audio
+    steady = slice(SR, 2 * SR)
+    assert rms_db(out[0, steady]) == pytest.approx(expected_db, abs=0.3)
+    np.testing.assert_array_equal(out[0], out[1])

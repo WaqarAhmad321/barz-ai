@@ -5,9 +5,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
-from pedalboard import BrickwallLimiter, Compressor, HighShelfFilter, LowShelfFilter
+from pedalboard import BrickwallLimiter, HighShelfFilter, LowShelfFilter
 
 from app.dsp.chain import measured_reduction
+from app.dsp.dynamic_band import compressor_settings, linked_compress
 from app.dsp.errors import DspError, DspErrorCode
 from app.dsp.filters import (
     Audio,
@@ -32,6 +33,7 @@ GLUE_RELEASE_MS = 150.0
 GLUE_FRAME_S = 0.1
 GLUE_PERCENTILE = 90
 GLUE_RANGE_DB = 3.0
+GLUE_MAX_REDUCTION_DB = 20.0
 CLIPPER_MAX_REDUCTION_DB = 2.0
 CLIPPER_AUTO_TARGETS = frozenset({"loud", "club"})
 LIMITER_RELEASE_MS = 60.0
@@ -93,15 +95,16 @@ def tone_and_dynamics(x: Audio, plan: MasterPlan, rate_hz: int, report: list[Sta
     ]
     shaped = run_plugins(shaped, rate_hz, shelves)
     if plan.glue > 0:
-        power = frame_power(shaped.mean(axis=0), round(GLUE_FRAME_S * rate_hz))
+        power = frame_power(shaped, round(GLUE_FRAME_S * rate_hz))
         audible = power[power > 0]
         reference = (
             float(power_db(float(np.percentile(audible, GLUE_PERCENTILE)))) if audible.size else 0.0
         )
         threshold = min(reference - plan.glue / 100.0 * GLUE_RANGE_DB, 0.0)
-        glued = run_plugins(
-            shaped, rate_hz, [Compressor(threshold, GLUE_RATIO, GLUE_ATTACK_MS, GLUE_RELEASE_MS)]
+        settings = compressor_settings(
+            threshold, GLUE_RATIO, GLUE_ATTACK_MS, GLUE_RELEASE_MS, GLUE_MAX_REDUCTION_DB
         )
+        glued = linked_compress(shaped, rate_hz, settings).audio
         average, maximum = measured_reduction(shaped, glued)
         report.append(
             StageReport(
