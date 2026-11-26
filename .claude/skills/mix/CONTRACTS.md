@@ -4,4 +4,767 @@
 
 Operations tagged `mix` in `docs/api/openapi.yaml`. Errors are `application/problem+json` with a `code` from core's catalogue.
 
-No endpoints yet.
+## GET /api/v1/mix/presets
+
+`getMixPresets`: Presets, macros, targets and bounds
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `MixPresets` (`application/json`) | The mixer's data. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## GET /api/v1/songs/{song_id}/mix
+
+`getMix`: The mix with resolved plans, auto actions, auto gains and feedback
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `Mix` (`application/json`) | The mix. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/songs/{song_id}/mix
+
+`createMix`: Create the song's mix
+
+Holds the song's beat and the chosen takes with auto settings, and queues a stem render per track.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+Request body (required): `MixCreateRequest` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 201 | `Mix` (`application/json`), `Location` header | The new mix. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `mix_exists`, `nothing_to_mix`, `take_not_in_song`. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `job_limit_reached`, `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## PATCH /api/v1/songs/{song_id}/mix
+
+`updateMix`: Update style, beat, buses or master
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `If-Match` | header | no | string | The mix revision the change is based on, quoted; without it the answer is 428. |
+
+Request body (required): `MixPatch` as `application/merge-patch+json`, `MixPatch` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `Mix` (`application/json`) | The updated mix. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `revision_conflict`. `revision_conflict` carries `current` with the stored revision. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 428 | object (`application/problem+json`) | 428 `revision_required`. `revision_required`: send `If-Match` with the mix revision. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/songs/{song_id}/mix/tracks
+
+`addMixTrack`: Add a take as a track
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `If-Match` | header | no | string | The mix revision the change is based on, quoted; without it the answer is 428. |
+
+Request body (required): `TrackCreateRequest` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 201 | `Mix` (`application/json`), `Location` header | The mix with the new track; `Location` names the track. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `track_exists`, `take_not_in_song`, `track_limit`, `revision_conflict`. `revision_conflict` carries `current` with the stored revision. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 428 | object (`application/problem+json`) | 428 `revision_required`. `revision_required`: send `If-Match` with the mix revision. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## PATCH /api/v1/songs/{song_id}/mix/tracks/{track_id}
+
+`updateMixTrack`: Update a track
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `track_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `If-Match` | header | no | string | The mix revision the change is based on, quoted; without it the answer is 428. |
+
+Request body (required): `TrackPatch` as `application/merge-patch+json`, `TrackPatch` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `Mix` (`application/json`) | The updated mix. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `revision_conflict`. `revision_conflict` carries `current` with the stored revision. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 428 | object (`application/problem+json`) | 428 `revision_required`. `revision_required`: send `If-Match` with the mix revision. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## DELETE /api/v1/songs/{song_id}/mix/tracks/{track_id}
+
+`removeMixTrack`: Remove a track
+
+Idempotent: a missing track answers 204; an unknown song is 404.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `track_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `If-Match` | header | no | string | The mix revision the change is based on, quoted; without it the answer is 428. |
+
+| Status | Body | Description |
+|---|---|---|
+| 204 | none | The track is removed. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `revision_conflict`. `revision_conflict` carries `current` with the stored revision. |
+| 428 | object (`application/problem+json`) | 428 `revision_required`. `revision_required`: send `If-Match` with the mix revision. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/songs/{song_id}/mix/tracks/{track_id}/auto
+
+`rerunAutoEngineer`: Re-run the auto engineer
+
+Clears the track's macros and overrides and applies the rules to its latest analysis.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `track_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `If-Match` | header | no | string | The mix revision the change is based on, quoted; without it the answer is 428. |
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `Mix` (`application/json`) | The updated mix. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `analysis_not_ready`, `revision_conflict`. `revision_conflict` carries `current` with the stored revision. |
+| 428 | object (`application/problem+json`) | 428 `revision_required`. `revision_required`: send `If-Match` with the mix revision. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/songs/{song_id}/mix/restore
+
+`restoreMix`: Restore settings from a master's snapshot
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `If-Match` | header | no | string | The mix revision the change is based on, quoted; without it the answer is 428. |
+
+Request body (required): `RestoreMixRequest` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `Mix` (`application/json`) | The restored mix; the revision goes up by one. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `revision_conflict`, `take_missing`. `revision_conflict` carries `current` with the stored revision. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 428 | object (`application/problem+json`) | 428 `revision_required`. `revision_required`: send `If-Match` with the mix revision. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## GET /api/v1/songs/{song_id}/mix/renders
+
+`listRenders`: Renders by kind, newest first
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `limit` | query | no | integer |  |
+| `cursor` | query | no | string | Opaque cursor from the previous page's next_cursor. |
+| `kind` | query | no | `RenderKind` |  |
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `RenderPage` (`application/json`) | A page of renders. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/songs/{song_id}/mix/renders
+
+`requestRender`: Request a render
+
+A ready render with the same settings hash answers 200 with no job; otherwise 202 with the queued render. A newer preview supersedes a queued one.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+Request body (required): `RenderRequest` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `Render` (`application/json`) | A cache hit. |
+| 202 | `RenderQueued` (`application/json`), `Location` header | The queued render and its job; `Location` names the render. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`, `invalid_range`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `nothing_to_mix`, `take_not_ready`, `take_missing`, `mix_too_long`. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`, `quota_exceeded`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `job_limit_reached`, `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/songs/{song_id}/mix/feedback
+
+`regenerateMixFeedback`: Regenerate engineer feedback
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+| Status | Body | Description |
+|---|---|---|
+| 202 | object (`application/json`) | The feedback job. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `no_full_render`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `job_limit_reached`, `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## GET /api/v1/renders/{render_id}
+
+`getRender`: Render status, progress, measurements and files
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `render_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `Render` (`application/json`) | The render. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## PATCH /api/v1/renders/{render_id}
+
+`updateRender`: Keep or release a master
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `render_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+Request body (required): `RenderPatch` as `application/merge-patch+json`, `RenderPatch` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `Render` (`application/json`) | The render. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## DELETE /api/v1/renders/{render_id}
+
+`deleteRender`: Delete a render and its files
+
+Idempotent.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `render_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+| Status | Body | Description |
+|---|---|---|
+| 204 | none | The render is deleted. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## GET /api/v1/renders/{render_id}/download
+
+`downloadRender`: Download a render as an attachment
+
+Named `<song title> (Master).wav` or `.mp3`; supports Range like `/files/{file_id}`.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `render_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | string (binary) (`application/octet-stream`) | The whole file. |
+| 206 | string (binary) (`application/octet-stream`) | A byte range. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `render_not_ready`. |
+| 416 | object (`application/problem+json`) | 416 `range_not_satisfiable`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## Schemas
+
+### AutoAction
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `code` | `"input_gain"` \| `"denoise"` \| `"denoise_fallback"` \| `"noisy_room"` \| `"hum"` \| `"high_pass"` \| `"plosive"` \| `"breath"` \| `"eq_mud"` \| `"eq_box"` \| `"eq_harsh"` \| `"presence"` \| `"air"` \| `"de_ess"` \| `"dynamics"` \| `"input_clipped"` \| `"recorded_too_quiet"` | yes |  |
+| `measured` | number \| null | yes |  |
+| `unit` | string | yes |  |
+| `setting` | string | yes |  |
+
+### BeatChannel
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `gain_trim_db` | number | yes | min -24; max 12 |
+| `auto_level` | boolean | yes |  |
+| `mute` | boolean | yes |  |
+| `duck` | object | yes |  |
+
+### Buses
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `vocal_glue` | number | yes | min 0; max 100 |
+| `reverb` | object | yes |  |
+| `delay` | object | yes |  |
+
+### ChainOverrides
+
+Stage → parameter → value; overrides win over macros, auto and the preset.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `input` | object | no |  |
+| `hum` | object | no |  |
+| `denoise` | object | no |  |
+| `high_pass` | object | no |  |
+| `plosive` | object | no |  |
+| `breath` | object | no |  |
+| `gate` | object | no |  |
+| `eq_corrective` | object | no |  |
+| `compressor` | object | no |  |
+| `parallel` | object | no |  |
+| `eq_tone` | object | no |  |
+| `de_ess` | object | no |  |
+| `color` | object | no |  |
+| `saturation` | object | no |  |
+| `double` | object | no |  |
+| `output` | object | no |  |
+
+### ChainOverridesPatch
+
+Merge patch: `null` on a parameter clears that override, `null` on a stage clears all of its overrides.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `input` | object \| null | no |  |
+| `hum` | object \| null | no |  |
+| `denoise` | object \| null | no |  |
+| `high_pass` | object \| null | no |  |
+| `plosive` | object \| null | no |  |
+| `breath` | object \| null | no |  |
+| `gate` | object \| null | no |  |
+| `eq_corrective` | object \| null | no |  |
+| `compressor` | object \| null | no |  |
+| `parallel` | object \| null | no |  |
+| `eq_tone` | object \| null | no |  |
+| `de_ess` | object \| null | no |  |
+| `color` | object \| null | no |  |
+| `saturation` | object \| null | no |  |
+| `double` | object \| null | no |  |
+| `output` | object \| null | no |  |
+
+### Clip
+
+A trim of at least 100 ms, clamped to the take's duration.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `start_ms` | integer | yes | min 0 |
+| `end_ms` | integer | yes | min 0 |
+
+### EqBand
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `freq_hz` | number | yes | min 100; max 8000 |
+| `gain_db` | number | yes | min -12; max 0 |
+| `q` | number | yes | min 0.5; max 8 |
+
+### JobRef
+
+A queued job; poll `/jobs/{id}` for its progress.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `ObjectId` | yes |  |
+| `status` | `JobStatus` | yes |  |
+
+### JobStatus
+
+`"queued"` \| `"running"` \| `"succeeded"` \| `"failed"` \| `"cancelled"`
+
+### LoudnessMeasurements
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `integrated_lufs` | number \| null | yes |  |
+| `short_term_max_lufs` | number \| null | yes |  |
+| `lra_lu` | number \| null | yes |  |
+| `true_peak_dbtp` | number | yes |  |
+| `sample_peak_dbfs` | number | yes |  |
+| `plr_db` | number \| null | yes |  |
+| `correlation` | number \| null | yes | min -1; max 1 |
+| `silent` | boolean | yes |  |
+
+### Macro
+
+`"clean"` \| `"presence"` \| `"warmth"` \| `"air"` \| `"de_ess"` \| `"space"` \| `"punch"` \| `"thicken"`
+
+### Macros
+
+0–100; 50 is the preset baseline, except Thicken, which is absolute.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `clean` | integer | yes | min 0; max 100 |
+| `presence` | integer | yes | min 0; max 100 |
+| `warmth` | integer | yes | min 0; max 100 |
+| `air` | integer | yes | min 0; max 100 |
+| `de_ess` | integer | yes | min 0; max 100 |
+| `space` | integer | yes | min 0; max 100 |
+| `punch` | integer | yes | min 0; max 100 |
+| `thicken` | integer | yes | min 0; max 100 |
+
+### MasterResult
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `target_lufs` | number | yes |  |
+| `achieved_lufs` | number \| null | yes |  |
+| `target_reached` | boolean | yes |  |
+| `gain_db` | number | yes |  |
+| `limiter_peak_reduction_db` | number | yes |  |
+| `clipper_db` | number | yes |  |
+| `passes` | integer | yes | min 1 |
+
+### MasterSettings
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `target` | `"streaming"` \| `"loud"` \| `"club"` \| `"apple"` \| `"custom"` | yes |  |
+| `lufs` | number | yes | min -20; max -7 |
+| `ceiling_dbtp` | number | yes | min -3; max -0.5 |
+| `tilt_db` | number | yes | min -3; max 3 |
+| `low_db` | number | yes | min -3; max 3 |
+| `air_db` | number | yes | min -3; max 3 |
+| `glue` | number | yes | min 0; max 100 |
+| `width` | number | yes | min -100; max 50 |
+| `mono_bass_hz` | `"80"` \| `"120"` \| `"160"` \| `"off"` | yes |  |
+| `clipper` | `"auto"` \| `"on"` \| `"off"` | yes |  |
+| `output_rate` | `44100` \| `48000` | yes |  |
+
+### Mix
+
+The `ETag` header carries the quoted revision for `If-Match`.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `ObjectId` | yes |  |
+| `song_id` | `ObjectId` | yes |  |
+| `revision` | integer | yes | min 0 |
+| `style` | `MixStyle` | yes |  |
+| `beat_id` | string \| null | yes | Always the song's current beat.; pattern `^[0-9a-fA-F]{24}$` |
+| `beat` | `BeatChannel` | yes |  |
+| `tracks` | `MixTrack`[] | yes |  |
+| `buses` | `Buses` | yes |  |
+| `master` | `MasterSettings` | yes |  |
+| `feedback` | `MixFeedback` | yes |  |
+| `created_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `updated_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+
+### MixCreateRequest
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `take_ids` | `ObjectId`[] | no | Exactly these takes, in order; otherwise the newest take of each role. |
+
+### MixFeedback
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `status` | `"none"` \| `"generating"` \| `"ready"` \| `"failed"` | yes |  |
+| `render_id` | `ObjectId` & string \| null | yes |  |
+| `ai_notes` | `"ok"` \| `"unavailable"` \| `null` | yes |  |
+| `items` | `MixFeedbackItem`[] | yes |  |
+| `generated_at` | string \| null (date-time) | yes | An RFC 3339 timestamp in UTC. |
+
+### MixFeedbackItem
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `group` | `"measured"` \| `"done"` \| `"suggestion"` | yes |  |
+| `code` | string | yes | max length 32 |
+| `text` | string | yes | max length 600 |
+| `before` | number \| null | yes |  |
+| `after` | number \| null | yes |  |
+| `control` | object \| null | yes | A control path and value the artist can apply through a PATCH. |
+
+### MixPatch
+
+JSON Merge Patch on style, beat, buses and master.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `style` | `MixStyle` | no |  |
+| `beat` | object | no |  |
+| `buses` | object | no |  |
+| `master` | object | no |  |
+
+### MixPresets
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `presets` | object[] | yes |  |
+| `macros` | object[] | yes |  |
+| `targets` | object[] | yes |  |
+| `chain_bounds` | object | yes |  |
+| `mix_bounds` | object | yes |  |
+
+### MixStyle
+
+`"clean"` \| `"trap"` \| `"drill"` \| `"boom_bap"` \| `"lofi"`
+
+### MixTrack
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `ObjectId` | yes |  |
+| `take_id` | `ObjectId` | yes |  |
+| `role` | `TakeRole` | yes |  |
+| `take_missing` | boolean | yes |  |
+| `preset` | `"clean"` \| `"trap"` \| `"drill"` \| `"boom_bap"` \| `"lofi"` \| `"phone_radio"` \| `"adlib_hype"` \| `null` | yes | `null` follows the song style. |
+| `macros` | `Macros` | yes |  |
+| `overrides` | `ChainOverrides` | yes |  |
+| `bypass` | `StageBypass` | yes |  |
+| `gain_trim_db` | number | yes | min -60; max 12 |
+| `auto_level` | boolean | yes |  |
+| `pan` | number | yes | min -100; max 100 |
+| `mute` | boolean | yes |  |
+| `nudge_ms` | number | yes | min -1000; max 1000 |
+| `clip` | `Clip` | yes |  |
+| `sends` | `Sends` | yes |  |
+| `auto` | object | yes |  |
+| `auto_gain_db` | number \| null | yes | From the last full mix; null before one. |
+| `plan` | object | yes | The resolved chain plan. |
+
+### ObjectId
+
+A 24-character hexadecimal record id.
+
+string
+
+### PresetId
+
+`"clean"` \| `"trap"` \| `"drill"` \| `"boom_bap"` \| `"lofi"` \| `"phone_radio"` \| `"adlib_hype"`
+
+### Render
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `ObjectId` | yes |  |
+| `song_id` | `ObjectId` | yes |  |
+| `kind` | `RenderKind` | yes |  |
+| `track_id` | `ObjectId` & string \| null | yes |  |
+| `variant` | `"processed"` \| `"bypass"` | yes |  |
+| `range` | `RenderRange` | yes |  |
+| `solo` | string[] | yes |  |
+| `format` | `"flac24"` \| `"wav_f32"` \| `"wav24"` \| `"mp3_320"` | yes |  |
+| `status` | `"queued"` \| `"running"` \| `"ready"` \| `"failed"` \| `"superseded"` | yes |  |
+| `progress` | integer | yes | min 0; max 100 |
+| `stage` | `"stems"` \| `"mix"` \| `"master"` \| `"encode"` \| `null` | yes |  |
+| `stems_done` | integer \| null | yes | min 0 |
+| `stems_total` | integer \| null | yes | min 0 |
+| `job_id` | `ObjectId` & string \| null | yes |  |
+| `error` | object \| null | yes |  |
+| `files` | object | yes |  |
+| `sample_rate` | integer \| null | yes |  |
+| `channels` | integer \| null | yes | min 1 |
+| `duration_ms` | integer \| null | yes | min 0 |
+| `playback_gain_db` | number \| null | yes |  |
+| `measurements` | `LoudnessMeasurements` | yes |  |
+| `input_measurements` | object \| null | yes |  |
+| `stage_report` | object \| null | yes |  |
+| `master_result` | `MasterResult` | yes |  |
+| `dsp_version` | string | yes |  |
+| `keep` | boolean | yes |  |
+| `settings_changed` | boolean | yes | Masters: the current mix's master plan differs. |
+| `finished_at` | string \| null (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `created_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `updated_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+
+### RenderKind
+
+`"stem"` \| `"mix"` \| `"master"`
+
+### RenderPage
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `items` | `Render`[] | yes |  |
+| `next_cursor` | string \| null | yes | Opaque cursor from the previous page's next_cursor.; min length 1; max length 512; pattern `^[A-Za-z0-9_-]+$` |
+
+### RenderPatch
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `keep` | boolean | yes |  |
+
+### RenderQueued
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `render` | `Render` | yes |  |
+| `job` | `JobRef` | yes |  |
+
+### RenderRange
+
+5–60 s inside the song, else 400 `invalid_range`.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `start_ms` | integer | yes | min 0 |
+| `end_ms` | integer | yes | min 0 |
+
+### RenderRequest
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `kind` | `RenderKind` | yes |  |
+| `track_id` | string | no | Required for a stem.; pattern `^[0-9a-fA-F]{24}$` |
+| `range` | `RenderRange` | no |  |
+| `variant` | `"processed"` \| `"bypass"` | no |  |
+| `solo` | `ObjectId` \| `"beat"`[] | no | Track ids and `beat`; masters ignore solo. |
+| `format` | `"wav24"` \| `"mp3_320"` | no | Masters only; default `wav24`. |
+
+### ResolvedStage
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `bypass` | boolean | yes |  |
+| `params` | object | yes |  |
+
+### RestoreMixRequest
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `render_id` | string | yes | A master whose snapshot to restore.; pattern `^[0-9a-fA-F]{24}$` |
+
+### Sends
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `reverb_db` | number \| null | yes | `null` follows the preset.; min -60; max 0 |
+| `delay_db` | number \| null | yes | `null` follows the preset.; min -60; max 0 |
+
+### StageBypass
+
+The output limiter can't be bypassed.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `input` | boolean | no |  |
+| `hum` | boolean | no |  |
+| `denoise` | boolean | no |  |
+| `high_pass` | boolean | no |  |
+| `plosive` | boolean | no |  |
+| `breath` | boolean | no |  |
+| `gate` | boolean | no |  |
+| `eq_corrective` | boolean | no |  |
+| `compressor` | boolean | no |  |
+| `parallel` | boolean | no |  |
+| `eq_tone` | boolean | no |  |
+| `de_ess` | boolean | no |  |
+| `color` | boolean | no |  |
+| `saturation` | boolean | no |  |
+| `double` | boolean | no |  |
+
+### TakeRole
+
+`"main"` \| `"double"` \| `"adlib"`
+
+### TrackCreateRequest
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `take_id` | `ObjectId` | yes |  |
+
+### TrackPatch
+
+JSON Merge Patch on one track.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `gain_trim_db` | number | no | min -60; max 12 |
+| `auto_level` | boolean | no |  |
+| `pan` | number | no | min -100; max 100 |
+| `mute` | boolean | no |  |
+| `nudge_ms` | number | no | min -1000; max 1000 |
+| `clip` | `Clip` | no |  |
+| `preset` | `PresetId` & string \| null | no |  |
+| `macros` | object | no |  |
+| `overrides` | `ChainOverridesPatch` | no |  |
+| `bypass` | `StageBypass` | no |  |
+| `sends` | object | no |  |

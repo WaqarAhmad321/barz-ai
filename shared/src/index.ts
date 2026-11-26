@@ -10,3 +10,4 @@ export * from "./contracts/beats.js";
 export * from "./contracts/recordings.js";
 export * from "./contracts/analysis.js";
 export * from "./contracts/ai.js";
+export * from "./contracts/mix.js";
