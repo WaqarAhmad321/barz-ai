@@ -29,7 +29,7 @@
     "test": "vitest run",
     "gen:openapi": "tsx --conditions=@barz/source scripts/gen-openapi.ts",
     "build:data": "tsx data/build/build-data.ts",
-    "bench": "vitest bench --run"
+    "bench": "vitest run test/engine/perf.test.ts"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.1.0",
