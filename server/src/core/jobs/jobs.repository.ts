@@ -110,6 +110,7 @@ export interface Lease {
 
 export interface ExpiredLease extends Lease {
   type: JobType;
+  payload: JobPayload;
   attempts: number;
   max_attempts: number;
   started_at: Date | null;
@@ -150,6 +151,14 @@ export interface JobsRepository {
     refundAttempt: boolean,
   ): Promise<boolean>;
   findExpiredLeases(now: Date, limit: number): Promise<ExpiredLease[]>;
+  failExpiredLease(
+    lease: Lease,
+    now: Date,
+    error: JobError,
+    expireAt: Date,
+    payload: JobPayload | null,
+  ): Promise<boolean>;
+  requeueExpiredLease(lease: Lease, now: Date, runAt: Date, error: JobError): Promise<boolean>;
   findForOwner(ownerId: string, jobId: string): Promise<JobRecord | null>;
   findById(jobId: string): Promise<JobRecord | null>;
   cancelQueuedForOwner(ownerId: string, now: Date, error: JobError, expireAt: Date): Promise<void>;
@@ -166,7 +175,50 @@ export function createJobsRepository(db: Connection): JobsRepository {
     lease_token: lease.lease_token,
     status: "running" as const,
   });
+  // The sweep writes only while the lease is still expired, so a heartbeat landing between its
+  // read and its write keeps the job with the worker that renewed it.
+  const expiredLeaseFilter = (lease: Lease, now: Date) => ({
+    ...leaseFilter(lease),
+    locked_until: mongoose.trusted({ $lt: now }),
+  });
   const released = { locked_until: null, lease_token: null, worker_id: null };
+
+  async function finishWhere(
+    filter: ReturnType<typeof leaseFilter>,
+    now: Date,
+    status: "failed" | "cancelled",
+    error: JobError,
+    expireAt: Date,
+    payload: JobPayload | null,
+  ): Promise<boolean> {
+    const outcome = await Job.updateOne(filter, {
+      $set: {
+        status,
+        error,
+        finished_at: now,
+        expire_at: expireAt,
+        updated_at: now,
+        ...(payload === null ? {} : { payload }),
+        ...released,
+      },
+      $unset: { dedupe_key: 1 },
+    });
+    return outcome.modifiedCount === 1;
+  }
+
+  async function requeueWhere(
+    filter: ReturnType<typeof leaseFilter>,
+    now: Date,
+    runAt: Date,
+    error: JobError | null,
+    attemptDelta: 0 | -1,
+  ): Promise<boolean> {
+    const outcome = await Job.updateOne(filter, {
+      $set: { status: "queued", run_at: runAt, error, updated_at: now, ...released },
+      ...(attemptDelta === 0 ? {} : { $inc: { attempts: attemptDelta } }),
+    });
+    return outcome.modifiedCount === 1;
+  }
 
   return {
     async insert(job, now, session) {
@@ -263,46 +315,32 @@ export function createJobsRepository(db: Connection): JobsRepository {
       return outcome.deletedCount === 1;
     },
 
-    async finish(lease, now, status, error, expireAt, payload) {
-      const outcome = await Job.updateOne(leaseFilter(lease), {
-        $set: {
-          status,
-          error,
-          finished_at: now,
-          expire_at: expireAt,
-          updated_at: now,
-          ...(payload === null ? {} : { payload }),
-          ...released,
-        },
-        $unset: { dedupe_key: 1 },
-      });
-      return outcome.modifiedCount === 1;
+    finish(lease, now, status, error, expireAt, payload) {
+      return finishWhere(leaseFilter(lease), now, status, error, expireAt, payload);
     },
 
-    async requeue(lease, now, runAt, error, refundAttempt) {
-      const outcome = await Job.updateOne(leaseFilter(lease), {
-        $set: {
-          status: "queued",
-          run_at: runAt,
-          error,
-          updated_at: now,
-          ...released,
-        },
-        ...(refundAttempt ? { $inc: { attempts: -1 } } : {}),
-      });
-      return outcome.modifiedCount === 1;
+    requeue(lease, now, runAt, error, refundAttempt) {
+      return requeueWhere(leaseFilter(lease), now, runAt, error, refundAttempt ? -1 : 0);
+    },
+
+    failExpiredLease(lease, now, error, expireAt, payload) {
+      return finishWhere(expiredLeaseFilter(lease, now), now, "failed", error, expireAt, payload);
+    },
+
+    requeueExpiredLease(lease, now, runAt, error) {
+      return requeueWhere(expiredLeaseFilter(lease, now), now, runAt, error, 0);
     },
 
     async findExpiredLeases(now, limit) {
       const rows = await Job.find(
         { status: "running", locked_until: mongoose.trusted({ $lt: now }) },
-        { type: 1, lease_token: 1, attempts: 1, max_attempts: 1, started_at: 1 },
+        { type: 1, payload: 1, lease_token: 1, attempts: 1, max_attempts: 1, started_at: 1 },
       )
         .limit(limit)
         .lean<
           Pick<
             JobRow,
-            "_id" | "type" | "lease_token" | "attempts" | "max_attempts" | "started_at"
+            "_id" | "type" | "payload" | "lease_token" | "attempts" | "max_attempts" | "started_at"
           >[]
         >();
       return rows.flatMap((row) =>
@@ -313,6 +351,7 @@ export function createJobsRepository(db: Connection): JobsRepository {
                 id: row._id.toHexString(),
                 lease_token: row.lease_token,
                 type: row.type,
+                payload: isPlainObject(row.payload) ? row.payload : {},
                 attempts: row.attempts,
                 max_attempts: row.max_attempts,
                 started_at: row.started_at,

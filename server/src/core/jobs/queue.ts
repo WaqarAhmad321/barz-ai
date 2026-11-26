@@ -14,6 +14,7 @@ import { toJobDto } from "./jobs.dto.js";
 import { JobDeferred, PermanentJobError, RetryableJobError } from "./errors.js";
 import {
   isDuplicateKeyError,
+  type ExpiredLease,
   type JobError,
   type JobPayload,
   type JobRecord,
@@ -271,6 +272,11 @@ export function createJobQueue(deps: JobQueueDeps): JobQueue {
     });
   }
 
+  function failurePayload(type: JobType, payload: JobPayload): JobPayload | null {
+    const redact = registry.get(type)?.redact ?? null;
+    return redact === null ? null : redact(payload);
+  }
+
   function classify(error: unknown, signal: AbortSignal, jobLogger: Logger): Outcome {
     if (signal.aborted && signal.reason instanceof JobAbort) {
       switch (signal.reason.reason) {
@@ -329,7 +335,7 @@ export function createJobQueue(deps: JobQueueDeps): JobQueue {
   ): Promise<void> {
     const now = clock.now();
     const failedUntil = new Date(now.getTime() + FAILED_RETENTION_MS);
-    const redacted = definition.redact === null ? null : definition.redact(job.payload);
+    const redacted = failurePayload(job.type, job.payload);
     let finished = false;
     let written = false;
     switch (outcome.kind) {
@@ -636,32 +642,36 @@ export function createJobQueue(deps: JobQueueDeps): JobQueue {
     }
   }
 
+  async function recoverExpiredLease(lease: ExpiredLease, now: Date): Promise<boolean> {
+    const error = { code: "lease_expired", message: MESSAGES.lease_expired };
+    if (lease.attempts < lease.max_attempts) {
+      const runAt = new Date(now.getTime() + backoffMs(lease.attempts, random));
+      return repository.requeueExpiredLease(lease, now, runAt, error);
+    }
+    const failed = await repository.failExpiredLease(
+      lease,
+      now,
+      error,
+      new Date(now.getTime() + FAILED_RETENTION_MS),
+      failurePayload(lease.type, lease.payload),
+    );
+    if (failed) {
+      const job = await repository.findById(lease.id);
+      if (job !== null) {
+        await enqueueNextScheduled(job);
+      }
+    }
+    return failed;
+  }
+
   async function recoverExpiredLeases(): Promise<number> {
     const now = clock.now();
     const expired = await repository.findExpiredLeases(now, SWEEP_BATCH);
-    const error = { code: "lease_expired", message: MESSAGES.lease_expired };
     let recovered = 0;
     for (const lease of expired) {
-      running.get(lease.id)?.controller.abort(new JobAbort("lease_lost"));
-      if (lease.attempts >= lease.max_attempts) {
-        const failed = await repository.finish(
-          lease,
-          now,
-          "failed",
-          error,
-          new Date(now.getTime() + FAILED_RETENTION_MS),
-          null,
-        );
-        if (failed) {
-          const job = await repository.findById(lease.id);
-          if (job !== null) {
-            await enqueueNextScheduled(job);
-          }
-        }
-        recovered += failed ? 1 : 0;
-      } else {
-        const runAt = new Date(now.getTime() + backoffMs(lease.attempts, random));
-        recovered += (await repository.requeue(lease, now, runAt, error, false)) ? 1 : 0;
+      if (await recoverExpiredLease(lease, now)) {
+        running.get(lease.id)?.controller.abort(new JobAbort("lease_lost"));
+        recovered += 1;
       }
     }
     if (recovered > 0) {

@@ -4,13 +4,12 @@ import request from "supertest";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { job as jobContract, problemDetails, type JobType } from "@barz/shared";
+import { registerSendEmail } from "../../src/core/email/email.service.js";
+import type { Mailer } from "../../src/core/email/mailer.js";
 import { AppError } from "../../src/core/http/errors.js";
 import { AudioBusyError } from "../../src/core/integrations/audio-service.js";
 import { JobDeferred, PermanentJobError } from "../../src/core/jobs/errors.js";
-import {
-  createJobsRepository,
-  type JobsRepository,
-} from "../../src/core/jobs/jobs.repository.js";
+import { createJobsRepository, type JobsRepository } from "../../src/core/jobs/jobs.repository.js";
 import { createJobQueue, type JobContext, type JobQueue } from "../../src/core/jobs/queue.js";
 import { createLogger } from "../../src/core/logger.js";
 import { buildTestApp, type TestApp, type TestUser } from "../support/app.js";
@@ -62,6 +61,7 @@ function newQueue(options: QueueOptions = {}): JobQueue {
 interface Latch {
   started: Promise<void>;
   release(): void;
+  wait(): Promise<void>;
 }
 
 function latch(): Latch & {
@@ -75,14 +75,18 @@ function latch(): Latch & {
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
+  const wait = async () => {
+    markStarted();
+    await gate;
+  };
   return {
     started,
     release: () => {
       release();
     },
+    wait,
     handler: async () => {
-      markStarted();
-      await gate;
+      await wait();
       return undefined;
     },
   };
@@ -356,6 +360,70 @@ describe("J-CORE-06 leases, limits, schedules and concurrency", () => {
     await running;
   });
 
+  it("scrubs a send_email payload when its lease expires on the last attempt", async () => {
+    const queue = newQueue();
+    const gate = latch();
+    const hungMailer: Mailer = {
+      status: "ok",
+      verify: () => Promise.resolve(),
+      send: () => gate.wait(),
+    };
+    registerSendEmail(queue, hungMailer);
+    const verifyUrl = "http://localhost:5173/verify-email#token=Zq4lV7sTn0mWc3pX9rB1yK6e";
+    const ref = await queue.enqueue(
+      "send_email",
+      {
+        template: "verify_email",
+        to: "raat.ka.raja@barz.test",
+        data: { verify_url: verifyUrl, expires_in_hours: 24 },
+      },
+      owner.id,
+    );
+    const running = queue.runUntilIdle();
+    await gate.started;
+    await ctx.db
+      .collection("jobs")
+      .updateOne({ _id: new Types.ObjectId(ref.id) }, { $set: { max_attempts: 1 } });
+
+    ctx.fakes.clock.advance(61_000);
+    expect(await queue.recoverExpiredLeases()).toBe(1);
+    const failed = await stored(ref.id);
+    expect(failed).toMatchObject({ status: "failed", error: { code: "lease_expired" } });
+    expect(failed?.payload).toEqual({ template: "verify_email" });
+    gate.release();
+    await running;
+  });
+
+  it("leaves a lease alone when its worker renews it during the sweep", async () => {
+    const worker = newQueue();
+    const gate = latch();
+    register(worker, "purge_song", gate.handler);
+    const ref = await worker.enqueue("purge_song", SONG, owner.id);
+    const running = worker.runUntilIdle();
+    await gate.started;
+    ctx.fakes.clock.advance(61_000);
+
+    const base = createJobsRepository(ctx.db);
+    const renewingRepository: JobsRepository = {
+      ...base,
+      async findExpiredLeases(now, limit) {
+        const expired = await base.findExpiredLeases(now, limit);
+        for (const lease of expired) {
+          await base.heartbeat(lease, now, new Date(now.getTime() + 60_000));
+        }
+        return expired;
+      },
+    };
+    expect(await newQueue({ repository: renewingRepository }).recoverExpiredLeases()).toBe(0);
+    const leaseToken: unknown = (await stored(ref.id))?.lease_token;
+    expect(await stored(ref.id)).toMatchObject({ status: "running", attempts: 1 });
+    expect(typeof leaseToken).toBe("string");
+
+    gate.release();
+    await running;
+    expect(await stored(ref.id)).toMatchObject({ status: "succeeded" });
+  });
+
   it("keeps a long job claimed while its heartbeats renew the lease", async () => {
     const queue = newQueue({ heartbeatMs: 30 });
     const gate = latch();
@@ -593,7 +661,11 @@ describe("J-CORE-06 the worker outside the caller's transaction", () => {
         },
       },
     });
-    const probes = ctx.db.model("JobWriteProbe", new Schema({ job_id: String }), "job_write_probes");
+    const probes = ctx.db.model(
+      "JobWriteProbe",
+      new Schema({ job_id: String }),
+      "job_write_probes",
+    );
     const committedOnTheirOwn: boolean[] = [];
     register(queue, "purge_song", async (_payload, jobCtx) => {
       await probes.create({ job_id: jobCtx.job_id });
