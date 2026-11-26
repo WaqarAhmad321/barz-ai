@@ -51,7 +51,7 @@ def _chain_body(take_key: str, label: str = "dsp-stem", **changes: object) -> di
         "plan": _plan(),
         "output": {
             "audio_key": new_key("render", "flac", f"{label}-audio"),
-            "peaks_key": new_key("peaks", "json", f"{label}-peaks"),
+            "peaks_key": new_key("render", "json", f"{label}-peaks"),
         },
     }
     return body | changes
@@ -239,6 +239,19 @@ def test_output_written_atomically(
     assert client.post("/v1/dsp/chain", json=same, headers=headers).status_code == 400
 
 
+@pytest.mark.parametrize("kind", ["take", "beat", "peaks", "analysis"])
+def test_outputs_must_be_render_keys(
+    client: TestClient, headers: dict[str, str], take_key: str, storage_dir: Path, kind: str
+) -> None:
+    body = _chain_body(take_key, f"dsp-kind-{kind}")
+    body["output"]["peaks_key"] = new_key(kind, "json", f"dsp-kind-{kind}-peaks")
+    response = client.post("/v1/dsp/chain", json=body, headers=headers)
+    assert response.status_code == 400
+    assert response.json()["code"] == "invalid_storage_key"
+    assert not (storage_dir / body["output"]["audio_key"]).exists()
+    assert not (storage_dir / body["output"]["peaks_key"]).exists()
+
+
 def _render_stem(client: TestClient, headers: dict[str, str], take_key: str, label: str) -> str:
     body = _chain_body(take_key, label)
     _post(client, "/v1/dsp/chain", body, headers)
@@ -258,7 +271,7 @@ def _mix_body(
     output = {
         "audio_key": new_key("render", "wav" if range_ms is None else "flac", f"{label}-audio"),
         "listen_key": new_key("render", "flac", f"{label}-listen") if range_ms is None else None,
-        "peaks_key": new_key("peaks", "json", f"{label}-peaks"),
+        "peaks_key": new_key("render", "json", f"{label}-peaks"),
     }
     return {"plan": json.loads(plan.model_dump_json()), "output": output}
 
@@ -316,9 +329,9 @@ def _master_body(mix_key: str, label: str, mp3: bool) -> dict:
         "plan": json.loads(master_plan("streaming").model_dump_json()),
         "tags": {"title": "Raat Ki Baat", "artist": "Waqar"},
         "output": {
-            "wav_key": new_key("master", "wav", f"{label}-wav"),
-            "mp3_key": new_key("master", "mp3", f"{label}-mp3") if mp3 else None,
-            "peaks_key": new_key("peaks", "json", f"{label}-peaks"),
+            "wav_key": new_key("render", "wav", f"{label}-wav"),
+            "mp3_key": new_key("render", "mp3", f"{label}-mp3") if mp3 else None,
+            "peaks_key": new_key("render", "json", f"{label}-peaks"),
         },
     }
 

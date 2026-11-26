@@ -31,17 +31,17 @@
   "outputs": [
     {
       "bytes": 3175292,
-      "key": "master/c0/c09bec50cab8348e387fa5faf80fe000.wav",
+      "key": "render/c0/c09bec50cab8348e387fa5faf80fe000.wav",
       "sha256": "4895b2442b62e7d8de3fce52c19a368929ad3da5d6986429d987354b555b6db9"
     },
     {
       "bytes": 7121,
-      "key": "peaks/7c/7cddfd866477e40a6b5b6e5fc42a5364.json",
+      "key": "render/7c/7cddfd866477e40a6b5b6e5fc42a5364.json",
       "sha256": "65b3958b9bb3cb3060fceb24374376543b6ed14d3a2eda6497128b4605124dde"
     },
     {
       "bytes": 482803,
-      "key": "master/d2/d213f3a595226b6fdb56d1134b1d407a.mp3",
+      "key": "render/d2/d213f3a595226b6fdb56d1134b1d407a.mp3",
       "sha256": "57fb8776cedc72cce5195051fe9a2aeab7658ca66d1cc11118473afaad424d01"
     }
   ],

@@ -4,7 +4,7 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
 from app.core.context import CallContext, Context
-from app.core.errors import problem_response
+from app.core.errors import ErrorCode, ServiceError, problem_response
 from app.core.storage import require_distinct_keys
 from app.dsp.errors import DspError
 from app.dsp.models import (
@@ -20,6 +20,20 @@ from app.dsp.service import run_chain, run_master, run_mix
 from app.dsp.version import dsp_components, dsp_version
 
 router = APIRouter(prefix="/dsp")
+
+RENDER_KIND = "render"
+
+
+def require_render_outputs(inputs: list[str], outputs: list[str]) -> None:
+    """Renders write only to `render` keys, so a bad key can never overwrite a take or beat."""
+    for key in outputs:
+        if key.split("/", 1)[0] != RENDER_KIND:
+            raise ServiceError(
+                ErrorCode.INVALID_STORAGE_KEY,
+                f"Output key '{key[:80]}' is not a render key. Allocate every output with "
+                f"storage.new_key('{RENDER_KIND}', ext).",
+            )
+    require_distinct_keys(inputs, outputs)
 
 
 def _render[T](ctx: CallContext, work: Callable[[], T]) -> T | JSONResponse:
@@ -39,7 +53,7 @@ def version() -> VersionResponse:
 @router.post("/chain", response_model=ChainResponse)
 def chain(body: ChainRequest, ctx: Context) -> ChainResponse | JSONResponse:
     outputs = [body.output.audio_key, body.output.peaks_key]
-    require_distinct_keys([body.take_key], outputs)
+    require_render_outputs([body.take_key], outputs)
     return _render(ctx, lambda: run_chain(ctx, body))
 
 
@@ -54,7 +68,7 @@ def mix(body: MixRequest, ctx: Context) -> MixResponse | JSONResponse:
         output.peaks_key,
         *([output.listen_key] if output.listen_key else []),
     ]
-    require_distinct_keys(inputs, outputs)
+    require_render_outputs(inputs, outputs)
     return _render(ctx, lambda: run_mix(ctx, body))
 
 
@@ -62,5 +76,5 @@ def mix(body: MixRequest, ctx: Context) -> MixResponse | JSONResponse:
 def master(body: MasterRequest, ctx: Context) -> MasterResponse | JSONResponse:
     output = body.output
     outputs = [output.wav_key, output.peaks_key, *([output.mp3_key] if output.mp3_key else [])]
-    require_distinct_keys([body.mix_key], outputs)
+    require_render_outputs([body.mix_key], outputs)
     return _render(ctx, lambda: run_master(ctx, body))
