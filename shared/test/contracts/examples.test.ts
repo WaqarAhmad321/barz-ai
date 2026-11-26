@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import type { z } from "zod";
 import {
   acceptRequest,
@@ -8,8 +8,10 @@ import {
   feedbackReport,
   rhymeCandidate,
   rhymeRequest,
+  SSE_EVENTS,
   structurePlan,
   toolRunRequest,
+  type ChatStreamEvent,
 } from "../../src/contracts/ai.js";
 import { analyzeTakeJobPayload, ingestAudioJobPayload } from "../../src/contracts/analysis.js";
 import { passwordChange, signInRequest, signUpRequest } from "../../src/contracts/auth.js";
@@ -308,6 +310,44 @@ describe("analysis", () => {
   });
 });
 
+const suggestionExample = {
+  id: ID,
+  song_id: OTHER_ID,
+  kind: "chat",
+  source: "chat",
+  chat_message_id: OTHER_ID,
+  parent_id: null,
+  target: { section_id: "sec_aaaa1", insert_after_bar_id: "bar_aaaa6" },
+  original: { bars: null, title: null, brief: null },
+  base_revision: 7,
+  options: null,
+  directions: [
+    {
+      index: 0,
+      label: "Street",
+      lines: ["Haar ka swaad chakha, tabhi to haq hai jeet pe"],
+      title: null,
+      concept: null,
+      structure: null,
+      explanation: "Keeps street and jeet before the radif.",
+      checks: null,
+      flags: ["rare_word"],
+    },
+  ],
+  report: null,
+  status: "pending",
+  chosen_direction: null,
+  final_lines: null,
+  reject_reason: null,
+  applied_revision: null,
+  decided_at: null,
+  is_stale: false,
+  model: "claude-sonnet-5-5",
+  engine_version: "1.0.0",
+  created_at: "2026-11-26T10:15:00.000Z",
+  updated_at: "2026-11-26T10:15:00.000Z",
+};
+
 describe("ai", () => {
   it("checks tool targets and options per tool", () => {
     expect(
@@ -400,20 +440,44 @@ describe("ai", () => {
   });
 
   it("parses every SSE event shape", () => {
-    expect(chatStreamEvent.parse({ event: "delta", id: 2, data: { text: "Yeh hook" } }).event).toBe(
-      "delta",
-    );
-    expect(
-      chatStreamEvent.parse({
-        event: "notice",
-        id: 3,
-        data: { code: "budget_low", detail: "10% left" },
-      }).event,
-    ).toBe("notice");
-    expect(
-      chatStreamEvent.safeParse({
+    const message = {
+      id: ID,
+      role: "assistant",
+      text: "Yeh hook",
+      status: "complete",
+      reply_to: OTHER_ID,
+      selection: null,
+      suggestion_ids: [],
+      model: "claude-sonnet-5-5",
+      error_code: null,
+      created_at: "2026-11-26T10:15:00.000Z",
+    };
+    const events = [
+      {
+        event: "start",
+        id: 0,
+        data: {
+          user_message: { ...message, role: "user", reply_to: null, model: null },
+          assistant_message_id: OTHER_ID,
+          model: "claude-sonnet-5-5",
+          provider: "anthropic",
+        },
+      },
+      { event: "delta", id: 1, data: { text: "Yeh hook" } },
+      { event: "drafting", id: 2, data: { kind: "propose_lyrics" } },
+      { event: "suggestion", id: 3, data: { suggestion: suggestionExample } },
+      { event: "notice", id: 4, data: { code: "tool_input_truncated", detail: "Cut off." } },
+      {
+        event: "done",
+        id: 5,
+        data: {
+          assistant_message: message,
+          budget: { used_pct: 12, resets_at: "2026-11-27T00:00:00.000Z" },
+        },
+      },
+      {
         event: "error",
-        id: 4,
+        id: 6,
         data: {
           type: "urn:barz:problem:server_restarting",
           title: "Server restarting",
@@ -423,9 +487,21 @@ describe("ai", () => {
           request_id: "req-12345678",
           assistant_message: null,
         },
-      }).success,
-    ).toBe(true);
-    expect(chatStreamEvent.safeParse({ event: "typing", id: 5, data: {} }).success).toBe(false);
+      },
+    ];
+    for (const event of events) {
+      const result = chatStreamEvent.safeParse(event);
+      expect(result.error?.issues ?? [], event.event).toEqual([]);
+    }
+    expect(events.map((event) => event.event)).toEqual([...SSE_EVENTS]);
+    expect(chatStreamEvent.safeParse({ event: "typing", id: 7, data: {} }).success).toBe(false);
+  });
+
+  it("ties SSE_EVENTS to the event union", () => {
+    expectTypeOf<ChatStreamEvent["event"]>().toEqualTypeOf<(typeof SSE_EVENTS)[number]>();
+    expect(chatStreamEvent.options.map((option) => option.shape.event.value)).toEqual([
+      ...SSE_EVENTS,
+    ]);
   });
 });
 

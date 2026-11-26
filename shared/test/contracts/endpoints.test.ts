@@ -103,6 +103,15 @@ describe("registered endpoints", () => {
   });
 
   it.each(apiEndpoints.map((route) => [label(route), route] as const))(
+    "%s lists 428 exactly when it declares If-Match",
+    (_, route) => {
+      const headers = route.request?.headers;
+      const declaresIfMatch = headers instanceof z.ZodObject && "If-Match" in headers.shape;
+      expect("428" in route.responses).toBe(declaresIfMatch);
+    },
+  );
+
+  it.each(apiEndpoints.map((route) => [label(route), route] as const))(
     "%s documents Retry-After on 503 ai_unavailable",
     (_, route) => {
       const response = route.responses["503"];
