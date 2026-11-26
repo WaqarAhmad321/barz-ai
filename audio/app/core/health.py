@@ -10,7 +10,6 @@ from app.core.settings import Settings
 from app.core.storage import Storage
 
 MAX_INPUT_DURATION_MS = 600_000
-HEAVY_CALLS_PER_WORKER = 1
 
 CheckResult = Literal["ok", "fail"]
 
@@ -34,7 +33,8 @@ class Limits(StrictModel):
     max_input_duration_ms: int
     workers: int
     threads_per_worker: int
-    heavy_calls_per_worker: int
+    analysis_calls_per_worker: int
+    render_calls_per_worker: int
 
 
 class MetaResponse(StrictModel):
@@ -85,6 +85,7 @@ def meta(request: Request) -> MetaResponse:
             max_input_duration_ms=MAX_INPUT_DURATION_MS,
             workers=settings.audio_workers,
             threads_per_worker=settings.audio_threads_per_worker,
-            heavy_calls_per_worker=HEAVY_CALLS_PER_WORKER,
+            analysis_calls_per_worker=request.app.state.limiter.capacity["analysis"],
+            render_calls_per_worker=request.app.state.limiter.capacity["render"],
         ),
     )

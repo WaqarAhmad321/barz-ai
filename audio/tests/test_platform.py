@@ -55,6 +55,11 @@ def _with_heavy_route(app: FastAPI) -> FastAPI:
         with ctx.heavy(), ctx.step("work"):
             return {"status": "done"}
 
+    @router.post("/render")
+    def render(ctx: Context) -> dict[str, str]:
+        with ctx.heavy("render"):
+            return {"status": "rendered"}
+
     @router.post("/crash")
     def crash() -> dict[str, str]:
         raise RuntimeError("boom at /srv/secret/path")
@@ -116,7 +121,8 @@ def test_meta_reports_versions_models_and_limits(
         "max_input_duration_ms": 600000,
         "workers": 2,
         "threads_per_worker": 2,
-        "heavy_calls_per_worker": 1,
+        "analysis_calls_per_worker": 1,
+        "render_calls_per_worker": 2,
     }
     assert body["ffmpeg_version"]
 
@@ -224,6 +230,17 @@ def test_second_heavy_call_on_a_busy_worker_is_503(
     assert response.json()["code"] == "busy"
     assert meta.status_code == 200
     assert heavy_client.post("/v1/test/heavy", headers=headers).status_code == 200
+
+
+def test_renders_have_their_own_slots(heavy_client: TestClient, headers: dict[str, str]) -> None:
+    limiter = heavy_client.app.state.limiter  # type: ignore[attr-defined]
+    with limiter.slot("analysis"):
+        assert heavy_client.post("/v1/test/render", headers=headers).status_code == 200
+    with limiter.slot("render"), limiter.slot("render"):
+        busy = heavy_client.post("/v1/test/render", headers=headers)
+        assert heavy_client.post("/v1/test/heavy", headers=headers).status_code == 200
+    assert busy.status_code == 503
+    assert busy.json()["code"] == "busy"
 
 
 def test_past_deadline_is_504(heavy_client: TestClient, headers: dict[str, str]) -> None:
