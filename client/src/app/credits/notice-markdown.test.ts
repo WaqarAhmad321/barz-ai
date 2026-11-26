@@ -101,9 +101,9 @@ describe("parseInline", () => {
       "[safe](https://example.org) [bad](javascript:alert(1)) <script>x</script>",
       "p",
     );
-    expect(
-      nodes.filter((node) => node.kind === "link").map((node) => node.kind === "link" && node.href),
-    ).toEqual(["https://example.org"]);
+    expect(nodes.flatMap((node) => (node.kind === "link" ? [node.href] : []))).toEqual([
+      "https://example.org",
+    ]);
     expect(plain(nodes)).toContain("<script>x</script>");
   });
 });
