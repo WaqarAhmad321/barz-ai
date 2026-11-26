@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { positionAt, scheduleSource, timelineDuration } from "./transport-clock";
+import { catchUpStart, positionAt, scheduleSource, timelineDuration } from "./transport-clock";
 
 describe("transport clock", () => {
   it("advances with the context clock", () => {
@@ -53,5 +53,24 @@ describe("transport clock", () => {
         { offset_seconds: 12, duration_seconds: 175 },
       ]),
     ).toBe(187);
+  });
+});
+
+describe("catchUpStart", () => {
+  const start = { when: 4.05, offset: 0, duration: 4 };
+
+  it("leaves a start that is still ahead alone", () => {
+    expect(catchUpStart(start, 4)).toEqual(start);
+  });
+
+  it("moves a late start to now, further in and shorter", () => {
+    const late = catchUpStart(start, 4.55);
+    expect(late?.when).toBeCloseTo(4.55);
+    expect(late?.offset).toBeCloseTo(0.5);
+    expect(late?.duration).toBeCloseTo(3.5);
+  });
+
+  it("drops a start whose whole window has passed", () => {
+    expect(catchUpStart(start, 8.05)).toBeNull();
   });
 });

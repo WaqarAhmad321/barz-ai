@@ -7,7 +7,7 @@ export function TransportProvider({ children }: { children: ReactNode }) {
   const [transport] = useState(() => createTransport(getAudioContext));
   useEffect(
     () => () => {
-      transport.stop();
+      transport.dispose();
     },
     [transport],
   );

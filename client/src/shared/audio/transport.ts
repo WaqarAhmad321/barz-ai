@@ -1,4 +1,5 @@
 import {
+  catchUpStart,
   clampPosition,
   contextTimeAt,
   firstLoopWrapAt,
@@ -79,6 +80,8 @@ export class Transport<
   private status: TransportStatus = "stopped";
   private nextIterationAt: number | null = null;
   private scheduler: ReturnType<typeof setInterval> | null = null;
+  private pendingPlay: Promise<void> | null = null;
+  private playWanted = false;
   private snapshot: TransportSnapshot = {
     status: "stopped",
     loop: null,
@@ -164,22 +167,22 @@ export class Transport<
     return this.clock === null ? null : positionAt(contextTime, this.clock);
   }
 
-  async play(): Promise<void> {
+  play(): Promise<void> {
     if (this.status === "playing") {
-      return;
+      return Promise.resolve();
     }
     const context = this.getContext();
-    if (context.state === "suspended") {
-      await context.resume();
+    if (context.state !== "suspended") {
+      this.startFromRest();
+      return Promise.resolve();
     }
-    const from = this.restingPosition >= this.duration ? 0 : this.restingPosition;
-    this.returnPosition = from;
-    this.startAt(from);
-    this.status = "playing";
-    this.publish();
+    this.playWanted = true;
+    this.pendingPlay ??= this.resumeThenStart(context);
+    return this.pendingPlay;
   }
 
   pause(): void {
+    this.playWanted = false;
     if (this.status !== "playing") {
       return;
     }
@@ -190,6 +193,7 @@ export class Transport<
   }
 
   stop(): void {
+    this.playWanted = false;
     this.halt();
     this.restingPosition = this.returnPosition;
     this.status = "stopped";
@@ -217,6 +221,7 @@ export class Transport<
   }
 
   dispose(): void {
+    this.playWanted = false;
     this.halt();
     for (const channel of this.channels.values()) {
       channel.gainNode?.disconnect();
@@ -225,6 +230,26 @@ export class Transport<
     this.master?.disconnect();
     this.master = null;
     this.listeners.clear();
+  }
+
+  private async resumeThenStart(context: AudioGraph<Buffer, Node>): Promise<void> {
+    try {
+      await context.resume();
+    } finally {
+      this.pendingPlay = null;
+    }
+    if (this.playWanted && this.status !== "playing") {
+      this.startFromRest();
+    }
+  }
+
+  private startFromRest(): void {
+    this.playWanted = false;
+    const from = this.restingPosition >= this.duration ? 0 : this.restingPosition;
+    this.returnPosition = from;
+    this.status = "playing";
+    this.startAt(from);
+    this.publish();
   }
 
   private restartIfPlaying(): void {
@@ -244,9 +269,13 @@ export class Transport<
     const wrapAt = firstLoopWrapAt(this.clock);
     this.scheduleAll(position, when, wrapAt === null || loop === null ? undefined : loop.end);
     this.nextIterationAt = wrapAt;
+    if (this.scheduler !== null) {
+      clearInterval(this.scheduler);
+    }
     this.scheduler = setInterval(() => {
       this.tick();
     }, SCHEDULER_INTERVAL_MS);
+    this.tick();
   }
 
   private tick(): void {
@@ -267,8 +296,9 @@ export class Transport<
   }
 
   private scheduleAll(fromPosition: number, when: number, untilPosition?: number): void {
+    const context = this.getContext();
     for (const channel of this.channels.values()) {
-      const start = scheduleSource(
+      const planned = scheduleSource(
         {
           offset_seconds: channel.source.offset_seconds,
           duration_seconds: channel.source.buffer.duration,
@@ -277,10 +307,11 @@ export class Transport<
         when,
         untilPosition,
       );
+      const start = planned === null ? null : catchUpStart(planned, context.currentTime);
       if (start === null) {
         continue;
       }
-      const node = this.getContext().createBufferSource();
+      const node = context.createBufferSource();
       node.buffer = channel.source.buffer;
       node.connect(this.gainFor(channel));
       node.start(start.when, start.offset, start.duration);

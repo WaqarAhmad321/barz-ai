@@ -71,6 +71,19 @@ export function scheduleSource(
   };
 }
 
+// A start that the scheduler reaches late (the main thread stalled past `when`) begins now, later
+// into the source and shorter, so it stays on the transport clock and ends where it would have.
+export function catchUpStart(start: StartArguments, now: number): StartArguments | null {
+  const lag = now - start.when;
+  if (lag <= 0) {
+    return start;
+  }
+  if (lag >= start.duration) {
+    return null;
+  }
+  return { when: now, offset: start.offset + lag, duration: start.duration - lag };
+}
+
 export function timelineDuration(placements: Iterable<SourcePlacement>): number {
   let end = 0;
   for (const placement of placements) {

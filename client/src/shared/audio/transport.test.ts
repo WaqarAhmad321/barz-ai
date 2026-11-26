@@ -135,6 +135,63 @@ describe("Transport", () => {
     expect(passTwo[0]).toMatchObject({ offset: 0, duration: 4 });
   });
 
+  it("starts once when play is pressed again while the context is resuming", async () => {
+    context.state = "suspended";
+    let finishResume: (() => void) | undefined;
+    context.resume = () =>
+      new Promise<void>((resolve) => {
+        finishResume = () => {
+          context.state = "running";
+          resolve();
+        };
+      });
+    const first = transport.play();
+    const second = transport.play();
+    finishResume?.();
+    await Promise.all([first, second]);
+    expect(context.starts).toHaveLength(2);
+    expect(transport.getSnapshot().status).toBe("playing");
+    transport.pause();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("does not start after a stop pressed while the context is resuming", async () => {
+    context.state = "suspended";
+    let finishResume: (() => void) | undefined;
+    context.resume = () =>
+      new Promise<void>((resolve) => {
+        finishResume = resolve;
+      });
+    const pending = transport.play();
+    transport.stop();
+    finishResume?.();
+    await pending;
+    expect(context.starts).toHaveLength(0);
+    expect(transport.getSnapshot().status).toBe("stopped");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("keeps a late loop pass on the clock when the main thread stalls", async () => {
+    transport.setLoop({ start: 0, end: 4 });
+    await transport.play();
+    context.currentTime = 4.5;
+    vi.advanceTimersByTime(60);
+    const passTwo = context.starts.filter((call) => call.when > 4);
+    expect(passTwo).toHaveLength(1);
+    expect(passTwo[0]?.when).toBeCloseTo(4.5);
+    expect(passTwo[0]?.offset).toBeCloseTo(0.45);
+    expect(passTwo[0]?.duration).toBeCloseTo(3.55);
+    expect(transport.position()).toBeCloseTo(0.45);
+    const passTwoEnds = (passTwo[0]?.when ?? 0) + (passTwo[0]?.duration ?? 0);
+    expect(passTwoEnds).toBeCloseTo(8.05);
+  });
+
+  it("schedules the next pass of a loop shorter than the lookahead at once", async () => {
+    transport.setLoop({ start: 0, end: 0.1 });
+    await transport.play();
+    expect(context.starts.filter((call) => call.when > 0.1).length).toBeGreaterThan(0);
+  });
+
   it("gives schedulers a shared clock while playing", async () => {
     expect(transport.contextTimeAt(1)).toBeNull();
     await transport.play();
