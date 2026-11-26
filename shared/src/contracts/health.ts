@@ -1,11 +1,7 @@
 import type { RouteConfig } from "@asteasolutions/zod-to-openapi";
 import { z } from "zod";
-import {
-  internalErrorResponse,
-  methodNotAllowedResponse,
-  problemDetails,
-  problemResponse,
-} from "./common.js";
+import { problemDetails } from "./common.js";
+import { endpoint, ok } from "./http.js";
 
 export const AI_PROVIDERS = ["anthropic", "stub"] as const;
 export const aiProvider = z.enum(AI_PROVIDERS);
@@ -68,42 +64,33 @@ export type NotReadyProblem = z.infer<typeof notReadyProblem>;
 const HEALTH_METHODS = ["GET", "HEAD"] as const;
 
 export const healthEndpoints: RouteConfig[] = [
-  {
+  endpoint({
+    module: "core",
     method: "get",
     path: "/health",
     operationId: "getHealth",
-    tags: ["core"],
     summary: "Liveness check",
     description:
       "Answers 200 while the API process is up, with the build id and the AI provider. It checks no dependency. Anyone may call it.",
-    responses: {
-      200: {
-        description: "The API process is up.",
-        content: { "application/json": { schema: healthStatus } },
-      },
-      405: methodNotAllowedResponse(HEALTH_METHODS),
-      500: internalErrorResponse,
-    },
-  },
-  {
+    access: "anyone",
+    allowed_methods: HEALTH_METHODS,
+    success: { 200: ok("The API process is up.", healthStatus) },
+  }),
+  endpoint({
+    module: "core",
     method: "get",
     path: "/health/ready",
     operationId: "getReadiness",
-    tags: ["core"],
     summary: "Readiness check",
     description:
       "Checks the database, storage, migrations and the audio service, and reports whether mail and the AI are configured. `degraded` means the instance still takes traffic (only the audio service is down, or mail or the AI is unconfigured). Anyone may call it.",
-    responses: {
-      200: {
-        description: "Ready, or degraded but still serving.",
-        content: { "application/json": { schema: readinessStatus } },
-      },
-      405: methodNotAllowedResponse(HEALTH_METHODS),
-      500: internalErrorResponse,
-      503: problemResponse(
-        "503 `not_ready`: the database, storage or migrations check failed (named in `detail` and `checks`), or the server is shutting down.",
-        notReadyProblem,
-      ),
+    access: "anyone",
+    allowed_methods: HEALTH_METHODS,
+    success: { 200: ok("Ready, or degraded but still serving.", readinessStatus) },
+    errors: { 503: ["not_ready"] },
+    problem_extensions: { 503: { checks: notReadyProblem.shape.checks } },
+    error_notes: {
+      503: "The database, storage or migrations check failed (named in `detail` and `checks`), or the server is shutting down.",
     },
-  },
+  }),
 ];

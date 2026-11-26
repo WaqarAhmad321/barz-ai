@@ -4,4 +4,475 @@
 
 Operations tagged `beats` in `docs/api/openapi.yaml`. Errors are `application/problem+json` with a `code` from core's catalogue.
 
-No endpoints yet.
+## GET /api/v1/beats
+
+`listBeats`: List beats with filters and sort
+
+All given filters apply together; an unknown sort or filter is 400.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `limit` | query | no | integer |  |
+| `cursor` | query | no | string | Opaque cursor from the previous page's next_cursor. |
+| `bpm_min` | query | no | number |  |
+| `bpm_max` | query | no | number |  |
+| `include_half_double` | query | no | string | `true` or `false`. |
+| `key` | query | no | integer \| null | Effective key's pitch class. |
+| `mode` | query | no | `KeyMode` |  |
+| `moods` | query | no | string |  |
+| `genres` | query | no | string |  |
+| `tags` | query | no | string |  |
+| `q` | query | no | string |  |
+| `status` | query | no | string |  |
+| `archived` | query | no | string | `true` or `false`. |
+| `duration_min_ms` | query | no | integer \| null |  |
+| `duration_max_ms` | query | no | integer \| null |  |
+| `sort` | query | no | `"created_at"` \| `"title"` \| `"bpm"` \| `"duration_ms"` \| `"last_used_at"` |  |
+| `order` | query | no | `"asc"` \| `"desc"` |  |
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `BeatPage` (`application/json`) | A page of beats. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/beats
+
+`uploadBeat`: Upload a beat
+
+Multipart: one `file` part and an optional `title` field. The beat starts `processing`; the body carries the ingest job. 30 uploads an hour.
+
+Request body (required): `BeatUpload` as `multipart/form-data`
+
+| Status | Body | Description |
+|---|---|---|
+| 201 | `BeatUploaded` (`application/json`), `Location` header | The new beat with its ingest job. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `upload_missing`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 409 | object (`application/problem+json`) | 409 `duplicate_beat`. `duplicate_beat` carries `existing_beat_id`; the new file is deleted. |
+| 413 | object (`application/problem+json`) | 413 `file_too_large`, `quota_exceeded`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`, `unsupported_audio_format`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `job_limit_reached`, `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## GET /api/v1/beats/tags
+
+`listBeatTags`: My custom tags with counts
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `BeatTagList` (`application/json`) | Every custom tag of the artist. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## GET /api/v1/beats/{beat_id}
+
+`getBeat`: One beat with its usage
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `beat_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `BeatDetail` (`application/json`) | The beat. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## PATCH /api/v1/beats/{beat_id}
+
+`updateBeat`: Update details, tags, BPM, downbeat, key or archived
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `beat_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+Request body (required): `BeatPatch` as `application/merge-patch+json`, `BeatPatch` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `Beat` (`application/json`) | The updated beat. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`, `custom_tag_limit`. `custom_tag_limit`: the artist already has 200 distinct custom tags. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `beat_not_ready`. `beat_not_ready`: grid fields before the first ready analysis. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `job_limit_reached`, `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## DELETE /api/v1/beats/{beat_id}
+
+`deleteBeat`: Delete an unused beat
+
+Unlinks songs, deletes files and analyses. A missing or foreign id also answers 204; a malformed id is 404.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `beat_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+| Status | Body | Description |
+|---|---|---|
+| 204 | none | The beat is deleted. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `beat_in_use`. `beat_in_use` carries `usage`: takes or mixes were made on it; archive it instead. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/beats/{beat_id}/processing
+
+`retryBeatIngest`: Retry a failed ingest
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `beat_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+| Status | Body | Description |
+|---|---|---|
+| 202 | `JobAccepted` (`application/json`) | A new ingest job. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `not_retryable`. `not_retryable`: the failure is permanent. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `job_limit_reached`, `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## GET /api/v1/songs/{song_id}/beat-matches
+
+`listBeatMatches`: Rule-ranked beat matches for a song
+
+Scores up to 200 ready, unarchived beats 0–100 on flow 30, tempo 15, mood 20, energy 10, genre 15 and freshness 10.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `limit` | query | no | integer |  |
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `BeatMatchList` (`application/json`) | The top matches. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/songs/{song_id}/beat-matches/ai-rank
+
+`aiRankBeats`: AI re-rank of the top 20 rule matches
+
+20 calls an hour plus the daily AI budget.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `AiRankedBeatList` (`application/json`) | The AI's order with a reason each. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `no_candidates`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `ai_budget_exceeded`, `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+| 503 | object (`application/problem+json`) | 503 `ai_unavailable`, `ai_paused`. |
+
+## Schemas
+
+### AiRankedBeat
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `beat` | `Beat` | yes |  |
+| `rule_score` | number | yes | min 0; max 100 |
+| `ai_score` | integer \| null | yes | min 0; max 100 |
+| `reason` | string \| null | yes | max length 160 |
+
+### AiRankedBeatList
+
+In the AI's order; beats it didn't score have `ai_score: null`.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `items` | `AiRankedBeat`[] | yes |  |
+
+### AudioFiles
+
+Core file ids, streamed from `/files/{file_id}`; all but the original are null until ingest.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `original_id` | `ObjectId` | yes |  |
+| `processing_id` | `ObjectId` & string \| null | yes |  |
+| `sync_id` | `ObjectId` & string \| null | yes |  |
+| `stream_id` | `ObjectId` & string \| null | yes |  |
+| `peaks_id` | `ObjectId` & string \| null | yes |  |
+
+### Beat
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `ObjectId` | yes |  |
+| `title` | string | yes |  |
+| `producer` | string \| null | yes |  |
+| `license_note` | string \| null | yes |  |
+| `notes` | string \| null | yes |  |
+| `status` | `BeatStatus` | yes |  |
+| `failure_code` | `IngestFailureCode` | yes |  |
+| `analysis_status` | `SubjectAnalysisStatus` | yes |  |
+| `files` | `AudioFiles` | yes |  |
+| `duration_ms` | integer \| null | yes | min 0 |
+| `original` | `OriginalAudio` | yes |  |
+| `bpm_detected` | number \| null | yes | min 40; max 240 |
+| `bpm_confidence` | number \| null | yes | min 0; max 1 |
+| `bpm_confirmed` | number \| null | yes | min 40; max 240 |
+| `bpm` | number \| null | yes | Effective BPM: the confirmed one, else the detected one.; min 40; max 240 |
+| `key_detected` | `DetectedKey` | yes |  |
+| `key_confirmed` | `MusicalKey` | yes |  |
+| `key` | object \| null | yes | Effective key. |
+| `downbeat_shift` | integer | yes | min 0; max 3 |
+| `grid_revision` | integer | yes | min 0 |
+| `energy_mean` | number \| null | yes | min 0; max 1 |
+| `moods` | `SongMood`[] | yes |  |
+| `genres` | `GenreId`[] | yes |  |
+| `custom_tags` | string[] | yes |  |
+| `archived_at` | string \| null (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `last_used_at` | string \| null (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `created_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `updated_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+
+### BeatDetail
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `ObjectId` | yes |  |
+| `title` | string | yes |  |
+| `producer` | string \| null | yes |  |
+| `license_note` | string \| null | yes |  |
+| `notes` | string \| null | yes |  |
+| `status` | `BeatStatus` | yes |  |
+| `failure_code` | `IngestFailureCode` | yes |  |
+| `analysis_status` | `SubjectAnalysisStatus` | yes |  |
+| `files` | `AudioFiles` | yes |  |
+| `duration_ms` | integer \| null | yes | min 0 |
+| `original` | `OriginalAudio` | yes |  |
+| `bpm_detected` | number \| null | yes | min 40; max 240 |
+| `bpm_confidence` | number \| null | yes | min 0; max 1 |
+| `bpm_confirmed` | number \| null | yes | min 40; max 240 |
+| `bpm` | number \| null | yes | Effective BPM: the confirmed one, else the detected one.; min 40; max 240 |
+| `key_detected` | `DetectedKey` | yes |  |
+| `key_confirmed` | `MusicalKey` | yes |  |
+| `key` | object \| null | yes | Effective key. |
+| `downbeat_shift` | integer | yes | min 0; max 3 |
+| `grid_revision` | integer | yes | min 0 |
+| `energy_mean` | number \| null | yes | min 0; max 1 |
+| `moods` | `SongMood`[] | yes |  |
+| `genres` | `GenreId`[] | yes |  |
+| `custom_tags` | string[] | yes |  |
+| `archived_at` | string \| null (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `last_used_at` | string \| null (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `created_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `updated_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `usage` | `BeatUsage` | yes |  |
+
+### BeatMatch
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `beat` | `Beat` | yes |  |
+| `score` | number | yes | min 0; max 100 |
+| `components` | `BeatMatchComponent`[] | yes |  |
+
+### BeatMatchComponent
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `name` | `MatchComponent` | yes |  |
+| `weight` | integer | yes | min 0; max 100 |
+| `score` | number | yes | min 0; max 100 |
+| `reason` | string | yes | max length 200 |
+
+### BeatMatchList
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `items` | `BeatMatch`[] | yes |  |
+
+### BeatPage
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `items` | `Beat`[] | yes |  |
+| `next_cursor` | string \| null | yes | Opaque cursor from the previous page's next_cursor.; min length 1; max length 512; pattern `^[A-Za-z0-9_-]+$` |
+
+### BeatPatch
+
+JSON Merge Patch. `bpm_confirmed`, `downbeat_shift` and `key_confirmed` need a ready analysis and queue a new beat analysis.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `title` | string | no | min length 1; max length 120 |
+| `producer` | string \| null | no | max length 120 |
+| `license_note` | string \| null | no | max length 500 |
+| `notes` | string \| null | no | max length 2000 |
+| `moods` | array \| null | no |  |
+| `genres` | array \| null | no |  |
+| `custom_tags` | array \| null | no | Duplicates collapse to one. |
+| `bpm_confirmed` | number \| null | no | `null` returns to the detected BPM.; min 40; max 240 |
+| `downbeat_shift` | integer | no | min 0; max 3 |
+| `key_confirmed` | object \| null | no |  |
+| `archived` | boolean | no |  |
+
+### BeatStatus
+
+`"processing"` \| `"ready"` \| `"failed"` \| `"deleting"`
+
+### BeatTag
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `tag` | string | yes |  |
+| `count` | integer | yes | min 1 |
+
+### BeatTagList
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `items` | `BeatTag`[] | yes |  |
+
+### BeatUpload
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `file` | string (binary) | yes | WAV, AIFF, FLAC, MP3, M4A/AAC, OGG, Opus or WebM, at most 120 MiB, 10 s to 10 min. |
+| `title` | string | no | Defaults to the file name without its extension.; min length 1; max length 120 |
+
+### BeatUploaded
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `ObjectId` | yes |  |
+| `title` | string | yes |  |
+| `producer` | string \| null | yes |  |
+| `license_note` | string \| null | yes |  |
+| `notes` | string \| null | yes |  |
+| `status` | `BeatStatus` | yes |  |
+| `failure_code` | `IngestFailureCode` | yes |  |
+| `analysis_status` | `SubjectAnalysisStatus` | yes |  |
+| `files` | `AudioFiles` | yes |  |
+| `duration_ms` | integer \| null | yes | min 0 |
+| `original` | `OriginalAudio` | yes |  |
+| `bpm_detected` | number \| null | yes | min 40; max 240 |
+| `bpm_confidence` | number \| null | yes | min 0; max 1 |
+| `bpm_confirmed` | number \| null | yes | min 40; max 240 |
+| `bpm` | number \| null | yes | Effective BPM: the confirmed one, else the detected one.; min 40; max 240 |
+| `key_detected` | `DetectedKey` | yes |  |
+| `key_confirmed` | `MusicalKey` | yes |  |
+| `key` | object \| null | yes | Effective key. |
+| `downbeat_shift` | integer | yes | min 0; max 3 |
+| `grid_revision` | integer | yes | min 0 |
+| `energy_mean` | number \| null | yes | min 0; max 1 |
+| `moods` | `SongMood`[] | yes |  |
+| `genres` | `GenreId`[] | yes |  |
+| `custom_tags` | string[] | yes |  |
+| `archived_at` | string \| null (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `last_used_at` | string \| null (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `created_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `updated_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `job` | `JobRef` | yes |  |
+
+### BeatUsage
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `songs` | integer | yes | min 0 |
+| `takes` | integer | yes | min 0 |
+| `mixes` | integer | yes | min 0 |
+
+### DetectedKey
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `pitch_class` | integer | yes | 0 = C, 1 = C#/Db, … 11 = B.; min 0; max 11 |
+| `mode` | `KeyMode` | yes |  |
+| `confidence` | number | yes | min 0; max 1 |
+
+### GenreId
+
+`"desi_hip_hop"` \| `"boom_bap"` \| `"trap"` \| `"drill"` \| `"old_school"` \| `"conscious"` \| `"lofi"` \| `"rnb"` \| `"pop_rap"` \| `"emo_rap"` \| `"grime"` \| `"punjabi_rap"` \| `"sufi_fusion"` \| `"experimental"`
+
+### IngestFailureCode
+
+`"ingest_failed"` \| `"audio_unreadable"` \| `"no_audio_stream"` \| `"duration_out_of_range"` \| `"audio_response_invalid"` \| `null`
+
+### JobAccepted
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `job` | `JobRef` | yes |  |
+
+### JobRef
+
+A queued job; poll `/jobs/{id}` for its progress.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `ObjectId` | yes |  |
+| `status` | `JobStatus` | yes |  |
+
+### JobStatus
+
+`"queued"` \| `"running"` \| `"succeeded"` \| `"failed"` \| `"cancelled"`
+
+### KeyMode
+
+`"major"` \| `"minor"`
+
+### MatchComponent
+
+`"flow"` \| `"tempo"` \| `"mood"` \| `"energy"` \| `"genre"` \| `"freshness"`
+
+### MusicalKey
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `pitch_class` | integer | yes | 0 = C, 1 = C#/Db, … 11 = B.; min 0; max 11 |
+| `mode` | `KeyMode` | yes |  |
+
+### ObjectId
+
+A 24-character hexadecimal record id.
+
+string
+
+### OriginalAudio
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `format` | string | yes |  |
+| `codec` | string | yes |  |
+| `sample_rate_hz` | integer | yes | min 1 |
+| `channels` | integer | yes | min 1 |
+| `bit_depth` | integer \| null | yes | min 1 |
+
+### SongMood
+
+`"introspective"` \| `"aggressive"` \| `"emotional"` \| `"storytelling"` \| `"experimental"` \| `"hype"` \| `"romantic"` \| `"dark"` \| `"motivational"` \| `"chill"` \| `"playful"` \| `"melancholic"`
+
+### SubjectAnalysisStatus
+
+`"pending"` \| `"running"` \| `"ready"` \| `"failed"`

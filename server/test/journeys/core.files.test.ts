@@ -42,6 +42,13 @@ afterAll(async () => {
   await ctx.close();
 });
 
+function bytesOf(body: unknown): Buffer {
+  if (!Buffer.isBuffer(body)) {
+    throw new Error("Expected a binary response body.");
+  }
+  return body;
+}
+
 async function tempFiles(): Promise<string[]> {
   return (await readdir(join(ctx.storageDir, "tmp")).catch(() => [])).filter((name) =>
     name.endsWith(".part"),
@@ -86,18 +93,16 @@ describe("J-CORE-04 file streaming", () => {
       "content-disposition": "inline",
       "content-length": String(audio.length),
     });
-    expect(Buffer.compare(Buffer.from(response.body as Buffer), audio)).toBe(0);
+    expect(Buffer.compare(bytesOf(response.body), audio)).toBe(0);
   });
 
   it("answers byte ranges, suffix ranges and 416 past the end", async () => {
     const first = await get(owner).set("Range", "bytes=0-1023").buffer(true).expect(206);
     expect(first.headers["content-range"]).toBe(`bytes 0-1023/${String(audio.length)}`);
-    expect(Buffer.compare(Buffer.from(first.body as Buffer), audio.subarray(0, 1024))).toBe(0);
+    expect(Buffer.compare(bytesOf(first.body), audio.subarray(0, 1024))).toBe(0);
 
     const tail = await get(owner).set("Range", "bytes=-500").buffer(true).expect(206);
-    expect(
-      Buffer.compare(Buffer.from(tail.body as Buffer), audio.subarray(audio.length - 500)),
-    ).toBe(0);
+    expect(Buffer.compare(bytesOf(tail.body), audio.subarray(audio.length - 500))).toBe(0);
 
     const past = await get(owner).set("Range", "bytes=999999999-").expect(416);
     expect(past.headers["content-range"]).toBe(`bytes */${String(audio.length)}`);

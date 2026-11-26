@@ -1,5 +1,5 @@
 import type { RequestHandler } from "express";
-import { jobDto, jobParams } from "@barz/shared";
+import { job as jobContract, jobParams } from "@barz/shared";
 import { NotFoundError } from "../http/errors.js";
 import { parseParamsOrNotFound } from "../http/params.js";
 import { getRequestUser } from "../http/session.js";
@@ -14,7 +14,7 @@ export function createJobsController(jobs: JobQueue): { show: RequestHandler } {
       if (job === null) {
         throw new NotFoundError();
       }
-      res.set("Cache-Control", "no-store").json(jobDto.parse(job));
+      res.set("Cache-Control", "no-store").json(jobContract.parse(job));
     },
   };
 }

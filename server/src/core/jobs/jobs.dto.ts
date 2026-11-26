@@ -1,7 +1,7 @@
-import type { JobDto } from "@barz/shared";
+import type { Job } from "@barz/shared";
 import type { JobRecord } from "./jobs.repository.js";
 
-export function toJobDto(job: JobRecord): JobDto {
+export function toJobDto(job: JobRecord): Job {
   return {
     id: job.id,
     type: job.type,

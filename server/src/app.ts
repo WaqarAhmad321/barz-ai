@@ -47,6 +47,7 @@ import {
 } from "./core/rate-limit/rate-limit.middleware.js";
 import { createRateLimitStore } from "./core/rate-limit/rate-limit.store.js";
 import type { Storage } from "./core/storage/storage.js";
+import { createModuleRouters } from "./modules/index.js";
 
 const JSON_BODY_LIMIT = "256kb";
 const CORS_PREFLIGHT_MAX_AGE_SECONDS = 600;
@@ -120,7 +121,10 @@ function createApiRouter(ctx: ApiRouterContext): Router {
   const { core, deps } = ctx;
   const api = Router();
   api.use(createHealthRouter({ ...deps, audio: core.audio, isShuttingDown: ctx.isShuttingDown }));
+  const modules = createModuleRouters(deps);
+  api.use(modules.auth);
   api.use(requireVerifiedUser);
+  api.use(modules.studio);
   api.use(createFilesRouter(core.files));
   api.use(createJobsRouter(core.jobs));
   if (ctx.audioFaults !== null) {

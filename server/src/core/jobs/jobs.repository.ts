@@ -1,9 +1,14 @@
 import mongoose, { Types, type ClientSession, type Connection } from "mongoose";
-import type { JobError, JobStatus, JobType } from "@barz/shared";
+import type { JobStatus, JobType } from "@barz/shared";
 import { toObjectIdOrNull, toOwnerObjectId } from "../db/ids.js";
 import { jobModel } from "./job.model.js";
 
 export type JobPayload = Record<string, unknown>;
+
+export interface JobError {
+  code: string;
+  message: string;
+}
 
 export interface JobRecord {
   id: string;

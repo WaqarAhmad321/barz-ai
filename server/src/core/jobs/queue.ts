@@ -4,7 +4,7 @@ import { performance } from "node:perf_hooks";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { ClientSession } from "mongoose";
 import type { z } from "zod";
-import { JOB_TYPES, type JobDto, type JobError, type JobRef, type JobType } from "@barz/shared";
+import { JOB_TYPES, type Job, type JobRef, type JobType } from "@barz/shared";
 import type { Clock } from "../clock.js";
 import { AppError } from "../http/errors.js";
 import { AudioBusyError, AudioRejectedError } from "../integrations/audio-service.js";
@@ -13,6 +13,7 @@ import { toJobDto } from "./jobs.dto.js";
 import { JobDeferred, PermanentJobError, RetryableJobError } from "./errors.js";
 import {
   isDuplicateKeyError,
+  type JobError,
   type JobPayload,
   type JobRecord,
   type JobsRepository,
@@ -110,7 +111,7 @@ export interface JobQueue {
     options?: EnqueueOptions,
   ): Promise<JobRef>;
   schedule(type: JobType, schedule: JobSchedule): Promise<void>;
-  getJobForOwner(ownerId: string, jobId: string): Promise<JobDto | null>;
+  getJobForOwner(ownerId: string, jobId: string): Promise<Job | null>;
   cancelAllForUser(userId: string): Promise<void>;
   countRunningForUser(userId: string): Promise<number>;
   deleteAllForUser(userId: string): Promise<void>;

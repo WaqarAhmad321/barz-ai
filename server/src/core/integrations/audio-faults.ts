@@ -1,4 +1,6 @@
-import type { AudioFaultMode } from "@barz/shared";
+import type { AudioFaultRequest } from "@barz/shared";
+
+type AudioFaultMode = AudioFaultRequest["mode"];
 import { AudioRejectedError, AudioUnavailableError, type AudioClient } from "./audio-service.js";
 
 const UNREADABLE_STATUS = 422;
