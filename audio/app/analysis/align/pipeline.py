@@ -1,0 +1,314 @@
+from collections.abc import Callable
+from dataclasses import dataclass
+
+import numpy as np
+import soxr
+
+from app.analysis.align import trellis
+from app.analysis.align.emissions import ALIGN_SAMPLE_RATE, FRAME_S, Window
+from app.analysis.align.schemas import (
+    AlignModel,
+    PerformedBar,
+    PhoneOut,
+    Repeated,
+    TakeAlignRequest,
+    TakeAlignResponse,
+    UnplacedWord,
+    WordOut,
+)
+from app.analysis.align.tokens import PHONE_TOKENS, class_scores, normalise_code, token_ids
+from app.analysis.runtime import ALIGNER_NAME, AnalysisModels
+from app.analysis.version import ANALYZER_VERSION, params_hash
+from app.core.audio_files import read_mono
+from app.core.context import CallContext
+from app.core.errors import ErrorCode, ServiceError
+
+CONFIDENT_WORD = 0.35
+MIN_COVERAGE = 0.6
+ACCEPT_MARGIN_PER_FRAME = 0.25
+VAD_MARGIN_S = 0.5
+MS = 1000.0
+
+
+@dataclass(frozen=True)
+class Occurrence:
+    bar: int
+    frames: np.ndarray
+
+
+def _word_specs(
+    request: TakeAlignRequest, vocabulary: dict[str, int]
+) -> tuple[list[trellis.BarSpec], list[list[int]], list[list[list[str]]]]:
+    classes: dict[tuple[int, ...], int] = {}
+    sections: dict[str, int] = {}
+    bars: list[trellis.BarSpec] = []
+    codes_by_word: list[list[list[str]]] = []
+    for bar in request.bars:
+        words: list[trellis.WordSpec] = []
+        bar_codes: list[list[str]] = []
+        for word in bar.words:
+            codes = word.pronunciations[0] if word.pronunciations else []
+            ids = [tuple(token_ids(code, vocabulary)) for code in codes]
+            if not codes or any(not group for group in ids):
+                words.append(trellis.WordSpec(classes=None, optional=word.optional))
+                bar_codes.append([])
+                continue
+            word_classes = [classes.setdefault(group, len(classes)) for group in ids]
+            words.append(trellis.WordSpec(classes=word_classes, optional=word.optional))
+            bar_codes.append(list(codes))
+        bars.append(
+            trellis.BarSpec(
+                section=sections.setdefault(bar.section_ref, len(sections)), words=words
+            )
+        )
+        codes_by_word.append(bar_codes)
+    ordered = sorted(classes.items(), key=lambda item: item[1])
+    return bars, [list(group) for group, _ in ordered], codes_by_word
+
+
+def _fallback(
+    request: TakeAlignRequest, reason: str, model: AlignModel | None
+) -> TakeAlignResponse:
+    return TakeAlignResponse(
+        analysis_id=request.analysis_id,
+        analyzer_version=ANALYZER_VERSION,
+        params_hash=_hash(),
+        model=model,
+        method="onset_fallback",
+        failure_reason=reason,  # type: ignore[arg-type]
+        coverage=0.0,
+        mean_confidence=None,
+        margin_per_frame=None,
+        performed_bars=[],
+        unplaced=[],
+        skipped_bar_refs=[],
+        repeated=[],
+    )
+
+
+def _hash() -> str:
+    return params_hash(
+        "take_align",
+        {
+            "wildcard_cost": trellis.WILDCARD_COST,
+            "skip_bar_cost": trellis.SKIP_BAR_COST,
+            "repeat_cost": trellis.REPEAT_COST,
+            "optional_skip_cost": trellis.OPTIONAL_SKIP_COST,
+            "min_coverage": MIN_COVERAGE,
+            "accept_margin": ACCEPT_MARGIN_PER_FRAME,
+        },
+    )
+
+
+def _speech_windows(models: AnalysisModels, audio: np.ndarray) -> Callable[[Window], bool]:
+    if models.vad is None:
+        return lambda _window: True
+    regions = models.vad.regions(audio)
+
+    def include(window: Window) -> bool:
+        start, end = window.start / ALIGN_SAMPLE_RATE, window.end / ALIGN_SAMPLE_RATE
+        return any(
+            r.start_s - VAD_MARGIN_S < end and r.end_s + VAD_MARGIN_S > start for r in regions
+        )
+
+    return include
+
+
+def _occurrences(graph: trellis.Graph, states: np.ndarray) -> list[Occurrence]:
+    bar_of = np.array(graph.bar)[states]
+    word_of = np.array(graph.word)[states]
+    gap_states = set(graph.gaps)
+    occurrences: list[Occurrence] = []
+    current_bar, last_word, frames = -1, -1, []
+    for t, (bar, word, state) in enumerate(zip(bar_of, word_of, states, strict=True)):
+        if state in gap_states or bar < 0:
+            continue
+        restarted = bar == current_bar and word >= 0 and word < last_word
+        if bar != current_bar or restarted:
+            if frames:
+                occurrences.append(Occurrence(current_bar, np.array(frames)))
+            current_bar, last_word, frames = int(bar), -1, []
+        frames.append(t)
+        if word >= 0:
+            last_word = int(word)
+    if frames:
+        occurrences.append(Occurrence(current_bar, np.array(frames)))
+    return occurrences
+
+
+def run_take_align(
+    request: TakeAlignRequest, ctx: CallContext, models: AnalysisModels
+) -> TakeAlignResponse:
+    entry = models.entries.get(ALIGNER_NAME)
+    model = (
+        AlignModel(name=entry.source, revision=entry.revision, variant=entry.variant)
+        if entry
+        else None
+    )
+    if models.aligner is None:
+        raise ServiceError(
+            ErrorCode.MODEL_UNAVAILABLE, "The aligner model is not loaded on this worker."
+        )
+    vocabulary = models.aligner.vocabulary
+    bars, classes, codes = _word_specs(request, vocabulary)
+    if not classes:
+        return _fallback(request, "no_lyrics", model)
+    with ctx.step("read"):
+        audio, rate = read_mono(ctx.storage.input_path(request.input_key))
+        audio16 = np.asarray(soxr.resample(audio, rate, ALIGN_SAMPLE_RATE), dtype=np.float32)
+    ctx.log(input_duration_ms=round(audio.size / rate * MS), bars=len(bars))
+    with ctx.step("emissions"):
+        log_posteriors = models.aligner.log_posteriors(audio16, _speech_windows(models, audio16))
+    with ctx.step("viterbi"):
+        blank = log_posteriors[:, models.aligner.blank_id]
+        wild = log_posteriors.max(axis=1) - trellis.WILDCARD_COST
+        scores = class_scores(log_posteriors, classes)
+        graph = trellis.build_graph(bars)
+        path = trellis.viterbi(graph, scores, blank, wild, len(bars))
+    speech_frames = int(np.sum(log_posteriors.argmax(axis=1) != models.aligner.blank_id))
+    margin = (path.score - trellis.baseline_score(blank, wild)) / max(speech_frames, 1)
+    inverse = {index: token for token, index in vocabulary.items()}
+    performed = _performed_bars(
+        request, graph, path.states, scores, log_posteriors, codes, inverse, models.aligner.blank_id
+    )
+    best_confidence: dict[tuple[int, int], float] = {}
+    for bar_index, bar_out in performed:
+        for word in bar_out.words:
+            if word.status != "wildcard" and word.start_ms is not None:
+                key = (bar_index, word.index)
+                best_confidence[key] = max(best_confidence.get(key, 0.0), word.confidence)
+    written = [
+        (b, w) for b, bar in enumerate(bars) for w, word in enumerate(bar.words) if word.classes
+    ]
+    covered = sum(best_confidence.get(key, 0.0) >= CONFIDENT_WORD for key in written)
+    coverage = covered / max(len(written), 1)
+    placed = [best_confidence[key] for key in written if key in best_confidence]
+    visits = [bar_index for bar_index, _ in performed]
+    unplaced = [
+        UnplacedWord(bar_ref=request.bars[b].ref, index=w)
+        for b, w in written
+        if (b, w) not in best_confidence
+    ]
+    method_ok = coverage >= MIN_COVERAGE and margin >= ACCEPT_MARGIN_PER_FRAME
+    return TakeAlignResponse(
+        analysis_id=request.analysis_id,
+        analyzer_version=ANALYZER_VERSION,
+        params_hash=_hash(),
+        model=model,
+        method="ctc" if method_ok else "onset_fallback",
+        failure_reason=None if method_ok else "low_coverage",
+        coverage=round(coverage, 3),
+        mean_confidence=round(float(np.mean(placed)), 3) if placed else None,
+        margin_per_frame=round(float(margin), 3),
+        performed_bars=[bar_out for _, bar_out in performed],
+        unplaced=unplaced,
+        skipped_bar_refs=[request.bars[b].ref for b in range(len(bars)) if b not in visits],
+        repeated=[
+            Repeated(bar_ref=request.bars[b].ref, occurrences=visits.count(b))
+            for b in sorted(set(visits))
+            if visits.count(b) > 1
+        ],
+    )
+
+
+def _performed_bars(
+    request: TakeAlignRequest,
+    graph: trellis.Graph,
+    states: np.ndarray,
+    scores: np.ndarray,
+    log_posteriors: np.ndarray,
+    codes: list[list[list[str]]],
+    inverse: dict[int, str],
+    blank_id: int,
+) -> list[tuple[int, PerformedBar]]:
+    kind = np.array(graph.kind)
+    cls = np.array(graph.cls)
+    word_of = np.array(graph.word)
+    phone_of = np.array(graph.phone)
+    seen: dict[int, int] = {}
+    performed: list[tuple[int, PerformedBar]] = []
+    for occurrence in _occurrences(graph, states):
+        frames = occurrence.frames
+        occupied = states[frames]
+        words: list[WordOut] = []
+        for w, word_codes in enumerate(codes[occurrence.bar]):
+            in_word = frames[(word_of[occupied] == w) & (kind[occupied] != trellis.BLANK)]
+            if not word_codes:
+                words.append(
+                    WordOut(
+                        index=w,
+                        start_ms=_ms(in_word, 0),
+                        end_ms=_ms(in_word, 1),
+                        confidence=0.0,
+                        status="wildcard",
+                        phones=[],
+                    )
+                )
+                continue
+            if in_word.size == 0:
+                words.append(
+                    WordOut(
+                        index=w,
+                        start_ms=None,
+                        end_ms=None,
+                        confidence=0.0,
+                        status="unplaced",
+                        phones=[],
+                    )
+                )
+                continue
+            emitted = scores[in_word, cls[states[in_word]]]
+            confidence = float(np.exp(emitted.mean()))
+            phones = []
+            for p, code in enumerate(word_codes):
+                at = in_word[phone_of[states[in_word]] == p]
+                if at.size == 0:
+                    phones.append(
+                        PhoneOut(code=code, expected_ipa=_ipa(code), heard_ipa=None, confidence=0.0)
+                    )
+                    continue
+                mean = log_posteriors[at].mean(axis=0)
+                mean[blank_id] = -np.inf
+                phones.append(
+                    PhoneOut(
+                        code=code,
+                        expected_ipa=_ipa(code),
+                        heard_ipa=inverse.get(int(np.argmax(mean))),
+                        confidence=round(float(np.exp(scores[at, cls[states[at]]].mean())), 3),
+                    )
+                )
+            words.append(
+                WordOut(
+                    index=w,
+                    start_ms=_ms(in_word, 0),
+                    end_ms=_ms(in_word, 1),
+                    confidence=round(confidence, 3),
+                    status="aligned" if confidence >= CONFIDENT_WORD else "low_confidence",
+                    phones=phones,
+                )
+            )
+        seen[occurrence.bar] = seen.get(occurrence.bar, 0) + 1
+        performed.append(
+            (
+                occurrence.bar,
+                PerformedBar(
+                    bar_ref=request.bars[occurrence.bar].ref,
+                    occurrence=seen[occurrence.bar],
+                    start_ms=round(frames[0] * FRAME_S * MS, 1),
+                    end_ms=round((frames[-1] + 1) * FRAME_S * MS, 1),
+                    words=words,
+                ),
+            )
+        )
+    return performed
+
+
+def _ipa(code: str) -> list[str]:
+    return list(PHONE_TOKENS.get(normalise_code(code)[0], ()))
+
+
+def _ms(frames: np.ndarray, edge: int) -> float | None:
+    if frames.size == 0:
+        return None
+    frame = frames[0] if edge == 0 else frames[-1] + 1
+    return round(float(frame) * FRAME_S * MS, 1)

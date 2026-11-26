@@ -30,6 +30,11 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+addopts = "-m 'not bench and not models'"
+markers = [
+    "bench: speed and memory on the deploy machine (uv run pytest -m bench)",
+    "models: needs the real model files in audio/models (uv run pytest -m models)",
+]
 
 [tool.ruff]
 target-version = "py312"
@@ -39,4 +44,5 @@ line-length = 100
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "ASYNC", "S", "N", "RUF", "ANN", "PT"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S105", "S106", "S404", "S603", "S607"]
+"app/analysis/align/tokens.py" = ["RUF001"]
+"tests/**" = ["RUF001", "S101", "S105", "S106", "S404", "S603", "S607"]

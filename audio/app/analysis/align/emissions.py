@@ -16,6 +16,14 @@ NORMALISE_EPSILON = 1e-7
 BLANK_TOKEN = "<pad>"  # noqa: S105
 
 
+@dataclass(frozen=True)
+class Window:
+    start: int
+    end: int
+    keep_start: int
+    keep_end: int
+
+
 class EmissionModel(Protocol):
     """Frame-level CTC log posteriors (frames x vocabulary) for 16 kHz mono audio."""
 
@@ -25,7 +33,9 @@ class EmissionModel(Protocol):
     @property
     def blank_id(self) -> int: ...
 
-    def log_posteriors(self, audio_16k: np.ndarray) -> np.ndarray: ...
+    def log_posteriors(
+        self, audio_16k: np.ndarray, include: Callable[[Window], bool] | None = None
+    ) -> np.ndarray: ...
 
 
 def log_softmax(logits: np.ndarray) -> np.ndarray:
@@ -35,14 +45,6 @@ def log_softmax(logits: np.ndarray) -> np.ndarray:
 
 def frame_count(samples: int) -> int:
     return int(np.ceil(samples / SAMPLES_PER_FRAME))
-
-
-@dataclass(frozen=True)
-class Window:
-    start: int
-    end: int
-    keep_start: int
-    keep_end: int
 
 
 def plan_windows(samples: int) -> list[Window]:

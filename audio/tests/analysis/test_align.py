@@ -1,0 +1,164 @@
+from pathlib import Path
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+
+from app.analysis.runtime import AnalysisModels, load_analysis_models
+from app.core.settings import Settings
+from app.main import create_app
+from tests.analysis.take_helpers import ANALYSIS_ID, store_audio
+from tests.fakes.emissions import PlantedPhonemeModel, perform
+from tests.fixtures import synth
+
+ROUTE = "/v1/analyze/take/align"
+MODEL_DIR = Path(__file__).parents[2] / "models"
+LYRICS = [
+    ("verse", [["M", "AE", "N"], ["T", "UU"], ["P", "AA", "R"]]),
+    ("verse", [["D", "I", "L"], ["S", "E"], ["G", "AA"]]),
+    ("hook", [["CH", "AA", "L"], ["B", "AA", "Z"]]),
+    ("hook", [["JH", "AA", "N"], ["K", "AA", "M"]]),
+]
+
+
+def _bars(lyrics: list[tuple[str, list[list[str]]]] = LYRICS) -> list[dict]:
+    return [
+        {
+            "ref": f"bar-{index}",
+            "section_ref": section,
+            "words": [{"pronunciations": [codes] if codes else []} for codes in words],
+        }
+        for index, (section, words) in enumerate(lyrics)
+    ]
+
+
+def _performance(order: list[int], start_s: float = 1.0, gap_s: float = 0.6) -> tuple[list, dict]:
+    timeline: list = []
+    starts: dict[tuple[int, int], list[float]] = {}
+    at = start_s
+    for bar in order:
+        bar_timeline, word_starts = perform(LYRICS[bar][1], at)
+        timeline += bar_timeline
+        for w, start in enumerate(word_starts):
+            starts.setdefault((bar, w), []).append(start)
+        at = bar_timeline[-1][0] + gap_s
+    return timeline, starts
+
+
+def _client(settings: Settings, models: AnalysisModels) -> TestClient:
+    return TestClient(create_app(settings, load_models=lambda _: models))
+
+
+def _align(
+    settings: Settings,
+    headers: dict[str, str],
+    storage_dir: Path,
+    tmp_path: Path,
+    timeline: list,
+    bars: list[dict],
+    seconds: float = 12.0,
+) -> dict:
+    models = AnalysisModels(aligner=PlantedPhonemeModel(timeline))
+    with _client(settings, models) as client:
+        key = store_audio(storage_dir, tmp_path, synth.silence(seconds), "take", "align")
+        body = {"analysis_id": ANALYSIS_ID, "input_key": key, "bars": bars}
+        response = client.post(ROUTE, json=body, headers=headers)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_matching_lyrics_align_each_word_where_it_was_said(
+    settings: Settings, headers: dict[str, str], storage_dir: Path, tmp_path: Path
+) -> None:
+    timeline, starts = _performance([0, 1, 2, 3])
+    result = _align(settings, headers, storage_dir, tmp_path, timeline, _bars())
+    assert result["method"] == "ctc"
+    assert result["failure_reason"] is None
+    assert result["coverage"] == 1.0
+    assert [b["bar_ref"] for b in result["performed_bars"]] == ["bar-0", "bar-1", "bar-2", "bar-3"]
+    for b, bar in enumerate(result["performed_bars"]):
+        for word in bar["words"]:
+            assert abs(word["start_ms"] / 1000 - starts[(b, word["index"])][0]) <= 0.02
+            assert word["status"] == "aligned"
+            assert all(p["confidence"] > 0.8 for p in word["phones"])
+    assert result["skipped_bar_refs"] == []
+
+
+def test_repeated_hook_and_dropped_bar(
+    settings: Settings, headers: dict[str, str], storage_dir: Path, tmp_path: Path
+) -> None:
+    timeline, _ = _performance([0, 2, 3, 2, 3])
+    result = _align(settings, headers, storage_dir, tmp_path, timeline, _bars())
+    assert result["method"] == "ctc"
+    refs = [(b["bar_ref"], b["occurrence"]) for b in result["performed_bars"]]
+    assert refs == [("bar-0", 1), ("bar-2", 1), ("bar-3", 1), ("bar-2", 2), ("bar-3", 2)]
+    assert result["skipped_bar_refs"] == ["bar-1"]
+    assert {r["bar_ref"]: r["occurrences"] for r in result["repeated"]} == {"bar-2": 2, "bar-3": 2}
+    assert {(u["bar_ref"], u["index"]) for u in result["unplaced"]} == {
+        ("bar-1", 0),
+        ("bar-1", 1),
+        ("bar-1", 2),
+    }
+
+
+def test_lyrics_that_do_not_match_fall_back(
+    settings: Settings, headers: dict[str, str], storage_dir: Path, tmp_path: Path
+) -> None:
+    other = [("verse", [["S", "S", "S"], ["Z", "Z"]])] * 4
+    timeline, _ = _performance([0, 1, 2, 3])
+    result = _align(settings, headers, storage_dir, tmp_path, timeline, _bars(other))
+    assert result["method"] == "onset_fallback"
+    assert result["failure_reason"] == "low_coverage"
+
+
+def test_no_lyrics_falls_back_without_running_the_model(
+    settings: Settings, headers: dict[str, str], storage_dir: Path, tmp_path: Path
+) -> None:
+    empty = [("verse", [[], []])]
+    result = _align(settings, headers, storage_dir, tmp_path, [], _bars(empty))
+    assert (result["method"], result["failure_reason"]) == ("onset_fallback", "no_lyrics")
+
+
+def test_unknown_phones_become_wildcards(
+    settings: Settings, headers: dict[str, str], storage_dir: Path, tmp_path: Path
+) -> None:
+    lyrics = [("verse", [["M", "AE", "N"], ["QQ"], ["P", "AA", "R"]])]
+    timeline, _ = perform([["M", "AE", "N"]], 1.0)
+    later, _ = perform([["P", "AA", "R"]], 2.0)
+    result = _align(settings, headers, storage_dir, tmp_path, timeline + later, _bars(lyrics))
+    statuses = [w["status"] for w in result["performed_bars"][0]["words"]]
+    assert statuses == ["aligned", "wildcard", "aligned"]
+
+
+def test_aligner_not_loaded_is_503(
+    settings: Settings, headers: dict[str, str], storage_dir: Path, tmp_path: Path
+) -> None:
+    with _client(settings, AnalysisModels()) as client:
+        key = store_audio(storage_dir, tmp_path, synth.silence(4.0), "take", "nomodel")
+        body = {"analysis_id": ANALYSIS_ID, "input_key": key, "bars": _bars()}
+        response = client.post(ROUTE, json=body, headers=headers)
+    assert response.status_code == 503
+    assert response.json()["code"] == "model_unavailable"
+
+
+@pytest.fixture
+def real_models(settings: Settings) -> AnalysisModels:
+    return load_analysis_models(settings.model_copy(update={"model_dir": MODEL_DIR}))
+
+
+@pytest.mark.models
+def test_real_model_rejects_lyrics_the_take_does_not_contain(
+    settings: Settings,
+    headers: dict[str, str],
+    storage_dir: Path,
+    tmp_path: Path,
+    real_models: AnalysisModels,
+) -> None:
+    assert real_models.ready
+    take = synth.synthetic_take([1.0 + 0.3 * i for i in range(20)], seconds=9.0)
+    with _client(settings, real_models) as client:
+        key = store_audio(storage_dir, tmp_path, np.asarray(take), "take", "real")
+        body = {"analysis_id": ANALYSIS_ID, "input_key": key, "bars": _bars()}
+        response = client.post(ROUTE, json=body, headers=headers)
+    assert response.status_code == 200, response.text
+    assert response.json()["failure_reason"] == "low_coverage"

@@ -1,0 +1,87 @@
+"""One table from the lyric engine's phone codes (lyric-engine spec 7.2) to the IPA tokens of
+facebook/wav2vec2-xlsr-53-espeak-cv-ft. Each code accepts every token a speaker of Roman
+Urdu or English might realise it as; the trellis scores a phone by its best accepted token."""
+
+import numpy as np
+
+PHONE_TOKENS: dict[str, tuple[str, ...]] = {
+    "P": ("p",),
+    "B": ("b",),
+    "T": ("t", "ʈ", "t̪"),
+    "D": ("d", "ɖ"),
+    "K": ("k", "q"),
+    "G": ("ɡ",),
+    "X": ("x",),
+    "GH": ("ɣ",),
+    "F": ("f",),
+    "V": ("v", "w", "ʋ"),
+    "S": ("s",),
+    "Z": ("z",),
+    "SH": ("ʃ",),
+    "ZH": ("ʒ",),
+    "CH": ("tʃ",),
+    "JH": ("dʒ",),
+    "M": ("m",),
+    "N": ("n",),
+    "NG": ("ŋ",),
+    "L": ("l",),
+    "R": ("ɹ", "r", "ɾ", "ɽ"),
+    "Y": ("j",),
+    "H": ("h",),
+    "TH": ("θ", "t̪"),
+    "DH": ("ð", "d"),
+    "I": ("ɪ", "i"),
+    "II": ("iː", "i:", "i"),
+    "U": ("ʊ", "u"),
+    "UU": ("uː", "u:", "u"),
+    "E": ("eː", "e:", "e", "eɪ"),
+    "AE": ("ɛ", "ɛː", "æ", "e"),
+    "A": ("ə", "ʌ", "ɐ"),
+    "AA": ("aː", "a", "ɑ", "ɑː", "ɑ:"),
+    "O": ("oː", "o:", "o", "oʊ", "əʊ"),
+    "AU": ("ɔː", "ɔ", "ɑ"),
+    "AY": ("aɪ",),
+    "AW": ("aʊ",),
+    "OY": ("ɔɪ",),
+}
+NASAL_TOKENS: dict[str, tuple[str, ...]] = {
+    "AA": ("ɑ̃",),
+    "AU": ("ɔ̃",),
+    "AE": ("ɛ̃",),
+    "UU": ("ũ",),
+    "U": ("ũ",),
+}
+VOWELS = frozenset({"I", "II", "U", "UU", "E", "AE", "A", "AA", "O", "AU", "AY", "AW", "OY"})
+STRESS_MARK = "'"
+NASAL_MARK = "~"
+
+
+def normalise_code(code: str) -> tuple[str, bool]:
+    """Strips the stress mark and splits off the nasal mark: "'AA~" -> ("AA", True)."""
+    bare = code.replace(STRESS_MARK, "")
+    nasal = bare.endswith(NASAL_MARK)
+    return bare.removesuffix(NASAL_MARK), nasal
+
+
+def is_known(code: str) -> bool:
+    return normalise_code(code)[0] in PHONE_TOKENS
+
+
+def is_vowel(code: str) -> bool:
+    return normalise_code(code)[0] in VOWELS
+
+
+def token_ids(code: str, vocabulary: dict[str, int]) -> list[int]:
+    bare, nasal = normalise_code(code)
+    tokens = PHONE_TOKENS.get(bare, ())
+    if nasal:
+        tokens = tokens + NASAL_TOKENS.get(bare, ())
+    return [vocabulary[t] for t in tokens if t in vocabulary]
+
+
+def class_scores(log_posteriors: np.ndarray, classes: list[list[int]]) -> np.ndarray:
+    """Frames x classes: each class scores a frame by its best accepted token."""
+    out = np.empty((log_posteriors.shape[0], len(classes)), dtype=np.float32)
+    for index, ids in enumerate(classes):
+        out[:, index] = log_posteriors[:, ids].max(axis=1)
+    return out

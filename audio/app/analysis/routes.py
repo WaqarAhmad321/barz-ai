@@ -1,9 +1,14 @@
-from fastapi import APIRouter
+from typing import Annotated
 
+from fastapi import APIRouter, Depends, Request
+
+from app.analysis.align.pipeline import run_take_align
+from app.analysis.align.schemas import TakeAlignRequest, TakeAlignResponse
 from app.analysis.beat.pipeline import run_beat_analysis
 from app.analysis.beat.schemas import BeatAnalysisRequest, BeatAnalysisResponse
 from app.analysis.ingest.pipeline import run_ingest
 from app.analysis.ingest.schemas import IngestRequest, IngestResponse
+from app.analysis.runtime import AnalysisModels
 from app.analysis.take.pipeline import run_take_signal
 from app.analysis.take.schemas import TakeSignalRequest, TakeSignalResponse
 from app.core.context import Context
@@ -27,3 +32,18 @@ def analyze_beat(body: BeatAnalysisRequest, ctx: Context) -> BeatAnalysisRespons
 def analyze_take_signal(body: TakeSignalRequest, ctx: Context) -> TakeSignalResponse:
     with ctx.heavy():
         return run_take_signal(body, ctx)
+
+
+def analysis_models(request: Request) -> AnalysisModels:
+    models: AnalysisModels = request.app.state.models
+    return models
+
+
+@router.post("/analyze/take/align")
+def analyze_take_align(
+    body: TakeAlignRequest,
+    ctx: Context,
+    models: Annotated[AnalysisModels, Depends(analysis_models)],
+) -> TakeAlignResponse:
+    with ctx.heavy():
+        return run_take_align(body, ctx, models)
