@@ -42,6 +42,8 @@ REFERENCE_BAND_INDEX = 17
 LEVEL_WINDOW_S = 3.0
 LEVEL_HOP_S = 1.0
 LEVEL_SPAN_LU = 4.0
+EVENT_MERGE_S = 0.05
+MAX_EVENTS = 200
 MS = 1000.0
 
 
@@ -50,6 +52,42 @@ class Event:
     time_s: float
     duration_s: float
     value_db: float
+
+
+@dataclass(frozen=True)
+class EventList:
+    events: list[Event]
+    count: int
+
+
+NO_EVENTS = EventList([], 0)
+
+
+def bounded_events(starts_s: np.ndarray, durations_s: np.ndarray, values: np.ndarray) -> EventList:
+    """Merges time-ordered events less than 50 ms apart, then keeps the MAX_EVENTS strongest
+    (highest value, then longest) in time order; `count` is every merged event."""
+    if starts_s.size == 0:
+        return NO_EVENTS
+    ends = starts_s + durations_s
+    reach = np.maximum.accumulate(ends)
+    firsts = np.flatnonzero(np.r_[True, starts_s[1:] - reach[:-1] > EVENT_MERGE_S])
+    merged_starts = starts_s[firsts]
+    merged_durations = np.maximum.reduceat(ends, firsts) - merged_starts
+    merged_values = np.maximum.reduceat(values, firsts)
+    strongest = np.lexsort((-merged_durations, -merged_values))[:MAX_EVENTS]
+    events = [
+        Event(float(merged_starts[i]), float(merged_durations[i]), float(merged_values[i]))
+        for i in np.sort(strongest)
+    ]
+    return EventList(events, int(firsts.size))
+
+
+def _event_list(events: list[Event]) -> EventList:
+    return bounded_events(
+        np.array([e.time_s for e in events]),
+        np.array([e.duration_s for e in events]),
+        np.array([e.value_db for e in events]),
+    )
 
 
 def status(value: float | None, check: float, problem: float, *, higher_is_worse: bool) -> Status:
@@ -132,13 +170,13 @@ def _runs(mask: np.ndarray) -> list[tuple[int, int]]:
     return list(zip(edges[::2].tolist(), edges[1::2].tolist(), strict=True))
 
 
-def plosives(x: np.ndarray, frames: FrameFeatures, onsets_s: np.ndarray) -> list[Event]:
+def plosives(x: np.ndarray, frames: FrameFeatures, onsets_s: np.ndarray) -> EventList:
     low = _band_level_db(x, PLOSIVE_CUTOFF_HZ, PLOSIVE_FRAME_S, "lowpass")
     full = amp_to_db(frame_rms(x, int(PLOSIVE_FRAME_S * RATE)))
     centres = (np.arange(low.size) + 0.5) * PLOSIVE_FRAME_S
     active = active_mask_at(frames, centres)
     if not active.any():
-        return []
+        return NO_EVENTS
     reference = float(np.median(low[active]))
     hot = (low > reference + PLOSIVE_ABOVE_MEDIAN_DB) & (low - full > PLOSIVE_MIN_RATIO_DB)
     events = []
@@ -149,14 +187,14 @@ def plosives(x: np.ndarray, frames: FrameFeatures, onsets_s: np.ndarray) -> list
             events.append(
                 Event(time_s, (end - start) * PLOSIVE_FRAME_S, float(low[start:end].max()))
             )
-    return events
+    return _event_list(events)
 
 
 @dataclass(frozen=True)
 class Sibilance:
     ratio_p95_db: float | None
     peak_hz: float | None
-    events: list[Event]
+    events: EventList
 
 
 def sibilance(x: np.ndarray, frames: FrameFeatures) -> Sibilance:
@@ -167,7 +205,7 @@ def sibilance(x: np.ndarray, frames: FrameFeatures) -> Sibilance:
     centres = (np.arange(count) + 0.5) * SIBILANCE_FRAME_S
     active = active_mask_at(frames, centres)
     if not active.any():
-        return Sibilance(None, None, [])
+        return Sibilance(None, None, NO_EVENTS)
     ratio = band - full
     reference = float(np.median(band[active]))
     hot = active & (band > reference + SIBILANCE_ABOVE_MEDIAN_DB) & (ratio > SIBILANCE_MIN_RATIO_DB)
@@ -184,7 +222,7 @@ def sibilance(x: np.ndarray, frames: FrameFeatures) -> Sibilance:
     freqs, psd = signal.welch(joined, RATE, nperseg=min(1024, joined.size))
     search = (freqs >= SIBILANCE_PEAK_SEARCH_HZ[0]) & (freqs <= SIBILANCE_PEAK_SEARCH_HZ[1])
     peak_hz = float(freqs[search][np.argmax(psd[search])])
-    return Sibilance(float(np.percentile(ratio[active], 95)), peak_hz, events)
+    return Sibilance(float(np.percentile(ratio[active], 95)), peak_hz, _event_list(events))
 
 
 def active_spectrum(x: np.ndarray, frames: FrameFeatures) -> tuple[np.ndarray, np.ndarray]:
@@ -273,8 +311,7 @@ def level_consistency(x: np.ndarray, frames: FrameFeatures) -> LevelConsistency:
     return LevelConsistency(shown, float(p90 - p10), spans)
 
 
-def clipping(x: np.ndarray) -> tuple[list[Event], float]:
-    runs = clip_runs(x)
-    events = [Event(start / RATE, length / RATE, 0.0) for start, length in runs]
-    ratio = sum(length for _, length in runs) / max(1, x.size)
-    return events, ratio
+def clipping(x: np.ndarray) -> tuple[EventList, float]:
+    starts, lengths = clip_runs(x)
+    ratio = float(lengths.sum()) / max(1, x.size)
+    return bounded_events(starts / RATE, lengths / RATE, np.zeros(starts.size)), ratio

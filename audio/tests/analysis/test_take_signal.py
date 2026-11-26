@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
+from app.analysis.take.quality import MAX_EVENTS
 from tests.analysis.take_helpers import signal
 from tests.fixtures import synth
 
@@ -68,6 +69,26 @@ def test_clipping_runs_at_planted_times(
     lossy = signal(client, headers, storage_dir, tmp_path, take, lossless=False, label="lossy")
     assert lossy["quality"]["clipping"]["status"] == "check"
     assert lossy["quality"]["clipping"]["note"]
+
+
+def test_a_hard_clipped_stretch_is_one_event_and_many_bursts_are_capped(
+    client: TestClient, headers: dict[str, str], storage_dir: Path, tmp_path: Path
+) -> None:
+    seconds = 30.0
+    take = synth.synthetic_take(ONSETS, seconds=seconds)
+    stretch = slice(round(2.0 * SR), round(4.0 * SR))
+    take[stretch] = np.clip(4 * synth.tone(200, 2.0, 0.9), -1.0, 1.0)
+    bursts = np.arange(8.0, 29.0, 0.08)
+    for at in bursts:
+        start = round(at * SR)
+        take[start : start + 4] = 1.0
+    clipping = signal(client, headers, storage_dir, tmp_path, take, label="dense-clip")["quality"][
+        "clipping"
+    ]
+    assert clipping["count"] == 1 + bursts.size
+    assert len(clipping["events"]) == MAX_EVENTS
+    first = clipping["events"][0]
+    assert (round(first["time_ms"]), first["duration_ms"]) == (2000, pytest.approx(2000, abs=5))
 
 
 def test_hum_50hz_and_dc(

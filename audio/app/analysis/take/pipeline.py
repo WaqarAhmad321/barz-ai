@@ -278,36 +278,34 @@ def _quality(
         notes.append(NO_NOISE_FLOOR_NOTE)
     snr = active - floor if active is not None and floor is not None else None
     crest = sample_peak - active if active is not None else None
-    clip_events, clip_ratio = q.clipping(x48)
+    clips, clip_ratio = q.clipping(x48)
     clip_status: Status = "ok"
-    if clip_events:
+    if clips.count:
         clip_status = "problem" if lossless else "check"
     dc = float(np.mean(x48))
     hum_family, hum_level, hum_prominence = q.hum(x48, frames)
     onsets = np.array([n.vowel_onset_s for n in nuclei])
-    plosive_events = q.plosives(x48, frames, onsets)
+    plosives = q.plosives(x48, frames, onsets)
     sib = q.sibilance(x48, frames)
     freqs, psd = q.active_spectrum(x48, frames)
     bandwidth = q.bandwidth_hz(freqs, psd)
     consistency = q.level_consistency(x48, frames)
     statuses: dict[str, Status] = {
-        "true_peak": "problem" if clip_events else q.status(true_peak, -1, 0, higher_is_worse=True),
+        "true_peak": "problem" if clips.count else q.status(true_peak, -1, 0, higher_is_worse=True),
         "clipping": clip_status,
         "level": q.status(sample_peak, -24, -36, higher_is_worse=False),
         "noise_floor": q.status(floor, -60, -50, higher_is_worse=True),
         "snr": q.status(snr, 30, 20, higher_is_worse=False),
         "hum": q.status(hum_prominence, 10, 20, higher_is_worse=True),
         "dc_offset": q.status(abs(dc), 0.005, 0.02, higher_is_worse=True),
-        "plosives": q.status(
-            _per_minute(len(plosive_events), duration_s), 2, 6, higher_is_worse=True
-        ),
+        "plosives": q.status(_per_minute(plosives.count, duration_s), 2, 6, higher_is_worse=True),
         "sibilance": q.status(
-            _per_minute(len(sib.events), duration_s), 6, 12, higher_is_worse=True
+            _per_minute(sib.events.count, duration_s), 6, 12, higher_is_worse=True
         ),
         "bandwidth": q.status(bandwidth, 12_000, 7_500, higher_is_worse=False),
         "level_consistency": q.status(consistency.drift_lu, *LEVEL_DRIFT_LU, higher_is_worse=True),
     }
-    if clip_events and not lossless:
+    if clips.count and not lossless:
         notes.append(LOSSY_CLIP_NOTE)
         statuses["true_peak"] = "check"
     if bleed is not None:
@@ -330,13 +328,14 @@ def _quality(
         room_decay_db_per_s=_round(room, 1),
         spectrum_third_octave_db=q.third_octave_db(freqs, psd),
         clipping=Clipping(
-            count=len(clip_events),
+            count=clips.count,
             events=[
-                ClipEvent(time_ms=_ms(e.time_s), duration_ms=_ms(e.duration_s)) for e in clip_events
+                ClipEvent(time_ms=_ms(e.time_s), duration_ms=_ms(e.duration_s))
+                for e in clips.events
             ],
             clipped_sample_ratio=round(clip_ratio, 9),
             status=clip_status,
-            note=LOSSY_CLIP_NOTE if clip_events and not lossless else None,
+            note=LOSSY_CLIP_NOTE if clips.count and not lossless else None,
         ),
         hum=Hum(
             freq_hz=int(hum_family) if hum_family else None,  # type: ignore[arg-type]
@@ -345,24 +344,26 @@ def _quality(
             status=statuses["hum"],
         ),
         plosives=Plosives(
-            per_minute=_per_minute(len(plosive_events), duration_s),
+            count=plosives.count,
+            per_minute=_per_minute(plosives.count, duration_s),
             events=[
                 PlosiveEvent(time_ms=_ms(e.time_s), low_band_peak_db=round(e.value_db, 1))
-                for e in plosive_events
+                for e in plosives.events
             ],
             status=statuses["plosives"],
         ),
         sibilance=Sibilance(
             ratio_p95_db=_round(sib.ratio_p95_db, 1),
             peak_hz=_round(sib.peak_hz, 0),
-            per_minute=_per_minute(len(sib.events), duration_s),
+            count=sib.events.count,
+            per_minute=_per_minute(sib.events.count, duration_s),
             events=[
                 SibilanceEvent(
                     time_ms=_ms(e.time_s),
                     duration_ms=_ms(e.duration_s),
                     ratio_db=round(e.value_db, 1),
                 )
-                for e in sib.events
+                for e in sib.events.events
             ],
             status=statuses["sibilance"],
         ),

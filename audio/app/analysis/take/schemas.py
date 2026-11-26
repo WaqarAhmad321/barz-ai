@@ -65,6 +65,7 @@ class PlosiveEvent(StrictModel):
 
 
 class Plosives(StrictModel):
+    count: int
     per_minute: float
     events: list[PlosiveEvent]
     status: Status
@@ -79,6 +80,7 @@ class SibilanceEvent(StrictModel):
 class Sibilance(StrictModel):
     ratio_p95_db: float | None
     peak_hz: float | None
+    count: int
     per_minute: float
     events: list[SibilanceEvent]
     status: Status
