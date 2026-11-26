@@ -5185,6 +5185,9 @@ components:
         plosives:
           type: object
           properties:
+            count:
+              type: integer
+              minimum: 0
             per_minute:
               type: number
               minimum: 0
@@ -5204,6 +5207,7 @@ components:
             status:
               $ref: "#/components/schemas/QualityStatus"
           required:
+            - count
             - per_minute
             - events
             - status
@@ -5218,6 +5222,9 @@ components:
               type:
                 - number
                 - "null"
+              minimum: 0
+            count:
+              type: integer
               minimum: 0
             per_minute:
               type: number
@@ -5244,6 +5251,7 @@ components:
           required:
             - ratio_p95_db
             - peak_hz
+            - count
             - per_minute
             - events
             - status
@@ -7927,73 +7935,23 @@ components:
             - number
             - "null"
         measurements:
-          $ref: "#/components/schemas/LoudnessMeasurements"
+          anyOf:
+            - $ref: "#/components/schemas/StemMeasurements"
+            - $ref: "#/components/schemas/LoudnessMeasurements"
+            - type: "null"
+          description: A stem's output also carries its noise floor and sibilance ratio.
         input_measurements:
-          type:
-            - object
-            - "null"
-          properties:
-            integrated_lufs:
-              type:
-                - number
+          allOf:
+            - $ref: "#/components/schemas/StemMeasurements"
+            - type:
+                - object
                 - "null"
-            short_term_max_lufs:
-              type:
-                - number
-                - "null"
-            lra_lu:
-              type:
-                - number
-                - "null"
-            true_peak_dbtp:
-              type:
-                - number
-                - "null"
-              description: Null when the signal is silent; never an infinity.
-            sample_peak_dbfs:
-              type:
-                - number
-                - "null"
-              description: Null when the signal is silent; never an infinity.
-            plr_db:
-              type:
-                - number
-                - "null"
-            correlation:
-              type:
-                - number
-                - "null"
-              minimum: -1
-              maximum: 1
-            silent:
-              type: boolean
-            noise_floor_dbfs:
-              type:
-                - number
-                - "null"
-            sibilance_ratio_db:
-              type:
-                - number
-                - "null"
-          required:
-            - integrated_lufs
-            - short_term_max_lufs
-            - lra_lu
-            - true_peak_dbtp
-            - sample_peak_dbfs
-            - plr_db
-            - correlation
-            - silent
-            - noise_floor_dbfs
-            - sibilance_ratio_db
         stage_report:
           type:
-            - object
+            - array
             - "null"
-          additionalProperties:
-            type: object
-            additionalProperties:
-              type: number
+          items:
+            $ref: "#/components/schemas/StageReport"
         master_result:
           $ref: "#/components/schemas/MasterResult"
         dsp_version:
@@ -8074,10 +8032,64 @@ components:
         - end_ms
       additionalProperties: false
       description: 5–60 s inside the song, else 400 `invalid_range`.
+    StemMeasurements:
+      type: object
+      properties:
+        integrated_lufs:
+          type:
+            - number
+            - "null"
+        short_term_max_lufs:
+          type:
+            - number
+            - "null"
+        lra_lu:
+          type:
+            - number
+            - "null"
+        true_peak_dbtp:
+          type:
+            - number
+            - "null"
+          description: Null when the signal is silent; never an infinity.
+        sample_peak_dbfs:
+          type:
+            - number
+            - "null"
+          description: Null when the signal is silent; never an infinity.
+        plr_db:
+          type:
+            - number
+            - "null"
+        correlation:
+          type:
+            - number
+            - "null"
+          minimum: -1
+          maximum: 1
+        silent:
+          type: boolean
+        noise_floor_dbfs:
+          type:
+            - number
+            - "null"
+        sibilance_ratio_db:
+          type:
+            - number
+            - "null"
+      required:
+        - integrated_lufs
+        - short_term_max_lufs
+        - lra_lu
+        - true_peak_dbtp
+        - sample_peak_dbfs
+        - plr_db
+        - correlation
+        - silent
+        - noise_floor_dbfs
+        - sibilance_ratio_db
     LoudnessMeasurements:
-      type:
-        - object
-        - "null"
+      type: object
       properties:
         integrated_lufs:
           type:
@@ -8122,6 +8134,46 @@ components:
         - plr_db
         - correlation
         - silent
+    StageReport:
+      type: object
+      properties:
+        stage:
+          type: string
+        applied:
+          type: boolean
+        mode:
+          type:
+            - string
+            - "null"
+        gain_db:
+          type:
+            - number
+            - "null"
+        reduction_avg_db:
+          type:
+            - number
+            - "null"
+        reduction_max_db:
+          type:
+            - number
+            - "null"
+        noise_floor_before_dbfs:
+          type:
+            - number
+            - "null"
+        noise_floor_after_dbfs:
+          type:
+            - number
+            - "null"
+      required:
+        - stage
+        - applied
+        - mode
+        - gain_db
+        - reduction_avg_db
+        - reduction_max_db
+        - noise_floor_before_dbfs
+        - noise_floor_after_dbfs
     MasterResult:
       type:
         - object
@@ -8129,6 +8181,13 @@ components:
       properties:
         target_lufs:
           type: number
+        ceiling_dbtp:
+          type: number
+        true_peak_dbtp:
+          type:
+            - number
+            - "null"
+          description: Null when the signal is silent; never an infinity.
         achieved_lufs:
           type:
             - number
@@ -8146,6 +8205,8 @@ components:
           minimum: 1
       required:
         - target_lufs
+        - ceiling_dbtp
+        - true_peak_dbtp
         - achieved_lufs
         - target_reached
         - gain_db

@@ -498,6 +498,8 @@ A queued job; poll `/jobs/{id}` for its progress.
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `target_lufs` | number | yes |  |
+| `ceiling_dbtp` | number | yes |  |
+| `true_peak_dbtp` | number \| null | yes | Null when the signal is silent; never an infinity. |
 | `achieved_lufs` | number \| null | yes |  |
 | `target_reached` | boolean | yes |  |
 | `gain_db` | number | yes |  |
@@ -650,9 +652,9 @@ string
 | `channels` | integer \| null | yes | min 1 |
 | `duration_ms` | integer \| null | yes | min 0 |
 | `playback_gain_db` | number \| null | yes |  |
-| `measurements` | `LoudnessMeasurements` | yes |  |
-| `input_measurements` | object \| null | yes |  |
-| `stage_report` | object \| null | yes |  |
+| `measurements` | `StemMeasurements` \| `LoudnessMeasurements` \| null | yes | A stem's output also carries its noise floor and sibilance ratio. |
+| `input_measurements` | `StemMeasurements` & object \| null | yes |  |
+| `stage_report` | array \| null | yes |  |
 | `master_result` | `MasterResult` | yes |  |
 | `dsp_version` | string | yes |  |
 | `keep` | boolean | yes |  |
@@ -746,6 +748,34 @@ The output limiter can't be bypassed.
 | `color` | boolean | no |  |
 | `saturation` | boolean | no |  |
 | `double` | boolean | no |  |
+
+### StageReport
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `stage` | string | yes |  |
+| `applied` | boolean | yes |  |
+| `mode` | string \| null | yes |  |
+| `gain_db` | number \| null | yes |  |
+| `reduction_avg_db` | number \| null | yes |  |
+| `reduction_max_db` | number \| null | yes |  |
+| `noise_floor_before_dbfs` | number \| null | yes |  |
+| `noise_floor_after_dbfs` | number \| null | yes |  |
+
+### StemMeasurements
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `integrated_lufs` | number \| null | yes |  |
+| `short_term_max_lufs` | number \| null | yes |  |
+| `lra_lu` | number \| null | yes |  |
+| `true_peak_dbtp` | number \| null | yes | Null when the signal is silent; never an infinity. |
+| `sample_peak_dbfs` | number \| null | yes | Null when the signal is silent; never an infinity. |
+| `plr_db` | number \| null | yes |  |
+| `correlation` | number \| null | yes | min -1; max 1 |
+| `silent` | boolean | yes |  |
+| `noise_floor_dbfs` | number \| null | yes |  |
+| `sibilance_ratio_db` | number \| null | yes |  |
 
 ### TakeRole
 
