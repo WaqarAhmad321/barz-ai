@@ -34,6 +34,7 @@ function devServers(): NonNullable<PlaywrightTestConfig["webServer"]> {
     AUDIO_SERVICE_TOKEN: audioServiceToken,
     AUDIO_FAULT_INJECTION: "true",
     LOG_LEVEL: "warn",
+    TRUST_PROXY_HOPS: "1",
   };
 
   return [
