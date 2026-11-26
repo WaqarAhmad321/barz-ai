@@ -66,18 +66,19 @@ export function AvatarMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label={`Account menu for ${displayNameFor(user)}`}
         className={cn(
           "flex min-h-11 min-w-11 items-center gap-3 rounded-sm px-1.5 text-left text-ink-soft transition-colors duration-micro hover:bg-raised hover:text-ink",
           className,
         )}
       >
         <UserAvatar user={user} />
-        {showName && (
-          <span className="min-w-0 flex-1 truncate type-ui text-ink" data-rail-label>
-            {displayNameFor(user)}
-          </span>
-        )}
+        <span
+          className={showName ? "min-w-0 flex-1 truncate type-ui text-ink" : "sr-only"}
+          data-rail-label={showName ? "" : undefined}
+        >
+          {displayNameFor(user)}
+          <span className="sr-only">, account menu</span>
+        </span>
       </DropdownMenuTrigger>
       <DropdownMenuContent side={side} align="end" className="w-64">
         <DropdownMenuLabel className="flex flex-col gap-0.5">

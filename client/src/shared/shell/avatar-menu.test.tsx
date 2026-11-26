@@ -24,22 +24,31 @@ function renderMenu(showName: boolean) {
   );
 }
 
+function visibleText(element: Element): string {
+  if (element.getAttribute("aria-hidden") === "true" || element.classList.contains("sr-only")) {
+    return "";
+  }
+  return Array.from(element.childNodes)
+    .map((node) =>
+      node instanceof Element
+        ? visibleText(node)
+        : node.nodeType === Node.TEXT_NODE
+          ? (node.textContent ?? "")
+          : "",
+    )
+    .join("");
+}
+
 describe("AvatarMenu trigger", () => {
   it.each([true, false])(
-    "keeps every visible word it exposes inside its accessible name (showName %s)",
+    "is named from its content, which holds every visible word (showName %s)",
     (showName) => {
       renderMenu(showName);
-      const trigger = screen.getByRole("button", { name: "Account menu for Raat Ka Raja" });
+      const trigger = screen.getByRole("button", { name: "Raat Ka Raja, account menu" });
+      expect(trigger).not.toHaveAttribute("aria-label");
       expect(screen.getByText("RK").closest("[aria-hidden='true']")).not.toBeNull();
-      const exposedText = Array.from(trigger.querySelectorAll("*"))
-        .filter((element) => element.closest("[aria-hidden='true']") === null)
-        .flatMap((element) => Array.from(element.childNodes))
-        .filter((node) => node.nodeType === Node.TEXT_NODE)
-        .map((node) => node.textContent?.trim() ?? "")
-        .filter((text) => text !== "");
-      for (const text of exposedText) {
-        expect(trigger.getAttribute("aria-label")).toContain(text);
-      }
+      expect("Raat Ka Raja, account menu").toContain(visibleText(trigger).trim());
+      expect(visibleText(trigger).trim()).toBe(showName ? "Raat Ka Raja" : "");
     },
   );
 });
