@@ -1,0 +1,166 @@
+"""Generated test signals with known content: tones, noise and a synthetic rap vocal."""
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from app.dsp.filters import Audio, Band, band_component, db_to_gain
+from app.dsp.timeline import SESSION_RATE_HZ
+
+SR = SESSION_RATE_HZ
+FADE_MS = 20.0
+
+
+def seconds(n: float) -> int:
+    return round(n * SR)
+
+
+def faded(x: Audio, fade_ms: float = FADE_MS) -> Audio:
+    length = min(round(fade_ms * SR / 1000), x.shape[-1] // 2)
+    if length == 0:
+        return x
+    ramp = 0.5 - 0.5 * np.cos(np.pi * np.arange(length) / length)
+    out = np.array(x, dtype=np.float64)
+    out[..., :length] *= ramp
+    out[..., -length:] *= ramp[::-1]
+    return out
+
+
+def tone(freq_hz: float, peak_dbfs: float, duration_s: float, phase: float = 0.0) -> Audio:
+    t = np.arange(seconds(duration_s)) / SR
+    return faded(db_to_gain(peak_dbfs) * np.sin(2 * np.pi * freq_hz * t + phase))
+
+
+def rms_scaled(x: Audio, rms_dbfs: float) -> Audio:
+    rms = float(np.sqrt(np.mean(x**2)))
+    return x * (db_to_gain(rms_dbfs) / rms)
+
+
+def white_noise(rms_dbfs: float, duration_s: float, seed: int) -> Audio:
+    rng = np.random.default_rng(seed)
+    return rms_scaled(rng.standard_normal(seconds(duration_s)), rms_dbfs)
+
+
+def band_noise(
+    low_hz: float | None, high_hz: float | None, rms_dbfs: float, duration_s: float, seed: int
+) -> Audio:
+    rng = np.random.default_rng(seed)
+    raw = band_component(rng.standard_normal(seconds(duration_s)), Band(low_hz, high_hz), SR)
+    return rms_scaled(raw, rms_dbfs)
+
+
+def band_level_db(x: Audio, low_hz: float, high_hz: float) -> float:
+    """Energy in [low, high) from an FFT of the whole signal, as dB."""
+    mono = np.atleast_2d(x).mean(axis=0)
+    spectrum = np.abs(np.fft.rfft(mono)) ** 2
+    freqs = np.fft.rfftfreq(mono.size, 1 / SR)
+    energy = float(spectrum[(freqs >= low_hz) & (freqs < high_hz)].sum())
+    return 10 * np.log10(max(energy, 1e-30))
+
+
+def rms_db(x: Audio) -> float:
+    return float(10 * np.log10(max(float(np.mean(np.asarray(x) ** 2)), 1e-30)))
+
+
+def envelope(length: int, attack: int, release: int) -> Audio:
+    env = np.ones(length)
+    attack = min(attack, length // 2)
+    release = min(release, length // 2)
+    if attack:
+        env[:attack] = 0.5 - 0.5 * np.cos(np.pi * np.arange(attack) / attack)
+    if release:
+        env[-release:] = (0.5 - 0.5 * np.cos(np.pi * np.arange(release) / release))[::-1]
+    return env
+
+
+def voiced(f0_hz: float, duration_s: float, rms_dbfs: float) -> Audio:
+    """A harmonic series with a speech-like tilt and formant peaks."""
+    t = np.arange(seconds(duration_s)) / SR
+    out = np.zeros_like(t)
+    for k in range(1, int(7000 // f0_hz)):
+        freq = k * f0_hz
+        formant = sum(
+            gain / (1 + ((freq - centre) / width) ** 2)
+            for centre, width, gain in ((650, 120, 4.0), (1150, 150, 2.5), (2600, 250, 1.2))
+        )
+        out += (1.0 / k + formant / k) * np.sin(2 * np.pi * freq * t + 0.7 * k)
+    return rms_scaled(out, rms_dbfs)
+
+
+@dataclass(frozen=True)
+class Event:
+    kind: str
+    start: int
+    end: int
+
+
+@dataclass(frozen=True)
+class SyntheticVocal:
+    audio: Audio
+    events: list[Event]
+
+    def mask(self, kind: str) -> np.ndarray:
+        out = np.zeros(self.audio.shape[-1], dtype=bool)
+        for event in self.events:
+            if event.kind == kind:
+                out[event.start : event.end] = True
+        return out
+
+
+def synthetic_vocal(
+    duration_s: float = 20.0,
+    seed: int = 7,
+    noise_dbfs: float | None = -62.0,
+    sibilant_dbfs: float = -24.0,
+    pops: bool = True,
+    lead_silence_s: float = 1.5,
+) -> SyntheticVocal:
+    """Syllables of a voiced vowel at 120-170 Hz, sibilant bursts, pops, breaths and gaps."""
+    rng = np.random.default_rng(seed)
+    total = seconds(duration_s)
+    audio = np.zeros(total)
+    events: list[Event] = []
+    position = seconds(lead_silence_s)
+    phrase_end = position + seconds(3.0)
+    while position < total - seconds(1.5):
+        if position >= phrase_end:
+            gap = seconds(0.6)
+            breath_start = position + seconds(0.15)
+            breath_len = seconds(0.3)
+            breath = band_noise(1000, 6000, -42.0, breath_len / SR, int(rng.integers(1 << 30)))
+            audio[breath_start : breath_start + breath_len] += breath * envelope(
+                breath_len, 2400, 2400
+            )
+            events.append(Event("breath", breath_start, breath_start + breath_len))
+            position += gap
+            phrase_end = position + seconds(float(rng.uniform(2.5, 3.5)))
+            continue
+        syllable = seconds(float(rng.uniform(0.16, 0.28)))
+        f0 = float(rng.uniform(120, 170))
+        vowel = voiced(f0, syllable / SR, float(rng.uniform(-22, -16)))
+        audio[position : position + syllable] += vowel * envelope(syllable, 480, 1440)
+        events.append(Event("voiced", position, position + syllable))
+        if rng.random() < 0.3:
+            length = seconds(0.09)
+            start = position + syllable
+            hiss = band_noise(5000, 9500, sibilant_dbfs, length / SR, int(rng.integers(1 << 30)))
+            audio[start : start + length] += hiss * envelope(length, 240, 960)
+            events.append(Event("sibilant", start, start + length))
+            syllable += length
+        elif pops and rng.random() < 0.15:
+            length = seconds(0.04)
+            pop = band_noise(None, 140, -16.0, length / SR, int(rng.integers(1 << 30)))
+            audio[position - length // 2 : position + length // 2] += pop * envelope(
+                length, 48, 960
+            )
+            events.append(Event("pop", position - length // 2, position + length // 2))
+        position += syllable + seconds(float(rng.uniform(0.03, 0.08)))
+    if noise_dbfs is not None:
+        audio += white_noise(noise_dbfs, duration_s, seed + 1)
+    return SyntheticVocal(audio, events)
+
+
+def click(at_sample: int, length: int) -> Audio:
+    out = np.zeros(length)
+    out[at_sample] = 0.5
+    return out
