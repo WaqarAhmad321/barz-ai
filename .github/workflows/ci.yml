@@ -72,10 +72,9 @@ jobs:
         run: docker compose up -d --wait --build
       - run: pnpm --filter @barz/e2e exec playwright install --with-deps chromium
       - name: Run the journeys against the compose stack
-        # The Playwright config starts dev servers itself when CI is true; here the stack already
-        # serves the studio on :5173 and the API on :3000, so it reuses them.
+        # The stack already serves the studio on :5173 and the API on :3000 from its images.
         env:
-          CI: "false"
+          E2E_REUSE_STACK: "true"
         run: pnpm e2e
       - name: Show the stack logs
         if: failure()

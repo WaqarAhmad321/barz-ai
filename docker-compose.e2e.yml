@@ -3,10 +3,10 @@
 # audio service, with the AI stub, the file mail transport and audio fault injection.
 #
 #   docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d --wait --build
-#   pnpm e2e
+#   E2E_REUSE_STACK=true pnpm e2e
 #
 # The studio answers on http://localhost:5173 and the API on 127.0.0.1:3000, where the Playwright
-# config looks for them. Mail lands in .data/mail-e2e, where the journeys read verification links.
+# config looks for them; E2E_REUSE_STACK tells it to start nothing itself. Mail lands in .data/mail-e2e, where the journeys read verification links.
 
 x-server: &server
   build:

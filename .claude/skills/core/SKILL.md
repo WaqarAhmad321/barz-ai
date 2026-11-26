@@ -104,6 +104,6 @@ pnpm --filter @barz/server test core            # J-CORE-* journeys and core uni
 pnpm --filter @barz/server migrate:check        # up, every down, up on a scratch database
 pnpm check                                      # everything, before done
 pnpm --filter @barz/server seed                 # module seeders through real services; refuses production
-docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d --wait --build && pnpm e2e
+docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d --wait --build && E2E_REUSE_STACK=true pnpm e2e
 docker compose -f deploy/docker-compose.prod.yml config --no-env-resolution   # with the deploy variables set
 ```
