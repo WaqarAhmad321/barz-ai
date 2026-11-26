@@ -13,6 +13,9 @@ const TEXT_INPUT_TYPES = new Set([
   "week",
 ]);
 
+const EDITABLE_SELECTOR =
+  '[contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]';
+
 const ACTIVATABLE_ROLES = new Set([
   "button",
   "link",
@@ -33,7 +36,7 @@ export function isTextEntryTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
     return false;
   }
-  if (target.isContentEditable) {
+  if (target.isContentEditable || target.closest(EDITABLE_SELECTOR) !== null) {
     return true;
   }
   if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) {
