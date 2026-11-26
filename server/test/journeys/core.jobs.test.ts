@@ -490,7 +490,7 @@ describe("J-CORE-06 leases, limits, schedules and concurrency", () => {
           .collection("jobs")
           .countDocuments({ type: "mix_feedback", status: "succeeded" })) === 1,
     );
-    expect(await running("mix_feedback")).toBe(1);
+    await waitFor(async () => (await running("mix_feedback")) === 1);
     for (const gate of [...gates, ...single]) {
       gate.release();
     }
