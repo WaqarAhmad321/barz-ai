@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useId, useState, type ChangeEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useState,
+  type ChangeEvent,
+  type ClipboardEvent,
+  type ReactNode,
+} from "react";
 import { barBox, barSummary, syllableCount } from "@/content/home";
 import { clampBars, MAX_BAR_CHARACTERS, splitBars } from "@/lib/bars";
 import type { MarkedBar } from "@/lib/marks";
@@ -53,6 +60,19 @@ export function BarBox({
     onValueChange(clamped.text);
   };
 
+  // maxLength would cut a long paste silently, so a paste over the limits is cut here, and said so.
+  const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    const area = event.currentTarget;
+    const pasted = event.clipboardData.getData("text");
+    const next =
+      area.value.slice(0, area.selectionStart) + pasted + area.value.slice(area.selectionEnd);
+    const clamped = clampBars(next);
+    if (!clamped.cut) return;
+    event.preventDefault();
+    setCut(true);
+    onValueChange(clamped.text);
+  };
+
   const onFocus = () => {
     onFirstFocus();
     if (example && !example.stopped) example.onStop();
@@ -91,6 +111,7 @@ export function BarBox({
             name={name}
             value={value}
             onChange={onChange}
+            onPaste={onPaste}
             onFocus={onFocus}
             rows={2}
             maxLength={MAX_BAR_CHARACTERS}

@@ -47,6 +47,14 @@ export const hero = {
   },
 };
 
+// The song that runs through the page's demos (spec: "Wohi Log").
+export const verse = [
+  "Gira tha jab, koi na bana mera yaar",
+  "Aaj wohi log kehte, bhai tu toh hai star",
+  "Phone pe phone, har taraf unka shor",
+  "Main wohi hoon, bas mic pe thoda aur zor",
+];
+
 export const barBox = {
   placeholder: "Pehla bar yahan likho",
   cut: "4 bars aur 400 characters tak jaate hain. Baqi hata diye.",

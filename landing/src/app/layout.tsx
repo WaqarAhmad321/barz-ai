@@ -1,11 +1,13 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { site } from "@/content/home";
+import { siteUrl } from "@/lib/site-url";
 import { themeScript } from "@/lib/theme-script";
 import { archivo, nastaliq } from "./fonts";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: siteUrl(),
   title: site.title,
   description: site.description,
   applicationName: site.name,

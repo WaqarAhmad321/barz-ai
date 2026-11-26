@@ -11,5 +11,6 @@ export default defineConfig({
   test: {
     include: ["test/**/*.test.ts"],
     environment: "node",
+    env: { NEXT_PUBLIC_APP_URL: "https://studio.example.com" },
   },
 });
