@@ -1,8 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { Express } from "express";
-import mongoose, { type Connection } from "mongoose";
 import request from "supertest";
 import {
   currentAccount,
@@ -15,91 +11,24 @@ import {
 } from "@barz/shared";
 import { expect } from "vitest";
 import { z } from "zod";
-import { createApp, type CoreServices } from "../../src/app.js";
-import { parseConfig, type AppConfig } from "../../src/config.js";
-import { openDatabase } from "../../src/core/db/connection.js";
-import { migrateUp } from "../../src/core/db/migrations.js";
 import type { MailTemplate } from "../../src/core/email/templates.js";
-import { lyricEngineNotWired } from "../../src/core/engine.js";
-import { createLogger } from "../../src/core/logger.js";
-import { createDiskStorage } from "../../src/core/storage/storage.js";
-import { FakeAiClient } from "../fakes/ai.js";
-import { FakeAudioClient } from "../fakes/audio.js";
-import { FakeClock } from "../fakes/clock.js";
-import { FakeMailer } from "../fakes/mailer.js";
-import {
-  APP_ORIGIN,
-  testDatabaseUri,
-  testEnv,
-  uniqueDatabaseName,
-  type TestFakes,
-} from "../support/app.js";
+import { APP_ORIGIN, buildTestApp, type TestApp } from "../support/app.js";
 
 export const PASSWORD = "bars-over-beats-42";
 export const NEW_PASSWORD = "verse-two-hook-77";
 export const COOKIE_NAME = "barz_session";
 const API = "/api/v1";
 
-// The shared harness signs artists in with its own loader; auth's journeys need the real one.
-export interface AuthTestApp {
-  app: Express;
-  core: CoreServices;
-  db: Connection;
-  config: AppConfig;
-  fakes: TestFakes;
-  storageDir: string;
+export interface AuthTestApp extends TestApp {
   agent(ip?: string): Browser;
-  close(): Promise<void>;
 }
 
 export async function buildAuthTestApp(env: Record<string, string> = {}): Promise<AuthTestApp> {
-  const storageDir = await mkdtemp(join(tmpdir(), "barz-auth-"));
-  const config = parseConfig(
-    testEnv({
-      MONGODB_URI: testDatabaseUri(uniqueDatabaseName()),
-      STORAGE_DIR: storageDir,
-      MAIL_DIR: join(storageDir, "mail"),
-      TRUST_PROXY_HOPS: "1",
-      LOG_LEVEL: "silent",
-      ...env,
-    }),
-  );
-  const db = await openDatabase(config.mongodb.uri);
-  await migrateUp(db);
-  const fakes: TestFakes = {
-    mailer: new FakeMailer(),
-    ai: new FakeAiClient(),
-    audio: new FakeAudioClient(),
-    clock: new FakeClock(),
-  };
-  const built = createApp({
-    config,
-    logger: createLogger(config.logLevel),
-    db,
-    storage: createDiskStorage(storageDir),
-    mailer: fakes.mailer,
-    ai: fakes.ai,
-    audio: fakes.audio,
-    clock: fakes.clock,
-    engine: lyricEngineNotWired,
+  const ctx = await buildTestApp({
+    sessions: "auth",
+    env: { TRUST_PROXY_HOPS: "1", LOG_LEVEL: "silent", ...env },
   });
-  return {
-    app: built.http,
-    core: built.core,
-    db,
-    config,
-    fakes,
-    storageDir,
-    agent: (ip = "203.0.113.10") => new Browser(built.http, ip),
-    async close() {
-      await built.stopJobs(0);
-      if (db.readyState === mongoose.ConnectionStates.connected) {
-        await db.dropDatabase();
-      }
-      await db.close();
-      await rm(storageDir, { recursive: true, force: true });
-    },
-  };
+  return { ...ctx, agent: (ip = "203.0.113.10") => new Browser(ctx.app, ip) };
 }
 
 export interface ApiResponse {

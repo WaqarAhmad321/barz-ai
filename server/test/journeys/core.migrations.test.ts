@@ -1,3 +1,5 @@
+import { readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { openDatabase } from "../../src/core/db/connection.js";
 import {
@@ -9,9 +11,12 @@ import {
 } from "../../src/core/db/migrations.js";
 import { testDatabaseUri, uniqueDatabaseName } from "../support/app.js";
 
-const BASELINE = "20261126000000-core-baseline.ts";
-const CORE_COLLECTIONS = "20261126000100-core-files-jobs-rate-limits.ts";
-const ALL = [BASELINE, CORE_COLLECTIONS];
+const MIGRATIONS_DIR = fileURLToPath(new URL("../../migrations", import.meta.url));
+const ALL = readdirSync(MIGRATIONS_DIR)
+  .filter((file) => file.endsWith(".ts"))
+  .sort();
+const LAST = ALL.at(-1) ?? "";
+const SECOND_LAST = ALL.at(-2) ?? "";
 
 describe("J-CORE-11 migrations on a scratch database", () => {
   it("closes the connection cleanly straight after migrating a fresh database", async () => {
@@ -19,7 +24,9 @@ describe("J-CORE-11 migrations on a scratch database", () => {
     expect(await pendingMigrations(db)).toEqual(ALL);
     expect(await migrateUp(db)).toEqual(ALL);
     const collections = await db.listCollections();
-    expect(collections.map((collection) => collection.name)).not.toContain("changelog_lock");
+    const names = collections.map((collection) => collection.name);
+    expect(names).toContain("jobs");
+    expect(names).not.toContain("changelog_lock");
     await db.dropDatabase();
     await db.close();
   });
@@ -28,11 +35,10 @@ describe("J-CORE-11 migrations on a scratch database", () => {
     const db = await openDatabase(testDatabaseUri(uniqueDatabaseName()));
     expect(await migrateUp(db)).toEqual(ALL);
     expect(await migrateUp(db)).toEqual([]);
-    expect(await migrateDown(db)).toEqual([CORE_COLLECTIONS]);
-    expect(await pendingMigrations(db)).toEqual([CORE_COLLECTIONS]);
-    expect((await db.listCollections()).map((collection) => collection.name)).not.toContain("jobs");
-    expect(await migrateDown(db)).toEqual([BASELINE]);
-    expect(await migrateUp(db)).toEqual(ALL);
+    expect(await migrateDown(db)).toEqual([LAST]);
+    expect(await pendingMigrations(db)).toEqual([LAST]);
+    expect(await migrateDown(db)).toEqual([SECOND_LAST]);
+    expect(await migrateUp(db)).toEqual([SECOND_LAST, LAST]);
 
     const applied = await migrationStatus(db);
     expect(applied.map((migration) => migration.fileName)).toEqual(ALL);

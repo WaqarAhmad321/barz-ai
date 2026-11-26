@@ -23,7 +23,7 @@ afterAll(async () => {
 async function serverEnv(dbName: string): Promise<Record<string, string>> {
   return testEnv({
     MONGODB_URI: testDatabaseUri(dbName),
-    STORAGE_DIR: storageDir,
+    STORAGE_DIR: join(storageDir, "storage"),
     LOG_LEVEL: "info",
     PORT: String(await freePort()),
     SHUTDOWN_TIMEOUT_MS: "5000",
@@ -71,7 +71,8 @@ describe("server startup and shutdown (real process)", () => {
       const env = await serverEnv(dbName);
       const seeded = startServerProcess({ ...env, NODE_ENV: "development" }, "src/seed.ts");
       expect(await seeded.exited).toBe(0);
-      expect(seeded.output()).toContain("no module seeds demo data yet");
+      expect(seeded.output()).toContain("demo data seeded");
+      expect(seeded.output()).toMatch(/"seeders":\s*\[\s*"auth",\s*"profile"\s*\]/);
 
       const refused = startServerProcess(
         {
