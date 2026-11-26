@@ -316,8 +316,8 @@ function emission(word: string, data: EngineData | null | undefined): Emission {
 
 function homographCue(word: string, index: number, words: readonly Token[]): Emission {
   if (word !== "main") return { ru: 0, en: 0 };
-  const window = words.slice(index + 1, index + 7).map((token) => lookupForm(token.norm));
-  if (window.some((candidate) => MAIN_RU_CUES.has(candidate)))
+  const following = words.slice(index + 1, index + 7).map((token) => lookupForm(token.norm));
+  if (following.some((candidate) => MAIN_RU_CUES.has(candidate)))
     return { ru: LANG_HOMOGRAPH_CUE_LOG, en: 0 };
   return { ru: 0, en: 0 };
 }
