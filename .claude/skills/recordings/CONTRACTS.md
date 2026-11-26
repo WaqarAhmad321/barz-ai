@@ -4,4 +4,366 @@
 
 Operations tagged `recordings` in `docs/api/openapi.yaml`. Errors are `application/problem+json` with a `code` from core's catalogue.
 
-No endpoints yet.
+## GET /api/v1/songs/{song_id}/takes
+
+`listTakes`: List a song's takes
+
+Each item carries its analysis summary. Unknown filters are 400.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `limit` | query | no | integer |  |
+| `cursor` | query | no | string | Opaque cursor from the previous page's next_cursor. |
+| `role` | query | no | `TakeRole` |  |
+| `best` | query | no | string | `true` or `false`. |
+| `beat_id` | query | no | `ObjectId` | A 24-character hexadecimal record id. |
+| `sort` | query | no | `"created_at"` \| `"name"` \| `"duration_ms"` |  |
+| `order` | query | no | `"asc"` \| `"desc"` |  |
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `TakePage` (`application/json`) | A page of takes. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/songs/{song_id}/takes
+
+`createTake`: Create a take from a recorded or uploaded file
+
+Multipart: one `file` part and a `metadata` JSON field. Pins the lyric version, then queues ingest. A replay with the same `Idempotency-Key` answers 201 with the original take. 60 uploads an hour.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `Idempotency-Key` | header | no | string | A retry with the same key returns the take it made; scoped to the artist. |
+
+Request body (required): `TakeUpload` as `multipart/form-data`
+
+| Status | Body | Description |
+|---|---|---|
+| 201 | `TakeCreated` (`application/json`), `Location` header | The take in `processing` with its ingest job. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `upload_missing`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. Also for a `beat_id` that isn't the artist's or is being deleted. |
+| 409 | object (`application/problem+json`) | 409 `take_limit`. `take_limit`: 300 takes per song. |
+| 413 | object (`application/problem+json`) | 413 `file_too_large`, `quota_exceeded`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`, `unsupported_audio_format`. |
+| 422 | object (`application/problem+json`) | 422 `idempotency_key_reused`. `idempotency_key_reused`: the key was used for another song. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `job_limit_reached`, `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## GET /api/v1/takes/{take_id}
+
+`getTake`: One take
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `take_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `Take` (`application/json`) | The take. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## PATCH /api/v1/takes/{take_id}
+
+`updateTake`: Update name, role, notes, best, nudge, lyrics or beat
+
+`is_best` unsets any other best take of the same song and role in one transaction.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `take_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+Request body (required): `TakePatch` as `application/merge-patch+json`, `TakePatch` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `Take` (`application/json`) | The updated take. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`, `beat_fixed_for_recorded_take`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. Also for a version of another song or a beat that isn't the artist's. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `job_limit_reached`, `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## DELETE /api/v1/takes/{take_id}
+
+`deleteTake`: Delete a take
+
+Removes its files and analyses. A missing or foreign id also answers 204; a malformed id is 404.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `take_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+| Status | Body | Description |
+|---|---|---|
+| 204 | none | The take is deleted. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `take_in_mix`. `take_in_mix`: remove it from the mix first. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/takes/{take_id}/processing
+
+`retryTakeIngest`: Retry a failed ingest
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `take_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+| Status | Body | Description |
+|---|---|---|
+| 202 | `JobAccepted` (`application/json`) | A new ingest job. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `not_retryable`. `not_retryable`: only `ingest_failed` can be retried. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `job_limit_reached`, `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## Schemas
+
+### AudioFiles
+
+Core file ids, streamed from `/files/{file_id}`; all but the original are null until ingest.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `original_id` | `ObjectId` | yes |  |
+| `processing_id` | `ObjectId` & string \| null | yes |  |
+| `sync_id` | `ObjectId` & string \| null | yes |  |
+| `stream_id` | `ObjectId` & string \| null | yes |  |
+| `peaks_id` | `ObjectId` & string \| null | yes |  |
+
+### CaptureSettings
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `browser_family` | string | yes | min length 1; max length 32 |
+| `context_sample_rate_hz` | integer | yes | min 8000; max 384000 |
+| `input_kind` | `"builtin"` \| `"usb"` \| `"bluetooth"` \| `"unknown"` | yes |  |
+| `applied` | object | yes |  |
+| `count_in_measures` | integer | yes | min 0; max 2 |
+| `click` | boolean | yes |  |
+
+### IngestFailureCode
+
+`"ingest_failed"` \| `"audio_unreadable"` \| `"no_audio_stream"` \| `"duration_out_of_range"` \| `"audio_response_invalid"` \| `null`
+
+### JobAccepted
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `job` | `JobRef` | yes |  |
+
+### JobRef
+
+A queued job; poll `/jobs/{id}` for its progress.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `ObjectId` | yes |  |
+| `status` | `JobStatus` | yes |  |
+
+### JobStatus
+
+`"queued"` \| `"running"` \| `"succeeded"` \| `"failed"` \| `"cancelled"`
+
+### LatencySource
+
+`"calibrated"` \| `"estimated"` \| `"none"`
+
+### LyricScope
+
+Sections of the pinned version; null means the whole version.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `section_indexes` | integer[] | yes |  |
+
+### ObjectId
+
+A 24-character hexadecimal record id.
+
+string
+
+### OriginalAudio
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `format` | string | yes |  |
+| `codec` | string | yes |  |
+| `sample_rate_hz` | integer | yes | min 1 |
+| `channels` | integer | yes | min 1 |
+| `bit_depth` | integer \| null | yes | min 1 |
+
+### SubjectAnalysisStatus
+
+`"pending"` \| `"running"` \| `"ready"` \| `"failed"`
+
+### Take
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `ObjectId` | yes |  |
+| `song_id` | `ObjectId` | yes |  |
+| `beat_id` | `ObjectId` & string \| null | yes |  |
+| `lyric_version_id` | `ObjectId` & string \| null | yes |  |
+| `lyric_scope` | `LyricScope` | yes |  |
+| `source` | `TakeSource` | yes |  |
+| `timing_hint` | `TimingHint` | yes |  |
+| `take_number` | integer | yes | min 1 |
+| `name` | string | yes |  |
+| `notes` | string | yes |  |
+| `role` | `TakeRole` | yes |  |
+| `is_best` | boolean | yes |  |
+| `status` | `TakeStatus` | yes |  |
+| `failure_code` | `IngestFailureCode` | yes |  |
+| `analysis_status` | `SubjectAnalysisStatus` | yes |  |
+| `files` | `AudioFiles` | yes |  |
+| `duration_ms` | integer \| null | yes | min 0 |
+| `original` | `OriginalAudio` | yes |  |
+| `timing` | `TakeTiming` | yes |  |
+| `offset_ms` | integer | yes | Beat time of the take's first sample: beat_anchor_ms − latency_ms + nudge_ms. |
+| `capture` | `CaptureSettings` | yes |  |
+| `created_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `updated_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+
+### TakeAnalysisSummary
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `status` | `SubjectAnalysisStatus` | yes |  |
+| `pocket_ms` | number \| null | yes |  |
+| `tightness_ms` | number \| null | yes | min 0 |
+| `quality_warnings` | integer | yes | min 0 |
+
+### TakeCreated
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `ObjectId` | yes |  |
+| `song_id` | `ObjectId` | yes |  |
+| `beat_id` | `ObjectId` & string \| null | yes |  |
+| `lyric_version_id` | `ObjectId` & string \| null | yes |  |
+| `lyric_scope` | `LyricScope` | yes |  |
+| `source` | `TakeSource` | yes |  |
+| `timing_hint` | `TimingHint` | yes |  |
+| `take_number` | integer | yes | min 1 |
+| `name` | string | yes |  |
+| `notes` | string | yes |  |
+| `role` | `TakeRole` | yes |  |
+| `is_best` | boolean | yes |  |
+| `status` | `TakeStatus` | yes |  |
+| `failure_code` | `IngestFailureCode` | yes |  |
+| `analysis_status` | `SubjectAnalysisStatus` | yes |  |
+| `files` | `AudioFiles` | yes |  |
+| `duration_ms` | integer \| null | yes | min 0 |
+| `original` | `OriginalAudio` | yes |  |
+| `timing` | `TakeTiming` | yes |  |
+| `offset_ms` | integer | yes | Beat time of the take's first sample: beat_anchor_ms − latency_ms + nudge_ms. |
+| `capture` | `CaptureSettings` | yes |  |
+| `created_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `updated_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `job` | `JobRef` | yes |  |
+| `lyrics_changed_during_recording` | boolean | yes | The draft changed after `draft_revision`; the take pins the current draft. |
+
+### TakeListItem
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `ObjectId` | yes |  |
+| `song_id` | `ObjectId` | yes |  |
+| `beat_id` | `ObjectId` & string \| null | yes |  |
+| `lyric_version_id` | `ObjectId` & string \| null | yes |  |
+| `lyric_scope` | `LyricScope` | yes |  |
+| `source` | `TakeSource` | yes |  |
+| `timing_hint` | `TimingHint` | yes |  |
+| `take_number` | integer | yes | min 1 |
+| `name` | string | yes |  |
+| `notes` | string | yes |  |
+| `role` | `TakeRole` | yes |  |
+| `is_best` | boolean | yes |  |
+| `status` | `TakeStatus` | yes |  |
+| `failure_code` | `IngestFailureCode` | yes |  |
+| `analysis_status` | `SubjectAnalysisStatus` | yes |  |
+| `files` | `AudioFiles` | yes |  |
+| `duration_ms` | integer \| null | yes | min 0 |
+| `original` | `OriginalAudio` | yes |  |
+| `timing` | `TakeTiming` | yes |  |
+| `offset_ms` | integer | yes | Beat time of the take's first sample: beat_anchor_ms − latency_ms + nudge_ms. |
+| `capture` | `CaptureSettings` | yes |  |
+| `created_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `updated_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `analysis` | `TakeAnalysisSummary` | yes |  |
+
+### TakePage
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `items` | `TakeListItem`[] | yes |  |
+| `next_cursor` | string \| null | yes | Opaque cursor from the previous page's next_cursor.; min length 1; max length 512; pattern `^[A-Za-z0-9_-]+$` |
+
+### TakePatch
+
+JSON Merge Patch. Nudge re-times the analysis; lyrics, scope or role re-align; a beat change re-analyses fully.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `name` | string | no | min length 1; max length 80 |
+| `role` | `TakeRole` | no |  |
+| `notes` | string \| null | no | `null` empties it.; max length 1000 |
+| `is_best` | boolean | no |  |
+| `nudge_ms` | integer | no | min -2000; max 2000 |
+| `lyric_version_id` | string | no | Another version of the same song.; pattern `^[0-9a-fA-F]{24}$` |
+| `lyric_scope` | `LyricScope` | no |  |
+| `beat_id` | string \| null | no | Uploaded takes only.; pattern `^[0-9a-fA-F]{24}$` |
+
+### TakeRole
+
+`"main"` \| `"double"` \| `"adlib"`
+
+### TakeSource
+
+`"recorded"` \| `"uploaded"`
+
+### TakeStatus
+
+`"processing"` \| `"ready"` \| `"failed"`
+
+### TakeTiming
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `beat_anchor_ms` | integer | yes | min -60000; max 600000 |
+| `latency_ms` | integer | yes | min 0; max 1000 |
+| `latency_source` | `LatencySource` | yes |  |
+| `nudge_ms` | integer | yes | min -2000; max 2000 |
+| `start_measure` | integer \| null | yes | min 1 |
+
+### TakeUpload
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `file` | string (binary) | yes | WAV, AIFF, FLAC, MP3, M4A, MP4, AAC, OGG, Opus or WebM, at most 100 MiB, 3 s to 10 min. |
+| `metadata` | string | yes | `TakeMetadata` as JSON.; max length 2048 |
+
+### TimingHint
+
+`"starts_with_beat"` \| `"contains_beat"` \| `"no_beat"` \| `null`

@@ -7,3 +7,4 @@ export * from "./contracts/auth.js";
 export * from "./contracts/songs.js";
 export * from "./contracts/profile.js";
 export * from "./contracts/beats.js";
+export * from "./contracts/recordings.js";

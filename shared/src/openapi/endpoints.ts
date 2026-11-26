@@ -4,6 +4,7 @@ import { beatsEndpoints } from "../contracts/beats.js";
 import { coreEndpoints } from "../contracts/core.js";
 import { healthEndpoints } from "../contracts/health.js";
 import { profileEndpoints } from "../contracts/profile.js";
+import { recordingsEndpoints } from "../contracts/recordings.js";
 import { songsEndpoints } from "../contracts/songs.js";
 
 export const apiEndpoints: readonly RouteConfig[] = [
@@ -13,4 +14,5 @@ export const apiEndpoints: readonly RouteConfig[] = [
   ...songsEndpoints,
   ...profileEndpoints,
   ...beatsEndpoints,
+  ...recordingsEndpoints,
 ];
