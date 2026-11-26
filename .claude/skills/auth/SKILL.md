@@ -30,6 +30,12 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 - No email address sits in a job payload; `account_deleted` reads the address from the user record before deleting it.
 - `GET /me` returns `id, email, email_verified, created_at, profile { artist_name, avatar_url, onboarding_completed }`; sign-out is `DELETE /auth/sessions/current`; reset links last 30 minutes, verify links 24 hours.
 - Logs carry `user_id` only: never emails, tokens, cookies, session ids or user agents.
+- The demo account's password is random per seed run and lives only in `.data/demo-credentials.txt`; the seed refuses production.
+- Client forms use react-hook-form with `zodResolver` on the shared contracts; server `errors` map onto inputs with `applyFieldErrors`, other failures show above the button. Mutations that show errors inline set `meta.errorsShownInline`.
+- `/verify-email` and `/reset-password` read `#token=` into state, strip it with a replace navigation, and spend it once; a token page never creates a session.
+- After sign-in the client calls `handleSignedIn` (sets the session query, clears other users' draft copies) and navigates to `safeNextPath(next)`; the guard decides onboarding or verify.
+- Delete account, sign out everywhere and the current device's Sign out end with the local cache cleared and a replace navigation to `/sign-in` (a `notice` in location state shows "Your account is being deleted" or "Password changed").
+- Journeys sign in through the real loader with `buildAuthTestApp()` (`buildTestApp({ sessions: "auth" })`); `createUser()` exists only with the harness loader.
 
 ## Settled decisions
 
