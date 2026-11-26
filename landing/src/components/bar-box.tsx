@@ -133,7 +133,7 @@ export function BarBox({
         </div>
         {action}
       </div>
-      <div id={`${id}-notes`} role="status" className="ui text-ink-soft empty:hidden mt-3">
+      <div id={`${id}-notes`} role="status" className="ui text-ink-soft [&:not(:empty)]:mt-3">
         {notes.length > 0 ? notes.join(" ") : null}
       </div>
       <p className="sr-only" aria-live="polite">

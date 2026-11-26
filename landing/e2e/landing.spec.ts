@@ -101,6 +101,9 @@ test.describe("J-LAND-02 without JavaScript", () => {
     await expect(page.getByText(hero.line)).toBeVisible();
     if ((await page.locator(`#${writeSection.id}`).count()) > 0) {
       await expect(page.getByText(writeSection.line)).toBeVisible();
+      await expect(page.locator("[data-finder-group]")).toHaveCount(3);
+      await expect(page.locator("[data-finder-group] [data-rhyme-slot]").first()).toBeVisible();
+      await expect(page.getByText(/^'yaar' ki rhymes: /)).toBeAttached();
     }
 
     const example = heroForm(page).locator(".bar-example");

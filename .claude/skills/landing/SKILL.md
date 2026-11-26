@@ -31,7 +31,7 @@ The hero (Write and Record tabs), the Write section's rhyme finder, the closing 
 |---|---|
 | Separate Next.js app on Vercel (ADR 0010, ADR 0011) | Follows the kit as written; the studio stays a Vite SPA |
 | Port 3100 for `dev` and `start` | The API owns 3000; the Vite client owns 5173 |
-| The engine resolves to `shared/dist/engine/index.js` (`turbopack.resolveAlias`), built by `pnpm prepare:shared` before dev and build | Turbopack has no custom export conditions and does not map the engine's `.js` imports to `.ts` sources |
+| Next resolves `@barz/shared/engine` through the package export's `default` (the compiled `shared/dist/engine/`), built by `pnpm prepare:shared` before dev and build | Turbopack ignores the `@barz/source` condition and does not map the engine's `.js` imports to `.ts` sources |
 | The engine data bundle is copied into `public/engine/` by `scripts/copy-engine-data.mjs`; without one the page builds on the rules alone | The browser fetches its own copy after first paint, cached immutable by its hashed name |
 | Hero tabs Write / Record in the owner's words; Mix waits for real audio | Kit P6, W4; spec "never mocked" |
 | One question "Bars adhoore?", one song "Wohi Log" | Kit P1, P4 |
