@@ -13,9 +13,8 @@ from app.dsp.filters import (
     Audio,
     butter_sos,
     db_to_gain,
-    downsample,
+    oversampled_residual,
     run_plugins,
-    upsample,
     zero_phase,
 )
 from app.dsp.meters import frame_power, integrated_lufs, power_db, true_peak_dbtp, true_peak_linear
@@ -66,12 +65,14 @@ def clipper_enabled(plan: MasterPlan) -> bool:
 
 
 def clip_peaks(x: Audio) -> tuple[Audio, float]:
-    """4x oversampled hard clip at the true peak minus 2 dB; returns the peak reduction."""
+    """4x oversampled hard clip at the true peak minus 2 dB, added to x as the clipped-off part
+    only, so audio that doesn't clip passes untouched; returns the peak reduction."""
     before = true_peak_linear(x)
     if before == 0:
         return x, 0.0
     level = before * db_to_gain(-CLIPPER_MAX_REDUCTION_DB)
-    clipped = downsample(np.clip(upsample(x), -level, level))[..., : x.shape[-1]]
+    clipped = oversampled_residual(x, lambda up: np.clip(up, -level, level))
+    clipped += x
     after = true_peak_linear(clipped)
     return clipped, max(0.0, float(20.0 * np.log10(before / after)))
 

@@ -7,6 +7,7 @@ from app.dsp.errors import DspError
 from app.dsp.master import (
     MAX_SEARCH_PASSES,
     PEAK_REDUCTION_BOUND_DB,
+    clip_peaks,
     limit,
     master,
     search_gain,
@@ -132,3 +133,27 @@ def test_search_finds_the_loudest_point_below_the_linear_estimate(dense_song: np
     assert search.gain_db < linear_estimate - 0.5
     assert search.loudness >= loudest - 0.05
     assert search.passes <= MAX_SEARCH_PASSES
+
+
+def _tone_level_db(x: np.ndarray, freq_hz: float, rate_hz: int) -> float:
+    mono = np.atleast_2d(x).mean(axis=0)
+    spectrum = np.abs(np.fft.rfft(mono * np.hanning(mono.size))) ** 2
+    freqs = np.fft.rfftfreq(mono.size, 1 / rate_hz)
+    return float(10 * np.log10(spectrum[np.abs(freqs - freq_hz) <= 20.0].sum()))
+
+
+def test_clipper_keeps_the_top_octave_where_nothing_clips() -> None:
+    t = np.arange(OUTPUT_RATE * 6) / OUTPUT_RATE
+    freqs = (1000.0, 5000.0, 10000.0, 15000.0, 19000.0)
+    tones = sum(0.03 * np.sin(2 * np.pi * f * t) for f in freqs)
+    burst = np.zeros_like(t)
+    hit = slice(OUTPUT_RATE * 4, OUTPUT_RATE * 4 + OUTPUT_RATE // 20)
+    burst[hit] = 0.7 * np.sin(2 * np.pi * 60.0 * t[hit])
+    song = np.vstack([tones + burst, tones + burst])
+    clipped, reduction_db = clip_peaks(song)
+    assert reduction_db > 0
+    quiet = slice(OUTPUT_RATE // 2, OUTPUT_RATE * 3)
+    for freq in freqs:
+        before = _tone_level_db(song[:, quiet], freq, OUTPUT_RATE)
+        after = _tone_level_db(clipped[:, quiet], freq, OUTPUT_RATE)
+        assert abs(after - before) <= 0.5, freq

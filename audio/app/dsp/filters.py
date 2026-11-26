@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -7,7 +7,8 @@ from numpy.typing import NDArray
 from pedalboard import Pedalboard, Plugin
 from scipy import signal
 
-Audio = NDArray[np.float64]
+Audio = NDArray[np.floating]
+"""(channels, samples) or (samples,); float64, or float32 for full-length stereo buses."""
 
 DENORMAL_FLOOR = 1e-30
 FILTER_BLOCK_SAMPLES = 1 << 16
@@ -18,6 +19,13 @@ OVERSAMPLE_FACTOR = 4
 OVERSAMPLE_FIR_TAPS = 193
 OVERSAMPLE_FIR_CUTOFF = 0.23
 OVERSAMPLE_FIR_KAISER_BETA = 9.0
+OVERSAMPLE_BLOCK_SAMPLES = 1 << 15
+OVERSAMPLE_CONTEXT_SAMPLES = 64
+
+
+def storage_dtype(x: Audio) -> type[np.floating]:
+    """Results keep float32 storage for float32 inputs; everything else is float64."""
+    return np.float32 if x.dtype == np.float32 else np.float64
 
 
 def flush_denormals(x: Audio) -> Audio:
@@ -33,26 +41,55 @@ def butter_sos(
     return sos
 
 
-def sosfilt_flushed(sos: Audio, x: Audio) -> Audio:
-    """Causal SOS filtering along the last axis, in blocks that flush denormal state."""
-    data = np.asarray(x, dtype=np.float64)
-    out = np.empty_like(data)
-    state = np.zeros((sos.shape[0], *data.shape[:-1], 2))
-    length = data.shape[-1]
+def _flush_state(state: Audio) -> Audio:
+    state[np.abs(state) < DENORMAL_FLOOR] = 0.0
+    return state
+
+
+def _filter_forward(sos: Audio, source: Audio, out: Audio, state: Audio) -> Audio:
+    """sos over source into out, in float64 blocks with denormals flushed; returns the state."""
+    length = source.shape[-1]
     for start in range(0, length, FILTER_BLOCK_SAMPLES):
         stop = min(start + FILTER_BLOCK_SAMPLES, length)
-        block, state = signal.sosfilt(sos, data[..., start:stop], axis=-1, zi=state)
-        state[np.abs(state) < DENORMAL_FLOOR] = 0.0
+        block, state = signal.sosfilt(sos, source[..., start:stop], axis=-1, zi=state)
         out[..., start:stop] = flush_denormals(block)
+        state = _flush_state(state)
+    return state
+
+
+def _filter_backward_in_place(sos: Audio, x: Audio, state: Audio) -> None:
+    """sos over x in reversed time, from the end, writing each block back into x."""
+    for stop in range(x.shape[-1], 0, -FILTER_BLOCK_SAMPLES):
+        start = max(0, stop - FILTER_BLOCK_SAMPLES)
+        block, state = signal.sosfilt(sos, x[..., start:stop][..., ::-1], axis=-1, zi=state)
+        x[..., start:stop] = flush_denormals(block)[..., ::-1]
+        state = _flush_state(state)
+
+
+def _zero_state(sos: Audio, x: Audio) -> Audio:
+    return np.zeros((sos.shape[0], *x.shape[:-1], 2))
+
+
+def sosfilt_flushed(sos: Audio, x: Audio) -> Audio:
+    """Causal SOS filtering along the last axis, computed in float64 blocks."""
+    data = np.asarray(x)
+    out = np.empty(data.shape, dtype=storage_dtype(data))
+    _filter_forward(sos, data, out, _zero_state(sos, data))
     return out
 
 
 def zero_phase(sos: Audio, x: Audio) -> Audio:
-    pad = [(0, 0)] * (x.ndim - 1) + [(ZERO_PHASE_PAD_SAMPLES, ZERO_PHASE_PAD_SAMPLES)]
-    padded = np.pad(x, pad)
-    forward = sosfilt_flushed(sos, padded)
-    backward = sosfilt_flushed(sos, forward[..., ::-1])[..., ::-1]
-    return np.ascontiguousarray(backward[..., ZERO_PHASE_PAD_SAMPLES:-ZERO_PHASE_PAD_SAMPLES])
+    """Forward then backward filtering with 4096 zeros of padding at both ends, as one output
+    array: the leading pad is silent through a filter at rest and only the trailing pad's
+    forward ringing feeds the backward pass, so neither pad is materialised."""
+    data = np.asarray(x)
+    out = np.empty(data.shape, dtype=storage_dtype(data))
+    state = _filter_forward(sos, data, out, _zero_state(sos, data))
+    pad = np.zeros((*data.shape[:-1], ZERO_PHASE_PAD_SAMPLES))
+    ringing, _ = signal.sosfilt(sos, pad, axis=-1, zi=state)
+    _, state = signal.sosfilt(sos, ringing[..., ::-1], axis=-1, zi=_zero_state(sos, data))
+    _filter_backward_in_place(sos, out, state)
+    return out
 
 
 def highpass(x: Audio, cutoff_hz: float, rate_hz: int, order: int = 4) -> Audio:
@@ -103,17 +140,20 @@ def run_plugins(x: Audio, rate_hz: int, plugins: Sequence[Plugin]) -> Audio:
     """Runs pedalboard on an explicit (channels, samples) float32 buffer.
 
     pedalboard guesses the layout from the smaller dimension, so short buffers are zero-padded
-    to keep samples the larger axis.
+    to keep samples the larger axis. A long float32 input is passed as it is and the float32
+    output kept; anything else comes back as float64.
     """
     if not plugins:
         return x
     data = np.atleast_2d(x)
     length = data.shape[-1]
-    padded_length = max(length, PEDALBOARD_MIN_SAMPLES)
-    buffer = np.zeros((data.shape[0], padded_length), dtype=np.float32)
-    buffer[:, :length] = data
+    if length >= PEDALBOARD_MIN_SAMPLES and data.dtype == np.float32 and data.flags.c_contiguous:
+        buffer = data
+    else:
+        buffer = np.zeros((data.shape[0], max(length, PEDALBOARD_MIN_SAMPLES)), dtype=np.float32)
+        buffer[:, :length] = data
     processed = Pedalboard(list(plugins))(buffer, rate_hz, reset=True)
-    out = np.asarray(processed[:, :length], dtype=np.float64)
+    out = np.ascontiguousarray(processed[:, :length], dtype=storage_dtype(data))
     return out.reshape(x.shape) if x.ndim == 1 and out.shape[0] == 1 else out
 
 
@@ -127,21 +167,35 @@ def oversample_fir() -> Audio:
     return taps
 
 
-def upsample(x: Audio) -> NDArray[np.float32]:
-    """4x up in float32: the oversampled path feeds float32-precision stages anyway."""
-    taps = oversample_fir().astype(np.float32)
-    up: NDArray[np.float32] = signal.resample_poly(
-        np.asarray(x, dtype=np.float32), OVERSAMPLE_FACTOR, 1, axis=-1, window=taps
-    )
-    return up
+Nonlinearity = Callable[[NDArray[np.float32]], NDArray[np.float32]]
 
 
-def downsample(x: NDArray[np.floating]) -> Audio:
+def oversampled_residual(x: Audio, nonlinearity: Nonlinearity) -> Audio:
+    """downsample(f(u) - u) for u = x upsampled 4x: what the nonlinearity adds, band-limited.
+
+    Adding it to x applies f at 4x without passing x itself through the anti-aliasing filters,
+    so the top octave stays flat. Computed in float32 blocks with FIR context on both sides; the
+    alignment matches scipy's resample_poly.
+    """
+    data = np.asarray(x)
     taps = oversample_fir().astype(np.float32)
-    down = signal.resample_poly(
-        np.asarray(x, dtype=np.float32), 1, OVERSAMPLE_FACTOR, axis=-1, window=taps
-    )
-    return np.asarray(down, dtype=np.float64)
+    up_taps = taps * OVERSAMPLE_FACTOR
+    delay = (taps.size - 1) // 2
+    out = np.empty(data.shape, dtype=storage_dtype(data))
+    length = data.shape[-1]
+    for start in range(0, length, OVERSAMPLE_BLOCK_SAMPLES):
+        stop = min(start + OVERSAMPLE_BLOCK_SAMPLES, length)
+        seg_start = max(0, start - OVERSAMPLE_CONTEXT_SAMPLES)
+        seg_stop = min(length, stop + OVERSAMPLE_CONTEXT_SAMPLES)
+        segment = np.asarray(data[..., seg_start:seg_stop], dtype=np.float32)
+        high = OVERSAMPLE_FACTOR * segment.shape[-1]
+        up = signal.upfirdn(up_taps, segment, up=OVERSAMPLE_FACTOR, axis=-1)
+        up = up[..., delay : delay + high]
+        added = nonlinearity(up) - up
+        down = signal.upfirdn(taps, added, down=OVERSAMPLE_FACTOR, axis=-1)
+        first = delay // OVERSAMPLE_FACTOR + start - seg_start
+        out[..., start:stop] = down[..., first : first + stop - start]
+    return out
 
 
 def db_to_gain(db: float) -> float:

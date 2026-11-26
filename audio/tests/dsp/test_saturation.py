@@ -34,3 +34,10 @@ def test_no_dc() -> None:
     out = saturate(x, SR, 12.0, 0.3, 1.0)
     settled = out[2 * SR : -SR // 2]
     assert abs(float(settled.mean())) <= 1e-4
+
+
+def test_saturation_keeps_the_top_octave() -> None:
+    x = tone(21000.0, -40.0, 2.0)
+    out = saturate(x, SR, 6.0, 0.2, 1.0)
+    middle = slice(SR // 2, -SR // 2)
+    assert abs(rms_db(out[middle]) - rms_db(x[middle])) <= 0.5
