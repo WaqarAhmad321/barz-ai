@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -42,6 +42,16 @@ describe("Knob", () => {
     expect(knob).toHaveAttribute("aria-valuenow", "-24");
     await userEvent.dblClick(knob);
     expect(knob).toHaveAttribute("aria-valuenow", "0");
+  });
+
+  it("leaves the wheel to the page until it is focused, then takes it", () => {
+    render(<ControlledKnob />);
+    const knob = screen.getByRole("slider", { name: "Gain" });
+    expect(fireEvent.wheel(knob, { deltaY: -100 })).toBe(true);
+    expect(knob).toHaveAttribute("aria-valuenow", "0");
+    knob.focus();
+    expect(fireEvent.wheel(knob, { deltaY: -100 })).toBe(false);
+    expect(knob).toHaveAttribute("aria-valuenow", "0.5");
   });
 });
 

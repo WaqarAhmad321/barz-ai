@@ -1,4 +1,4 @@
-import { useRef, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useEffectEvent, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import { cn } from "@/shared/lib/utils";
 import {
   arcPath,
@@ -42,6 +42,7 @@ export function Knob({
 }: KnobProps) {
   const range: KnobRange = { min, max, step };
   const drag = useRef<{ x: number; y: number; value: number } | null>(null);
+  const slider = useRef<HTMLDivElement>(null);
   const size = dense ? 32 : 40;
   const center = size / 2;
   const radius = center - STROKE_WIDTH;
@@ -53,6 +54,30 @@ export function Knob({
       onValueChange(next);
     }
   };
+
+  // A wheel over an unfocused knob scrolls the page; only a focused knob takes the wheel, and it
+  // must cancel the scroll, which React's passive onWheel can't do.
+  const onWheel = useEffectEvent((event: WheelEvent) => {
+    if (disabled || event.deltaY === 0 || document.activeElement !== slider.current) {
+      return;
+    }
+    event.preventDefault();
+    change(clampToRange(value + (event.deltaY < 0 ? step : -step), range));
+  });
+
+  useEffect(() => {
+    const element = slider.current;
+    if (element === null) {
+      return;
+    }
+    const listener = (event: WheelEvent) => {
+      onWheel(event);
+    };
+    element.addEventListener("wheel", listener, { passive: false });
+    return () => {
+      element.removeEventListener("wheel", listener);
+    };
+  }, []);
 
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const start = drag.current;
@@ -66,6 +91,7 @@ export function Knob({
   return (
     <div className={cn("inline-flex flex-col items-center gap-1", className)}>
       <div
+        ref={slider}
         role="slider"
         tabIndex={disabled ? -1 : 0}
         aria-label={label}
@@ -99,12 +125,6 @@ export function Knob({
         }}
         onDoubleClick={() => {
           change(clampToRange(defaultValue, range));
-        }}
-        onWheel={(event) => {
-          if (disabled || event.deltaY === 0) {
-            return;
-          }
-          change(clampToRange(value + (event.deltaY < 0 ? step : -step), range));
         }}
       >
         <svg viewBox={`0 0 ${size} ${size}`} className="size-full" aria-hidden>
