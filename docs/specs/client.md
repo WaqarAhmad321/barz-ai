@@ -57,7 +57,7 @@ Out of scope: each feature's own screens (their specs), the visual design system
 - Signed in but unverified on an app or onboarding route → `/verify-email`.
 - Verified with onboarding not completed on an app route → `/onboarding`; completed on `/onboarding` → `/`.
 - Signed in on a guest-only route → `next` if valid, else `/`.
-- `next` is used only if it is a path on this origin: it starts with one `/`, not `//` or `/\`, and parses to the same origin; anything else becomes `/`.
+- `next` is used only if it is a path on this origin: it starts with one `/`, not `//` or `/\`, and parses to the same origin, both as given and after parsing (dot segments collapse, so `/..//evil.example` becomes `//evil.example`; an encoded `/%2f` or `/%5c` start counts too); anything else becomes `/`.
 - Guard loaders `await queryClient.ensureQueryData(sessionQuery)` and `throw redirect(...)`; page loaders only `prefetchQuery` their main data (never throws), so code and data load together and pages draw their own states.
 - `/verify-email#token=` and `/reset-password#token=` read the token from the URL fragment (fragments never reach the server or its logs), then replace the URL without it, so it never stays in history.
 
@@ -222,7 +222,7 @@ Browser journeys (`e2e/tests/e2e-ui-NN-<slug>.spec.ts`, Playwright against the r
 - **E2E-UI-03 Account states.** Unverified user → `/verify-email` from any app route; verified with onboarding not completed → `/onboarding`; after Finish, `/onboarding` → `/`; sign-up lands on `/verify-email` (auth signs the new account in).
 - **E2E-UI-04 Session ends.** Sign out everywhere from a second context; the first context's next action → toast and sign-in with `next`; sign in → back on the page; unsaved lyrics typed before are recovered.
 - **E2E-UI-05 Sign-out cleanup.** Sign out → other tab goes to sign-in; `localStorage` holds no `barz:draft:` key for the user; the back button shows no cached data.
-- **E2E-UI-06 Open redirect.** `/sign-in?next=//evil.example`, `?next=https://evil.example`, `?next=/\evil.example` → after sign-in lands on `/`.
+- **E2E-UI-06 Open redirect.** `/sign-in?next=//evil.example`, `?next=https://evil.example`, `?next=/\evil.example`, dot-segment forms (`/..//evil.example`, `/%2e%2e//evil.example`, `/.//evil.example`) and encoded backslashes (`/%5C%5Cevil.example`) → signed in, and after sign-in, lands on `/`.
 - **E2E-UI-07 Not found.** Unknown path → not-found page with the right way back, signed in and out; unknown song id → the in-shell "isn't in your studio" state.
 - **E2E-UI-08 Theme.** First visit is dark; switch to light, reload → light with no dark flash (the `<html>` class is set before the first paint); System follows an emulated `prefers-color-scheme`.
 - **E2E-UI-09 Server down.** Stop the API → each main page shows its retryable error, no blank screen; start it → Retry works.

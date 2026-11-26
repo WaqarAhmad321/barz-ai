@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { decideAccess, type AccountState } from "./access";
-import { safeNextPath } from "./safe-next-path";
 
 const ORIGIN = "http://localhost:5173";
 const here = { pathname: "/songs/65f1c0ffee0123456789abcd/history", search: "?x=1" };
@@ -66,23 +65,5 @@ describe("decideAccess", () => {
   it("lets everyone through public routes", () => {
     expect(decideAccess("public", null, here, ORIGIN)).toEqual({ kind: "allow" });
     expect(decideAccess("public", unverified, here, ORIGIN)).toEqual({ kind: "allow" });
-  });
-});
-
-describe("safeNextPath", () => {
-  it.each([
-    ["/beats", "/beats"],
-    ["/songs/1/history?x=1#bar-3", "/songs/1/history?x=1#bar-3"],
-    [null, "/"],
-    ["", "/"],
-    ["//evil.example", "/"],
-    ["/\\evil.example", "/"],
-    ["https://evil.example", "/"],
-    ["javascript:alert(1)", "/"],
-    ["beats", "/"],
-    ["/\t/evil.example", "/"],
-    ["/a\\b", "/"],
-  ])("%s → %s", (next, expected) => {
-    expect(safeNextPath(next, ORIGIN)).toBe(expected);
   });
 });

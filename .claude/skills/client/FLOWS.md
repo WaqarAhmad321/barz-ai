@@ -40,7 +40,7 @@ Test: E2E-UI-05.
 
 ## Open redirect attempt
 
-1. `/sign-in?next=//evil.example` (or an absolute URL, or `/\evil.example`) → sign in → `safeNextPath` rejects → `/`.
+1. `/sign-in?next=//evil.example` (or an absolute URL, `/\evil.example`, a dot-segment form such as `/..//evil.example`, or an encoded backslash) → sign in, or already signed in → `safeNextPath` rejects → `/`.
 
 Test: E2E-UI-06.
 
