@@ -291,7 +291,8 @@ def run_take_delivery(request: TakeDeliveryRequest, ctx: CallContext) -> TakeDel
                     pronunciation=None,
                 )
             )
-    nudge, reason = _nudge(request, pocket, tightness, _bar_start_offset(request, groups, grid))
+    bar_start_latency = _bar_start_latency(_bar_start_offset(request, groups, grid), pocket, grid)
+    nudge, reason = _nudge(request, pocket, tightness, bar_start_latency)
     rates = [b.rate_per_s for b in bars if b.rate_per_s is not None]
     minutes = request.duration_ms / MS_PER_MINUTE
     longest = _longest_run_s(request)
@@ -428,11 +429,43 @@ def _bar_start_offset(
     return median, float(np.median(np.abs(np.asarray(offsets) - median)))
 
 
+def _wrap(offset_ms: float, step_ms: float) -> float:
+    return offset_ms - round(offset_ms / step_ms) * step_ms
+
+
+def _bar_start_latency(
+    bar_start: tuple[float | None, float | None],
+    pocket: float | None,
+    grid: timing.GridLines | None,
+) -> float | None:
+    """The bar-start offset when it reads as latency: tight and large, agreeing with the
+    pocket on the subdivision grid, and not a whole number of steps off the beat (every bar
+    opening with a pickup a 16th early is phrasing, not a late recording)."""
+    start_offset, start_spread = bar_start
+    if (
+        start_offset is None
+        or start_spread is None
+        or pocket is None
+        or grid is None
+        or abs(start_offset) <= timing.LATENCY_POCKET_MS
+        or start_spread >= timing.LATENCY_TIGHTNESS_MS
+    ):
+        return None
+    beat_ms = 60_000 / grid.bpm
+    steps = [beat_ms / grid.per_beat(kind) for kind in ("straight", "triplet")]
+    tol = timing.tolerance_ms(steps[0])
+    agrees = any(abs(_wrap(start_offset, step) - pocket) <= tol for step in steps)
+    on_a_step = any(
+        round(start_offset / step) != 0 and abs(_wrap(start_offset, step)) <= tol for step in steps
+    )
+    return start_offset if agrees and not on_a_step else None
+
+
 def _nudge(
     request: TakeDeliveryRequest,
     pocket: float | None,
     tightness: float | None,
-    bar_start: tuple[float | None, float | None],
+    bar_start_latency: float | None,
 ) -> tuple[float | None, str | None]:
     bleed = request.bleed
     if (
@@ -450,14 +483,8 @@ def _nudge(
         and tightness < timing.LATENCY_TIGHTNESS_MS
     ):
         return -pocket, "possible_latency_error"
-    start_offset, start_spread = bar_start
-    if (
-        start_offset is not None
-        and start_spread is not None
-        and abs(start_offset) > timing.LATENCY_POCKET_MS
-        and start_spread < timing.LATENCY_TIGHTNESS_MS
-    ):
-        return -start_offset, "possible_latency_error"
+    if bar_start_latency is not None:
+        return -bar_start_latency, "possible_latency_error"
     return None, None
 
 

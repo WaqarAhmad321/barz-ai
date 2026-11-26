@@ -16,9 +16,9 @@ SIXTEENTH_MS = BEAT_MS / 4
 WORDS_PER_BAR = 8
 
 
-def _grid(measures: int = 24) -> dict:
-    beats = [i * BEAT_MS for i in range(measures * 4)]
-    return {"beats_ms": beats, "downbeats_ms": beats[::4], "bpm": BPM, "source": "beat"}
+def _grid(measures: int = 24, bpm: float = BPM) -> dict:
+    beats = [i * 60_000 / bpm for i in range(measures * 4)]
+    return {"beats_ms": beats, "downbeats_ms": beats[::4], "bpm": bpm, "source": "beat"}
 
 
 def _data_file(storage_dir: Path, seconds: float = 120.0) -> str:
@@ -37,12 +37,13 @@ def _bar_times(
     triplet: bool = False,
     sixteenths: bool = False,
     drift_ms_per_beat: float = 0.0,
+    beat_ms: float = BEAT_MS,
 ) -> list[float]:
     """Beat-time timing points of one performed bar starting at a measure."""
-    start = measure * 4 * BEAT_MS
-    step = BEAT_MS / 3 if triplet else SIXTEENTH_MS if sixteenths else 2 * SIXTEENTH_MS
+    start = measure * 4 * beat_ms
+    step = beat_ms / 3 if triplet else beat_ms / 4 if sixteenths else beat_ms / 2
     return [
-        start + i * step + deviation_ms + drift_ms_per_beat * (i * step / BEAT_MS)
+        start + i * step + deviation_ms + drift_ms_per_beat * (i * step / beat_ms)
         for i in range(WORDS_PER_BAR)
     ]
 
@@ -155,10 +156,21 @@ def test_laid_back_take_is_in_its_own_pocket(
 def test_constant_80ms_offset_suggests_a_nudge(
     client: TestClient, headers: dict[str, str], storage_dir: Path
 ) -> None:
-    bars = [_bar_times(m, 80) for m in range(8)]
-    summary = _deliver(client, headers, _request(storage_dir, bars))["summary"]
+    bars = [_bar_times(m, 80, beat_ms=60_000 / 140) for m in range(8)]
+    body = _request(storage_dir, bars, grid=_grid(bpm=140))
+    summary = _deliver(client, headers, body)["summary"]
     assert summary["suggested_nudge_ms"] == pytest.approx(-80, abs=2)
     assert summary["nudge_reason"] == "possible_latency_error"
+
+
+def test_bars_opening_with_a_pickup_a_16th_early_suggest_no_nudge(
+    client: TestClient, headers: dict[str, str], storage_dir: Path
+) -> None:
+    bars = [[m * 4 * BEAT_MS - SIXTEENTH_MS, *_bar_times(m, 0)[:-1]] for m in range(1, 9)]
+    summary = _deliver(client, headers, _request(storage_dir, bars))["summary"]
+    assert summary["pocket_ms"] == pytest.approx(0, abs=1)
+    assert summary["suggested_nudge_ms"] is None
+    assert summary["nudge_reason"] is None
 
 
 def test_word_timing_uses_the_vowel_onset(
