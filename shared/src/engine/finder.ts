@@ -225,7 +225,7 @@ export function findRhymesIn(
     if (!matchesSyllables(word.syllables.length, wantedSyllables)) continue;
     if (data.stopwords.ru.has(word.text) || data.stopwords.en.has(word.text)) continue;
     if (data.shorthand.has(word.text) || !/[aeiou]/u.test(word.text)) continue;
-    if (NEVER_SUGGESTED.has(word.text)) continue;
+    if (NEVER_SUGGESTED.has(word.text) || !word.spelledAsSaid) continue;
     if (phrase.sides.some((side) => isRespelling(side.syllables, word.syllables))) continue;
     const ranked = rankSides(phrase.sides, [
       { syllables: word.syllables, lang: word.lang, identity: word.text, estimated: false },
@@ -240,7 +240,7 @@ export function findRhymesIn(
       chain: ranked.result.chain,
       syllables: word.syllables.length,
       rank: word.rank,
-      rare: word.rank > RARE_RANK || word.name,
+      rare: word.rank > RARE_RANK || word.rare,
     };
     scored.push({
       candidate: word.dialect === undefined ? candidate : { ...candidate, dialect: word.dialect },

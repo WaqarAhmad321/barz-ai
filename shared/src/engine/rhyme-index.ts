@@ -7,7 +7,9 @@ export interface IndexedWord {
   readonly dialect?: Dialect;
   readonly syllables: readonly Syllable[];
   readonly rank: number;
-  readonly name: boolean;
+  readonly rare: boolean;
+  /** The spelling, read by the rules, ends on the same coda as the word sounds; false for `aad` (آڑ, said with the flap). */
+  readonly spelledAsSaid: boolean;
 }
 
 /** Words grouped by rhyme tail (`aa|r`), each bucket in frequency order; word-final `aa.ii`, `aa.o`, `o.ii` are also filed under the diphthong they sound like. */

@@ -3,7 +3,9 @@ import { createEngine, pronounce, scoreRhyme } from "../../src/engine/index.js";
 import { fromArpabet } from "../../src/engine/english.js";
 import { isRhyme } from "../../src/engine/score.js";
 import { consonantSimilarity, vowelSimilarity } from "../../src/engine/weights.js";
-import { english, loadPacks, respelled } from "./helpers.js";
+import { tailClass } from "../../src/engine/families.js";
+import { romanUrduRules } from "../../src/engine/ru-rules.js";
+import { english, fixtureRows, loadPacks, respelled } from "./helpers.js";
 
 const ru = (word: string) => pronounce(word, "ru");
 const packs = createEngine(loadPacks());
@@ -156,5 +158,43 @@ describe("English sources (FR-LYR-05)", () => {
   it("returns the second language's reading for a word both packs know (sun)", () => {
     const readings = packs.pronounce("sun");
     expect(readings.map((reading) => reading.lang).sort()).toEqual(["en", "ru"]);
+  });
+});
+
+describe("perfect means an identical rhyme tail", () => {
+  it("never calls a pair perfect unless the last vowel and coda match after normalising", () => {
+    for (const [a = "", b = ""] of fixtureRows("rhyme-pairs.tsv")) {
+      const result = packs.scoreRhyme(a, b);
+      if (result.kind !== "perfect") continue;
+      const endings = (word: string) => packs.pronounce(word).map((pron) => pron.syllables.at(-1));
+      const identicalTail = endings(a).some((left) =>
+        endings(b).some((right) => {
+          if (left === undefined || left.nucleus !== right?.nucleus) return false;
+          const nasalAgainstN =
+            (left.nasal && right.coda.join() === "N") || (right.nasal && left.coda.join() === "N");
+          return nasalAgainstN || left.coda.join() === right.coda.join();
+        }),
+      );
+      expect(identicalTail, `${a}/${b}`).toBe(true);
+    }
+    expect(scoreRhyme(ru("yaar"), ru("aad")).kind).not.toBe("perfect");
+  });
+
+  it("offers no finder word for yaar whose spelling ends on another sound, and ranks fragments down", () => {
+    const candidates = packs.findRhymes("yaar", { limit: 200 }).candidates;
+    const texts = candidates.map((candidate) => candidate.text);
+    expect(texts).not.toContain("aad");
+    expect(texts).not.toContain("taad");
+    for (const candidate of candidates.filter(
+      (item) => item.kind === "perfect" && item.lang === "ru",
+    )) {
+      expect(tailClass(romanUrduRules(candidate.text).syllables), candidate.text).toBe("aa|r");
+    }
+    expect(candidates[0]?.rare).toBe(false);
+    const aar = candidates.find((candidate) => candidate.text === "aar");
+    if (aar !== undefined) {
+      expect(aar.rare).toBe(true);
+      expect(texts.indexOf("aar")).toBeGreaterThan(texts.indexOf("pyaar"));
+    }
   });
 });

@@ -156,6 +156,7 @@ interface Comparison {
   readonly nucleus: number;
   readonly chain: number;
   readonly preceding: number;
+  readonly codaSame: boolean;
   readonly flags: RhymeFlag[];
   readonly a: readonly Syllable[];
   readonly b: readonly Syllable[];
@@ -192,6 +193,7 @@ function compareSyllables(
     nucleusSimilarity(finalA, finalB) *
     (factor < 1 && finalA.nucleus === finalB.nucleus ? factor : 1);
   const coda = nasalVsCoda(finalA, finalB) ? CODA_NASAL_VS_N : codaSimilarity(finalA, finalB);
+  const codaSame = nasalVsCoda(finalA, finalB) || finalA.coda.join() === finalB.coda.join();
   const final = FINAL_NUCLEUS_WEIGHT * nucleus + FINAL_CODA_WEIGHT * coda;
   const sims = [final];
   let preceding = 0;
@@ -217,13 +219,13 @@ function compareSyllables(
     (langA === "en" && lastStressDistance(a) > chain) ||
     (langB === "en" && lastStressDistance(b) > chain);
   if (anchorMissed) flags.push("unstressed_only");
-  return { score, final, nucleus, chain, preceding, flags, a, b };
+  return { score, final, nucleus, chain, preceding, codaSame, flags, a, b };
 }
 
 function kindOf(comparison: Comparison): { kind: RhymeKind; flags: RhymeFlag[] } {
   const flags = [...comparison.flags];
   let kind: RhymeKind;
-  if (comparison.final >= PERFECT_THRESHOLD) kind = "perfect";
+  if (comparison.final >= PERFECT_THRESHOLD && comparison.codaSame) kind = "perfect";
   else if (comparison.final >= SLANT_THRESHOLD) kind = "slant";
   else if (comparison.nucleus >= ASSONANCE_NUCLEUS_THRESHOLD) kind = "assonance";
   else if (comparison.final >= WEAK_THRESHOLD) kind = "weak";

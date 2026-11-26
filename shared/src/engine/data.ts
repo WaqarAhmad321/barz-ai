@@ -1,6 +1,7 @@
 import { englishLetterToSound } from "./en-g2p.js";
 import { fromArpabet, stressFirstSyllable, syllabifyEnglish } from "./english.js";
 import { decodeSyllables, type Syllable } from "./phones.js";
+import { tailClass } from "./families.js";
 import { buildRhymeIndex, type IndexedWord, type RhymeIndex } from "./rhyme-index.js";
 import { readRespelling, romanUrduRules } from "./ru-rules.js";
 import { sha256Hex } from "./sha256.js";
@@ -19,6 +20,8 @@ export const PACK_FILES = [
 export type PackFile = (typeof PACK_FILES)[number];
 export const MANIFEST_FILE = "manifest.json";
 export const BUNDLE_MARKER = "@@ ";
+/** Generated headwords this short are often fragments or rare spellings, so the finder ranks them as rare. */
+const FRAGMENT_LETTERS = 3;
 
 export type RuTag = "pa" | "slang" | "formal" | "name" | "en_loan";
 const RU_TAGS: ReadonlySet<string> = new Set(["pa", "slang", "formal", "name", "en_loan"]);
@@ -328,20 +331,31 @@ export function loadEngineData(files: EngineDataFiles | string): EngineData {
 
   const words: IndexedWord[] = [];
   for (const entry of ru.values()) {
-    const syllables = entry.syllables ?? romanUrduRules(entry.headword).syllables;
+    const written = romanUrduRules(entry.headword).syllables;
+    const syllables = entry.syllables ?? written;
     const base = {
       text: entry.headword,
       lang: "ru" as const,
       syllables,
       rank: entry.rank,
-      name: entry.tags.has("name"),
+      rare:
+        entry.tags.has("name") ||
+        (entry.source === "lexicon" && entry.headword.length <= FRAGMENT_LETTERS),
+      spelledAsSaid: tailClass(written).split("|")[1] === tailClass(syllables).split("|")[1],
     };
     words.push(entry.tags.has("pa") ? { ...base, dialect: "pa" } : base);
   }
   for (const entry of en.values()) {
     const syllables = entry.prons[0];
     if (syllables !== undefined && /^[a-z]+$/u.test(entry.word))
-      words.push({ text: entry.word, lang: "en", syllables, rank: entry.rank, name: false });
+      words.push({
+        text: entry.word,
+        lang: "en",
+        syllables,
+        rank: entry.rank,
+        rare: false,
+        spelledAsSaid: true,
+      });
   }
 
   const variantsOf = new Map<string, string[]>();
