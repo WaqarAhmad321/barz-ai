@@ -1,5 +1,7 @@
 import numpy as np
 
+from app.core.blockwise import squares, window_sums
+
 CLIP_LEVEL = 0.999
 CLIP_MIN_RUN = 3
 SILENT_DB = -120.0
@@ -19,13 +21,13 @@ def power_to_db(value: np.ndarray | float, floor_db: float = SILENT_DB) -> np.nd
 
 
 def frame_rms(x: np.ndarray, frame: int, hop: int | None = None) -> np.ndarray:
-    """RMS of consecutive frames (the last partial frame is dropped)."""
+    """RMS of consecutive frames (the last partial frame is dropped), from running sums of
+    squares taken block by block."""
     step = hop or frame
     if x.size < frame:
         return np.empty(0)
-    squared = np.concatenate([[0.0], np.cumsum(x.astype(np.float64) ** 2)])
     starts = np.arange(0, x.size - frame + 1, step)
-    return np.sqrt((squared[starts + frame] - squared[starts]) / frame)
+    return np.sqrt(window_sums(squares(x), starts, frame) / frame)
 
 
 def _clip_mask(samples: np.ndarray) -> np.ndarray:

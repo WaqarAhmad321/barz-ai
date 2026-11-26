@@ -3,10 +3,14 @@ import subprocess
 from pathlib import Path
 
 import numpy as np
+import pyloudnorm
 import pytest
 import soundfile as sf
+from scipy import signal
 
+from app.analysis.measure import frame_rms
 from app.core import loudness
+from app.core.blockwise import BLOCK_SAMPLES
 from tests.fixtures import synth
 
 SR = 48_000
@@ -90,3 +94,47 @@ def test_lra_and_true_peak_match_ffmpeg(tmp_path: Path) -> None:
 
 def test_silence_has_no_integrated_loudness() -> None:
     assert loudness.integrated_lufs(np.zeros(SR * 3, dtype=np.float32), SR) is None
+
+
+def _long_stereo() -> np.ndarray:
+    """Longer than two processing blocks, with a quiet stretch so both gates act."""
+    rng = np.random.default_rng(11)
+    frames = 2 * BLOCK_SAMPLES + 12_345
+    noise = rng.standard_normal((frames, 2)) * 0.1
+    noise[frames // 3 : frames // 2] *= 0.001
+    return noise.astype(np.float32)
+
+
+def test_integrated_loudness_matches_pyloudnorm_exactly_across_blocks() -> None:
+    stereo = _long_stereo()
+    for samples in (stereo, np.ascontiguousarray(stereo[:, 0])):
+        expected = pyloudnorm.Meter(SR).integrated_loudness(samples)
+        assert loudness.integrated_lufs(samples, SR) == expected
+
+
+def test_block_wise_power_and_windows_equal_one_pass_over_the_signal() -> None:
+    stereo = _long_stereo()
+    meter = pyloudnorm.Meter(SR)
+    one_pass = np.zeros(stereo.shape[0])
+    for channel in range(2):
+        weighted = stereo[:, channel].astype(np.float64)
+        for stage in meter._filters.values():
+            weighted = signal.lfilter(stage.b, stage.a, weighted)
+        one_pass += weighted * weighted
+    power = loudness.k_weighted_power(stereo, SR)
+    assert np.array_equal(power, one_pass)
+    window, hop = 3 * SR, SR // 10
+    cumulative = np.concatenate([[0.0], np.cumsum(one_pass)])
+    ends = np.arange(window, one_pass.size + 1, hop)
+    expected = loudness.power_to_lufs((cumulative[ends] - cumulative[ends - window]) / window)
+    assert np.array_equal(loudness.windowed_lufs(power, SR, 3.0), expected)
+    assert np.array_equal(loudness.windowed_k_weighted_lufs(stereo, SR, 3.0), expected)
+
+
+def test_block_wise_frame_rms_equals_one_pass() -> None:
+    mono = _long_stereo()[:, 0]
+    squared = np.concatenate([[0.0], np.cumsum(mono.astype(np.float64) ** 2)])
+    for frame, hop in ((480, None), (320, 160)):
+        starts = np.arange(0, mono.size - frame + 1, hop or frame)
+        expected = np.sqrt((squared[starts + frame] - squared[starts]) / frame)
+        assert np.array_equal(frame_rms(mono, frame, hop), expected)

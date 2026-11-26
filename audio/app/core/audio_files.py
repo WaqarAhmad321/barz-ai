@@ -15,6 +15,11 @@ INT24_FULL_SCALE = 8388608
 INT24_TO_INT32_SHIFT = 8
 FLAC_SUBTYPE_BY_DEPTH = {16: "PCM_16", 24: "PCM_24"}
 QUANTIZE_CHUNK = 1 << 20
+READ_BLOCK_FRAMES = 1 << 20
+
+
+def _unreadable() -> ServiceError:
+    return ServiceError(ErrorCode.AUDIO_UNREADABLE, "The working audio file could not be read.")
 
 
 def read_audio(path: Path) -> tuple[np.ndarray, int]:
@@ -22,15 +27,26 @@ def read_audio(path: Path) -> tuple[np.ndarray, int]:
     try:
         samples, sample_rate = sf.read(path, dtype="float32", always_2d=True)
     except (sf.LibsndfileError, RuntimeError):
-        raise ServiceError(
-            ErrorCode.AUDIO_UNREADABLE, "The working audio file could not be read."
-        ) from None
+        raise _unreadable() from None
     return samples, int(sample_rate)
 
 
 def read_mono(path: Path) -> tuple[np.ndarray, int]:
-    samples, sample_rate = read_audio(path)
-    return samples.mean(axis=1).astype(np.float32), sample_rate
+    """The channel average as float32, read block by block so a stereo file never sits in
+    memory whole; a file whose data disagrees with its header's frame count is unreadable."""
+    try:
+        with sf.SoundFile(path) as source:
+            mono = np.empty(source.frames, dtype=np.float32)
+            position = 0
+            for block in source.blocks(READ_BLOCK_FRAMES, dtype="float32", always_2d=True):
+                mono[position : position + block.shape[0]] = block.mean(axis=1)
+                position += block.shape[0]
+            sample_rate = int(source.samplerate)
+    except (sf.LibsndfileError, RuntimeError, ValueError):
+        raise _unreadable() from None
+    if position != mono.size:
+        raise _unreadable()
+    return mono, sample_rate
 
 
 def quantize_16_tpdf(samples: np.ndarray) -> np.ndarray:
