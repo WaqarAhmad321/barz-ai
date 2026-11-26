@@ -1,6 +1,6 @@
 # Lyric engine: flows
 
-Each flow lists the calls in the order the client makes them. Engine journeys run in `shared/test/journeys/` against the real packs; browser steps are in E2E-06.
+Each flow lists the calls in the order the client makes them. Engine journeys J-LYR-01 to 09 run in `shared/test/journeys/lyric-engine.test.ts` against the real packs (`pnpm --filter @barz/shared test`); browser steps are in E2E-06.
 
 ## Live writing with highlights — J-LYR-01, J-LYR-02, E2E-06 steps 1, 2, 6
 1. Studio opens: the worker starts in rules-only mode and answers `analyzeLyrics(draft)` for the first paint of highlights.

@@ -35,12 +35,14 @@ Deterministic TypeScript that turns lyrics into sound: pronunciations in one sou
 |---|---|
 | Own engine, not a library | Nothing handles Roman Urdu by sound; explainable rule by rule ([ADR-0008](../../../docs/decisions/0008-own-phonetic-lyric-engine.md)) |
 | One sound set; English `W` → `V`, `ER` → `A`+`R` | Lets Urdu and English rhyme on one scale; matches Pakistani pronunciation |
-| One lazy data bundle, at most 250 KB gzipped: CMUdict cut to about 30,000 words by subtitle frequency, about 20,000 Roman Urdu headwords storing only variants the rules miss | Fits the studio and the landing demo; rare words fall back to rules |
+| One lazy data bundle, at most 250 KB gzipped (240 KB now): the 15,750 most frequent CMUdict words (no code where letter-to-sound already agrees), 11,250 Roman Urdu headwords storing only variants the rules miss, each pack fitted to its gzip share by `build:data` | Fits the studio and the landing demo; rare words fall back to rules; 30,000 / 20,000 words do not fit 250 KB |
 | Roman Urdu lexicon built from Dakshina, RUWV-NSR, UCI plus curated lists | Attested spelling variants and real informal frequency; Urdu-script hints fix vowel length and nasals at build time |
 | Viterbi language detection with a switch penalty | Homographs (`main`, `to`, `is`, `par`) need context |
 | Rules-only mode until packs load | The studio never waits on data |
 | Urdu script gets tails and estimated syllables only | ADR-0005: Roman Urdu first |
 | Notes are English templates quoting the artist | Deterministic, testable, no AI cost |
+| Two coda weights are lower than the spec draft (`CODA_UNRELATED` 0.1, `CODA_OPEN_VS_CLOSED` 0.15) and an internal rhyme on one open syllable needs a 2-syllable chain | At the drafted values `deal`/`jeet` sat on the slant line and every `-aa` word joined every `-aar` family |
+| English pack words never enter the Roman Urdu lexicon; curated rows and the homograph list carry the true homographs (`main`, `log`, `sun`) | Dakshina romanizes English loans (`road`, `street`, `heat`), which made English bars read as Urdu |
 | Wordplay comes from the hand-written `homographs.tsv` pack (`wordplayCandidates`) | Deterministic; words outside the list are never offered |
 | `formal_share` per section estimates register | The co-writer keeps the draft's register; at least 0.15 reads as poetic |
 
@@ -59,8 +61,7 @@ Deterministic TypeScript that turns lyrics into sound: pronunciations in one sou
 
 ```bash
 pnpm --filter @barz/shared test                  # rules, fixtures, golden outputs, engine journeys J-LYR-*
-pnpm --filter @barz/shared bench                 # NFR-PERF-03 on the 64-bar fixture
-pnpm --filter @barz/shared test:browser          # same fixtures in a browser worker, compared byte for byte
+pnpm --filter @barz/shared bench                 # NFR-PERF-03 and finder budgets (test/engine/perf.test.ts)
 pnpm --filter @barz/client test -- lyric-tools   # highlights, finder, flow panel components
 pnpm e2e -- e2e-06                               # browser journey
 pnpm --filter @barz/shared build:data            # only when sources or rules change; prints variant agreement
