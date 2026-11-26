@@ -10,15 +10,22 @@
 
 - `api/http.ts` `request(schema, config)` → every feature's fetchers.
 - `api/errors.ts` `ApiError`, `toApiError` → feature error branches (`revision_conflict`, `draft_target_changed`, `ai_budget_exceeded`, `song_limit_reached`, …).
-- `api/stream.ts` → ai co-writer SSE.
+- `api/request.ts` `request(schema, config)`, `api/error-message.ts` `messageForError` → every feature's fetchers and error states.
+- `api/stream.ts` → ai co-writer SSE (not built yet).
 - `api/query-keys.ts` roots `session`, `songs`, `dashboard`, `beats`, `takes`, `analysis`, `mix`, `ai`, `profile`, `jobs` → each feature's key factory.
-- `api/jobs.ts` `jobQuery(job_id)` → beats, recordings, analysis, mix.
-- `session/` `sessionQuery`, `useSession()` → dashboard greeting, profile avatar in the shell, auth pages after sign-in.
-- `studio/studio-context.ts` `StudioContext`, `useStudio()` → provided by songs; read by ai, lyric-engine, recordings, mix, beats. `openPanel("cowriter", { tool_request?: { tool, target } })` and `openPanel("flow", { tab?, query? })` are the panel intents.
+- `api/jobs.ts` `jobQuery(job_id)` → beats, recordings, analysis, mix (waits on core's job contract); `ui/job-progress.tsx` `JobProgress` draws it.
+- `audio/` `TransportProvider`, `useTransport`, `useTransportState`, `useTransportFrame`, `PeaksWaveform`, `peaksDocument`, `TimelineRuler`, `Playhead`, musical time → beats, recordings, analysis, mix.
+- `ui/` `Knob`, `LevelMeter` (+ `holdPeak`), `AbToggle`, `EmptyState`, `ErrorState`, `LoadingBlock`, `notifySuccess`/`notifyError` → every feature.
+- `studio/studio-frame.tsx` `StudioFrame` (title, status, saveState, beat, leftPanel, rightPanel, transport slots) → songs' studio layout in `features/studio/routes/studio-layout.tsx`.
+- `shell/intents.ts` `readsNewSongIntent(location.state)` → dashboard opens its New song dialog when the shell's New song sends the artist home.
+- `preferences/preferences.ts` `lyricSizePreference`, `rhymeLettersPreference` → songs editor and lyric-tools.
+- `session/sign-out.ts` `registerBeforeSignOut(task)` → the studio registers `flushDraft`; `handleSignedIn(queryClient, user)` → auth after sign-in.
+- `session/` `sessionQuery`, `useSession()` → dashboard greeting, profile avatar in the shell, auth pages after sign-in. Its schema is local until `shared/src/contracts/auth.ts` exports the `/me` response.
+- `studio/studio-context.ts` `StudioContext`, `useStudio()` (waits on `shared/src/contracts/songs.ts`) → provided by songs; read by ai, lyric-engine, recordings, mix, beats. `openPanel("cowriter", { tool_request?: { tool, target } })` and `openPanel("flow", { tab?, query? })` are the panel intents.
 - `studio/slots.ts` slot props → implemented by ai (`CowriterPane`, `BarTools`), lyric-engine (`FlowPane`, `BarDecor`), beats (`BeatPicker`).
 - `lib/text-diff.ts` `diffBarWords(a, b)` (jsdiff `diffWords`, `Intl.Segmenter('ur')` for Urdu script) → songs compare, ai suggestion view.
 - `forms/apply-field-errors.ts` → every form.
-- `shortcuts/` `useShortcut` → studio, dashboard, recordings, mix.
+- `shortcuts/shortcuts-context.ts` `useShortcut({ keys, scope, description, handler, enabled })` → studio, dashboard, recordings, mix.
 - `ui/` shadcn primitives and tokens → every feature (look defined in `docs/design/app-ui.md`); shadcn `--primary` is our `accent`, shadcn `--accent` a hover surface (`raised`).
 
 ## Routes wired in `client/src/app/router.tsx`
@@ -42,7 +49,9 @@
 
 - `barz:draft:<user_id>:<song_id>` (written by songs) → removed here on sign-out and user switch.
 - `barz:studio-panel` (songs), `barz:theme`, `barz:shortcuts`, `barz:lyric-size`, `barz:rhyme-letters` (here; the lyric-engine highlight layer reads `barz:rhyme-letters`, the editor reads `--lyric-size`).
-- `sessionStorage` `barz:landing-intent` (here; the first song is created from it after onboarding).
+- `sessionStorage` `barz:landing-intent` (here; `readLandingIntent()`/`clearLandingIntent()`; the first song is created from it after onboarding).
+- Credits: `virtual:barz-data-notice` reads `shared/data/NOTICE.md` (engine) at build time: one `## <Source>` per source with `- Licence:`, `- Licence link:`, `- Source:`, `- Used for:` lines, attribution paragraphs and the notice in a fenced block.
+- e2e: `e2e/tests/support/stack.ts` `createArtist`, `signInThroughPage` → any journey that needs a signed-in artist.
 - `BroadcastChannel('barz:session')` → sign-out reaches every tab.
 
 ## Server and deploy expectations

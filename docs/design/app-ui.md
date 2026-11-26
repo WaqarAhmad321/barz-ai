@@ -245,7 +245,7 @@ Each lives in the feature that owns it; shared primitives (knob, meter, waveform
 - Title type, editable in place. Bar count in Label type. Drag handle on hover; the menu holds rename, change type (intro, hook, verse, pre-hook, chorus, bridge, outro), move, duplicate, delete (with undo toast).
 - A section can collapse to its header.
 
-**Waveform** (wavesurfer.js)
+**Waveform** (`shared/audio/peaks-waveform.tsx`: canvas, drawn from the server's peaks file, cursor on the shared transport's clock)
 
 - Drawn as bars (bar width 2, gap 1, radius 1): the brand's bars, and readable at small heights.
 - Unplayed `ink-faint`, played `ink`, cursor 2px `ink`, selected region `selection`.

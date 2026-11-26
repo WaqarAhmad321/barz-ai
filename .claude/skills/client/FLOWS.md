@@ -57,9 +57,15 @@ Test: E2E-UI-07.
 
 Test: E2E-UI-08.
 
+## Session lost while in the shell
+
+1. The session query refetches and answers 401 → `null` → the shell clears the cache, toasts "Your session ended. Sign in again." and replaces the page with `/sign-in?next=<current>`.
+
+Test: E2E-UI-04.
+
 ## Server down and offline
 
-1. API unreachable → each view's inline error with Retry; background refetch failures toast.
+1. API unreachable → the guard's session probe retries twice, then the root error shows "Can't reach the studio right now." with Retry (reset queries and revalidate); each view's inline error with Retry; background refetch failures toast.
 2. Browser offline → `onlineManager` banner; online → "Back online" and paused work resumes.
 
 Tests: E2E-UI-09, E2E-UI-10.

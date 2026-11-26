@@ -77,14 +77,15 @@ No server data. Device storage holds the theme, the shortcuts toggle, `barz:lyri
 
 - Unit tests (Vitest, jsdom) for the pure parts: error normalisation, the 401 single-flight, `safeNextPath`, the guard decision, key factories, field-error mapping, theme init, boundaries, the shortcut matcher.
 - Browser journeys `E2E-UI-01` to `E2E-UI-15` (Playwright on the running stack): guards, redirects, session end, sign-out cleanup, open redirect, not found, theme, server down, offline, keyboard and axe, phone layout, the shortcuts toggle, credits, landing intent (the full hand-off is E2E-18). Order and steps: [FLOWS.md](FLOWS.md).
-- `pnpm check` adds lint (a11y and import boundaries) and `size-limit`.
+- `pnpm check` adds lint with the import boundaries; `pnpm build` checks the bundle budgets.
 
 ## Where the code lives
 
-- `client/src/app/`: `router.tsx` (route map, guards, slots wiring), `providers.tsx` (QueryClient, Toaster, theme), shell layouts, root and not-found pages, settings layout and the Appearance pane.
-- `client/src/shared/api/`: `http.ts`, `errors.ts`, `stream.ts`, `query-keys.ts`, `query-client.ts`, `jobs.ts`.
-- `client/src/shared/session/`: `sessionQuery`, guard decision, sign-out cleanup.
-- `client/src/shared/studio/`: `studio-context.ts`, `slots.ts`.
-- `client/src/shared/ui/` (shadcn primitives), `shared/forms/`, `shared/shortcuts/`, `shared/lib/text-diff.ts`, `shared/config.ts`.
-- `client/public/theme-init.js`, `client/index.html`, `client/vite.config.ts`.
+- `client/src/app/`: `router.tsx` (route map), `guards.ts` (guard, landing intent and not-found loaders), `query-client.ts` (the one QueryClient, retries and toasts), `providers.tsx`, `shell/` (rail, phone bars, offline banner, shortcuts dialog), `routes/` (root layout, root, page and tab errors, not found, settings layout, Appearance), `credits/`.
+- `client/src/shared/api/`: `http.ts` (axios and the 401 handler), `api-error.ts`, `request.ts`, `error-message.ts`, `query-keys.ts`, `query-meta.ts`.
+- `client/src/shared/session/`: `sessionQuery`, `decideAccess`, `safeNextPath`, landing intent, sign-out and draft-copy cleanup.
+- `client/src/shared/audio/`: the transport (clock maths in `transport-clock.ts`, musical time, peaks, waveform, ruler, playhead).
+- `client/src/shared/studio/`: `StudioFrame` (studio bar, tabs, panels, transport slot). `studio-context.ts` and `slots.ts` wait on the songs contract.
+- `client/src/shared/ui/` (primitives, state blocks, knob, level meter, A/B toggle, job progress), `shared/shortcuts/`, `shared/theme/`, `shared/preferences/`, `shared/a11y/`, `shared/shell/`, `shared/config.ts`.
+- `client/public/theme-init.js`, `client/index.html`, `client/vite.config.ts`, `client/scripts/check-bundle-budgets.ts`.
 - Related ADRs: 0002 (shared contracts), 0003 (cookie sessions).

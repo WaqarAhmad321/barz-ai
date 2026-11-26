@@ -124,9 +124,9 @@ Out of scope: each feature's own screens (their specs), the visual design system
 - Every input has a label; errors are text linked with `aria-describedby`; required fields are marked in text, not only by colour.
 
 **FR-UI-14 Code splitting and performance.** The app opens fast on a mid-range phone and typing never lags.
-- Every route is `lazy`; studio tabs and slots load on demand; heavy libraries (wavesurfer.js, jsdiff) live only in the chunks that use them.
+- Every route is `lazy`; studio tabs and slots load on demand; heavy libraries (jsdiff) live only in the chunks that use them. Waveforms draw the server's peaks files on canvas (`shared/audio/peaks-waveform.tsx`) on the shared transport's clock.
 - Focusing or hovering a song card prefetches the studio chunk and the song's detail and draft queries.
-- Budgets, gzip: the sign-in route's initial JavaScript ≤ 150 KB; any route chunk ≤ 250 KB; checked by `size-limit` in `pnpm check`.
+- Budgets, gzip: the sign-in route's initial JavaScript ≤ 150 KB; any route chunk ≤ 250 KB; checked after `vite build` by `client/scripts/check-bundle-budgets.ts`, which follows each route's static imports in the Vite manifest.
 - Targets: home LCP ≤ 2.5 s on a mid phone over 4G; typing in a 400-bar song keeps INP ≤ 200 ms (analysis reads `deferred_draft`).
 
 **FR-UI-15 Accessibility baseline.** WCAG 2.2 AA across the app.
@@ -191,7 +191,7 @@ No tokens, emails or personal data beyond the artist's own lyrics (unsaved draft
 
 ## 6. Jobs and integrations
 
-No jobs. External code is limited to the stack in `CLAUDE.md` plus sonner, react-error-boundary, jsdiff (songs and ai word diffs through `shared/lib/text-diff.ts`) and size-limit (dev). No analytics, trackers or third-party scripts load in the app.
+No jobs. External code is limited to the stack in `CLAUDE.md` plus sonner, react-error-boundary, cmdk (Command) and jsdiff (songs and ai word diffs through `shared/lib/text-diff.ts`). No analytics, trackers or third-party scripts load in the app.
 
 ## 7. Rules and edge cases
 
@@ -235,7 +235,7 @@ Browser journeys (`e2e/tests/e2e-ui-NN-<slug>.spec.ts`, Playwright against the r
 
 Unit tests (Vitest, jsdom): landing-intent parsing and bounds; `toApiError` for problem, network, timeout, cancelled and contract cases; 401 single-flight; `safeNextPath`; guard decision function for every account state; retry predicate; key factories include every input; `apply-field-errors`; theme-init logic; error boundary fallback with a throwing child; chunk-reload marker; shortcut matcher with `isComposing`.
 
-Build checks in `pnpm check`: type check, lint (including `jsx-a11y` and the import boundaries), unit tests, `size-limit`.
+Build checks: `pnpm check` runs the type check, lint (with the import boundaries) and unit tests; `pnpm build` checks the bundle budgets.
 
 ## 10. Open questions
 
