@@ -23,6 +23,9 @@ Turns beats and takes into facts a rapper and an engineer can use, and owns the 
 - Every non-health route checks `X-Audio-Token` in constant time; `X-Request-Id` is required, echoed on every response (500s too) and on every log line, from one outermost ASGI middleware (`audio/app/core/request_context.py`).
 - Heavy calls go through `ctx.heavy()`: one analysis slot and `MIX_RENDER_CONCURRENCY` render slots per worker; a full group answers 503 `busy` with `Retry-After: 5`.
 - Only one worker on a host runs aligner emissions at a time (`EMISSIONS_LOCK`, a polling flock that honours the deadline), and that pass uses every available CPU; OpenMP, BLAS and numba pools are capped by env vars the container entry exports before Python starts.
+- Memory admission: before a heavy call, the route adds the call's predicted growth (`app/analysis/memory.py`, from the input's length) to the worker's resident memory; over `CALL_BUDGET_MIB` (1536) the call takes `HEAVY_MEMORY_LOCK`, a host-wide flock, so over-budget calls never overlap. It waits at most 30 s and never past the caller's deadline less 1 s, then answers 503 `busy` with `Retry-After: 15`. Admission comes before the worker slot, so a waiting call never blocks its worker.
+- The aligner's ONNX arena stays on through a pass and is handed back after it (`release_arena`), so an idle worker holds only its models.
+- Whole-signal computations run block by block (`app/core/blockwise.py`, `app/analysis/spectral.py`) and are tested bit-equal to the one-pass form; a new one does the same, and the memory bench must stay within the growth predictions.
 - An align call never answers 503 for a missing model: it returns the onset fallback with `failure_reason: "model_error"`.
 - Model files are SHA-256-checked at worker start against `MODEL_DIR/manifest.json` (written by `audio/scripts/fetch_models.py`); a missing manifest leaves `/v1/health/ready` at 503, a bad hash stops the worker.
 - The take signal, align and delivery calls are separate; delivery reads only the signal data file (no audio), so a nudge or new grid re-times cheaply.
@@ -64,6 +67,22 @@ Turns beats and takes into facts a rapper and an engineer can use, and owns the 
 | Aligner windows of 20 s with 0.5 s context | Same LibriSpeech results as 1 s, less audio per window |
 | Activity floor = min(10th percentile, quietest 0.5 s + 1 dB) | A dense take has under 10% silence, so the percentile landed on quiet syllables and hid them from activity |
 | Clipping, plosive and sibilance events merge within 50 ms, keep the 200 strongest, report `count` | A hard-clipped stretch made one event per half-cycle |
+| Over-budget calls are serialised host-wide by a memory admission lock, not cut down to fit 1.5 GB each | 2 workers stay on 4 vCPU / 8 GB; align needs its arena (about 0.9 GB) for speed, so it can't fit the budget with models loaded |
+| ONNX arena on during a pass, handed back after it | Arena off cost 73 to 95 s on a 10-minute take; kept after the pass it pinned 0.8 GB per worker |
+
+## Memory budgets
+
+Per-call budget 1536 MiB of worker RSS (`CALL_BUDGET_MIB`). A worker with models loaded holds about 0.9 GB idle. Growth is measured by `tests/bench/test_memory.py` on 48 kHz input (stereo beats and uploads, mono takes), each call in a fresh worker; the prediction is what admission adds to the worker's resident memory.
+
+| Call | Growth predicted (MiB) | Measured growth / peak, 3 min | Measured growth / peak, 10 min | Takes the heavy-memory lock |
+|---|---|---|---|---|
+| ingest (take or beat) | 60 + 2.2 × longest-decode MiB (544 at 48 kHz stereo) | take 182 / 1087, beat 134 / 1017 | take 490 / 1362, beat 365 / 1258 | no at 48 kHz stereo; yes at 96 kHz stereo |
+| beat | 200 + 80 per minute | 381 / 1278 | 885 / 1790 | from about 5.5 minutes |
+| take signal | 120 + 71 per minute | 301 / 1191 | 749 / 1638 | from about 7 minutes |
+| take align | 920 + 14 per minute (920 is the aligner's arena) | 872 / 1750 | 955 / 1839 | always |
+| take delivery | not admitted (reads the signal data file) | | | no |
+
+At most one over-budget call runs on the host, so 2 workers stay under about 3.5 GB: one 1.9 GB call plus one under 1.5 GB (mix renders, which share the workers, are not admitted yet). Measured pinned to 4 CPUs; speed on the same run: 3-minute take total 40.9 s (signal 11.3, align 29.6), beat 12.8 s.
 
 ## Read next
 
