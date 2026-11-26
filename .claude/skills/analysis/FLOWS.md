@@ -53,7 +53,7 @@ HTTP journeys live in `server/test/journeys/analysis.test.ts`; browser journeys 
 ## Audio service tests (`cd audio && uv run pytest -q`)
 
 - Platform `tests/test_platform.py`: token on every non-health route, required request id, request id on a 500, busy per slot group, deadline, keys escaping `STORAGE_DIR`, atomic outputs, ready and meta.
-- Ingest `tests/analysis/test_ingest.py`, tempo and grid `test_tempo.py`, key `test_key.py`, loudness `test_loudness.py` (ffmpeg `ebur128` oracle), sections `test_sections.py`, take signal `test_take_signal.py`, trellis `test_trellis.py`, alignment `test_align.py` (planted-emission model; `-m models` runs the real one), delivery `test_delivery.py`, goldens `tests/test_golden.py`, licences `tests/test_licences.py`, evaluation metrics `tests/test_eval_metrics.py`, speed `tests/bench/test_speed.py` (`-m bench`).
+- Ingest `tests/analysis/test_ingest.py`, tempo and grid `test_tempo.py`, key `test_key.py`, loudness `test_loudness.py` (ffmpeg `ebur128` oracle), sections `test_sections.py`, take signal `test_take_signal.py`, trellis `test_trellis.py`, alignment `test_align.py` (planted-emission model), real model `test_real_alignment.py` (`-m models`: LibriSpeech dev-clean against MFA word timings, int8 against fp32; data from `uv run --script scripts/fetch_librispeech.py`, cached in `~/.cache/barz-audio/librispeech`), delivery `test_delivery.py`, goldens `tests/test_golden.py`, licences `tests/test_licences.py`, evaluation metrics `tests/test_eval_metrics.py`, speed `tests/bench/test_speed.py`, memory `tests/bench/test_memory.py` (each call in a fresh process via `tests/memory.py`) (`-m bench`).
 
 ## E2E-ANA-01 Browser: the delivery map
 
