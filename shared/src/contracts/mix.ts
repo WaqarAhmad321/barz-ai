@@ -770,7 +770,9 @@ export type RenderQueued = z.infer<typeof renderQueued>;
 
 export const renderPage = pageOf(render).meta({ id: "RenderPage" });
 export const renderListQuery = paginationQuery.extend({ kind: renderKind.optional() });
-export const renderPatch = z.strictObject({ keep: z.boolean() }).meta({ id: "RenderPatch" });
+export const renderPatch = z
+  .strictObject({ keep: z.boolean().optional() })
+  .meta({ id: "RenderPatch" });
 
 const describedItem = z.object({ id: z.string(), name: z.string(), description: z.string() });
 

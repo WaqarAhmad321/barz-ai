@@ -1362,8 +1362,6 @@ components:
           minLength: 1
           maxLength: 80
           description: "`null` clears the name, allowed only on automatic versions."
-      required:
-        - name
       additionalProperties: false
     RestoreResult:
       type: object
@@ -7699,8 +7697,6 @@ components:
       properties:
         keep:
           type: boolean
-      required:
-        - keep
       additionalProperties: false
   parameters: {}
 paths:

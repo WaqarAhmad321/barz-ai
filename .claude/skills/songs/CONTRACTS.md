@@ -677,7 +677,7 @@ JSON Merge Patch; `title` can't be cleared.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `name` | string \| null | yes | `null` clears the name, allowed only on automatic versions.; min length 1; max length 80 |
+| `name` | string \| null | no | `null` clears the name, allowed only on automatic versions.; min length 1; max length 80 |
 
 ### VersionReason
 

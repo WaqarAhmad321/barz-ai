@@ -440,7 +440,7 @@ export type VersionCreateRequest = z.infer<typeof versionCreateRequest>;
 
 export const versionPatchRequest = z
   .strictObject({
-    name: versionName.nullable().meta({
+    name: versionName.nullable().optional().meta({
       description: "`null` clears the name, allowed only on automatic versions.",
     }),
   })

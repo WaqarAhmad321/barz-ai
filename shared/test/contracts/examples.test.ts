@@ -1,0 +1,401 @@
+import { describe, expect, it } from "vitest";
+import type { z } from "zod";
+import {
+  acceptRequest,
+  chatSendRequest,
+  chatStreamEvent,
+  toolRunRequest,
+} from "../../src/contracts/ai.js";
+import {
+  analyzeTakeJobPayload,
+  deliveryFeedback,
+  ingestAudioJobPayload,
+  takeQuality,
+} from "../../src/contracts/analysis.js";
+import { passwordChange, signInRequest, signUpRequest } from "../../src/contracts/auth.js";
+import { beatListQuery, beatPatch } from "../../src/contracts/beats.js";
+import { audioFaultRequest } from "../../src/contracts/core.js";
+import { clip, renderRequest } from "../../src/contracts/mix.js";
+import { profilePatch } from "../../src/contracts/profile.js";
+import { takeMetadataField, takePatch } from "../../src/contracts/recordings.js";
+import { historyQuery } from "../../src/contracts/song-history.js";
+import {
+  draft,
+  draftSaveRequest,
+  songCreateRequest,
+  songListQuery,
+  songPatchRequest,
+} from "../../src/contracts/songs.js";
+
+const ID = "65f1c0ffee0123456789abcd";
+const OTHER_ID = "65f1c0ffee0123456789abce";
+const RLO = String.fromCodePoint(0x202e);
+const ZWNJ = String.fromCodePoint(0x200c);
+const ZWSP = String.fromCodePoint(0x200b);
+
+function issuePaths(schema: z.ZodType, value: unknown): string[] {
+  const result = schema.safeParse(value);
+  return result.success ? [] : result.error.issues.map((issue) => issue.path.join("."));
+}
+
+function bar(id: string, text: string) {
+  return { id, text };
+}
+
+function section(id: string, bars: { id: string; text: string }[]) {
+  return { id, type: "verse", label: "", bars };
+}
+
+describe("auth", () => {
+  it("accepts a sign-up and refuses short or email-like passwords", () => {
+    expect(
+      signUpRequest.parse({ email: " Artist@Example.com ", password: "dil-se-likha-1" }),
+    ).toEqual({
+      email: "Artist@Example.com",
+      password: "dil-se-likha-1",
+    });
+    expect(issuePaths(signUpRequest, { email: "a@example.com", password: "short" })).toEqual([
+      "password",
+    ]);
+    expect(
+      issuePaths(signUpRequest, { email: "rapperboy1@example.com", password: "RapperBoy1" }),
+    ).toEqual(["password"]);
+  });
+
+  it("refuses an operator object as the email (J-AUTH-12)", () => {
+    expect(signInRequest.safeParse({ email: { $ne: null }, password: "x" }).success).toBe(false);
+  });
+
+  it("puts a reused password on new_password", () => {
+    expect(
+      issuePaths(passwordChange, {
+        current_password: "same-password",
+        new_password: "same-password",
+      }),
+    ).toEqual(["new_password"]);
+  });
+});
+
+describe("profile", () => {
+  it("normalises custom entries and keeps Urdu zero-width non-joiners in names", () => {
+    expect(profilePatch.parse({ custom_genres: ["  qawwali   trap "] })).toEqual({
+      custom_genres: ["qawwali trap"],
+    });
+    expect(profilePatch.safeParse({ artist_name: `نو${ZWNJ}ر` }).success).toBe(true);
+  });
+
+  it.each([
+    [{ artist_name: `Ali${RLO}` }, "artist_name"],
+    [{ artist_name: `Ali${ZWSP}` }, "artist_name"],
+    [{ artist_name: "   " }, "artist_name"],
+    [{ bio: Array.from({ length: 14 }, () => "line").join("\n") }, "bio"],
+    [{ custom_genres: ["a"] }, "custom_genres.0"],
+    [{ custom_genres: ["trap!"] }, "custom_genres.0"],
+    [{ genres: ["trap", "trap"] }, "genres"],
+    [{ genres: ["polka"] }, "genres.0"],
+  ])("refuses %j", (patch, path) => {
+    expect(issuePaths(profilePatch, patch)).toContain(path);
+  });
+
+  it("refuses unknown fields", () => {
+    expect(profilePatch.safeParse({ role: "admin" }).success).toBe(false);
+  });
+});
+
+describe("songs", () => {
+  it("creates from an empty body and from a title and theme", () => {
+    expect(songCreateRequest.parse({})).toEqual({});
+    expect(songCreateRequest.parse({ title: " Dhoka ", brief: { theme: "trust broken" } })).toEqual(
+      {
+        title: "Dhoka",
+        brief: { theme: "trust broken" },
+      },
+    );
+  });
+
+  it.each([
+    [{ title: "x".repeat(121) }, "title"],
+    [{ brief: { moods: ["dark", "hype", "chill", "playful"] } }, "brief.moods"],
+    [{ brief: { moods: ["sleepy"] } }, "brief.moods.0"],
+    [{ brief: { bpm_min: 120, bpm_max: 90 } }, "brief.bpm_min"],
+    [{ brief: { bpm_min: 39 } }, "brief.bpm_min"],
+  ])("names the broken field in %j", (body, path) => {
+    expect(issuePaths(songCreateRequest, body)).toEqual([path]);
+  });
+
+  it("flags duplicate ids and line breaks by JSON path", () => {
+    const sent = {
+      sections: [
+        section("sec_aaaa1", [bar("bar_aaaa1", "pehli line"), bar("bar_aaaa2", "do\nlines")]),
+        section("sec_aaaa2", [bar("bar_aaaa1", "copy")]),
+      ],
+    };
+    expect(issuePaths(draft, sent)).toEqual(
+      expect.arrayContaining(["sections.0.bars.1.text", "sections.1.bars.0.id"]),
+    );
+  });
+
+  it("caps the draft at 400 bars and keeps bar text as sent", () => {
+    const bars = (prefix: string) =>
+      Array.from({ length: 64 }, (_, index) =>
+        bar(`${prefix}${String(index).padStart(4, "0")}`, "x"),
+      );
+    const sections = Array.from({ length: 7 }, (_, index) =>
+      section(`section_${index}`, bars(`b${index}___`)),
+    );
+    expect(issuePaths(draft, { sections })).toEqual(["sections"]);
+    const saved = draftSaveRequest.parse({
+      base_revision: 3,
+      draft: { sections: [section("sec_aaaa1", [bar("bar_aaaa1", "  space at the end ")])] },
+    });
+    expect(saved.draft.sections[0]?.bars[0]?.text).toBe("  space at the end ");
+  });
+
+  it("parses list filters and refuses one-character search", () => {
+    expect(songListQuery.parse({ status: "writing,mixing", archived: "true" })).toMatchObject({
+      status: ["writing", "mixing"],
+      archived: true,
+      sort: "recent",
+      limit: 20,
+    });
+    expect(songListQuery.safeParse({ q: "a" }).success).toBe(false);
+    expect(songListQuery.safeParse({ status: "writing,done" }).success).toBe(false);
+    expect(historyQuery.parse({ types: "version,take" }).types).toEqual(["version", "take"]);
+  });
+});
+
+describe("beats", () => {
+  it("accepts a two-decimal BPM and normalises custom tags", () => {
+    expect(beatPatch.parse({ bpm_confirmed: 92.5, custom_tags: ["  Lo   Fi ", "lo fi"] })).toEqual({
+      bpm_confirmed: 92.5,
+      custom_tags: ["lo fi"],
+    });
+  });
+
+  it.each([
+    { bpm_confirmed: 241 },
+    { bpm_confirmed: 92.123 },
+    { downbeat_shift: 4 },
+    { key_confirmed: { pitch_class: 12, mode: "major" } },
+    { moods: ["dark", "hype", "chill", "playful"] },
+    { title: "" },
+  ])("refuses %j", (patch) => {
+    expect(beatPatch.safeParse(patch).success).toBe(false);
+  });
+
+  it("refuses unknown filters", () => {
+    expect(beatListQuery.safeParse({ colour: "red" }).success).toBe(false);
+    expect(beatListQuery.parse({ moods: "dark,hype", include_half_double: "true" })).toMatchObject({
+      moods: ["dark", "hype"],
+      include_half_double: true,
+      sort: "created_at",
+      order: "desc",
+    });
+  });
+});
+
+describe("recordings", () => {
+  const recorded = {
+    source: "recorded",
+    beat_id: ID,
+    draft_revision: 12,
+    lyric_scope: null,
+    timing: {
+      beat_anchor_ms: 2000,
+      latency_ms: 38,
+      latency_source: "calibrated",
+      start_measure: 1,
+    },
+    capture: {
+      browser_family: "chrome",
+      context_sample_rate_hz: 48_000,
+      input_kind: "usb",
+      applied: {
+        echo_cancellation: false,
+        noise_suppression: false,
+        auto_gain_control: false,
+        channel_count: 1,
+      },
+      count_in_measures: 1,
+      click: true,
+    },
+  };
+
+  it("parses recorded and uploaded metadata from the JSON field", () => {
+    expect(takeMetadataField.parse(JSON.stringify(recorded))).toMatchObject({
+      source: "recorded",
+      role: "main",
+    });
+    expect(
+      takeMetadataField.parse(
+        JSON.stringify({ source: "uploaded", beat_id: null, timing_hint: "no_beat" }),
+      ),
+    ).toMatchObject({
+      timing_hint: "no_beat",
+    });
+  });
+
+  it("refuses broken metadata", () => {
+    expect(takeMetadataField.safeParse("{not json").success).toBe(false);
+    expect(
+      takeMetadataField.safeParse(
+        JSON.stringify({ source: "uploaded", beat_id: ID, timing_hint: "no_beat" }),
+      ).success,
+    ).toBe(false);
+    expect(
+      takeMetadataField.safeParse(
+        JSON.stringify({ ...recorded, timing: { ...recorded.timing, latency_ms: 1001 } }),
+      ).success,
+    ).toBe(false);
+  });
+
+  it("bounds the nudge", () => {
+    expect(takePatch.safeParse({ nudge_ms: -2000 }).success).toBe(true);
+    expect(takePatch.safeParse({ nudge_ms: 2001 }).success).toBe(false);
+  });
+});
+
+describe("analysis", () => {
+  it("parses the job payloads and refuses an owner in them", () => {
+    expect(ingestAudioJobPayload.parse({ subject: { kind: "take", id: ID } })).toEqual({
+      subject: { kind: "take", id: ID },
+    });
+    expect(
+      analyzeTakeJobPayload.safeParse({ take_id: ID, analysis_id: OTHER_ID, user_id: ID }).success,
+    ).toBe(false);
+  });
+
+  it("bounds delivery feedback", () => {
+    const item = {
+      bar_index: 3,
+      kind: "timing",
+      severity: "focus",
+      text: "Bar 4 rushes the last two words.",
+    };
+    const feedback = {
+      summary: "Tight verse.",
+      strengths: ["Steady pocket"],
+      items: [item],
+      drills: [],
+    };
+    expect(deliveryFeedback.safeParse(feedback).success).toBe(true);
+    expect(
+      deliveryFeedback.safeParse({ ...feedback, items: Array.from({ length: 13 }, () => item) })
+        .success,
+    ).toBe(false);
+    expect(deliveryFeedback.safeParse({ ...feedback, summary: "x".repeat(401) }).success).toBe(
+      false,
+    );
+  });
+
+  it("needs all 31 third-octave bands", () => {
+    expect(
+      takeQuality.shape.spectrum_third_octave_db.safeParse(Array.from({ length: 30 }, () => -40))
+        .success,
+    ).toBe(false);
+  });
+});
+
+describe("ai", () => {
+  it("checks tool targets and options per tool", () => {
+    expect(
+      toolRunRequest.safeParse({
+        tool: "rewrite",
+        target: { section_id: "sec_aaaa1", bar_ids: ["bar_aaaa5", "bar_aaaa6"] },
+      }).success,
+    ).toBe(true);
+    expect(issuePaths(toolRunRequest, { tool: "rewrite", target: {} })).toEqual(["target.bar_ids"]);
+    expect(
+      issuePaths(toolRunRequest, { tool: "titles", target: {}, options: { directions: 8 } }),
+    ).toEqual([]);
+    expect(
+      issuePaths(toolRunRequest, {
+        tool: "rewrite",
+        target: { section_id: "sec_aaaa1", bar_ids: ["bar_aaaa5"] },
+        options: { directions: 5 },
+      }),
+    ).toEqual(["options.directions"]);
+    expect(
+      issuePaths(toolRunRequest, {
+        tool: "continue",
+        target: { section_id: "sec_aaaa1" },
+        options: { bar_count: 3 },
+      }),
+    ).toEqual(["options.bar_count"]);
+    expect(
+      issuePaths(toolRunRequest, {
+        tool: "titles",
+        target: {},
+        options: { flow: { pattern: "triplet" } },
+      }),
+    ).toEqual(["options.flow"]);
+  });
+
+  it("refuses whitespace-only chat and too many edited lines", () => {
+    expect(chatSendRequest.safeParse({ text: "   " }).success).toBe(false);
+    expect(
+      acceptRequest.safeParse({
+        direction_index: 0,
+        expected_revision: 4,
+        edited_lines: Array.from({ length: 17 }, () => "line"),
+      }).success,
+    ).toBe(false);
+  });
+
+  it("parses every SSE event shape", () => {
+    expect(chatStreamEvent.parse({ event: "delta", id: 2, data: { text: "Yeh hook" } }).event).toBe(
+      "delta",
+    );
+    expect(
+      chatStreamEvent.parse({
+        event: "notice",
+        id: 3,
+        data: { code: "budget_low", detail: "10% left" },
+      }).event,
+    ).toBe("notice");
+    expect(
+      chatStreamEvent.safeParse({
+        event: "error",
+        id: 4,
+        data: {
+          type: "urn:barz:problem:server_restarting",
+          title: "Server restarting",
+          status: 503,
+          detail: "The server restarted mid-reply. Retry.",
+          code: "server_restarting",
+          request_id: "req-12345678",
+          assistant_message: null,
+        },
+      }).success,
+    ).toBe(true);
+    expect(chatStreamEvent.safeParse({ event: "typing", id: 5, data: {} }).success).toBe(false);
+  });
+});
+
+describe("mix", () => {
+  it("checks render requests by kind", () => {
+    expect(
+      renderRequest.parse({ kind: "mix", range: { start_ms: 10_000, end_ms: 30_000 } }),
+    ).toMatchObject({
+      variant: "processed",
+      solo: [],
+    });
+    expect(issuePaths(renderRequest, { kind: "stem" })).toEqual(["track_id"]);
+    expect(
+      issuePaths(renderRequest, { kind: "master", range: { start_ms: 0, end_ms: 10_000 } }),
+    ).toEqual(["range"]);
+    expect(issuePaths(renderRequest, { kind: "mix", format: "mp3_320" })).toEqual(["format"]);
+  });
+
+  it("refuses a clip that ends before it starts", () => {
+    expect(clip.safeParse({ start_ms: 500, end_ms: 400 }).success).toBe(false);
+  });
+
+  it("refuses audio faults outside 1–10", () => {
+    expect(audioFaultRequest.safeParse({ mode: "unavailable", count: 11 }).success).toBe(false);
+  });
+
+  it("keeps songs' beat link clearable", () => {
+    expect(songPatchRequest.parse({ beat_id: null })).toEqual({ beat_id: null });
+  });
+});

@@ -670,7 +670,7 @@ string
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `keep` | boolean | yes |  |
+| `keep` | boolean | no |  |
 
 ### RenderQueued
 
