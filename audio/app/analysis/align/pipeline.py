@@ -23,6 +23,7 @@ from app.analysis.runtime import ALIGNER_NAME, AnalysisModels
 from app.analysis.version import ANALYZER_VERSION, params_hash
 from app.core.audio_files import read_mono
 from app.core.context import CallContext
+from app.core.deadline import Deadline
 from app.core.logging import log_event
 
 logger = logging.getLogger(__name__)
@@ -144,6 +145,19 @@ def _speech_windows(models: AnalysisModels, audio: np.ndarray) -> Callable[[Wind
     return include
 
 
+def _deadline_checked(
+    include: Callable[[Window], bool], deadline: Deadline
+) -> Callable[[Window], bool]:
+    """Checks the caller's deadline before every window, so a long take stops between
+    windows instead of after the whole emissions pass."""
+
+    def checked(window: Window) -> bool:
+        deadline.check("emissions")
+        return include(window)
+
+    return checked
+
+
 def _occurrences(graph: trellis.Graph, states: np.ndarray) -> list[Occurrence]:
     bar_of = np.array(graph.bar)[states]
     word_of = np.array(graph.word)[states]
@@ -187,7 +201,8 @@ def run_take_align(
         audio16 = np.asarray(soxr.resample(audio, rate, ALIGN_SAMPLE_RATE), dtype=np.float32)
     ctx.log(input_duration_ms=round(audio.size / rate * MS), bars=len(bars))
     with ctx.step("emissions"):
-        log_posteriors = models.aligner.log_posteriors(audio16, _speech_windows(models, audio16))
+        include = _deadline_checked(_speech_windows(models, audio16), ctx.deadline)
+        log_posteriors = models.aligner.log_posteriors(audio16, include)
     with ctx.step("viterbi"):
         blank = log_posteriors[:, models.aligner.blank_id]
         wild = log_posteriors.max(axis=1) - trellis.WILDCARD_COST

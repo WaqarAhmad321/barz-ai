@@ -1,9 +1,12 @@
+import time
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
+from app.analysis.align.emissions import Window, frame_count, plan_windows, stitch_windows
 from app.analysis.runtime import AnalysisModels, load_analysis_models
 from app.core.settings import Settings
 from app.main import create_app
@@ -202,6 +205,48 @@ def test_aligner_not_loaded_falls_back_in_band_with_model_error(
     assert result["performed_bars"] == []
 
 
+class _SlowWindowsModel(PlantedPhonemeModel):
+    """Runs the real window planner, spending a fixed time on each window it is allowed."""
+
+    def __init__(self, seconds_per_window: float) -> None:
+        super().__init__([])
+        self.seconds_per_window = seconds_per_window
+        self.windows_run = 0
+
+    def log_posteriors(
+        self, audio_16k: np.ndarray, include: Callable[[Window], bool] | None = None
+    ) -> np.ndarray:
+        def run_window(chunk: np.ndarray) -> np.ndarray:
+            time.sleep(self.seconds_per_window)
+            self.windows_run += 1
+            frames = frame_count(chunk.size)
+            return np.full((frames, len(self.vocabulary)), -1.0, dtype=np.float32)
+
+        return stitch_windows(
+            audio_16k, len(self.vocabulary), run_window, 0, include or (lambda _: True)
+        )
+
+
+def _deadline_in(seconds: float) -> str:
+    return str(round((time.time() + seconds) * 1000))
+
+
+def test_deadline_is_checked_between_emission_windows(
+    settings: Settings, headers: dict[str, str], storage_dir: Path, tmp_path: Path
+) -> None:
+    model = _SlowWindowsModel(seconds_per_window=0.6)
+    take = synth.white_noise(100.0, 0.05)
+    with _client(settings, AnalysisModels(aligner=model)) as client:
+        key = store_audio(storage_dir, tmp_path, take, "take", "slow")
+        body = {"analysis_id": ANALYSIS_ID, "input_key": key, "bars": _bars()}
+        response = client.post(
+            ROUTE, json=body, headers={**headers, "X-Deadline-Ms": _deadline_in(1.5)}
+        )
+    assert response.status_code == 504
+    assert response.json()["code"] == "deadline_exceeded"
+    assert 1 <= model.windows_run < len(plan_windows(100 * 16_000))
+
+
 @pytest.fixture
 def real_models(settings: Settings) -> AnalysisModels:
     return load_analysis_models(settings.model_copy(update={"model_dir": MODEL_DIR}))
@@ -231,7 +276,6 @@ class _DeafVad:
 
 
 def test_windows_with_energy_run_even_when_the_vad_hears_nothing() -> None:
-    from app.analysis.align.emissions import plan_windows
     from app.analysis.align.pipeline import _speech_windows
 
     audio = np.zeros(16_000 * 45, dtype=np.float32)
