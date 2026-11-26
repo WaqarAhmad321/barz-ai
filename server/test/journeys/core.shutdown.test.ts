@@ -118,6 +118,7 @@ async function waitFor(check: () => Promise<boolean>, timeoutMs: number): Promis
 
 interface RawRequest {
   socket: Socket;
+  received(): string;
   response: Promise<string>;
 }
 
@@ -130,14 +131,17 @@ function rawRequest(port: number, head: string): Promise<RawRequest> {
         received += chunk.toString("utf8");
       });
       const response = once(socket, "close").then(() => received);
-      resolve({ socket, response });
+      response.catch(() => undefined);
+      resolve({ socket, received: () => received, response });
     });
     socket.once("error", reject);
   });
 }
 
+// The final status, after any interim 100 Continue.
 function statusOf(response: string): number {
-  return Number(/^HTTP\/1\.1 (\d{3})/.exec(response)?.[1]);
+  const statuses = [...response.matchAll(/^HTTP\/1\.1 (\d{3})/gm)].map((match) => Number(match[1]));
+  return statuses.find((status) => status >= 200) ?? Number.NaN;
 }
 
 async function trickle(socket: Socket, body: string): Promise<void> {
@@ -183,6 +187,13 @@ describe("J-CORE-13 graceful shutdown (real process)", () => {
       await waitFor(async () => (await jobOf(stack))?.status === "running", 5_000);
       expect(await jobOf(stack)).toMatchObject({ attempts: 1 });
 
+      // server.close() drops a connection whose request has not started parsing, so both heads
+      // must be parsed before SIGTERM. The readiness head goes first; the server's 100 Continue
+      // to the slow head, written after it, shows the server has read both.
+      const readiness = await rawRequest(
+        port,
+        "GET /api/v1/health/ready HTTP/1.1\r\nHost: 127.0.0.1\r\n",
+      );
       const body = JSON.stringify({ bars: "raat ki baat, dil ki saugaat ".repeat(8) });
       const slow = await rawRequest(
         port,
@@ -192,14 +203,15 @@ describe("J-CORE-13 graceful shutdown (real process)", () => {
           `Origin: ${APP_ORIGIN}`,
           "Content-Type: application/json",
           `Content-Length: ${String(Buffer.byteLength(body))}`,
+          "Expect: 100-continue",
           "Connection: close",
           "",
           "",
         ].join("\r\n"),
       );
-      const readiness = await rawRequest(
-        port,
-        "GET /api/v1/health/ready HTTP/1.1\r\nHost: 127.0.0.1\r\n",
+      await waitFor(
+        () => Promise.resolve(slow.received().startsWith("HTTP/1.1 100 Continue")),
+        SHUTDOWN_STEP_TIMEOUT_MS,
       );
 
       const signalledAt = Date.now();
