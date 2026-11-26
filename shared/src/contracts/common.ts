@@ -187,3 +187,120 @@ export function methodNotAllowedResponse(allowedMethods: readonly string[]) {
     }),
   };
 }
+
+export const MIB = 1024 * 1024;
+
+export const FILE_KINDS = ["avatar", "beat", "take", "render", "analysis"] as const;
+export const fileKind = z.enum(FILE_KINDS).meta({ id: "FileKind" });
+export type FileKind = z.infer<typeof fileKind>;
+
+export const UPLOAD_KINDS = ["avatar", "beat", "take"] as const;
+export type UploadKind = (typeof UPLOAD_KINDS)[number];
+
+export interface UploadLimit {
+  max_bytes: number;
+  extensions: readonly string[];
+  unsupported_code: ProblemCodeWithStatus<415>;
+}
+
+// Keyed by the extension file-type detects: browser recordings sniff as webm or mp4 video.
+export const UPLOAD_LIMITS = {
+  avatar: {
+    max_bytes: 5 * MIB,
+    extensions: ["jpg", "png", "webp"],
+    unsupported_code: "unsupported_image_format",
+  },
+  beat: {
+    max_bytes: 120 * MIB,
+    extensions: ["wav", "aif", "flac", "mp3", "m4a", "aac", "ogg", "opus", "webm"],
+    unsupported_code: "unsupported_audio_format",
+  },
+  take: {
+    max_bytes: 100 * MIB,
+    extensions: ["wav", "aif", "flac", "mp3", "m4a", "mp4", "aac", "ogg", "opus", "webm"],
+    unsupported_code: "unsupported_audio_format",
+  },
+} as const satisfies Record<UploadKind, UploadLimit>;
+
+export const JOB_TYPES = [
+  "send_email",
+  "cleanup_storage",
+  "delete_account",
+  "purge_song",
+  "ingest_audio",
+  "analyze_beat",
+  "analyze_take",
+  "delivery_feedback",
+  "ai_chat_summary",
+  "render_chain",
+  "render_mix",
+  "render_master",
+  "mix_feedback",
+  "render_sweep",
+] as const;
+export const jobType = z.enum(JOB_TYPES).meta({ id: "JobType" });
+export type JobType = z.infer<typeof jobType>;
+
+export const JOB_STATUSES = ["queued", "running", "succeeded", "failed", "cancelled"] as const;
+export const jobStatus = z.enum(JOB_STATUSES).meta({ id: "JobStatus" });
+export type JobStatus = z.infer<typeof jobStatus>;
+
+export const JOB_ERROR_CODE_MAX_LENGTH = 64;
+export const JOB_ERROR_MESSAGE_MAX_LENGTH = 300;
+
+export const jobError = z
+  .object({
+    code: z.string().min(1).max(JOB_ERROR_CODE_MAX_LENGTH),
+    message: z
+      .string()
+      .max(JOB_ERROR_MESSAGE_MAX_LENGTH)
+      .meta({ description: "Safe to show the artist." }),
+  })
+  .meta({ id: "JobError" });
+export type JobError = z.infer<typeof jobError>;
+
+export const jobDto = z
+  .object({
+    id: objectId,
+    type: jobType,
+    status: jobStatus,
+    progress: z.number().int().min(0).max(100),
+    attempts: z.number().int().min(0),
+    max_attempts: z.number().int().min(1),
+    error: jobError.nullable(),
+    result: z
+      .record(z.string(), z.unknown())
+      .nullable()
+      .meta({ description: "Resource ids the job produced; never file paths." }),
+    created_at: timestamp,
+    updated_at: timestamp,
+    finished_at: timestamp.nullable(),
+  })
+  .meta({ id: "Job", description: "A background job's status. The payload is never shown." });
+export type JobDto = z.infer<typeof jobDto>;
+
+export const jobRef = jobDto
+  .pick({ id: true, status: true })
+  .meta({ id: "JobRef", description: "The job a 202 answer started; poll GET /jobs/{id}." });
+export type JobRef = z.infer<typeof jobRef>;
+
+export const jobParams = z.object({ job_id: objectId });
+export const fileParams = z.object({ file_id: objectId });
+
+export const fileQuery = z.object({
+  download: z
+    .literal("1")
+    .optional()
+    .meta({ description: "1 answers Content-Disposition: attachment with the file's name." }),
+});
+
+export const AUDIO_FAULT_MODES = ["unavailable", "rejected"] as const;
+export const AUDIO_FAULT_COUNT_MAX = 10;
+export const audioFaultRequest = z
+  .strictObject({
+    mode: z.enum(AUDIO_FAULT_MODES),
+    count: z.number().int().min(1).max(AUDIO_FAULT_COUNT_MAX),
+  })
+  .meta({ id: "AudioFaultRequest" });
+export type AudioFaultRequest = z.infer<typeof audioFaultRequest>;
+export type AudioFaultMode = AudioFaultRequest["mode"];
