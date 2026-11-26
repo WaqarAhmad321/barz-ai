@@ -1,9 +1,7 @@
 import type { LyricsAnalysis } from "./analyze.js";
 import type { EngineData } from "./data.js";
 import { lookupForm } from "./normalize.js";
-
-/** Below this confidence in a token's language, both readings of a homograph fit the bar. */
-export const WORDPLAY_CONFIDENCE = 0.9;
+import { WORDPLAY_CONFIDENCE } from "./weights.js";
 
 export interface WordplayCandidate {
   readonly section_id: string;

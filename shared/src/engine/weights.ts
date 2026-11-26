@@ -160,6 +160,18 @@ export const REPEATED_PHRASE_TOKENS = 3;
 export const MONORHYME_MIN_BARS = 8;
 export const MONORHYME_SHARE = 0.75;
 export const NOTES_PER_SECTION = 8;
+/** A note quotes at most this many words from the end of a bar. */
+export const NOTE_QUOTE_WORDS = 5;
+/** A scheme break is looked for only in sections this long, and at most this many bars may break it. */
+export const SCHEME_BREAK_MIN_BARS = 4;
+export const SCHEME_BREAKS_MAX = 2;
+/** A new section must rhyme at least this share of its lines unless the request says otherwise. */
+export const CONTRACT_DEFAULT_RHYMED_SHARE = 0.5;
+/** A contract lists this many finder words for each of up to this many partner sounds. */
+export const CONTRACT_CANDIDATES_PER_PARTNER = 15;
+export const CONTRACT_PARTNER_SOUNDS_MAX = 3;
+/** Below this confidence in a token's language, both readings of a homograph fit the bar. */
+export const WORDPLAY_CONFIDENCE = 0.9;
 
 export const LANG_SWITCH_LOG = Math.log(0.15);
 export const LANG_CLOSED_CLASS_LOG = Math.log(0.9);

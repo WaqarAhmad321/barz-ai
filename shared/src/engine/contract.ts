@@ -13,7 +13,13 @@ import { findRhymesIn, type RhymeCandidate } from "./finder.js";
 import { lookupForm } from "./normalize.js";
 import { isRhyme, type RhymeKind } from "./score.js";
 import { engineVersionFor } from "./version.js";
-import { FLOW_TOLERANCE_PER_BEAT, SYLLABLE_DRIFT_MAX } from "./weights.js";
+import {
+  CONTRACT_CANDIDATES_PER_PARTNER,
+  CONTRACT_DEFAULT_RHYMED_SHARE,
+  CONTRACT_PARTNER_SOUNDS_MAX,
+  FLOW_TOLERANCE_PER_BEAT,
+  SYLLABLE_DRIFT_MAX,
+} from "./weights.js";
 
 export type TargetScheme = "AABB" | "ABAB" | "ABBA" | "monorhyme";
 
@@ -134,10 +140,6 @@ const SCHEME_OF: Readonly<Record<TargetScheme, SchemePattern>> = {
   monorhyme: "monorhyme",
 };
 
-const DEFAULT_SECTION_SHARE = 0.5;
-const CANDIDATES_PER_PARTNER = 15;
-const PARTNER_SOUNDS_MAX = 3;
-
 function partnerOf(bar: BarResult): ContractPartner | null {
   if (bar.end === null) return null;
   return { bar_id: bar.id, number: bar.number, text: bar.end.text };
@@ -252,7 +254,7 @@ export function rhymeContractIn(
         syllable_target: null,
       })),
       pairs_within: [],
-      min_rhymed_share: target.min_rhymed_share ?? DEFAULT_SECTION_SHARE,
+      min_rhymed_share: target.min_rhymed_share ?? CONTRACT_DEFAULT_RHYMED_SHARE,
       song_words: words,
       candidates: [],
       flow: target.flow ?? null,
@@ -290,10 +292,10 @@ export function rhymeContractIn(
   }
   const sounds = [
     ...new Set(lines.flatMap((line) => line.partners.map((partner) => partner.text))),
-  ].slice(0, PARTNER_SOUNDS_MAX);
+  ].slice(0, CONTRACT_PARTNER_SOUNDS_MAX);
   const candidates = sounds.map((partner) => ({
     partner,
-    words: findRhymesIn(context, partner, { filter: "all", limit: CANDIDATES_PER_PARTNER })
+    words: findRhymesIn(context, partner, { filter: "all", limit: CONTRACT_CANDIDATES_PER_PARTNER })
       .candidates,
   }));
   return {

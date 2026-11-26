@@ -1,6 +1,6 @@
 import type { AnalyzedToken } from "./bar.js";
 import type { Junction, Pace } from "./flow.js";
-import { NOTES_PER_SECTION } from "./weights.js";
+import { NOTES_PER_SECTION, NOTE_QUOTE_WORDS } from "./weights.js";
 
 export type NoteSeverity = "warn" | "tip" | "info" | "praise";
 
@@ -34,7 +34,6 @@ const SEVERITY_ORDER: Readonly<Record<NoteSeverity, number>> = {
   info: 2,
   praise: 3,
 };
-const QUOTE_WORDS = 5;
 
 export interface NoteBar {
   readonly number: number;
@@ -94,8 +93,8 @@ export interface NoteInput {
 
 function quote(text: string): string {
   const words = text.trim().split(/\s+/u);
-  const tail = words.slice(-QUOTE_WORDS).join(" ");
-  return words.length > QUOTE_WORDS ? `“…${tail}”` : `“${tail}”`;
+  const tail = words.slice(-NOTE_QUOTE_WORDS).join(" ");
+  return words.length > NOTE_QUOTE_WORDS ? `“…${tail}”` : `“${tail}”`;
 }
 
 function listBars(bars: readonly number[]): string {

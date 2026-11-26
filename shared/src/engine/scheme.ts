@@ -1,3 +1,4 @@
+import { SCHEME_BREAKS_MAX, SCHEME_BREAK_MIN_BARS } from "./weights.js";
 export type SchemePattern = "couplets" | "alternate" | "monorhyme" | "enclosed" | "free" | "none";
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -69,9 +70,6 @@ interface Ended {
   readonly letter: string;
 }
 
-const MIN_BARS_FOR_BREAKS = 4;
-const MAX_BREAKS = 2;
-
 function pairBreaks(
   ended: readonly Ended[],
   pairs: readonly (readonly [number, number])[],
@@ -106,7 +104,7 @@ export function schemeBreaks(letters: readonly (string | null)[]): SchemeBreak[]
     letter === null ? [] : [{ number: index + 1, letter }],
   );
   if (
-    ended.length < MIN_BARS_FOR_BREAKS ||
+    ended.length < SCHEME_BREAK_MIN_BARS ||
     schemePattern(ended.map((bar) => bar.letter)) !== "free"
   )
     return [];
@@ -122,7 +120,7 @@ export function schemeBreaks(letters: readonly (string | null)[]): SchemeBreak[]
   const holder = ended.find((bar) => bar.letter === majority)?.number ?? null;
   const majorityCount = tally.get(majority) ?? 0;
   const mono: SchemeBreak[] =
-    majorityCount < ended.length - MAX_BREAKS
+    majorityCount < ended.length - SCHEME_BREAKS_MAX
       ? []
       : ended
           .filter((bar) => bar.letter !== majority)
@@ -135,7 +133,7 @@ export function schemeBreaks(letters: readonly (string | null)[]): SchemeBreak[]
   const best = options.find(
     (breaks) =>
       breaks.length >= 1 &&
-      breaks.length <= MAX_BREAKS &&
+      breaks.length <= SCHEME_BREAKS_MAX &&
       breaks.length ===
         Math.min(...options.map((option) => (option.length === 0 ? Infinity : option.length))),
   );
