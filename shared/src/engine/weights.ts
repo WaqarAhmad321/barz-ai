@@ -1,0 +1,170 @@
+import type { Consonant, Vowel } from "./phones.js";
+
+export const RULES_VERSION = "1.0.0";
+
+export const FINAL_NUCLEUS_WEIGHT = 0.65;
+export const FINAL_CODA_WEIGHT = 0.35;
+export const CHAIN_NUCLEUS_WEIGHT = 0.85;
+export const CHAIN_CODA_WEIGHT = 0.15;
+export const CHAIN_LINK_THRESHOLD = 0.75;
+export const CHAIN_MAX = 4;
+export const MULTI_FINAL_WEIGHT = 0.7;
+export const MULTI_CHAIN_WEIGHT = 0.3;
+
+export const PERFECT_THRESHOLD = 0.95;
+export const SLANT_THRESHOLD = 0.72;
+export const ASSONANCE_NUCLEUS_THRESHOLD = 0.85;
+export const WEAK_THRESHOLD = 0.55;
+export const SUFFIX_PRECEDING_DIFFERENT = 0.7;
+
+export const VOWEL_UNLISTED = 0.2;
+export const NASAL_MISMATCH = 0.9;
+export const DIPHTHONG_FROM_HIATUS: Readonly<Record<"AY" | "AW" | "OY", number>> = {
+  AY: 0.9,
+  AW: 0.85,
+  OY: 0.9,
+};
+
+const VOWEL_PAIRS: readonly (readonly [Vowel, Vowel, number])[] = [
+  ["I", "II", 0.75],
+  ["U", "UU", 0.75],
+  ["A", "AA", 0.75],
+  ["E", "AE", 0.85],
+  ["O", "AU", 0.85],
+  ["A", "U", 0.6],
+  ["AW", "AU", 0.6],
+  ["AW", "O", 0.6],
+  ["E", "II", 0.55],
+  ["AA", "AU", 0.55],
+  ["O", "UU", 0.55],
+  ["AY", "AA", 0.55],
+  ["OY", "O", 0.55],
+  ["I", "E", 0.5],
+  ["AE", "A", 0.5],
+  ["U", "O", 0.5],
+  ["AY", "AE", 0.5],
+  ["AW", "AA", 0.5],
+  ["OY", "AU", 0.5],
+  ["AE", "AA", 0.45],
+  ["AY", "II", 0.4],
+];
+
+const VOWEL_TABLE: ReadonlyMap<string, number> = new Map(
+  VOWEL_PAIRS.flatMap(([a, b, value]) => [
+    [`${a}|${b}`, value],
+    [`${b}|${a}`, value],
+  ]),
+);
+
+export function vowelSimilarity(a: Vowel, b: Vowel): number {
+  if (a === b) return 1;
+  return VOWEL_TABLE.get(`${a}|${b}`) ?? VOWEL_UNLISTED;
+}
+
+export const CODA_SAME = 1;
+export const CODA_BOTH_OPEN = 1;
+export const CODA_OPEN_VS_H = 0.85;
+export const CODA_NASAL_VS_N = 0.92;
+/** Lowered from the spec's 0.35: at 0.35 every open `-aa` word slant-rhymes with every `-aar`, `-aat`, `-aam` word and one family swallows a verse. */
+export const CODA_OPEN_VS_CLOSED = 0.15;
+export const CODA_UNMATCHED_FACTOR = 0.85;
+/** Lowered from the spec's 0.2: at 0.2 a same-vowel pair with unrelated codas (`deal`/`jeet`) lands exactly on the slant line, and J-LYR-07 requires it to fail. */
+export const CODA_UNRELATED = 0.1;
+
+const CONSONANT_PAIRS: readonly (readonly [Consonant, Consonant, number])[] = [
+  ["P", "B", 0.8],
+  ["T", "D", 0.8],
+  ["K", "G", 0.8],
+  ["F", "V", 0.8],
+  ["S", "Z", 0.8],
+  ["CH", "JH", 0.8],
+  ["SH", "ZH", 0.8],
+  ["K", "X", 0.8],
+  ["G", "GH", 0.8],
+  ["N", "NG", 0.8],
+  ["Z", "ZH", 0.8],
+  ["M", "N", 0.7],
+  ["M", "NG", 0.7],
+  ["S", "SH", 0.7],
+  ["T", "TH", 0.6],
+  ["D", "DH", 0.6],
+  ["P", "F", 0.55],
+  ["L", "R", 0.5],
+];
+
+const PLOSIVES: ReadonlySet<Consonant> = new Set(["P", "B", "T", "D", "K", "G"]);
+export const PLOSIVE_OTHER_PLACE = 0.65;
+
+const CONSONANT_TABLE: ReadonlyMap<string, number> = new Map(
+  CONSONANT_PAIRS.flatMap(([a, b, value]) => [
+    [`${a}|${b}`, value],
+    [`${b}|${a}`, value],
+  ]),
+);
+
+export function consonantSimilarity(a: Consonant, b: Consonant): number {
+  if (a === b) return CODA_SAME;
+  const listed = CONSONANT_TABLE.get(`${a}|${b}`);
+  if (listed !== undefined) return listed;
+  if (PLOSIVES.has(a) && PLOSIVES.has(b)) return PLOSIVE_OTHER_PLACE;
+  return CODA_UNRELATED;
+}
+
+export const SUFFIX_SYLLABLES: ReadonlySet<string> = new Set([
+  "nAA",
+  "nE",
+  "nII",
+  "tAA",
+  "tE",
+  "tII",
+  "gAA",
+  "gE",
+  "gII",
+  "kAA",
+  "kE",
+  "kII",
+  "yAA",
+  "yE",
+]);
+
+/** Inside a bar and between neighbours, a match on one open syllable (`bana`/`mera`) is too common in Urdu to mark; it needs a chain of this length. */
+export const INTERNAL_OPEN_MIN_CHAIN = 2;
+export const RADIF_MAX_TOKENS = 3;
+export const RADIF_MIN_BARS = 2;
+export const COLOUR_COUNT = 12;
+export const PATTERN_COUNT = 5;
+export const SLOT_COUNT = COLOUR_COUNT * PATTERN_COUNT;
+
+export const OUTLIER_MIN_SECTION_BARS = 4;
+export const OUTLIER_MIN_DIFF = 4;
+export const OUTLIER_MEDIAN_SHARE = 0.3;
+export const BEATS_PER_BAR = 4;
+export const RATE_CROWDED = 8.5;
+export const RATE_QUICK = 7;
+export const HARD_JUNCTION_CONSONANTS = 4;
+export const DENSE_WORD_SYLLABLES = 4;
+export const DENSE_WORD_COUNT = 3;
+export const REPEATED_END_WORD_BARS = 3;
+export const REPEATED_PHRASE_TOKENS = 3;
+export const MONORHYME_MIN_BARS = 8;
+export const MONORHYME_SHARE = 0.75;
+export const NOTES_PER_SECTION = 8;
+
+export const LANG_SWITCH_LOG = Math.log(0.15);
+export const LANG_CLOSED_CLASS_LOG = Math.log(0.9);
+export const LANG_ZIPF_OFFSET = 2;
+export const LANG_ZIPF_NORMALISER = 2.4;
+export const LANG_OOV_LOG = Math.log(0.04);
+export const LANG_TRIGRAM_FLOOR = -9;
+export const LANG_HOMOGRAPH_CUE_LOG = 2.5;
+export const LANG_PUNJABI_SHARE = 0.5;
+
+export const FINDER_QUERY_MAX = 40;
+export const FINDER_RESULT_LIMIT = 60;
+export const SYLLABLE_DRIFT_MAX = 2;
+
+export const BAR_TEXT_MAX = 300;
+export const SECTIONS_MAX = 40;
+export const SECTION_BARS_MAX = 64;
+export const DRAFT_BARS_MAX = 400;
+export const DRAFT_TEXT_MAX = 60_000;
