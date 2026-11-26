@@ -1,4 +1,5 @@
 import { segmentText, slotClass, type RhymeMark } from "@/lib/marks";
+import { hasUrduScript } from "@/lib/script";
 
 interface RhymeTextProps {
   text: string;
@@ -20,6 +21,7 @@ export function RhymeText({ text, marks, animate = false }: RhymeTextProps) {
         className={`rhyme ${slotClass(segment.mark.slot)}`}
         data-fresh={animate ? "" : undefined}
         data-rhyme-slot={segment.mark.slot}
+        data-script={hasUrduScript(segment.text) ? "urdu" : undefined}
       >
         {segment.text}
         <span

@@ -4,9 +4,6 @@ import { readAppUrl } from "./src/lib/app-links";
 
 readAppUrl(process.env.NEXT_PUBLIC_APP_URL);
 
-// The compiled engine (pnpm prepare:shared), relative to this app; Turbopack has no custom
-// export conditions and does not map the engine's ".js" imports back to its ".ts" sources.
-const ENGINE_BUILD = "../shared/dist/engine/index.js";
 const IMMUTABLE = "public, max-age=31536000, immutable";
 
 const securityHeaders = [
@@ -21,7 +18,6 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   turbopack: {
     root: path.resolve(import.meta.dirname, ".."),
-    resolveAlias: { "@barz/shared/engine": ENGINE_BUILD },
   },
   headers() {
     return Promise.resolve([

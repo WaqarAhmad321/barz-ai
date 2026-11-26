@@ -1,9 +1,8 @@
-import type { Engine, Family, FinderResult, LyricsAnalysis } from "@barz/shared/engine";
+import type { Engine, Family, FinderOptions, LyricsAnalysis } from "@barz/shared/engine";
 import type { AnalyzedBar, FinderGroup, FinderGroupKind, MarkedWord, RhymeMark } from "./marks";
 import { RHYME_SLOT_COUNT } from "./marks";
 
 const SECTION_ID = "verse";
-const FINDER_LIMIT = 60;
 const FINDER_WORDS_PER_GROUP = 5;
 
 function draftOf(bars: readonly string[]) {
@@ -64,14 +63,23 @@ export function analyzeBars(
   return markedBarsOf(engine.analyzeLyrics(draftOf(bars), { bpm }));
 }
 
-function groupOf(candidate: FinderResult["candidates"][number]): FinderGroupKind | null {
-  if (candidate.kind === "perfect") return candidate.syllables >= 2 ? "long" : "perfect";
-  if (candidate.kind === "slant" || candidate.kind === "assonance") return "close";
-  return null;
-}
+// The app's finder groups: perfect one-syllable rhymes, close rhymes, and long (three-syllable) words.
+const GROUP_QUERIES: Readonly<Record<FinderGroupKind, FinderOptions>> = {
+  perfect: { filter: "perfect", syllables: 1, limit: FINDER_WORDS_PER_GROUP },
+  close: { filter: "slant", limit: FINDER_WORDS_PER_GROUP },
+  long: { filter: "perfect", syllables: 3, limit: FINDER_WORDS_PER_GROUP },
+};
 
-function wholeWord(text: string, slot: number): MarkedWord {
-  return { text, marks: [{ start: 0, end: text.length, slot, internal: false }] };
+const GROUP_ORDER: readonly FinderGroupKind[] = ["perfect", "close", "long"];
+
+// A result is marked with the family the engine forms when it sits under the query as the next bar.
+function markedPair(engine: Engine, query: string, word: string): [MarkedWord, MarkedWord] {
+  const [first, second] = analyzeBars(engine, [query, word], null);
+  const toWord = (text: string, bar: AnalyzedBar | undefined): MarkedWord => ({
+    text,
+    marks: bar ? bar.marks : [],
+  });
+  return [toWord(query, first), toWord(word, second)];
 }
 
 export interface FinderDemo {
@@ -79,23 +87,19 @@ export interface FinderDemo {
   groups: FinderGroup[];
 }
 
-// The finder's colour is the family the engine forms for the query and its best result.
 export function finderDemo(engine: Engine, query: string): FinderDemo | null {
-  const result = engine.findRhymes(query, { limit: FINDER_LIMIT });
-  const best = result.candidates[0];
-  if (result.reason !== null || !best) return null;
-  const family = engine.analyzeLyrics(draftOf([query, best.text])).families[0];
-  if (!family) return null;
-  const slot = rhymeSlotForColour(family.colour);
-
-  const kinds: FinderGroupKind[] = ["perfect", "close", "long"];
-  const groups = kinds.map((kind) => ({
-    kind,
-    words: result.candidates
-      .filter((candidate) => groupOf(candidate) === kind)
-      .slice(0, FINDER_WORDS_PER_GROUP)
-      .map((candidate) => wholeWord(candidate.text, slot)),
-  }));
-  if (groups.some((group) => group.words.length === 0)) return null;
-  return { query: wholeWord(query, slot), groups };
+  let queryWord: MarkedWord = { text: query, marks: [] };
+  const groups: FinderGroup[] = [];
+  for (const kind of GROUP_ORDER) {
+    const result = engine.findRhymes(query, GROUP_QUERIES[kind]);
+    if (result.reason !== null) return null;
+    const words: MarkedWord[] = [];
+    for (const candidate of result.candidates) {
+      const [marked, word] = markedPair(engine, query, candidate.text);
+      if (queryWord.marks.length === 0) queryWord = marked;
+      words.push(word);
+    }
+    if (words.length > 0) groups.push({ kind, words });
+  }
+  return groups.length > 0 ? { query: queryWord, groups } : null;
 }

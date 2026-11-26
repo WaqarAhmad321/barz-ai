@@ -172,21 +172,36 @@
  * The tint mixes with transparent so it reads the same on page and surface.
  */
 @layer components {
+  /* Archivo: baseline at 0.878em, cap height 0.686em. The tint runs from the cap line to the
+     underline, and the underline sits just under the baseline at every size. */
   .rhyme {
+    --rhyme-tint: var(--rhyme-tint-percent);
     position: relative;
     border-radius: var(--radius-xs);
-    background: color-mix(in srgb, var(--rhyme) var(--rhyme-tint-percent), transparent);
-    box-decoration-break: clone;
-    -webkit-box-decoration-break: clone;
+    background: linear-gradient(
+        color-mix(in srgb, var(--rhyme) var(--rhyme-tint), transparent),
+        color-mix(in srgb, var(--rhyme) var(--rhyme-tint), transparent)
+      )
+      0 0.15em / 100% 0.85em no-repeat;
   }
 
   .rhyme-line {
     position: absolute;
     inset-inline: 0;
-    bottom: -0.06em;
+    top: 1em;
     height: 3px;
     border-radius: 1px;
     background: var(--rhyme);
+  }
+
+  .rhyme[data-script="urdu"] {
+    background-position: 0 0;
+    background-size: 100% 100%;
+  }
+
+  .rhyme[data-script="urdu"] > .rhyme-line {
+    top: auto;
+    bottom: 0;
   }
 
   .rhyme-line-internal {
@@ -250,9 +265,15 @@
   }
 }
 
+@property --rhyme-tint {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+
 @keyframes rhyme-tint-in {
   from {
-    background-color: transparent;
+    --rhyme-tint: 0%;
   }
 }
 
