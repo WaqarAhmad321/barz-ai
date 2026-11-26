@@ -24,7 +24,7 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 - A 401 outside `/auth/*` and the session probe clears the query cache and redirects to sign-in once, with `next`.
 - The session probe turns 401 into `null`; any other error is a retryable error, never a sign-out.
 - `next` is used only when `safeNextPath` accepts it (one leading `/`, same origin).
-- Guard loaders `await queryClient.query(sessionQuery)` and `return redirect(...)` (TanStack 5.108 deprecates `ensureQueryData`/`prefetchQuery`; lint forbids throwing a Response); the decision is the pure `decideAccess` in `shared/session/access.ts`.
+- Guard loaders `await queryClient.query(sessionQuery)` and return `redirectFrom(request, to)` (TanStack 5.108 deprecates `ensureQueryData`/`prefetchQuery`; lint forbids throwing a Response); the decision is the pure `decideAccess` in `shared/session/access.ts`. Every loader redirect goes through `redirectFrom`: `replace` when the browser already shows the requested URL, a push on in-app navigation.
 - Key roots live in `shared/api/query-keys.ts`; features build factories on their root; cross-feature invalidation uses roots only. Keys include every query input.
 - Retries: queries twice for network, timeout and 5xx only; mutations never.
 - Toasts: mutations unless `meta.errorsShownInline`; queries only when they already had data.
@@ -32,7 +32,7 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 - The theme is applied by `public/theme-init.js` in `<head>` before first paint (`data-theme`, the `dark` class, `color-scheme`); no inline scripts. `startThemeSync` keeps it and `meta[name=theme-color]` in step after load. `data-theme` on any element makes a themed island.
 - shadcn `--primary` = our `accent`; shadcn `--accent` is only a hover surface (`raised`).
 - Studio panel intents: `openPanel("cowriter", { tool_request?: { tool, target } })` and `openPanel("flow", { tab?: "flow" | "rhymes", query? })`.
-- Routes include `/songs/:songId/record/{new,takes/:takeId,takes/:takeId/analysis,ab,compare}`, public `/credits` and `/settings/{account,sessions,appearance}`; the `/sign-up` route loader keeps the valid landing intent (`service`, `bars`, `bpm`) in `sessionStorage` `barz:landing-intent`, strips it with `history.replaceState`, and the first song is created after onboarding; another user signing in clears it.
+- Routes include `/songs/:songId/record/{new,takes/:takeId,takes/:takeId/analysis,ab,compare}`, public `/credits` and `/settings/{account,sessions,appearance}`; the `/sign-up` route loader keeps the valid landing intent (`service`, `bars`, `bpm`) in `sessionStorage` `barz:landing-intent`, strips it by replacing the history entry, and the first song is created after onboarding; another user signing in clears it.
 - No MediaRecorder: in-app capture is an AudioWorklet writing WAV.
 - Sign-out and user switch remove `barz:draft:*` copies of the other or signed-out user and call `queryClient.clear()`.
 - Shortcuts register through `useShortcut` (`shared/shortcuts/shortcuts-context.ts`); keys without Ctrl/Cmd/Alt ignore text fields, `contenteditable`, dialogs and `isComposing`, and obey the per-device toggle; Space and Enter leave focused buttons alone.
@@ -46,7 +46,7 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 | Decision | Why |
 |---|---|
 | React Router v7 data mode, `createBrowserRouter`, `lazy` per route | Code splitting and guard loaders without framework mode |
-| Guards in loaders with `ensureQueryData`, not route middleware | Stable API, no future flag; same cached session as the UI |
+| Guards in loaders with `queryClient.query(sessionQuery)`, not route middleware | Stable API, no future flag; same cached session as the UI |
 | Studio context and lazy slots wired in `app/router.tsx` | Studio features cooperate without importing each other |
 | Dark default, light and system, stored per device | Works before sign-in; no server field |
 | sonner toasts, react-error-boundary for panels | shadcn's toast; panel crashes stay local |

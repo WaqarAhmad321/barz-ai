@@ -1,4 +1,4 @@
-import { redirect, type LoaderFunctionArgs } from "react-router";
+import { redirect, replace, type LoaderFunctionArgs } from "react-router";
 import { decideAccess, type RouteAccess } from "@/shared/session/access";
 import {
   parseLandingIntent,
@@ -7,6 +7,16 @@ import {
 } from "@/shared/session/landing-intent";
 import { sessionQuery } from "@/shared/session/session-query";
 import { queryClient } from "./query-client";
+
+// A full load or Back/Forward has already put the requested URL in history, so the redirect
+// replaces that entry; an in-app navigation hasn't touched history yet, so a push keeps the
+// page the artist came from.
+export function redirectFrom(request: Request, to: string): Response {
+  const requested = new URL(request.url);
+  const shown =
+    requested.pathname === window.location.pathname && requested.search === window.location.search;
+  return shown ? replace(to) : redirect(to);
+}
 
 export function guardLoader(access: RouteAccess) {
   return async ({ request }: LoaderFunctionArgs) => {
@@ -21,7 +31,7 @@ export function guardLoader(access: RouteAccess) {
           };
     const decision = decideAccess(access, account, url, url.origin);
     if (decision.kind === "redirect") {
-      return redirect(decision.to);
+      return redirectFrom(request, decision.to);
     }
     return null;
   };
@@ -42,7 +52,7 @@ export function landingIntentLoader({ request }: LoaderFunctionArgs) {
   }
   const cleaned = withoutLandingParams(url);
   if (cleaned !== null) {
-    return redirect(cleaned);
+    return redirectFrom(request, cleaned);
   }
   return null;
 }

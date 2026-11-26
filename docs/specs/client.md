@@ -58,7 +58,7 @@ Out of scope: each feature's own screens (their specs), the visual design system
 - Verified with onboarding not completed on an app route → `/onboarding`; completed on `/onboarding` → `/`.
 - Signed in on a guest-only route → `next` if valid, else `/`.
 - `next` is used only if it is a path on this origin: it starts with one `/`, not `//` or `/\`, and parses to the same origin, both as given and after parsing (dot segments collapse, so `/..//evil.example` becomes `//evil.example`; an encoded `/%2f` or `/%5c` start counts too); anything else becomes `/`.
-- Guard loaders `await queryClient.ensureQueryData(sessionQuery)` and `throw redirect(...)`; page loaders only `prefetchQuery` their main data (never throws), so code and data load together and pages draw their own states.
+- Guard loaders `await queryClient.query(sessionQuery)` (TanStack 5.108 deprecates `ensureQueryData` and `prefetchQuery`) and return their redirect through `redirectFrom` in `app/guards.ts`: `replace` when the browser already shows the requested URL (a full load, Back or Forward), a push on an in-app navigation (history is not touched until it settles). So Back from sign-in reaches the page before, never the guarded URL that bounces again, and an in-app link that redirects keeps the page the artist came from. Page loaders only prefetch their main data with `query(...).catch(() => null)` (never throws), so code and data load together and pages draw their own states.
 - `/verify-email#token=` and `/reset-password#token=` read the token from the URL fragment (fragments never reach the server or its logs), then replace the URL without it, so it never stays in history.
 
 **FR-UI-04 Session lifecycle.** Ending a session, by sign-out, expiry or revocation, always lands on sign-in with the artist's work safe and nothing of theirs left in memory.
@@ -153,7 +153,7 @@ Out of scope: each feature's own screens (their specs), the visual design system
 - It is public (reachable signed out), linked from the avatar menu, Settings and the sign-in page footer.
 
 **FR-UI-21 Landing hand-off.** A visitor who types bars on the landing site and signs up finds them waiting in their first song. (landing FR-LAND-04, PRD §6 steps 1–3)
-- Given `/sign-up?service=write&bars=<text>&bpm=92`, when the route loader runs, then it validates the three values (`service` one of `write`, `record`, `mix`; `bars` at most 4 lines and 400 characters, line breaks as `\n`; `bpm` an integer 60–200), keeps the valid ones in `sessionStorage` under `barz:landing-intent`, and removes all three from the address with `history.replaceState` before the page renders, so they never stay in history or reach another request; invalid values are dropped silently.
+- Given `/sign-up?service=write&bars=<text>&bpm=92`, when the route loader runs, then it validates the three values (`service` one of `write`, `record`, `mix`; `bars` at most 4 lines and 400 characters, line breaks as `\n`; `bpm` an integer 60–200), keeps the valid ones in `sessionStorage` under `barz:landing-intent`, and removes all three from the address by replacing the history entry (`redirectFrom`, FR-UI-03) before the page renders, so they never stay in history or reach another request; invalid values are dropped silently.
 - Given the intent survives sign-up, verification (in this tab) and onboarding, when `onboarding_completed` becomes true, then the client creates the first song (`POST /songs` with `brief.bpm_min` and `brief.bpm_max` set to `bpm` when given), saves the bars as one verse (`PUT /songs/{id}/draft` with `base_revision: 0`), removes the intent and opens the studio on the tab `service` names (Write, Record or Mix); without an intent, onboarding ends on the studio home.
 - Given the create fails, then the intent stays, the home shows "Your bars from the landing page are saved here" with Retry, and nothing is lost.
 - Given another user signs in on the device, then the intent is removed.
@@ -217,7 +217,7 @@ No jobs. External code is limited to the stack in `CLAUDE.md` plus sonner, react
 ## 9. Verification
 
 Browser journeys (`e2e/tests/e2e-ui-NN-<slug>.spec.ts`, Playwright against the running stack with the AI stub), indexed in `docs/verification/journeys.md`:
-- **E2E-UI-01 Guard, signed out.** Open `/songs/<id>/history?x=1` → sign-in with `next`; sign in → lands on that exact URL.
+- **E2E-UI-01 Guard, signed out.** From `/credits`, open `/songs/<id>/history?x=1` → sign-in with `next`; Back → `/credits`, Forward → sign-in; sign in → lands on that exact URL.
 - **E2E-UI-02 Guard, signed in.** Open `/sign-in` and `/sign-up` → `/`; open `/sign-in?next=/beats` → `/beats`.
 - **E2E-UI-03 Account states.** Unverified user → `/verify-email` from any app route; verified with onboarding not completed → `/onboarding`; after Finish, `/onboarding` → `/`; sign-up lands on `/verify-email` (auth signs the new account in).
 - **E2E-UI-04 Session ends.** Sign out everywhere from a second context; the first context's next action → toast and sign-in with `next`; sign in → back on the page; unsaved lyrics typed before are recovered.
@@ -231,7 +231,7 @@ Browser journeys (`e2e/tests/e2e-ui-NN-<slug>.spec.ts`, Playwright against the r
 - **E2E-UI-12 Phone.** At 375 × 812: bottom bar, studio bottom tabs, no horizontal scroll on any page.
 - **E2E-UI-13 Shortcuts toggle.** Turn off single-key shortcuts → `n` on home types into nothing and opens nothing; Ctrl/Cmd shortcuts still work.
 - **E2E-UI-14 Credits.** Signed out, open `/credits` → every source in FR-UI-20 with its licence and link; the CMUdict notice text is present; the page passes axe.
-- **E2E-UI-15 Landing intent.** Open `/sign-up?service=record&bars=a%5Cnb&bpm=300` → the address bar shows `/sign-up` only; `sessionStorage` holds `service` and `bars` but not the out-of-range `bpm`; a second user signing in on the device clears it. The full hand-off from the landing site is E2E-18.
+- **E2E-UI-15 Landing intent.** From a landing page, follow `/sign-up?service=record&bars=a%5Cnb&bpm=300` → the address bar shows `/sign-up` only, the hand-off adds one history entry (`/sign-up`) and Back returns to the landing page; `sessionStorage` holds `service` and `bars` but not the out-of-range `bpm`; a second user signing in on the device clears it. The full hand-off from the landing site is E2E-18.
 
 Unit tests (Vitest, jsdom): landing-intent parsing and bounds; `toApiError` for problem, network, timeout, cancelled and contract cases; 401 single-flight; `safeNextPath`; guard decision function for every account state; retry predicate; key factories include every input; `apply-field-errors`; theme-init logic; error boundary fallback with a throwing child; chunk-reload marker; shortcut matcher with `isComposing`.
 
@@ -239,4 +239,4 @@ Build checks: `pnpm check` runs the type check, lint (with the import boundaries
 
 ## 10. Open questions
 
-None. Decisions taken here, with reasons: React Router data mode with loaders (`ensureQueryData`) rather than middleware (stable, no future flag, and the guard reads the same cached session every page uses); theme stored per device (no server field, works before sign-in); single-key shortcuts can be turned off (WCAG 2.1.4); no remote client error logging (no third-party trackers, and the server already logs every failed API call).
+None. Decisions taken here, with reasons: React Router data mode with loaders (`queryClient.query(sessionQuery)`) rather than middleware (stable, no future flag, and the guard reads the same cached session every page uses); theme stored per device (no server field, works before sign-in); single-key shortcuts can be turned off (WCAG 2.1.4); no remote client error logging (no third-party trackers, and the server already logs every failed API call).

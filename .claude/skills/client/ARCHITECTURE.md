@@ -60,7 +60,7 @@ No server data. Device storage holds the theme, the shortcuts toggle, `barz:lyri
 - Toasts are for background problems and actions; first-load errors are drawn where the data would be.
 - The theme is set by a tiny script file before the first paint, which avoids a flash and keeps the CSP free of inline scripts.
 - shadcn's `--primary` maps to our `accent`; shadcn's own `--accent` is only a hover surface (`raised`).
-- `/sign-up` reads the landing hand-off (`service`, `bars`, `bpm`), keeps the valid values in `sessionStorage` (`barz:landing-intent`) and removes them from the address with `history.replaceState`; after onboarding the client creates the first song from them and opens the studio tab named by `service`.
+- `/sign-up` reads the landing hand-off (`service`, `bars`, `bpm`), keeps the valid values in `sessionStorage` (`barz:landing-intent`) and removes them from the address by replacing the history entry; after onboarding the client creates the first song from them and opens the studio tab named by `service`.
 - A crash in a studio tab or panel is contained there; the editor and its autosave keep running.
 - After a deploy, a stale chunk triggers one reload instead of a blank screen.
 

@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
-import { createBrowserRouter, redirect, type RouteObject } from "react-router";
-import { guardLoader, landingIntentLoader, prefetchSessionLoader } from "./guards";
+import { createBrowserRouter, type RouteObject } from "react-router";
+import { guardLoader, landingIntentLoader, prefetchSessionLoader, redirectFrom } from "./guards";
 import { AppLoading } from "./routes/app-loading";
 import { BareLayout } from "./routes/bare-layout";
 import { PageError } from "./routes/page-error";
@@ -20,7 +20,7 @@ const tabErrorElement = <PageError area="tab" />;
 const studioRoutes: RouteObject[] = [
   {
     index: true,
-    loader: ({ params }) => redirect(`/songs/${params.songId ?? ""}/write`),
+    loader: ({ params, request }) => redirectFrom(request, `/songs/${params.songId ?? ""}/write`),
   },
   {
     path: "write",
@@ -159,7 +159,7 @@ const appRoutes: RouteObject[] = [
       (m) => m.SettingsLayout,
     ),
     children: [
-      { index: true, loader: () => redirect("/settings/account") },
+      { index: true, loader: ({ request }) => redirectFrom(request, "/settings/account") },
       {
         path: "account",
         ...page(

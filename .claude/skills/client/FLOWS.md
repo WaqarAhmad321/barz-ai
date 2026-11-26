@@ -5,7 +5,7 @@ Each flow lists what the client does and calls, in order, and the test that prov
 ## Deep link while signed out
 
 1. Open `/songs/42/history?x=1` → guard loader: `GET /me` → 401 → `null`.
-2. `redirect('/sign-in?next=%2Fsongs%2F42%2Fhistory%3Fx%3D1')`.
+2. `redirectFrom` → `replace('/sign-in?next=%2Fsongs%2F42%2Fhistory%3Fx%3D1')` (a full load replaces the guarded entry, so Back reaches the page before).
 3. Sign in (`POST /auth/sessions`, auth) → `setQueryData(session)` → navigate to `next`.
 
 Test: E2E-UI-01.
@@ -86,7 +86,7 @@ Tests: E2E-UI-11, E2E-UI-12, E2E-UI-13.
 
 ## Landing hand-off
 
-1. The landing site links to `/sign-up?service=write|record|mix&bars=…&bpm=…`; the page keeps the valid values (at most 4 lines and 400 characters of `bars`, `bpm` 60–200) in `sessionStorage` (`barz:landing-intent`) and strips them with `history.replaceState`.
+1. The landing site links to `/sign-up?service=write|record|mix&bars=…&bpm=…`; the page keeps the valid values (at most 4 lines and 400 characters of `bars`, `bpm` 60–200) in `sessionStorage` (`barz:landing-intent`) and strips them by replacing the history entry (`redirectFrom`), so no entry holds the bars and Back returns to the landing site.
 2. Sign up, verify, onboard (profile Finish goes home, or here).
 3. The client creates the first song (`POST /songs` with `bpm_min = bpm_max = bpm`, one verse holding the bars) and opens the studio tab named by `service`.
 
