@@ -183,6 +183,17 @@ def test_word_timing_uses_the_vowel_onset(
     assert word["timing_point_ms"] == pytest.approx(2 * SIXTEENTH_MS - 1500, abs=0.2)
 
 
+def test_fast_flow_gives_each_word_its_own_vowel_onset(
+    client: TestClient, headers: dict[str, str], storage_dir: Path
+) -> None:
+    thirty_second_ms = SIXTEENTH_MS / 2
+    bar = [4 * BEAT_MS + i * thirty_second_ms for i in range(WORDS_PER_BAR)]
+    words = _deliver(client, headers, _request(storage_dir, [bar]))["words"]
+    points = [w["timing_point_ms"] for w in words]
+    assert points == pytest.approx(bar, abs=0.2)
+    assert {w["timing_source"] for w in words} == {"vowel_onset"}
+
+
 def test_low_confidence_words_are_excluded_and_flagged(
     client: TestClient, headers: dict[str, str], storage_dir: Path
 ) -> None:

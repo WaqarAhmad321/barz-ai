@@ -58,10 +58,22 @@ class Point:
     step: float | None = None
 
 
-def _vowel_onset(onsets: np.ndarray, start_ms: float) -> float | None:
+def _vowel_onset(onsets: np.ndarray, start_ms: float, after_ms: float) -> float | None:
     lo, hi = start_ms + VOWEL_SEARCH_MS[0], start_ms + VOWEL_SEARCH_MS[1]
-    inside = onsets[(onsets >= lo) & (onsets <= hi)]
+    inside = onsets[(onsets >= lo) & (onsets <= hi) & (onsets > after_ms)]
     return float(inside.min()) if inside.size else None
+
+
+def _assign_vowel_onsets(starts_ms: list[float], onsets: np.ndarray) -> list[float | None]:
+    """Each word's first vowel onset near its aligned start, taken in time order and strictly
+    after the previous word's, so two words of a fast flow never share one onset."""
+    assigned: list[float | None] = [None] * len(starts_ms)
+    previous = -np.inf
+    for index in sorted(range(len(starts_ms)), key=lambda i: starts_ms[i]):
+        vowel = _vowel_onset(onsets, starts_ms[index], previous)
+        if vowel is not None:
+            assigned[index], previous = vowel, vowel
+    return assigned
 
 
 def _span_ratio(curve: np.ndarray, hop_ms: float, start_ms: float, end_ms: float) -> float | None:
@@ -72,24 +84,27 @@ def _span_ratio(curve: np.ndarray, hop_ms: float, start_ms: float, end_ms: float
 
 def _aligned_points(request: TakeDeliveryRequest, onsets: np.ndarray) -> list[Point]:
     assert request.alignment is not None  # noqa: S101
+    placed = [
+        (bar, word, word.start_ms)
+        for bar in request.alignment.performed_bars
+        for word in bar.words
+        if word.status in ("aligned", "low_confidence") and word.start_ms is not None
+    ]
+    vowels = _assign_vowel_onsets([start for _, _, start in placed], onsets)
     points = []
-    for bar in request.alignment.performed_bars:
-        for word in bar.words:
-            if word.status not in ("aligned", "low_confidence") or word.start_ms is None:
-                continue
-            vowel = _vowel_onset(onsets, word.start_ms)
-            points.append(
-                Point(
-                    bar_ref=bar.bar_ref,
-                    occurrence=bar.occurrence,
-                    index=word.index,
-                    time_ms=vowel if vowel is not None else word.start_ms,
-                    source="vowel_onset" if vowel is not None else "aligned",
-                    confidence=word.confidence,
-                    start_ms=word.start_ms,
-                    end_ms=word.end_ms or word.start_ms,
-                )
+    for (bar, word, start_ms), vowel in zip(placed, vowels, strict=True):
+        points.append(
+            Point(
+                bar_ref=bar.bar_ref,
+                occurrence=bar.occurrence,
+                index=word.index,
+                time_ms=vowel if vowel is not None else start_ms,
+                source="vowel_onset" if vowel is not None else "aligned",
+                confidence=word.confidence,
+                start_ms=start_ms,
+                end_ms=word.end_ms or start_ms,
             )
+        )
     return points
 
 
