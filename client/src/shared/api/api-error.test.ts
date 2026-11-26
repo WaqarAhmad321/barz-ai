@@ -12,11 +12,12 @@ describe("toApiError", () => {
   it("reads a problem+json body into a typed error", () => {
     const error = toApiError(
       axiosErrorWith(400, {
-        type: "about:blank",
+        type: "urn:barz:problem:validation_failed",
         title: "Bad Request",
         status: 400,
         detail: "The request has invalid fields. Fix them and try again.",
         code: "validation_failed",
+        request_id: "3f9a2c1e-0b7d-4e8a-9c6f-1a2b3c4d5e6f",
         errors: { email: ["Invalid email address"] },
       }),
     );
