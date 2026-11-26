@@ -89,7 +89,7 @@ Out of scope: each feature's own screens (their specs), the visual design system
 - Polling pauses while the tab is hidden and resumes on return.
 
 **FR-UI-08 Toasts and global errors.** Problems surface once, in plain words, where the artist can act on them.
-- One `<Toaster />` (sonner, through shadcn) at the root: bottom right on wide screens, top centre on phones, at most three visible; success 4 s, errors 8 s with an action where one exists (Retry, Undo).
+- One `<Toaster />` (sonner, through shadcn) at the root, loaded with `React.lazy` after first paint (`notifySuccess`/`notifyError` import sonner on demand; sonner replays toasts sent before the Toaster mounts): bottom right on wide screens, top centre on phones, at most three visible; success 4 s, errors 8 s with an action where one exists (Retry, Undo).
 - `MutationCache.onError` toasts `error.detail` (or the kind's message) unless the mutation sets `meta: { errorsShownInline: true }` (forms with field errors, autosave).
 - `QueryCache.onError` toasts only when the query already had data ("Couldn't refresh your songs"); a first-load error is drawn inline by the view with Retry.
 - Kind messages: network "Can't reach BARZ AI. Check your connection."; timeout "That took too long. Try again."; 429 "Slow down a little, try again in N seconds."; 5xx and contract "Something went wrong on our side. Try again."
@@ -126,7 +126,7 @@ Out of scope: each feature's own screens (their specs), the visual design system
 **FR-UI-14 Code splitting and performance.** The app opens fast on a mid-range phone and typing never lags.
 - Every route is `lazy`; studio tabs and slots load on demand; heavy libraries (jsdiff) live only in the chunks that use them. Waveforms draw the server's peaks files on canvas (`shared/audio/peaks-waveform.tsx`) on the shared transport's clock.
 - Focusing or hovering a song card prefetches the studio chunk and the song's detail and draft queries.
-- Budgets, gzip: the sign-in route's initial JavaScript ≤ 150 KB; any route chunk ≤ 250 KB; checked after `vite build` by `client/scripts/check-bundle-budgets.ts`, which follows each route's static imports in the Vite manifest.
+- Budgets, gzip: the sign-in route's initial JavaScript ≤ 200 KB (the library floor, react-dom, TanStack Query with axios, zod and react-router, is about 170 KB; sonner loads after first paint, so toasts stay out of it); any route chunk ≤ 250 KB; checked after `vite build` by `client/scripts/check-bundle-budgets.ts`, which follows each route's static imports in the Vite manifest.
 - Targets: home LCP ≤ 2.5 s on a mid phone over 4G; typing in a 400-bar song keeps INP ≤ 200 ms (analysis reads `deferred_draft`).
 
 **FR-UI-15 Accessibility baseline.** WCAG 2.2 AA across the app.
