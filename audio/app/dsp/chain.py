@@ -139,15 +139,15 @@ def breath_gain(stage: BreathStage, window_start: int, length: int) -> Audio:
     for region in stage.regions:
         start = ms_to_samples(region.start_ms) - window_start
         end = ms_to_samples(region.end_ms) - window_start
-        if end <= 0 or start >= length or end <= start:
-            continue
-        ramp = max(1, min(fade, (end - start) // 2))
-        position = np.arange(end - start)
-        distance = np.minimum(position, end - start - 1 - position)
-        shape = np.where(distance < ramp, 0.5 - 0.5 * np.cos(np.pi * distance / ramp), 1.0)
-        curve = 1.0 - (1.0 - floor) * shape
         lo, hi = max(start, 0), min(end, length)
-        gain[lo:hi] = np.minimum(gain[lo:hi], curve[lo - start : hi - start])
+        if hi <= lo:
+            continue
+        span = end - start
+        ramp = max(1, min(fade, span // 2))
+        position = np.arange(lo - start, hi - start)
+        distance = np.minimum(position, span - 1 - position)
+        shape = np.where(distance < ramp, 0.5 - 0.5 * np.cos(np.pi * distance / ramp), 1.0)
+        gain[lo:hi] = np.minimum(gain[lo:hi], 1.0 - (1.0 - floor) * shape)
     return gain
 
 

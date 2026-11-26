@@ -172,6 +172,25 @@ def test_bad_body_and_bad_plan_are_rejected(
     assert client.post("/v1/dsp/chain", json=short, headers=headers).status_code == 400
 
 
+@pytest.mark.parametrize("bad", [float("inf"), float("nan"), 1e12, 600_001])
+def test_unbounded_times_are_400(
+    client: TestClient, headers: dict[str, str], take_key: str, beat_key: str, bad: float
+) -> None:
+    body = _chain_body(take_key)
+    body["plan"]["breath"] = {
+        "enabled": True,
+        "depth_db": 6.0,
+        "regions": [{"start_ms": 0, "end_ms": bad}],
+    }
+    mix = _mix_body(take_key, beat_key, "dsp-bad-clip")
+    mix["plan"]["tracks"][0]["clip"] = {"start_ms": 0, "end_ms": bad}
+    json_headers = headers | {"Content-Type": "application/json"}
+    for path, payload in (("/v1/dsp/chain", body), ("/v1/dsp/mix", mix)):
+        response = client.post(path, content=json.dumps(payload), headers=json_headers)
+        assert response.status_code == 400
+        assert response.json()["code"] == "invalid_request"
+
+
 def test_range_outside_the_take_is_invalid_range(
     client: TestClient, headers: dict[str, str], take_key: str
 ) -> None:

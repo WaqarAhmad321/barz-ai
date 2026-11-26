@@ -3,10 +3,10 @@ import pytest
 from pedalboard import Compressor, HighpassFilter, PeakFilter
 
 from app.dsp.auto import PlosiveMeasure, TakeAnalysis, auto_engineer
-from app.dsp.chain import hum_notches, input_gain_db, render_chain, safety_limit
+from app.dsp.chain import breath_gain, hum_notches, input_gain_db, render_chain, safety_limit
 from app.dsp.filters import db_to_gain, highpass, run_plugins
 from app.dsp.meters import integrated_lufs, noise_floor_dbfs, sample_peak_dbfs
-from app.dsp.models import STAGE_ORDER, ChainPlan, TimeRange
+from app.dsp.models import STAGE_ORDER, BreathStage, ChainPlan, TimeRange
 from app.dsp.presets import PRESETS
 from app.dsp.range import full_window
 from app.dsp.resolve import apply_settings, compressor_makeup_db, resolve_track
@@ -216,3 +216,14 @@ def test_auto_noise_control_lowers_the_matched_noise_floor_by_10_db() -> None:
             return noise_floor_dbfs(x * db_to_gain(-20.0 - integrated_lufs(x, SR)), SR)
 
         assert floor(vocal) - floor(stem.audio) >= 10.0
+
+
+def test_breath_gain_only_builds_the_window() -> None:
+    stage = BreathStage(
+        enabled=True, depth_db=6.0, regions=[TimeRange(start_ms=1000, end_ms=600_000)]
+    )
+    full = breath_gain(stage, 0, 6 * SR)
+    window = breath_gain(stage, 3 * SR, SR)
+    assert window.shape == (SR,)
+    np.testing.assert_array_equal(window, full[3 * SR : 4 * SR])
+    assert np.allclose(window, db_to_gain(-6.0))

@@ -5,6 +5,7 @@ from typing import Annotated, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 STORAGE_KEY_MAX_LENGTH = 512
+MAX_TIME_MS = 600_000
 MIN_RANGE_MS = 5_000
 MAX_RANGE_MS = 60_000
 MIN_CLIP_MS = 100
@@ -21,7 +22,7 @@ Role = Literal["main", "double", "adlib"]
 
 
 class DspModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
 
 
 class Measurements(DspModel):
@@ -41,8 +42,8 @@ class VocalMeasurements(Measurements):
 
 
 class TimeRange(DspModel):
-    start_ms: float = Field(ge=0)
-    end_ms: float = Field(gt=0)
+    start_ms: float = Field(ge=0, le=MAX_TIME_MS)
+    end_ms: float = Field(gt=0, le=MAX_TIME_MS)
 
     @model_validator(mode="after")
     def _ordered(self) -> Self:
@@ -52,8 +53,8 @@ class TimeRange(DspModel):
 
 
 class RenderRange(DspModel):
-    start_ms: int = Field(ge=0)
-    end_ms: int = Field(gt=0)
+    start_ms: int = Field(ge=0, le=MAX_TIME_MS)
+    end_ms: int = Field(gt=0, le=MAX_TIME_MS)
 
     @model_validator(mode="after")
     def _length(self) -> Self:
@@ -254,8 +255,8 @@ class ChainResponse(DspModel):
 
 
 class Clip(DspModel):
-    start_ms: float = Field(ge=0)
-    end_ms: float = Field(gt=0)
+    start_ms: float = Field(ge=0, le=MAX_TIME_MS)
+    end_ms: float = Field(gt=0, le=MAX_TIME_MS)
 
     @model_validator(mode="after")
     def _length(self) -> Self:
@@ -273,7 +274,7 @@ class MixTrack(DspModel):
     id: TrackId
     role: Role
     stem_key: StorageKey
-    offset_ms: float = Field(ge=-600_000, le=600_000)
+    offset_ms: float = Field(ge=-MAX_TIME_MS, le=MAX_TIME_MS)
     nudge_ms: float = Field(ge=-1000, le=1000)
     clip: Clip | None
     gain_trim_db: float = Field(ge=-60, le=12)
