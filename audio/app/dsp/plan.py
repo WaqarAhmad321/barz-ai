@@ -8,7 +8,7 @@ both, and a render refuses a plan whose hash doesn't match (422 `plan_hash_misma
 
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, JsonValue, model_validator
+from pydantic import Field, JsonValue, ValidationError, model_validator
 
 from app.dsp.auto import TakeAnalysis, auto_engineer
 from app.dsp.errors import DspError, DspErrorCode
@@ -99,8 +99,10 @@ class TrackPlanRequest(DspModel):
     def _resolves(self) -> Self:
         try:
             resolve_track_request(self)
-        except ValueError as error:
-            raise ValueError(str(error).splitlines()[0]) from error
+        except ValidationError as error:
+            first = error.errors()[0]
+            field = ".".join(str(part) for part in first["loc"])
+            raise ValueError(f"{field}: {first['msg']}") from error
         return self
 
 
