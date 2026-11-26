@@ -7,7 +7,7 @@ paths:
   - "server/src/main.ts"
   - "server/src/config.ts"
   - "server/migrations/**"
-  - "server/migrate-mongo-config.js"
+  - "server/src/migrate.ts"
   - "server/test/support/**"
   - "server/test/fakes/**"
   - "server/test/journeys/core.*.test.ts"

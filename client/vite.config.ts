@@ -5,7 +5,7 @@ import { defaultClientConditions, loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
-const DEFAULT_API_PORT = "4100";
+const DEFAULT_API_PORT = "3000";
 
 export default defineConfig(({ mode }) => {
   const apiPort = loadEnv(mode, REPO_ROOT, "").PORT ?? DEFAULT_API_PORT;
