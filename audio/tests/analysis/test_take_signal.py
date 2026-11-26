@@ -54,6 +54,19 @@ def test_noise_floor_and_snr(
     assert {"snr_db", "noise_floor_dbfs", "level_drift_lu"} <= names
 
 
+def test_dense_take_keeps_its_quiet_syllables_active(
+    client: TestClient, headers: dict[str, str], storage_dir: Path, tmp_path: Path
+) -> None:
+    onsets = [0.5 + 0.18 * i for i in range(61)]
+    take = synth.synthetic_take(onsets, seconds=12.0)
+    quiet_onset = onsets[30]
+    quiet = slice(round((quiet_onset - 0.05) * SR), round((quiet_onset + 0.17) * SR))
+    take[quiet] *= synth.db_to_amp(-30)
+    result = signal(client, headers, storage_dir, tmp_path, take, label="dense")
+    spans = [(a["start_ms"] / 1000, a["end_ms"] / 1000) for a in result["activity"]]
+    assert any(start <= quiet_onset + 0.05 <= end for start, end in spans)
+
+
 def test_clipping_runs_at_planted_times(
     client: TestClient, headers: dict[str, str], storage_dir: Path, tmp_path: Path
 ) -> None:

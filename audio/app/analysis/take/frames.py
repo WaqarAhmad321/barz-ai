@@ -24,6 +24,8 @@ CLOSE_GAP_S = 0.12
 MIN_REGION_S = 0.08
 MIN_VOICED_IN_REGION_S = 0.03
 FLOOR_PERCENTILE = 10
+QUIET_WINDOW_S = 0.5
+QUIET_WINDOW_MARGIN_DB = 1.0
 CHUNK_FRAMES = 2000
 
 
@@ -91,6 +93,19 @@ def regions_from_mask(mask: np.ndarray, close_gap: int, min_length: int) -> list
     return [r for r in merged if r.end - r.start >= min_length]
 
 
+def activity_floor_db(rms_db: np.ndarray) -> float:
+    """The 10th percentile of frame levels, or the take's quietest half second when that is
+    lower: a dense take has too few quiet frames for the percentile to reach the noise, which
+    then lands on quiet syllables and hides them from the activity mask."""
+    percentile = float(np.percentile(rms_db, FLOOR_PERCENTILE))
+    window = round(QUIET_WINDOW_S / FRAME_S)
+    if rms_db.size < window:
+        return percentile
+    sums = np.cumsum(np.r_[0.0, rms_db.astype(np.float64)])
+    quietest = float(np.min(sums[window:] - sums[:-window]) / window)
+    return min(percentile, quietest + QUIET_WINDOW_MARGIN_DB)
+
+
 def frame_features(y16: np.ndarray) -> FrameFeatures:
     rms = librosa.feature.rms(y=y16, frame_length=RMS_WINDOW, hop_length=HOP)[0]
     rms_db = amp_to_db(rms).astype(np.float32)
@@ -98,7 +113,7 @@ def frame_features(y16: np.ndarray) -> FrameFeatures:
         y16, fmin=F0_MIN_HZ, fmax=F0_MAX_HZ, sr=RATE, frame_length=YIN_WINDOW, hop_length=HOP
     )[: rms_db.size]
     periodicity = periodicity_at(y16, f0)
-    floor = float(np.percentile(rms_db, FLOOR_PERCENTILE))
+    floor = activity_floor_db(rms_db)
     threshold = max(floor + ACTIVE_ABOVE_FLOOR_DB, float(rms_db.max()) - ACTIVE_BELOW_PEAK_DB)
     energetic = rms_db > threshold
     voiced = (periodicity >= VOICED_PERIODICITY) & (rms_db > floor + VOICED_ABOVE_FLOOR_DB)
