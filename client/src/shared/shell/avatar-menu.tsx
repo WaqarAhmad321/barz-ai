@@ -28,7 +28,7 @@ const THEME_LABELS = { system: "System", light: "Light", dark: "Dark" } as const
 export function UserAvatar({ user, className }: { user: SessionUser | null; className?: string }) {
   const avatarUrl = user?.profile.avatar_url ?? null;
   return (
-    <Avatar className={cn("size-8", className)}>
+    <Avatar aria-hidden className={cn("size-8", className)}>
       {avatarUrl !== null && <AvatarImage src={avatarUrl} alt="" />}
       <AvatarFallback>{initialsFor(user)}</AvatarFallback>
     </Avatar>
