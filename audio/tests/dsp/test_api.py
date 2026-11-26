@@ -15,9 +15,23 @@ from app.dsp.models import Sends
 from app.dsp.resolve import master_plan, resolve_track
 from tests.dsp.mixing import beat_plan, mix_plan, track
 from tests.dsp.signals import SR, synthetic_beat, synthetic_vocal
-from tests.helpers import GOLDEN_DIR, new_key, write_golden
+from tests.helpers import GOLDEN_DIR, new_key
 
 TAKE_S = 12.0
+GOLDEN_ABS_TOLERANCE = 0.01
+ENCODER_DEPENDENT_FIELDS = ("bytes", "sha256")
+
+
+def take_audio() -> np.ndarray:
+    return synthetic_vocal(TAKE_S, seed=3).audio * 0.5
+
+
+def beat_audio() -> np.ndarray:
+    return synthetic_beat(TAKE_S) * 0.7
+
+
+def master_song() -> np.ndarray:
+    return synthetic_beat(TAKE_S) * 0.3 + synthetic_vocal(TAKE_S, seed=4).audio * 0.2
 
 
 def _store_flac(storage_dir: Path, audio: np.ndarray, kind: str, label: str, rate: int = SR) -> str:
@@ -49,34 +63,42 @@ def _chain_body(take_key: str, label: str = "dsp-stem", **changes: object) -> di
     return body | changes
 
 
-def _shape(value: object) -> object:
+def _without_encoder_fields(value: object) -> object:
+    """Output sizes and digests follow the FLAC and MP3 encoder builds, so they stay out."""
     if isinstance(value, dict):
-        return {key: _shape(item) for key, item in sorted(value.items())}
+        return {
+            key: _without_encoder_fields(item)
+            for key, item in value.items()
+            if key not in ENCODER_DEPENDENT_FIELDS
+        }
     if isinstance(value, list):
-        return [_shape(value[0])] if value else []
-    if isinstance(value, bool) or value is None:
-        return type(value).__name__
-    return "number" if isinstance(value, int | float) else type(value).__name__
+        return [_without_encoder_fields(item) for item in value]
+    return value
 
 
-def _nullable_equal(expected: object, actual: object) -> bool:
-    if expected == "NoneType" or actual == "NoneType":
-        return True
+def _assert_matches(expected: object, actual: object, path: str) -> None:
     if isinstance(expected, dict) and isinstance(actual, dict):
-        return expected.keys() == actual.keys() and all(
-            _nullable_equal(expected[k], actual[k]) for k in expected
-        )
+        assert expected.keys() == actual.keys(), path
+        for key in expected:
+            _assert_matches(expected[key], actual[key], f"{path}.{key}")
+        return
     if isinstance(expected, list) and isinstance(actual, list):
-        return not expected or not actual or _nullable_equal(expected[0], actual[0])
-    return expected == actual
+        assert len(expected) == len(actual), path
+        for index, (want, got) in enumerate(zip(expected, actual, strict=True)):
+            _assert_matches(want, got, f"{path}[{index}]")
+        return
+    if isinstance(expected, int | float) and not isinstance(expected, bool):
+        assert type(actual) in (int, float), path
+        assert actual == pytest.approx(expected, abs=GOLDEN_ABS_TOLERANCE), path
+        return
+    assert actual == expected, path
 
 
 def _golden(name: str, body: dict) -> None:
-    """The response keeps the committed golden file's shape; the file is then refreshed."""
-    path = GOLDEN_DIR / f"{name}.json"
-    if path.exists():
-        assert _nullable_equal(_shape(json.loads(path.read_text())), _shape(body))
-    write_golden(name, body)
+    """The response matches the committed golden file. Tests never write goldens; after an
+    intended change, regenerate them with `uv run python -m tests.dsp.golden_responses`."""
+    stored = json.loads((GOLDEN_DIR / f"{name}.json").read_text())
+    _assert_matches(_without_encoder_fields(stored), _without_encoder_fields(body), name)
 
 
 def _post(client: TestClient, path: str, body: dict, headers: dict[str, str]) -> dict:
@@ -334,8 +356,9 @@ def _master_body(mix_key: str, label: str, mp3: bool) -> dict:
 def test_master_writes_wav_and_mp3(
     client: TestClient, headers: dict[str, str], storage_dir: Path
 ) -> None:
-    song = synthetic_beat(TAKE_S) * 0.3 + synthetic_vocal(TAKE_S, seed=4).audio * 0.2
-    body = _master_body(_store_mix(storage_dir, song, "dsp-master-mix"), "dsp-master", mp3=True)
+    body = _master_body(
+        _store_mix(storage_dir, master_song(), "dsp-master-mix"), "dsp-master", mp3=True
+    )
     result = _post(client, "/v1/dsp/master", body, headers)
     assert result["sample_rate"] == 44100
     assert result["master_result"]["target_reached"] is True

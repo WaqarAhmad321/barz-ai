@@ -2,15 +2,14 @@ from pathlib import Path
 
 import pytest
 
-from tests.dsp.signals import synthetic_beat, synthetic_vocal
-from tests.dsp.test_api import TAKE_S, _store_flac
+from tests.dsp.test_api import _store_flac, beat_audio, take_audio
 
 
 @pytest.fixture
 def take_key(storage_dir: Path) -> str:
-    return _store_flac(storage_dir, synthetic_vocal(TAKE_S, seed=3).audio * 0.5, "take", "dsp-take")
+    return _store_flac(storage_dir, take_audio(), "take", "dsp-take")
 
 
 @pytest.fixture
 def beat_key(storage_dir: Path) -> str:
-    return _store_flac(storage_dir, synthetic_beat(TAKE_S) * 0.7, "beat", "dsp-beat", 44100)
+    return _store_flac(storage_dir, beat_audio(), "beat", "dsp-beat", 44100)
