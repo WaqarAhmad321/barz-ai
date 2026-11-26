@@ -5,6 +5,7 @@ import time
 from collections.abc import Iterator
 from pathlib import Path
 
+import numpy as np
 import pytest
 from fastapi import APIRouter
 from fastapi.testclient import TestClient
@@ -18,6 +19,9 @@ from app.core.errors import MEMORY_BUSY_RETRY_AFTER_SECONDS
 from app.core.exclusive import host_lock
 from app.core.settings import Settings
 from app.main import create_app
+from tests.analysis.take_helpers import ANALYSIS_ID, store_audio
+from tests.fixtures import synth
+from tests.helpers import ingest_outputs, new_key, store
 
 OVER_ANY_BUDGET_MIB = 1e9
 HOLD_S = 0.3
@@ -127,3 +131,34 @@ def test_admission_gives_up_before_the_callers_deadline() -> None:
     assert memory.admission_cutoff(in_five) == pytest.approx(
         now + 5 - memory.REPLY_MARGIN_S, abs=0.5
     )
+
+
+def test_analysis_and_ingest_routes_wait_for_the_lock_when_over_budget(
+    client: TestClient,
+    headers: dict[str, str],
+    storage_dir: Path,
+    tmp_path: Path,
+    other_worker: subprocess.Popen[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(memory, "CALL_BUDGET_MIB", 0.0)
+    drums, _ = synth.drum_pattern(100, 6, kicks=(0, 2.5), snares=(1, 3), hats_per_beat=2)
+    beat_key = store_audio(storage_dir, tmp_path, np.stack([drums, drums], axis=1), "beat", "b")
+    upload = synth.write_wav(tmp_path / "upload.wav", drums)
+    calls = {
+        "/v1/analyze/beat": {
+            "analysis_id": ANALYSIS_ID,
+            "input_key": beat_key,
+            "outputs": {"data": new_key("analysis", "json")},
+        },
+        "/v1/ingest/audio": {
+            "subject": "beat",
+            "input_key": store(storage_dir, upload, "beat"),
+            "outputs": ingest_outputs("beat"),
+        },
+    }
+    for path, body in calls.items():
+        deadline = {"X-Deadline-Ms": _deadline_in(1.5)}
+        response = client.post(path, json=body, headers={**headers, **deadline})
+        assert response.status_code == 503, path
+        assert response.headers["retry-after"] == str(MEMORY_BUSY_RETRY_AFTER_SECONDS)

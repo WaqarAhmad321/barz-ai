@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import cast
 
 import numpy as np
 import soxr
@@ -17,7 +18,7 @@ from app.core.audio_files import peaks_document, write_flac_output, write_json_o
 from app.core.blockwise import column_mean_squares
 from app.core.context import CallContext
 from app.core.errors import ErrorCode, ServiceError
-from app.core.ffmpeg import AudioStream, decode_to_float, encode_from_float, probe
+from app.core.ffmpeg import AudioStream, Probe, decode_to_float, encode_from_float, probe
 from app.core.storage import WrittenFile, require_distinct_keys
 
 WORKING_RATE = 48_000
@@ -128,20 +129,32 @@ def _write_stream(
     return ctx.storage.describe(key)
 
 
-def run_ingest(request: IngestRequest, ctx: CallContext) -> IngestResponse:
+def probe_upload(request: IngestRequest, ctx: CallContext) -> Probe:
+    """Checks the output keys and probes the upload; the stream's rate and channel count bound
+    how much memory decoding it can take."""
     _check_output_keys(request)
-    source = ctx.storage.input_path(request.input_key)
     with ctx.step("probe"):
-        probed = probe(source, timeout_s=ctx.timeout_s(PROBE_TIMEOUT_CAP_S))
+        probed = probe(
+            ctx.storage.input_path(request.input_key), timeout_s=ctx.timeout_s(PROBE_TIMEOUT_CAP_S)
+        )
     if probed.audio is None:
         raise ServiceError(ErrorCode.NO_AUDIO_STREAM, "The file has no audio stream.")
-    stream = probed.audio
+    return probed
+
+
+def max_decode_seconds(subject: SubjectKind) -> float:
+    return DURATION_LIMITS_S[subject][1] + DECODE_BEYOND_LIMIT_S
+
+
+def run_ingest(request: IngestRequest, probed: Probe, ctx: CallContext) -> IngestResponse:
+    source = ctx.storage.input_path(request.input_key)
+    stream = cast(AudioStream, probed.audio)
     low, high = DURATION_LIMITS_S[request.subject]
     with ctx.step("decode"):
         decoded = decode_to_float(
             source,
             probed,
-            max_seconds=high + DECODE_BEYOND_LIMIT_S,
+            max_seconds=max_decode_seconds(request.subject),
             timeout_s=ctx.timeout_s(CODEC_TIMEOUT_CAP_S),
         )
     if decoded.shape[0] == 0:
