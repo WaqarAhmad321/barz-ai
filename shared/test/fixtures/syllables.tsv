@@ -1,3 +1,4 @@
+# PENDING OWNER REVIEW: labels drafted by the engine lane; the owner confirms every label before these gates count for a release.
 # Syllable fixture for the lyric engine (FR-LYR-06): 300 Roman Urdu words (Punjabi in Roman script included) and 300 English words.
 # Format: word<TAB>lang<TAB>count. lang is ru (Roman Urdu, Punjabi included) or en. count is the syllables of the word as it is spoken.
 # English counts are the CMU Pronouncing Dictionary's; only words whose CMU pronunciations all agree on a count are used.

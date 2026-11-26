@@ -1,3 +1,4 @@
+# PENDING OWNER REVIEW: labels drafted by the engine lane; the owner confirms every label before these gates count for a release.
 # Token language fixture for the lyric engine (FR-LYR-03): 150 original bars mixing Roman Urdu, Punjabi in Roman script and English, 2,006 word tokens.
 # Format: bar<TAB>labels. labels has one label per word token of the bar, in order, separated by spaces: ru (Roman Urdu), pa (Punjabi in Roman script), en (English).
 # A word token is a maximal run of letters with inner apostrophes (I'm and don't are one token each); punctuation is not a token.

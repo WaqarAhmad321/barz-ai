@@ -1,3 +1,4 @@
+# PENDING OWNER REVIEW: labels drafted by the engine lane; the owner confirms every label before these gates count for a release.
 # Rhyme pair fixture for the lyric engine (FR-LYR-07): 438 word pairs across Roman Urdu, Punjabi in Roman script and English.
 # Format: a<TAB>b<TAB>label. label is perfect, slant or none, judged by ear as an end rhyme: onsets are ignored, and earlier syllables count for multisyllable words.
 # none includes hard negatives: only a grammatical suffix shared (karna/dekhna, karda/jaanda), only an unstressed English ending shared (water/brother), the same vowel before an unrelated coda (naam/kaat), the same coda after a different vowel (jeet/baat).
