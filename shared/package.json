@@ -13,16 +13,23 @@
       "@barz/source": "./src/openapi/index.ts",
       "types": "./dist/openapi/index.d.ts",
       "default": "./dist/openapi/index.js"
-    }
+    },
+    "./engine": {
+      "@barz/source": "./src/engine/index.ts",
+      "types": "./dist/engine/index.d.ts",
+      "default": "./dist/engine/index.js"
+    },
+    "./styles/tokens.css": "./styles/tokens.css"
   },
   "files": [
-    "dist"
+    "dist",
+    "styles"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit && tsc --noEmit -p scripts",
     "test": "vitest run",
-    "gen:openapi": "tsx --conditions=@barz/source scripts/gen-openapi.ts"
+    "gen:docs": "tsx --conditions=@barz/source scripts/gen-docs.ts"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.1.0",
