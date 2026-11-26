@@ -6,6 +6,8 @@ from dataclasses import dataclass
 import librosa
 import numpy as np
 
+from app.analysis.measure import energy_rise
+
 BEATS_PER_MEASURE = 4
 CONSTANT_TEMPO_RMS_S = 0.010
 ATTACK_SEARCH_S = 0.040
@@ -36,13 +38,8 @@ class Downbeat:
 
 def attack_curve(y: np.ndarray, sr: int) -> np.ndarray:
     """Energy in the next 2 ms minus energy in the previous 2 ms; peaks at onsets."""
-    window = max(1, int(ATTACK_WINDOW_S * sr))
-    cumulative = np.concatenate([[0.0], np.cumsum(y.astype(np.float64) ** 2)])
-    n = y.size
-    index = np.arange(n)
-    ahead = cumulative[np.minimum(index + window, n)] - cumulative[index]
-    behind = cumulative[index] - cumulative[np.maximum(index - window, 0)]
-    return np.maximum(ahead - behind, 0.0)
+    rise = energy_rise(y, max(1, int(ATTACK_WINDOW_S * sr)))
+    return np.maximum(rise, 0.0, out=rise)
 
 
 def refine_to_attacks(times_s: np.ndarray, curve: np.ndarray, sr: int) -> np.ndarray:

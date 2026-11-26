@@ -1,6 +1,6 @@
 import numpy as np
 
-from app.core.blockwise import squares, window_sums
+from app.core.blockwise import prefix_sums, squares, window_sums
 
 CLIP_LEVEL = 0.999
 CLIP_MIN_RUN = 3
@@ -28,6 +28,21 @@ def frame_rms(x: np.ndarray, frame: int, hop: int | None = None) -> np.ndarray:
         return np.empty(0)
     starts = np.arange(0, x.size - frame + 1, step)
     return np.sqrt(window_sums(squares(x), starts, frame) / frame)
+
+
+def energy_rise(x: np.ndarray, window: int) -> np.ndarray:
+    """Energy of the next `window` samples minus energy of the previous `window`, at every
+    sample (both clipped at the signal's ends), from one running sum of squares."""
+    n = x.size
+    width = min(window, n)
+    cumulative = prefix_sums(squares(x), n)
+    ahead = np.empty(n, dtype=np.float64)
+    np.subtract(cumulative[width:n], cumulative[: n - width], out=ahead[: n - width])
+    np.subtract(cumulative[n], cumulative[n - width : n], out=ahead[n - width :])
+    behind = np.empty(n, dtype=np.float64)
+    np.subtract(cumulative[width:n], cumulative[: n - width], out=behind[width:])
+    np.subtract(cumulative[:width], cumulative[0], out=behind[:width])
+    return np.subtract(ahead, behind, out=ahead)
 
 
 def _clip_mask(samples: np.ndarray) -> np.ndarray:

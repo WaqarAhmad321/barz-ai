@@ -8,6 +8,7 @@ import numpy as np
 from scipy import signal
 from scipy.signal import find_peaks
 
+from app.analysis.measure import energy_rise
 from app.analysis.take.frames import FRAME_S, RATE, FrameFeatures
 
 DIP_DB = 2.0
@@ -27,13 +28,7 @@ class Nucleus:
 
 def _rise_curve(y16: np.ndarray) -> np.ndarray:
     sos = signal.butter(4, VOWEL_BAND_HZ, btype="band", fs=RATE, output="sos")
-    band = signal.sosfiltfilt(sos, y16).astype(np.float64)
-    window = int(ONSET_WINDOW_S * RATE)
-    cumulative = np.concatenate([[0.0], np.cumsum(band**2)])
-    index = np.arange(band.size)
-    ahead = cumulative[np.minimum(index + window, band.size)] - cumulative[index]
-    behind = cumulative[index] - cumulative[np.maximum(index - window, 0)]
-    return ahead - behind
+    return energy_rise(signal.sosfiltfilt(sos, y16), int(ONSET_WINDOW_S * RATE))
 
 
 def find_nuclei(y16: np.ndarray, frames: FrameFeatures) -> list[Nucleus]:

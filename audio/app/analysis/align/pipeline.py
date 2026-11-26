@@ -1,6 +1,7 @@
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import soxr
@@ -188,6 +189,13 @@ def _occurrences(graph: trellis.Graph, states: np.ndarray) -> list[Occurrence]:
     return occurrences
 
 
+def _read_16k(path: Path) -> tuple[np.ndarray, int]:
+    """The take at the aligner's rate and its duration; the 48 kHz copy is not kept."""
+    audio, rate = read_mono(path)
+    audio16 = np.asarray(soxr.resample(audio, rate, ALIGN_SAMPLE_RATE), dtype=np.float32)
+    return audio16, round(audio.size / rate * MS)
+
+
 def run_take_align(
     request: TakeAlignRequest, ctx: CallContext, models: AnalysisModels
 ) -> TakeAlignResponse:
@@ -205,9 +213,8 @@ def run_take_align(
     if not classes:
         return _fallback(request, "no_lyrics", model)
     with ctx.step("read"):
-        audio, rate = read_mono(ctx.storage.input_path(request.input_key))
-        audio16 = np.asarray(soxr.resample(audio, rate, ALIGN_SAMPLE_RATE), dtype=np.float32)
-    ctx.log(input_duration_ms=round(audio.size / rate * MS), bars=len(bars))
+        audio16, duration_ms = _read_16k(ctx.storage.input_path(request.input_key))
+    ctx.log(input_duration_ms=duration_ms, bars=len(bars))
     with ctx.step("emissions"), exclusive(EMISSIONS_LOCK, ctx.deadline, "emissions"):
         include = _deadline_checked(_speech_windows(models, audio16), ctx.deadline)
         log_posteriors = models.aligner.log_posteriors(audio16, include)

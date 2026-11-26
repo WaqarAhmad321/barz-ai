@@ -16,6 +16,7 @@ GRID_STEP_BPM = 0.25
 MAX_CANDIDATES = 5
 OCTAVE_TOLERANCE = 0.04
 PREFERRED_BPM = (75.0, 160.0)
+FOURIER_BLOCK_BPMS = 32
 
 
 @dataclass(frozen=True)
@@ -46,9 +47,11 @@ def fourier_salience(oenv: np.ndarray, fps: float, bpms: np.ndarray) -> np.ndarr
     times = np.arange(oenv.size) / fps
     freqs = bpms / 60.0
     out = np.empty(bpms.size)
-    for start in range(0, bpms.size, 256):
-        block = freqs[start : start + 256]
-        out[start : start + 256] = np.abs(np.exp(-2j * np.pi * np.outer(block, times)) @ centred)
+    for start in range(0, bpms.size, FOURIER_BLOCK_BPMS):
+        block = freqs[start : start + FOURIER_BLOCK_BPMS]
+        out[start : start + FOURIER_BLOCK_BPMS] = np.abs(
+            np.exp(-2j * np.pi * np.outer(block, times)) @ centred
+        )
     peak = out.max()
     return out / peak if peak > 0 else out
 

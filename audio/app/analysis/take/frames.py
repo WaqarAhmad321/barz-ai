@@ -7,6 +7,7 @@ import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
 
 from app.analysis.measure import amp_to_db
+from app.analysis.spectral import centred_segment, frame_count
 
 RATE = 16_000
 HOP = 160
@@ -27,6 +28,7 @@ FLOOR_PERCENTILE = 10
 QUIET_WINDOW_S = 0.5
 QUIET_WINDOW_MARGIN_DB = 1.0
 CHUNK_FRAMES = 2000
+YIN_CHUNK_FRAMES = 6000
 
 
 @dataclass(frozen=True)
@@ -106,12 +108,29 @@ def activity_floor_db(rms_db: np.ndarray) -> float:
     return min(percentile, quietest + QUIET_WINDOW_MARGIN_DB)
 
 
+def yin(y16: np.ndarray) -> np.ndarray:
+    """`librosa.yin` (centred) a chunk of frames at a time: YIN is per frame, and the whole-take
+    call holds every frame's difference function at once (over 1 GB for 10 minutes)."""
+    total = frame_count(y16.size, HOP)
+    f0 = np.empty(total, dtype=np.float64)
+    for first in range(0, total, YIN_CHUNK_FRAMES):
+        last = min(total, first + YIN_CHUNK_FRAMES)
+        f0[first:last] = librosa.yin(
+            centred_segment(y16, YIN_WINDOW, HOP, first, last),
+            fmin=F0_MIN_HZ,
+            fmax=F0_MAX_HZ,
+            sr=RATE,
+            frame_length=YIN_WINDOW,
+            hop_length=HOP,
+            center=False,
+        )
+    return f0
+
+
 def frame_features(y16: np.ndarray) -> FrameFeatures:
     rms = librosa.feature.rms(y=y16, frame_length=RMS_WINDOW, hop_length=HOP)[0]
     rms_db = amp_to_db(rms).astype(np.float32)
-    f0 = librosa.yin(
-        y16, fmin=F0_MIN_HZ, fmax=F0_MAX_HZ, sr=RATE, frame_length=YIN_WINDOW, hop_length=HOP
-    )[: rms_db.size]
+    f0 = yin(y16)[: rms_db.size]
     periodicity = periodicity_at(y16, f0)
     floor = activity_floor_db(rms_db)
     threshold = max(floor + ACTIVE_ABOVE_FLOOR_DB, float(rms_db.max()) - ACTIVE_BELOW_PEAK_DB)

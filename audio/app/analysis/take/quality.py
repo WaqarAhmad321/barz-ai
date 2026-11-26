@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy import signal
 
+from app.analysis import spectral
 from app.analysis.measure import amp_to_db, clip_runs, frame_rms, power_to_db
 from app.analysis.models import Status
 from app.analysis.take.frames import FRAME_S, FrameFeatures, Region
@@ -32,6 +33,7 @@ SIBILANCE_ABOVE_MEDIAN_DB = 12.0
 SIBILANCE_MIN_RATIO_DB = -10.0
 SIBILANCE_DURATION_S = (0.02, 0.25)
 SIBILANCE_PEAK_SEARCH_HZ = (3500.0, 12000.0)
+SIBILANCE_WELCH_SEGMENT = 1024
 BANDWIDTH_EDGE_DB = 50.0
 WELCH_SEGMENT = 4096
 ROOM_MIN_GAP_S = 0.3
@@ -219,7 +221,7 @@ def sibilance(x: np.ndarray, frames: FrameFeatures) -> Sibilance:
     hop = int(SIBILANCE_FRAME_S * RATE)
     chunks = [x[i * hop : (i + 1) * hop] for i in np.flatnonzero(focus)]
     joined = np.concatenate(chunks) if chunks else x
-    freqs, psd = signal.welch(joined, RATE, nperseg=min(1024, joined.size))
+    freqs, psd = spectral.welch(joined, RATE, SIBILANCE_WELCH_SEGMENT)
     search = (freqs >= SIBILANCE_PEAK_SEARCH_HZ[0]) & (freqs <= SIBILANCE_PEAK_SEARCH_HZ[1])
     peak_hz = float(freqs[search][np.argmax(psd[search])])
     return Sibilance(float(np.percentile(ratio[active], 95)), peak_hz, _event_list(events))
@@ -230,7 +232,7 @@ def active_spectrum(x: np.ndarray, frames: FrameFeatures) -> tuple[np.ndarray, n
     usable = min(frames.active.size * hop, x.size)
     mask = np.repeat(frames.active, hop)[:usable]
     voiced = x[:usable][mask] if mask.sum() > WELCH_SEGMENT else x
-    return signal.welch(voiced, RATE, nperseg=min(WELCH_SEGMENT, voiced.size))
+    return spectral.welch(voiced, RATE, WELCH_SEGMENT)
 
 
 def bandwidth_hz(freqs: np.ndarray, psd: np.ndarray) -> float:
@@ -282,8 +284,7 @@ class LevelConsistency:
 def level_consistency(x: np.ndarray, frames: FrameFeatures) -> LevelConsistency:
     """Short-term loudness every second over 3 s windows; drift is the 10th to 90th
     percentile spread of windows holding vocal; dips and jumps leave the median by 4 LU."""
-    power = loudness.k_weighted_power(x, RATE)
-    windows = loudness.windowed_lufs(power, RATE, LEVEL_WINDOW_S, LEVEL_HOP_S)
+    windows = loudness.windowed_k_weighted_lufs(x, RATE, LEVEL_WINDOW_S, LEVEL_HOP_S)
     ends = LEVEL_WINDOW_S + np.arange(windows.size) * LEVEL_HOP_S
     vocal = np.array(
         [

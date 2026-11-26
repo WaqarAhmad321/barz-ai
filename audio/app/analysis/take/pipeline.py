@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import librosa
 import numpy as np
 import soxr
@@ -32,6 +34,7 @@ from app.analysis.take.schemas import (
     Sibilance,
     SibilanceEvent,
     Span,
+    TakeBeatInput,
     TakeSignalRequest,
     TakeSignalResponse,
     TakeTempo,
@@ -95,6 +98,34 @@ def _take_tempo(y16: np.ndarray) -> TakeTempo | None:
     )
 
 
+def _bleed(
+    beat: TakeBeatInput, beat_path: Path, x48: np.ndarray, y16: np.ndarray, frames: FrameFeatures
+) -> BleedOut:
+    beat_mono, beat_rate = read_mono(beat_path)
+    beat16 = np.asarray(soxr.resample(beat_mono, beat_rate, RATE), dtype=np.float32)
+    del beat_mono
+    search = SEARCH_CONTAINS_BEAT_S if beat.contains_beat else SEARCH_AROUND_OFFSET_S
+    measured = measure_bleed(
+        y16, beat16, frames, beat.offset_ms, search, q.active_level_dbfs(x48, frames)
+    )
+    difference = (
+        round(measured.measured_offset_ms - beat.offset_ms, 2)
+        if measured.measured_offset_ms is not None
+        else None
+    )
+    return BleedOut(
+        detected=measured.detected,
+        level_db=measured.level_db,
+        measured_offset_ms=measured.measured_offset_ms,
+        offset_difference_ms=difference,
+        normalised_peak=measured.normalised_peak,
+        peak_to_median=measured.peak_to_median,
+        confidence=measured.confidence,
+        searched_ms=search * MS,
+        status=q.status(measured.level_db, -30, -20, higher_is_worse=True),
+    )
+
+
 def run_take_signal(request: TakeSignalRequest, ctx: CallContext) -> TakeSignalResponse:
     beat_inputs = [request.beat.processing_key] if request.beat else []
     require_distinct_keys([request.input_key, *beat_inputs], [request.outputs.data])
@@ -114,35 +145,7 @@ def run_take_signal(request: TakeSignalRequest, ctx: CallContext) -> TakeSignalR
     bleed, take_tempo = None, None
     if request.beat is not None and beat_path is not None:
         with ctx.step("bleed"):
-            beat_mono, beat_rate = read_mono(beat_path)
-            beat16 = np.asarray(soxr.resample(beat_mono, beat_rate, RATE), dtype=np.float32)
-            search = (
-                SEARCH_CONTAINS_BEAT_S if request.beat.contains_beat else SEARCH_AROUND_OFFSET_S
-            )
-            measured = measure_bleed(
-                y16,
-                beat16,
-                frames,
-                request.beat.offset_ms,
-                search,
-                q.active_level_dbfs(x48, frames),
-            )
-            difference = (
-                round(measured.measured_offset_ms - request.beat.offset_ms, 2)
-                if measured.measured_offset_ms is not None
-                else None
-            )
-            bleed = BleedOut(
-                detected=measured.detected,
-                level_db=measured.level_db,
-                measured_offset_ms=measured.measured_offset_ms,
-                offset_difference_ms=difference,
-                normalised_peak=measured.normalised_peak,
-                peak_to_median=measured.peak_to_median,
-                confidence=measured.confidence,
-                searched_ms=search * MS,
-                status=q.status(measured.level_db, -30, -20, higher_is_worse=True),
-            )
+            bleed = _bleed(request.beat, beat_path, x48, y16, frames)
     else:
         with ctx.step("take_tempo"):
             take_tempo = _take_tempo(y16)
