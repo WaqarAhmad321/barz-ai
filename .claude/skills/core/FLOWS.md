@@ -43,16 +43,17 @@ Each flow lists the calls in the order the client or operator makes them, and th
 
 ## Survive a restart (J-CORE-06, J-CORE-13)
 
-1. SIGTERM: readiness turns 503, in-flight requests finish, new connections are refused.
+1. SIGTERM: readiness turns 503 (on connections already open), in-flight requests finish, new connections are refused.
 2. Unfinished jobs go back to `queued` with their attempt refunded; the process exits.
 3. On a crash instead, leases run out and the sweep requeues the jobs with `lease_expired`.
 4. The next start runs them; the client's polling shows them finish.
 
 ## Operate the server (J-CORE-01, J-CORE-10, J-CORE-11, J-CORE-14)
 
-1. Deploy: the server image's `node dist/migrate.js up` runs before `up -d`; dev runs `pnpm --filter @barz/server migrate up`; the server starts only with no pending migration.
+1. Deploy: `docker compose -f docker-compose.prod.yml up -d` runs the one-off `migrate` service (`node dist/migrate.js up`) and starts the server only after it succeeds; dev runs `pnpm --filter @barz/server migrate up`; the server starts only with no pending migration. A lane proves a new migration with `pnpm --filter @barz/server migrate:check` (up, every down, up on a scratch database).
 2. `GET /health` answers `{ status: "ok", version, ai_provider }`. The healthcheck calls `/health/ready` (checks `database`, `storage`, `migrations`, `audio_service`, `mail`, `ai`, each `ok`, `fail` or `unconfigured`): `ready`, `degraded` (audio service down, or mail or AI unconfigured) or 503 `not_ready`.
 3. Daily at 03:00 Asia/Karachi, `cleanup_storage` removes orphans and old temp files (registered with `jobs.schedule`, as is mix's hourly `render_sweep`).
 4. Migration files are `<timestamp>-<module>-<what>.ts` (erasable syntax, no relative imports); the run lock is off (`lockTtl: 0`), so migrations run from one place at a time.
 5. The test harness proves it runs on a replica set of the production MongoDB major version.
-6. `docker-compose.e2e.yml` overlays the stack with `AI_PROVIDER=stub`, `MAIL_TRANSPORT=file` and `AUDIO_FAULT_INJECTION=true` for the browser journeys (the last mounts `POST`/`DELETE /api/v1/test/audio-faults`, refused in production); `pnpm --filter @barz/server seed` fills a dev database through the real services and refuses production.
+6. `docker-compose.e2e.yml` overlays the stack with the built server and web images, `AI_PROVIDER=stub`, `MAIL_TRANSPORT=file` (to `.data/mail-e2e`) and `AUDIO_FAULT_INJECTION=true` for the browser journeys (the last mounts `POST`/`DELETE /api/v1/test/audio-faults`, refused in production); CI runs `pnpm e2e` against it. `pnpm --filter @barz/server seed` runs the module seeders through the real services and refuses production.
+7. Nightly, the `backup` service dumps the database and syncs the storage volume to the encrypted remote and pings the heartbeat; the `restore` profile brings a backup back (`latest --confirm-overwrite`), drilled per the deploy runbook.

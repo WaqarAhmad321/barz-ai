@@ -8,6 +8,9 @@ paths:
   - "server/src/config.ts"
   - "server/migrations/**"
   - "server/src/migrate.ts"
+  - "server/src/runtime.ts"
+  - "server/src/seed.ts"
+  - "server/src/modules/index.ts"
   - "server/test/support/**"
   - "server/test/fakes/**"
   - "server/test/journeys/core.*.test.ts"
@@ -16,6 +19,8 @@ paths:
   - "docker-compose.e2e.yml"
   - "deploy/**"
   - ".github/**"
+  - ".env.example"
+  - "eslint.config.js"
 ---
 
 # Core
@@ -24,7 +29,7 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 
 ## Invariants
 
-- Only `config.ts` reads `process.env`. Tests pass an explicit object to `parse_config`.
+- Only `config.ts` reads `process.env`. Tests pass an explicit object to `parseConfig`.
 - Every error leaves through the one error middleware as problem+json with `code` and `request_id`. Unknown errors become 500 `internal_error` and their message stays in the log.
 - Codes come from the catalogue in `docs/specs/core.md` §7.1 and `ProblemCode`; a new code is added to both in the same change.
 - Mongoose globals: `sanitizeFilter: true`, `strictQuery: "throw"`, `autoIndex: false`, `transactionAsyncLocalStorage: true`. Operators core builds itself (`$in`, `$lte`, `$lt`) are wrapped in `mongoose.trusted()`.
@@ -37,11 +42,25 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 - A succeeded `send_email` job is deleted; a failed one has its `data` scrubbed (links carry tokens).
 - Test-only audio fault injection: `AUDIO_FAULT_INJECTION=true` (set by `docker-compose.e2e.yml`, refused in production) mounts `POST`/`DELETE /api/v1/test/audio-faults`; without it the route is 404.
 - Every external call (Claude, audio service, SMTP) has a timeout and a typed error. Audio calls send `X-Audio-Token`, `X-Request-Id`, `X-Job-Id`, `X-Deadline-Ms`.
-- `jobs.enqueue(..., { dedupe_key, run_at, session })` joins the caller's transaction when `session` is set; recurring jobs use `jobs.schedule`; render jobs share `concurrency_group` `render` (`MIX_RENDER_CONCURRENCY`). Payloads never carry the owner (`ctx.owner_id`).
-- `JobType` has 14 types (send_email, cleanup_storage, delete_account, purge_song, ingest_audio, analyze_beat, analyze_take, delivery_feedback, ai_chat_summary, render_chain, render_mix, render_master, mix_feedback, render_sweep); `docs/specs/core.md` §6.3 holds owner, concurrency, timeout and attempts.
+- `jobs.enqueue(..., { dedupe_key, run_at, session })` joins the caller's transaction when `session` is set; recurring jobs use `jobs.schedule`; render jobs share `concurrency_group` `render` (`MIX_RENDER_CONCURRENCY`). Payloads never carry the owner (`ctx.owner_id`). The per-user cap (10 active per type) skips the clean-up types `purge_song`, `delete_account`, `cleanup_storage` and `render_sweep`, so deleting never answers 429.
+- `JOB_TYPES` in `shared/src/contracts/core.ts` has 14 types (send_email, cleanup_storage, delete_account, purge_song, ingest_audio, analyze_beat, analyze_take, delivery_feedback, ai_chat_summary, render_chain, render_mix, render_master, mix_feedback, render_sweep); `docs/specs/core.md` §6.3 holds owner, concurrency, timeout and attempts.
 - File kinds are `avatar | beat | take | render | analysis`; caps avatar 5 MiB, beat 120 MiB, take 100 MiB; AIFF is allowed for beats and takes. Quota is 413 `quota_exceeded`, rate limits 429 `rate_limited`, `unsupported_media_type` only a wrong request Content-Type.
 - Time comes from `deps.clock`; services never call `Date.now()` or `new Date()` for rules.
-- `createApp(deps)` reads no globals (`deps`: `config`, `logger`, `db`, `storage`, `mailer`, `ai`, `audio`, `clock`, `engine`); fakes exist only for `mailer`, `ai`, `audio` and `clock`. `AI_PROVIDER=stub` is refused in production.
+- `createApp(deps)` reads no globals (`deps`: `config`, `logger`, `db`, `storage`, `mailer`, `ai`, `audio`, `clock`, `engine`, built for real by `openAppDeps` in `server/src/runtime.ts`, shared by `main.ts` and `seed.ts`); fakes exist only for `mailer`, `ai`, `audio` and `clock`. `AI_PROVIDER=stub` and `AUDIO_FAULT_INJECTION=true` are refused in production.
+- Each request logs one line with `req.id`, method, path without query, status, duration, `user_id` (or null) and `ip` cut to /24 or /48; never a body, cookie, token or email.
+- The production stack (`deploy/`) has one origin: Caddy serves the client and proxies `/api` on `APP_ORIGIN`, with core's CSP (`script-src 'self'`, `style-src 'self' 'unsafe-inline'` for Radix's style attributes), HSTS, a 130 MB body cap, no `encode` for event streams or media, and an access log without query strings.
+
+## How a module plugs in
+
+Each module's factory in `server/src/modules/<module>/<module>.routes.ts` is a `ModuleRouterFactory`, `(core: CoreServices) => Router`; auth's is an `AuthModuleFactory` returning `{ router, sessionLoader }`, and core mounts that loader globally. Factories run once in `createApp`, auth first. From `core`:
+
+- `core.files`: `receiveUpload(req, ownerId, kind)`, `storeUpload(ownerId, received)`, `discardUpload(received)`, `storeBuffer(ownerId, kind, buffer, meta)`, `createFileRecord(ownerId, input)`, `getFileForOwner`, `sendFile(req, res, ownerId, fileId, { attachment_name?, as_attachment? })`, `checkQuota(ownerId, bytes)`, `deleteFileForOwner`, `deleteAllForUser`. `core.storage.newKey(kind, ext)` allocates keys for audio-service outputs.
+- `core.jobs`: `register(type, { payload_schema, handler, concurrency, concurrency_group?, timeout_ms, max_attempts })` with `handler(payload, ctx)` (`ctx.job_id`, `owner_id`, `attempt`, `signal`, `progress(pct)`, `logger`), `enqueue(type, payload, ownerId, { dedupe_key?, run_at?, session? })`, `schedule(type, { every_ms } | { daily_at, time_zone })` (call it from `core.onStart`), `getJobForOwner`, `cancelAllForUser`, `countRunningForUser`, `deleteAllForUser`. Errors: `PermanentJobError`, `RetryableJobError`, `JobDeferred` from `core/jobs/errors.ts`.
+- `core.email.queueEmail(template, to, data, ownerId, { session? })`; only the `send_email` handler calls `core.mailer.send(to, message)`. `core.mailer.status` is `ok` or `unconfigured`.
+- `core.rateLimit(policy, { key, limit?, fail_open? })` middleware, and `core.limits.check/hit/reset(policy, key)` inside services, with a policy `{ name, limit, window_ms }`; each policy counts under its own name.
+- `core.ai` (`provider`, `model`, `available`, `stream(request, { kind, signal?, timeout_ms?, max_retries? })`) and `toAiError(error)` from `core/integrations/ai.ts`; `core.audio.request(path, body, schema, { timeoutMs?, requestId?, jobId?, userId? })` (pass `userId` so test fault injection can target the artist) and `core.audio.health()`.
+- `core.withTransaction(fn)`, `core.clock.now()`, `core.engine`, `core.logger`, the typed errors in `core/http/errors.ts`, and `getRequestUser(req)` from `core/http/session.ts`.
+- `core.onStart(task)` for startup work (schedules), and `core.addSeeder(module, seeder)` for the local demo seed: `seeder(seed)` returns the slots it filled (`artist`, `song_id`, `beat_id`, `take_id`), through the module's real services, safe to run twice.
 
 ## Settled decisions
 
@@ -60,6 +79,10 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 | Problem `type` is `urn:barz:problem:<code>` | Stable and needs no docs site |
 | Per-user cap of 10 active jobs per type | One artist can't starve the queue |
 | `Cache-Control: private, no-store` on files | No private audio left in a shared computer's cache |
+| Migrations run in a one-off `migrate` service before every server start | One runner at a time (the lock is off); a deploy can't start a server on an old schema |
+| MongoDB with access control and a `barz` user limited to its database | A leaked server credential can't read or drop anything else |
+| Backups through an rclone crypt remote with clear directory names | Contents and file names are encrypted, while lifecycle rules can still expire `mongo/` and `storage/deleted/` after 30 days |
+| No volume over the audio image's `/models` | A rebuilt image never keeps running stale models |
 
 ## Read next
 
@@ -77,8 +100,9 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 
 ```bash
 pnpm --filter @barz/server test core            # J-CORE-* journeys and core unit tests
-pnpm --filter @barz/server migrate:check        # up, down, up on a scratch database
+pnpm --filter @barz/server migrate:check        # up, every down, up on a scratch database
 pnpm check                                      # everything, before done
-pnpm --filter @barz/server seed                 # dev data through real services; refuses production
-docker compose up -d && curl -s localhost:3000/api/v1/health/ready   # real stack readiness
+pnpm --filter @barz/server seed                 # module seeders through real services; refuses production
+docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d --wait --build && pnpm e2e
+docker compose -f deploy/docker-compose.prod.yml config --no-env-resolution   # with the deploy variables set
 ```
