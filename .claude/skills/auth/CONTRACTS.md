@@ -4,4 +4,337 @@
 
 Operations tagged `auth` in `docs/api/openapi.yaml`. Errors are `application/problem+json` with a `code` from core's catalogue.
 
-No endpoints yet.
+## POST /api/v1/auth/accounts
+
+`signUp`: Sign up
+
+Creates an unverified account and emails a verification link. The answer is the same whether or not the email already has an account; no session is created.
+
+Request body (required): `SignUpRequest` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 202 | `CheckEmailResponse` (`application/json`) | Check your email. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`. |
+| 403 | object (`application/problem+json`) | 403 `origin_rejected`. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/auth/email-verifications
+
+`verifyEmail`: Verify email with a token
+
+The token alone decides; no session is created or changed.
+
+Request body (required): `VerifyEmailRequest` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `VerifyEmailResponse` (`application/json`) | The email is verified. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`, `token_invalid`. `token_invalid`: unknown, used or expired; the answer never says which. |
+| 403 | object (`application/problem+json`) | 403 `origin_rejected`. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/auth/verification-emails
+
+`resendVerification`: Resend the verification email
+
+Earlier links stop working. One send per 60 s, five per day.
+
+| Status | Body | Description |
+|---|---|---|
+| 202 | `VerificationResent` (`application/json`) | A new link is on its way. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `origin_rejected`. |
+| 409 | object (`application/problem+json`) | 409 `email_already_verified`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## GET /api/v1/auth/sessions
+
+`listSessions`: List my sessions
+
+Most recently used first; `current` marks the requesting device.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `limit` | query | no | integer |  |
+| `cursor` | query | no | string | Opaque cursor from the previous page's next_cursor. |
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `SessionPage` (`application/json`) | A page of sessions. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/auth/sessions
+
+`signIn`: Sign in
+
+Sets a new session cookie (revoking one the browser already had) and answers like `GET /me`. Failures never say whether the account exists.
+
+Request body (required): `SignInRequest` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 201 | `CurrentAccount` (`application/json`), `Location` header | Signed in. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`. |
+| 401 | object (`application/problem+json`) | 401 `invalid_credentials`. |
+| 403 | object (`application/problem+json`) | 403 `origin_rejected`. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## DELETE /api/v1/auth/sessions
+
+`signOutEverywhere`: Sign out everywhere
+
+Ends every session of the account, including this one.
+
+| Status | Body | Description |
+|---|---|---|
+| 204 | none | Every session is ended. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `origin_rejected`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## DELETE /api/v1/auth/sessions/current
+
+`signOut`: Sign out
+
+Ends the current session and clears the cookie; idempotent without a session.
+
+| Status | Body | Description |
+|---|---|---|
+| 204 | none | Signed out. |
+| 403 | object (`application/problem+json`) | 403 `origin_rejected`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## DELETE /api/v1/auth/sessions/{session_id}
+
+`endSession`: End one session
+
+Ending the current session also clears the cookie. Another user's session is 404.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `session_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+| Status | Body | Description |
+|---|---|---|
+| 204 | none | The session is ended. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/auth/password-reset-requests
+
+`requestPasswordReset`: Ask for a reset link
+
+Answers the same whether or not an account exists. The link works for 30 minutes.
+
+Request body (required): `PasswordResetRequest` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 202 | `CheckEmailResponse` (`application/json`) | If an account exists, a link is on its way. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`. |
+| 403 | object (`application/problem+json`) | 403 `origin_rejected`. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/auth/password-resets
+
+`resetPassword`: Set a new password with a token
+
+Changes the password, ends every session, marks the email verified and creates no session. A weak password leaves the token usable.
+
+Request body (required): `PasswordReset` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 204 | none | The password is changed; sign in with it. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`, `token_invalid`. |
+| 403 | object (`application/problem+json`) | 403 `origin_rejected`. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## GET /api/v1/me
+
+`getCurrentAccount`: Current account and profile summary
+
+Works for unverified accounts too; a stale cookie is cleared on 401.
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `CurrentAccount` (`application/json`) | The signed-in account. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## PUT /api/v1/me/password
+
+`changePassword`: Change password
+
+Ends every other session and gives this device a fresh session cookie. Five wrong current passwords in 15 minutes answer 429.
+
+Request body (required): `PasswordChange` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 204 | none | The password is changed. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`, `password_incorrect`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `origin_rejected`. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/me/deletion
+
+`deleteAccount`: Delete my account
+
+Clears the cookie, ends every session and schedules the deletion of everything in the account 15 minutes later.
+
+Request body (required): `AccountDeletionRequest` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 202 | `AccountDeletionScheduled` (`application/json`) | The deletion is scheduled. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`, `password_incorrect`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `origin_rejected`. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## Schemas
+
+### AccountDeletionRequest
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `password` | string | yes | min length 1; max length 128 |
+
+### AccountDeletionScheduled
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `status` | `"scheduled"` | yes |  |
+
+### CheckEmailResponse
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `status` | `"check_email"` | yes |  |
+
+### CurrentAccount
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `ObjectId` | yes |  |
+| `email` | string | yes |  |
+| `email_verified` | boolean | yes |  |
+| `created_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `profile` | `ProfileSummary` | yes |  |
+
+### ObjectId
+
+A 24-character hexadecimal record id.
+
+string
+
+### PasswordChange
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `current_password` | string | yes | min length 1; max length 128 |
+| `new_password` | string | yes | NFKC-normalised, never trimmed, 10–128 characters; the server also refuses the 10,000 most common passwords.; min length 10; max length 128 |
+
+### PasswordReset
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `token` | string | yes | The token from the email link. A malformed token answers `token_invalid`.; min length 1; max length 128 |
+| `new_password` | string | yes | NFKC-normalised, never trimmed, 10–128 characters; the server also refuses the 10,000 most common passwords.; min length 10; max length 128 |
+
+### PasswordResetRequest
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `email` | string (email) | yes | max length 254; pattern `^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$` |
+
+### ProfileSummary
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `artist_name` | string \| null | yes |  |
+| `avatar_url` | string \| null | yes | `/api/v1/files/{file_id}` or null. |
+| `onboarding_completed` | boolean | yes |  |
+
+### Session
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `ObjectId` | yes |  |
+| `device_label` | string | yes | max length 64 |
+| `created_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `last_used_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `current` | boolean | yes |  |
+
+### SessionPage
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `items` | `Session`[] | yes |  |
+| `next_cursor` | string \| null | yes | Opaque cursor from the previous page's next_cursor.; min length 1; max length 512; pattern `^[A-Za-z0-9_-]+$` |
+
+### SignInRequest
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `email` | string (email) | yes | max length 254; pattern `^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$` |
+| `password` | string | yes | min length 1; max length 128 |
+
+### SignUpRequest
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `email` | string (email) | yes | max length 254; pattern `^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$` |
+| `password` | string | yes | NFKC-normalised, never trimmed, 10–128 characters; the server also refuses the 10,000 most common passwords.; min length 10; max length 128 |
+
+### VerificationResent
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `resend_available_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+
+### VerifyEmailRequest
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `token` | string | yes | The token from the email link. A malformed token answers `token_invalid`.; min length 1; max length 128 |
+
+### VerifyEmailResponse
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `email_verified` | `true` | yes |  |

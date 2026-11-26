@@ -59,6 +59,13 @@ describe("paginationQuery", () => {
   it("rejects a cursor with characters outside base64url", () => {
     expect(paginationQuery.safeParse({ cursor: "a b" }).success).toBe(false);
   });
+
+  it("rejects unknown parameters, also once extended", () => {
+    expect(paginationQuery.safeParse({ page: "2" }).success).toBe(false);
+    expect(paginationQuery.extend({ kind: z.string() }).safeParse({ page: "2" }).success).toBe(
+      false,
+    );
+  });
 });
 
 describe("pageOf", () => {

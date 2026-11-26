@@ -4,4 +4,694 @@
 
 Operations tagged `songs` in `docs/api/openapi.yaml`. Errors are `application/problem+json` with a `code` from core's catalogue.
 
-No endpoints yet.
+## GET /api/v1/songs
+
+`listSongs`: List, search, filter and sort songs
+
+Every sort breaks ties by id. Archived songs only with `archived=true`. Never carries drafts.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `limit` | query | no | integer |  |
+| `cursor` | query | no | string | Opaque cursor from the previous page's next_cursor. |
+| `status` | query | no | string | Comma-separated statuses, any of. |
+| `archived` | query | no | string | `true` or `false`. |
+| `q` | query | no | string | Case-insensitive text in the title, theme, tone or any bar; matched literally. |
+| `sort` | query | no | `"recent"` \| `"created"` \| `"title"` \| `"progress"` |  |
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `SongPage` (`application/json`) | A page of songs. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/songs
+
+`createSong`: Create a song
+
+Title defaults to "Untitled song", status `idea`, an empty draft at revision 0, language mix Roman Urdu and English, balanced.
+
+Request body: `SongCreateRequest` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 201 | `Song` (`application/json`), `Location` header | The new song. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 409 | object (`application/problem+json`) | 409 `song_limit_reached`. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## GET /api/v1/songs/{song_id}
+
+`getSong`: Song detail
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `Song` (`application/json`) | The song without its draft. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## PATCH /api/v1/songs/{song_id}
+
+`updateSong`: Update title, brief, status, beat or archived
+
+Sets only the fields it carries. Setting `status` makes it the artist's; `finished` saves a "Finished" version.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+Request body (required): `SongPatchRequest` as `application/merge-patch+json`, `SongPatchRequest` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `SongPatchResult` (`application/json`) | The updated song. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`, `beat_not_found`. `beat_not_found`: the beat isn't in the artist's library; the song is unchanged. |
+| 409 | object (`application/problem+json`) | 409 `beat_unavailable`. `beat_unavailable`: the beat is archived or not ready yet. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## DELETE /api/v1/songs/{song_id}
+
+`deleteSong`: Delete a song and purge what was made for it
+
+Hides the song everywhere at once, then a purge job, exempt from the per-user job cap, removes its versions, takes, mixes and chat; beats stay. A repeat delete is 204.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+| Status | Body | Description |
+|---|---|---|
+| 204 | none | The song is deleted. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/songs/{song_id}/copies
+
+`copySong`: Duplicate a song
+
+Copies title (with " (copy)"), brief, draft, beat and language mix; no versions, takes, chat or mix.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+| Status | Body | Description |
+|---|---|---|
+| 201 | `Song` (`application/json`), `Location` header | The copy. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `song_limit_reached`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## GET /api/v1/songs/{song_id}/draft
+
+`getDraft`: Current draft and revision
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `DraftState` (`application/json`) | The draft. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## PUT /api/v1/songs/{song_id}/draft
+
+`saveDraft`: Autosave the draft
+
+Replaces the whole draft when `base_revision` is current; the stored draft equals the sent one.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+Request body (required): `DraftSaveRequest` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `DraftSaved` (`application/json`) | Saved. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `revision_conflict`. `revision_conflict` carries `current` (revision, draft, draft_updated_at) for a three-way merge; nothing is written. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## GET /api/v1/songs/{song_id}/versions
+
+`listVersions`: Version summaries, newest first
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `limit` | query | no | integer |  |
+| `cursor` | query | no | string | Opaque cursor from the previous page's next_cursor. |
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `VersionPage` (`application/json`) | A page of versions. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/songs/{song_id}/versions
+
+`createVersion`: Save a named version
+
+Snapshots the draft at `base_revision`; the draft is unchanged.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+Request body (required): `VersionCreateRequest` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 201 | `VersionSummary` (`application/json`), `Location` header | The version. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `revision_conflict`, `version_limit_reached`. `revision_conflict` carries `current` with the stored revision; nothing is written. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## GET /api/v1/songs/{song_id}/versions/{version_id}
+
+`getVersion`: One version with its draft
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `version_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `Version` (`application/json`) | The version. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## PATCH /api/v1/songs/{song_id}/versions/{version_id}
+
+`renameVersion`: Name or rename a version
+
+Naming an automatic version keeps it forever; clearing the name makes it rolling again.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `version_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+Request body (required): `VersionPatchRequest` as `application/merge-patch+json`, `VersionPatchRequest` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `VersionSummary` (`application/json`) | The version. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `version_limit_reached`. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## DELETE /api/v1/songs/{song_id}/versions/{version_id}
+
+`deleteVersion`: Delete a version
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `version_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+| Status | Body | Description |
+|---|---|---|
+| 204 | none | The version is deleted. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `version_in_use`. `version_in_use`: a take is pinned to it. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/songs/{song_id}/versions/{version_id}/restore
+
+`restoreVersion`: Restore a version
+
+In one transaction: snapshots the current draft as `before_restore`, makes the version's draft current and bumps the revision.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `version_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+Request body (required): `RestoreRequest` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `RestoreResult` (`application/json`) | The restored draft. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `revision_conflict`. `revision_conflict` carries `current` with the stored revision; nothing is written. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## GET /api/v1/songs/{song_id}/history
+
+`getSongHistory`: The song's creative history, newest first
+
+Song created, status changes, versions, decided suggestions, takes and ready mixes and masters. Following cursors returns every event once; if any source fails the request fails.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `limit` | query | no | integer |  |
+| `cursor` | query | no | string | Opaque cursor from the previous page's next_cursor. |
+| `types` | query | no | string | Comma-separated event types, any of. |
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `HistoryPage` (`application/json`) | A page of events. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## Schemas
+
+### Bar
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `DraftId` | yes |  |
+| `text` | string | yes | One line of lyrics, NFC-normalised, stored as sent; line breaks, control, direction and invisible characters are refused.; max length 300 |
+
+### Brief
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `theme` | string \| null | yes |  |
+| `moods` | `SongMood`[] | yes |  |
+| `tone` | string \| null | yes |  |
+| `story` | string \| null | yes |  |
+| `notes` | string \| null | yes |  |
+| `bpm_min` | integer \| null | yes | min 40; max 220 |
+| `bpm_max` | integer \| null | yes | min 40; max 220 |
+| `language_mix` | `LanguageMix` | yes |  |
+
+### BriefInput
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `theme` | string | no | Empty or whitespace-only text is stored as null.; max length 200 |
+| `moods` | `SongMood`[] | no |  |
+| `tone` | string | no | Empty or whitespace-only text is stored as null.; max length 120 |
+| `story` | string | no | Empty or whitespace-only text is stored as null.; max length 2000 |
+| `notes` | string | no | Empty or whitespace-only text is stored as null.; max length 5000 |
+| `bpm_min` | integer | no | min 40; max 220 |
+| `bpm_max` | integer | no | min 40; max 220 |
+| `language_mix` | `LanguageMix` | no |  |
+
+### BriefPatch
+
+JSON Merge Patch: an absent field is unchanged, `null` clears it.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `theme` | string \| null | no | Empty or whitespace-only text is stored as null.; max length 200 |
+| `moods` | array \| null | no | `null` empties the list. |
+| `tone` | string \| null | no | Empty or whitespace-only text is stored as null.; max length 120 |
+| `story` | string \| null | no | Empty or whitespace-only text is stored as null.; max length 2000 |
+| `notes` | string \| null | no | Empty or whitespace-only text is stored as null.; max length 5000 |
+| `bpm_min` | integer \| null | no | min 40; max 220 |
+| `bpm_max` | integer \| null | no | min 40; max 220 |
+| `language_mix` | object | no |  |
+
+### Draft
+
+At most 40 sections, 64 bars a section, 400 bars and 60000 characters in total; ids unique across sections and bars.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `sections` | `Section`[] | yes |  |
+
+### DraftConflictCurrent
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `revision` | integer | yes | min 0 |
+| `draft` | `Draft` | yes |  |
+| `draft_updated_at` | string \| null (date-time) | yes | An RFC 3339 timestamp in UTC. |
+
+### DraftId
+
+A section or bar id, stable across edits and moves.
+
+string
+
+### DraftSaveRequest
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `base_revision` | integer | yes | min 0 |
+| `draft` | `Draft` | yes |  |
+
+### DraftSaved
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `revision` | integer | yes | min 0 |
+| `draft_updated_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `stats` | `DraftStats` | yes |  |
+
+### DraftState
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `draft` | `Draft` | yes |  |
+| `revision` | integer | yes | min 0 |
+| `draft_updated_at` | string \| null (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `stats` | `DraftStats` | yes |  |
+
+### DraftStats
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `section_count` | integer | yes | min 0 |
+| `bar_count` | integer | yes | Non-empty bars.; min 0 |
+| `word_count` | integer | yes | min 0 |
+
+### HistoryEvent
+
+One creative event, ordered by `(at, id)` descending.
+
+object \| object \| object \| object \| object \| object
+
+### HistoryPage
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `items` | `HistoryEvent`[] | yes |  |
+| `next_cursor` | string \| null | yes | Opaque cursor from the previous page's next_cursor.; min length 1; max length 512; pattern `^[A-Za-z0-9_-]+$` |
+
+### KeyMode
+
+`"major"` \| `"minor"`
+
+### LanguageBalance
+
+`"mostly_urdu"` \| `"balanced"` \| `"mostly_english"`
+
+### LanguageMix
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `languages` | `SongLanguage`[] | yes |  |
+| `balance` | `LanguageBalance` | yes |  |
+
+### MusicalKey
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `pitch_class` | integer | yes | 0 = C, 1 = C#/Db, … 11 = B.; min 0; max 11 |
+| `mode` | `KeyMode` | yes |  |
+
+### NextStep
+
+`"describe_idea"` \| `"write_lyrics"` \| `"pick_beat"` \| `"record_take"` \| `"mix"` \| `"master"` \| `"mark_finished"` \| `null`
+
+### ObjectId
+
+A 24-character hexadecimal record id.
+
+string
+
+### RestoreRequest
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `base_revision` | integer | yes | min 0 |
+
+### RestoreResult
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `draft` | `Draft` | yes |  |
+| `revision` | integer | yes | min 0 |
+| `snapshot_version_id` | `ObjectId` | yes |  |
+
+### Section
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `DraftId` | yes |  |
+| `type` | `SectionType` | yes |  |
+| `label` | string | yes | Blank shows as the type and its number ("Verse 2").; max length 40 |
+| `bars` | `Bar`[] | yes |  |
+
+### SectionType
+
+`"intro"` \| `"verse"` \| `"pre_hook"` \| `"hook"` \| `"chorus"` \| `"bridge"` \| `"outro"` \| `"other"`
+
+### Song
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `ObjectId` | yes |  |
+| `title` | string | yes |  |
+| `brief` | `Brief` | yes |  |
+| `status` | `SongStatus` | yes |  |
+| `status_source` | `"auto"` \| `"artist"` | yes |  |
+| `milestones` | `SongMilestones` | yes |  |
+| `progress` | integer | yes | min 0; max 100 |
+| `next_step` | `NextStep` | yes |  |
+| `beat` | `SongBeat` | yes |  |
+| `revision` | integer | yes | min 0 |
+| `draft_stats` | `DraftStats` | yes |  |
+| `draft_updated_at` | string \| null (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `archived_at` | string \| null (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `activity_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `created_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `updated_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+
+### SongBeat
+
+The linked beat's effective BPM and key.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `ObjectId` | yes |  |
+| `title` | string | yes |  |
+| `bpm` | number \| null | yes | min 40; max 240 |
+| `key` | `MusicalKey` | yes |  |
+| `archived_at` | string \| null (date-time) | yes | An RFC 3339 timestamp in UTC. |
+
+### SongCreateRequest
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `title` | string | no | min length 1; max length 120 |
+| `brief` | `BriefInput` | no |  |
+
+### SongLanguage
+
+`"roman_urdu"` \| `"english"` \| `"punjabi"` \| `"urdu"`
+
+### SongMilestones
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `has_main_take` | boolean | yes |  |
+| `has_mix` | boolean | yes |  |
+| `has_master` | boolean | yes |  |
+
+### SongMood
+
+`"introspective"` \| `"aggressive"` \| `"emotional"` \| `"storytelling"` \| `"experimental"` \| `"hype"` \| `"romantic"` \| `"dark"` \| `"motivational"` \| `"chill"` \| `"playful"` \| `"melancholic"`
+
+### SongPage
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `items` | `SongSummary`[] | yes |  |
+| `next_cursor` | string \| null | yes | Opaque cursor from the previous page's next_cursor.; min length 1; max length 512; pattern `^[A-Za-z0-9_-]+$` |
+
+### SongPatchRequest
+
+JSON Merge Patch; `title` can't be cleared.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `title` | string | no | min length 1; max length 120 |
+| `brief` | `BriefPatch` | no |  |
+| `status` | `SongStatus` | no |  |
+| `beat_id` | string \| null | no | `null` unlinks the beat.; pattern `^[0-9a-fA-F]{24}$` |
+| `archived` | boolean | no |  |
+
+### SongPatchResult
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `ObjectId` | yes |  |
+| `title` | string | yes |  |
+| `brief` | `Brief` | yes |  |
+| `status` | `SongStatus` | yes |  |
+| `status_source` | `"auto"` \| `"artist"` | yes |  |
+| `milestones` | `SongMilestones` | yes |  |
+| `progress` | integer | yes | min 0; max 100 |
+| `next_step` | `NextStep` | yes |  |
+| `beat` | `SongBeat` | yes |  |
+| `revision` | integer | yes | min 0 |
+| `draft_stats` | `DraftStats` | yes |  |
+| `draft_updated_at` | string \| null (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `archived_at` | string \| null (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `activity_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `created_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `updated_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `finished_version_id` | string \| null | no | Present when the status was set to `finished`: the "Finished" version, or null at the named-version cap.; pattern `^[0-9a-fA-F]{24}$` |
+
+### SongStatus
+
+`"idea"` \| `"writing"` \| `"recording"` \| `"mixing"` \| `"finished"`
+
+### SongSummary
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `ObjectId` | yes |  |
+| `title` | string | yes |  |
+| `status` | `SongStatus` | yes |  |
+| `progress` | integer | yes | min 0; max 100 |
+| `next_step` | `NextStep` | yes |  |
+| `milestones` | `SongMilestones` | yes |  |
+| `stats` | `DraftStats` | yes |  |
+| `moods` | `SongMood`[] | yes |  |
+| `theme` | string \| null | yes |  |
+| `beat` | `SongBeat` | yes |  |
+| `archived_at` | string \| null (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `activity_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `created_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `updated_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+
+### SuggestionKind
+
+`"rewrite"` \| `"punchline"` \| `"metaphor"` \| `"continue"` \| `"hook"` \| `"chorus"` \| `"bridge"` \| `"titles"` \| `"concept"` \| `"structure"` \| `"feedback"` \| `"flow_feedback"` \| `"chat"`
+
+### TakeRole
+
+`"main"` \| `"double"` \| `"adlib"`
+
+### TakeStatus
+
+`"processing"` \| `"ready"` \| `"failed"`
+
+### Version
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `ObjectId` | yes |  |
+| `number` | integer | yes | min 1 |
+| `name` | string \| null | yes |  |
+| `reason` | `VersionReason` | yes |  |
+| `context` | `VersionContext` | yes |  |
+| `pinned_by_take` | boolean | yes |  |
+| `stats` | `DraftStats` | yes |  |
+| `created_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `draft` | `Draft` | yes |  |
+| `draft_revision` | integer | yes | min 0 |
+
+### VersionContext
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `restored_from_version_id` | `ObjectId` | no |  |
+| `suggestion_id` | `ObjectId` | no |  |
+| `suggestion_kind` | string | no | max length 32 |
+
+### VersionCreateRequest
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `name` | string | yes | min length 1; max length 80 |
+| `base_revision` | integer | yes | min 0 |
+
+### VersionPage
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `items` | `VersionSummary`[] | yes |  |
+| `next_cursor` | string \| null | yes | Opaque cursor from the previous page's next_cursor.; min length 1; max length 512; pattern `^[A-Za-z0-9_-]+$` |
+
+### VersionPatchRequest
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `name` | string \| null | no | `null` clears the name, allowed only on automatic versions.; min length 1; max length 80 |
+
+### VersionReason
+
+`"manual"` \| `"finished"` \| `"before_restore"` \| `"ai_accept"` \| `"take"`
+
+### VersionSummary
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `ObjectId` | yes |  |
+| `number` | integer | yes | min 1 |
+| `name` | string \| null | yes |  |
+| `reason` | `VersionReason` | yes |  |
+| `context` | `VersionContext` | yes |  |
+| `pinned_by_take` | boolean | yes |  |
+| `stats` | `DraftStats` | yes |  |
+| `created_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
