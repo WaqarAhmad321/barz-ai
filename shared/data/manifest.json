@@ -19,8 +19,8 @@
       "bytes": 28146
     },
     "ru-shorthand.tsv": {
-      "sha256": "436bc0f80ef26e873daaa51e662a29e7572f3da279f9ee230d065ae2fe0cc303",
-      "bytes": 3710
+      "sha256": "d91a93f64413ebb9ca810e3766e6d1e16f9c11398089793e6784bf201ea4426a",
+      "bytes": 4942
     },
     "stopwords.tsv": {
       "sha256": "4bce4475c1c64a2547a281e082f557f7a5792e5558d4555e2e89812e14bfb0c0",
@@ -171,5 +171,5 @@
       "attribution": "Zareen Sharf, Roman Urdu Data Set, UCI Machine Learning Repository, 2018."
     }
   ],
-  "hash": "8c89a9f373e90da621a5c54231f00594e6598687869380a1dcf74a1ee20c2e98"
+  "hash": "9d0eb62569b3e2b278deacf8fc64ba2a834855c872d329166534335795992223"
 }

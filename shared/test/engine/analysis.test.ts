@@ -38,6 +38,19 @@ describe("radif and end units (FR-LYR-08)", () => {
     expect(section(result).radifs).toEqual([{ text: "hai", bars: [1, 2, 3, 4] }]);
   });
 
+  it("matches a radif by headword, so chat spellings of hai count (hai, hay, he)", () => {
+    const result = engine.analyzeLyrics(
+      draft(["Dil mein dard hai", "Har saans sard hay", "Gali mein shor he", "Mic pe zor hy"]),
+    );
+    expect(section(result).bars.map((bar) => bar.end?.text)).toEqual([
+      "dard",
+      "sard",
+      "shor",
+      "zor",
+    ]);
+    expect(section(result).scheme.pattern).toBe("couplets");
+  });
+
   it("takes at most three trailing tokens as the radif", () => {
     const result = engine.analyzeLyrics(
       draft(["Pyaar mein jeet gaye hain hum", "Raat ki geet gaye hain hum"]),
@@ -50,9 +63,9 @@ describe("radif and end units (FR-LYR-08)", () => {
 describe("families and colour slots (FR-LYR-10, §7.5)", () => {
   it("puts pyaar, yaar and pyar in one family with a text label", () => {
     const result = engine.analyzeLyrics(
-      draft(["Dil mein tera pyaar", "Saath mera yaar", "Phir wohi pyar"]),
+      draft(["Dil mein tera pyaar", "Saath mera yaar"], ["Phir wohi pyar"]),
     );
-    const ids = [0, 1, 2].map((bar) => endFamily(result, 0, bar));
+    const ids = [endFamily(result, 0, 0), endFamily(result, 0, 1), endFamily(result, 1, 0)];
     expect(new Set(ids).size).toBe(1);
     expect(ids[0]).not.toBeNull();
     expect(result.families.find((family) => family.id === ids[0])?.label).toMatch(/^-aa?r ×3$/u);

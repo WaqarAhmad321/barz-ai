@@ -53,9 +53,9 @@ describe("J-LYR-02 variants rhyme as one", () => {
   it("keeps one family and every surviving slot through insert, add and delete", () => {
     const bars = [
       "Dil mein tera pyar",
-      "Saath mera pyaar",
-      "Har pal tera piyar",
-      "Hamesha mera yaar",
+      "Saath mera yaar",
+      "Har pal tera intezaar",
+      "Hamesha mera dildaar",
     ];
     const first = engine.analyzeLyrics(draft(bars));
     const family = first.sections[0]?.bars.map((bar) => bar.end?.family_id);

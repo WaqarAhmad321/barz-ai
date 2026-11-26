@@ -242,10 +242,13 @@ function wordIndexes(analysis: BarAnalysis): number[] {
   );
 }
 
-/** FR-LYR-08: the longest run of up to three identical trailing words that this bar shares with another bar of its section, provided a word stands before it. */
+/** FR-LYR-08: the longest run of up to three trailing words, compared by headword (`hai`, `hy`, `he` for hai), that this bar shares with another bar of its section, provided a word stands before it. */
 function detectRadifs(bars: readonly WorkBar[]): void {
   const tails = bars.map((bar) => {
-    const words = bar.words.map((index) => bar.analysis.tokens[index]?.norm ?? "");
+    const words = bar.words.map((index) => {
+      const token = bar.analysis.tokens[index];
+      return token === undefined ? "" : wordIdentity(token);
+    });
     return Array.from({ length: RADIF_MAX_TOKENS + 1 }, (_, length) =>
       length >= 1 && words.length > length ? words.slice(-length).join(" ") : null,
     );
@@ -815,7 +818,10 @@ function repeatedPhrases(bars: readonly WorkBar[]): { phrase: string; bars: numb
   const seen = new Map<string, Set<number>>();
   const counts = new Map<string, number>();
   for (const bar of bars) {
-    const words = bar.words.map((index) => bar.analysis.tokens[index]?.norm ?? "");
+    const words = bar.words.map((index) => {
+      const token = bar.analysis.tokens[index];
+      return token === undefined ? "" : wordIdentity(token);
+    });
     for (let start = 0; start + REPEATED_PHRASE_TOKENS <= words.length; start++) {
       const gram = words.slice(start, start + REPEATED_PHRASE_TOKENS).join(" ");
       counts.set(gram, (counts.get(gram) ?? 0) + 1);
