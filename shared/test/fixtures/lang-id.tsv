@@ -1,0 +1,156 @@
+# PENDING OWNER REVIEW: labels drafted by the engine lane; the owner confirms every label before these gates count for a release.
+# Token language fixture for the lyric engine (FR-LYR-03): 150 original bars mixing Roman Urdu, Punjabi in Roman script and English, 2,006 word tokens.
+# Format: bar<TAB>labels. labels has one label per word token of the bar, in order, separated by spaces: ru (Roman Urdu), pa (Punjabi in Roman script), en (English).
+# A word token is a maximal run of letters with inner apostrophes (I'm and don't are one token each); punctuation is not a token.
+# Labels follow the meaning in context: main is ru for "I" and en in "main road"; the is ru for "were"; to, is, us, par, door, bat, jab, sun, he, me, band and chain take the language of the sense used.
+# Original lines written for BARZ AI; labels drafted by the engine lane, pending owner review.
+Main grind mein hoon raat se, koi off day nahi, bas kaam ki baat kar	ru en ru ru ru ru ru en en ru ru ru ru ru ru
+Main road ke signal pe ruka, window neeche ki aur beat full volume pe chala di	en en ru en ru ru en ru ru ru en en en ru ru ru
+Main ab bhi wahi hoon yaar, bas thoda sa tired hoon is hafte ki bhaag daud se	ru ru ru ru ru ru ru ru ru en ru ru ru ru ru ru ru
+This is the moment jab sab kuch badal jaata hai ek hi verse mein	en en en en ru ru ru ru ru ru ru ru en ru
+Left jab, right hook, phir bhi khada hoon ring mein, gira nahi, round abhi baaki hai	en en en en ru ru ru ru en ru ru ru en ru ru ru
+Hum saath the jab gali mein cricket khelte the, ab sab apne apne kaam mein busy hain	ru ru ru ru ru ru en ru ru ru ru ru ru ru ru en ru
+Sun meri baat bro, yeh scene itna simple nahi jitna tujhe lagta hai	ru ru ru en ru en ru en ru ru ru ru ru
+The sun was down, phir bhi hum roof pe baithe gaane likh rahe the	en en en en ru ru ru en ru ru ru ru ru ru
+Door se dekho to lagta hai sab set hai, paas aao to pata chalta hai	ru ru ru ru ru ru ru en ru ru ru ru ru ru ru
+Knock on the door, mic check one two, ab stage pe aane ka time hai	en en en en en en en en ru en ru ru ru en ru
+Us din se kasam khayi hai, ab rukna nahi chahe raat kitni bhi lambi ho	ru ru ru ru ru ru ru ru ru ru ru ru ru ru ru
+Trust us, humne yeh rasta khud banaya hai bina kisi map ke	en en ru ru ru ru ru ru ru ru en ru
+Kia scene he bro, aaj beat bht heavy he aur mood bhi set he	ru en ru en ru en ru en ru ru en ru en ru
+He said I'm done, maine kaha abhi to shuru hua hai yeh safar	en en en en ru ru ru ru ru ru ru ru ru
+Dil me aag hai, aankh me paani, phir bhi flow mein rawani	ru ru ru ru ru ru ru ru ru en ru ru
+Believe me, yeh bars kaagaz pe nahi, seedha dil pe likhe hain	en en ru en ru ru ru ru ru ru ru ru
+Teri bat mein dum hai to stage pe aake bol, peeche se nahi	ru ru ru ru ru ru en ru ru ru ru ru ru
+Cricket bat utha ke gali mein chakke maarte the hum dopahar bhar	en en ru ru ru ru ru ru ru ru ru ru
+Is dil ko samjhana mushkil hai, it is what it is	ru ru ru ru ru ru en en en en en
+Hum on par hain unke saath, par dil se hamesha do qadam aage	ru en en ru ru ru ru ru ru ru ru ru ru
+Shelf pe trophy rakhi thi, par ghar pe roti phir bhi kam thi	en ru en ru ru ru ru ru ru ru ru ru ru
+Going to the top, to phir neeche kyun dekhun, seedhi chadhta ja	en en en en ru ru ru ru ru ru ru ru
+Mai ne socha tha yeh game asaan hai, nai yr, bilkul nai	ru ru ru ru ru en ru ru ru ru ru ru
+Tu kehta hy flex kar, mai kehta hun chup reh ke kaam kar	ru ru ru en ru ru ru ru ru ru ru ru ru
+Nhi chahiye fake luv, mujhe chahiye sachi yaari jo mushkil mein bhi ruke	ru ru en en ru ru ru ru ru ru ru ru ru
+Lyf ek race hai bro, yaad rakh k rukna yahan mana hai	en ru en ru en ru ru ru ru ru ru ru
+Pata hai k raat lambi hai, phir bhi beat pe jaag raha hoon	ru ru ru ru ru ru ru ru en ru ru ru ru
+Main character energy, main khud apni story ka writer hoon, aur ending bhi main hi likhunga	en en en ru ru ru en ru en ru ru en ru ru ru ru
+Main event abhi baaki hai, tu warm up mein hi thak gaya	en en ru ru ru ru en en ru ru ru ru
+Mic pakad ke jab bolta hoon to crowd chup ho jaati hai, phir shor machta hai	en ru ru ru ru ru ru en ru ru ru ru ru ru ru ru
+Sun le zara, yeh sirf verse nahi, mera poora bachpan hai, gali ki dhool aur ammi ki daant	ru ru ru ru ru en ru ru ru ru ru ru ru ru ru ru ru ru
+Morning sun se pehle uthna, yehi hustle ka pehla rule hai	en en ru ru ru ru en ru ru en ru
+They told us no, humne suna go, aur chal pade, peeche mud ke kabhi nahi dekha	en en en en ru ru en ru ru ru ru ru ru ru ru ru
+Is baar drip nahi, sirf dil ki baat hogi mic pe, sun sako to suno	ru ru en ru ru ru ru ru ru en ru ru ru ru ru
+Door hai manzil par qadam ruke nahi abhi tak, chalte raho bro, raasta khud khulega	ru ru ru ru ru ru ru ru ru ru ru en ru ru ru
+Close the door, phone off, aaj sirf main aur yeh khaali page	en en en en en ru ru ru ru ru ru en
+Ghar ke main gate pe khade ho ke socha kitna door aa gaye hum	ru ru en en ru ru ru ru ru ru ru ru ru ru
+He talks big, par mic pe aate hi awaaz kaanpti he	en en en ru en ru ru ru ru ru ru
+Jab bhi gira, khud ko uthaya, koi haath nahi tha saath	ru ru ru ru ru ru ru ru ru ru ru
+Khwab bade hain aur pocket chhoti, phir bhi har raat dream chase karta hoon	ru ru ru ru en ru ru ru ru ru en en ru ru
+Zindagi ne woh sikhaya jo school ne kabhi syllabus mein nahi rakha	ru ru ru ru ru en ru ru en ru ru ru
+I'm on my grind, tu abhi tak soch raha hai kal se start karunga	en en en en ru ru ru ru ru ru ru ru en ru
+Paisa aaya to log bhi aaye, paisa gaya to sab chale gaye	ru ru ru ru ru ru ru ru ru ru ru ru
+Real recognise real, baaki sab filter aur follower ki duniya hai	en en en ru ru en ru en ru ru ru
+Ammi ki chai aur late night sessions, bas yehi mera studio tha	ru ru ru ru en en en ru ru ru en ru
+Beat bajti hai to rooh jaagti hai, baaki din to bas guzarta hai	en ru ru ru ru ru ru ru ru ru ru ru ru
+No cap, maine bhook dekhi hai, tu sirf screen pe struggle dekhta hai	en en ru ru ru ru ru ru en ru en ru ru
+Shor machane se kuch nahi hota yaar, kaam khud bolta hai	ru ru ru ru ru ru ru ru ru ru ru
+Mere yaar mere saath hain, fam first, baaki sab baad mein	ru ru ru ru ru en en ru ru ru ru
+Chhat pe baith ke taare gine, sapne bune, phir subah kaam pe nikal gaye	ru ru ru ru ru ru ru ru ru ru ru ru ru ru
+Tum log trend follow karte ho, hum trend set karte hain	ru ru en en ru ru ru en en ru ru
+Kabhi haar ke bhi jeet jaate hain, yeh game hi aisa hai	ru ru ru ru ru ru ru ru en ru ru ru
+Bhai log bolte hain slow down, main bolta hoon abhi to start hai	ru ru ru ru en en ru ru ru ru ru en ru
+Every single day same routine, uthna likhna sona aur phir se likhna	en en en en en ru ru ru ru ru ru ru
+Purani diary mein likhe hue khwab ab ek ek kar ke sach ho rahe hain	ru en ru ru ru ru ru ru ru ru ru ru ru ru ru
+Ghar walon ne kaha doctor ban ja, maine chupke se mic utha liya	ru ru ru ru en ru ru ru ru ru en ru ru
+Thoda sa pyaar, thodi si izzat, bas itna hi manga tha zindagi se	ru ru ru ru ru ru ru ru ru ru ru ru ru
+Woh kehte the tu kuch nahi karega, aaj wahi front row mein khade hain	ru ru ru ru ru ru ru ru ru en en ru ru ru
+Neend se zyada pyaari lagti hai mujhe late night studio ki light	ru ru ru ru ru ru ru en en en ru en
+Mere lafz seedhe hain, no filter, no autotune, no fake smile	ru ru ru ru en en en en en en en
+Sab ko lagta hai overnight hua, das saal lage is ek raat mein	ru ru ru ru en ru ru ru ru ru ru ru ru
+Dil toota to bars bane, bars bane to naam bana	ru ru ru en ru en ru ru ru ru
+Mic drop kar ke chal diye, peeche sirf shor reh gaya	en en ru ru ru ru ru ru ru ru ru
+Light off, candle on, aur kaagaz pe saari raat ki baatein	en en en en ru ru ru ru ru ru ru
+Mera bhai mera producer, uski har beat pe meri jaan haazir hai	ru ru ru en ru ru en ru ru ru ru ru
+Woh pal jab crowd ne mere lafz wapas gaaye, unforgettable, us din laga sab kuch worth it tha	ru ru ru en ru ru ru ru ru en ru ru ru ru ru en en ru
+Nahi chahiye tera validation, mere log mere liye kaafi hain, baaki sab noise hai	ru ru ru en ru ru ru ru ru ru ru ru en ru
+Na koi label na koi deal, sirf real log aur real feel	ru ru en ru ru en ru en ru ru en en
+Mujhe yaad hai woh din jab jeb mein sau rupay bhi nahi the	ru ru ru ru ru ru ru ru ru ru ru ru ru
+Kal tak jo hanste the, aaj woh mera replay dabate hain	ru ru ru ru ru ru ru ru en ru ru
+So what if I'm late, main aaya to sahi, aur poori tayyari ke saath	en en en en en ru ru ru ru ru ru ru ru ru
+Mere jaise lakhon hain, par mera dard sirf mera hai, aur is dard ka gawah har verse	ru ru ru ru ru ru ru ru ru ru ru ru ru ru ru ru en
+Mujhe dekh ke seekho, I don't quit, I just reload, phir se shuru karta hoon	ru ru ru ru en en en en en en ru ru ru ru ru
+Band ke saath stage pe aaye to pehli baar live bajaya	en ru ru en ru ru ru ru ru en ru
+Gham ko gaane mein badal diya, isi ko log art kehte hain	ru ru ru ru ru ru ru ru ru en ru ru
+Jab sab neend mein the, main beat pe jaag raha tha	ru ru ru ru ru ru en ru ru ru ru
+Ye scene kuch aur hai, tum abhi sirf trailer dekh rahe ho	ru en ru ru ru ru ru ru en ru ru ru
+Look at me now, wahi ladka jo peeche wali bench pe sota tha	en en en en ru ru ru ru ru en ru ru ru
+He knows, woh andar se jaanta hai yeh mera time hai	en en ru ru ru ru ru ru ru en ru
+From the block to the top, raasta lamba tha par rukna nahi tha	en en en en en en ru ru ru ru ru ru ru
+Nobody believed in us, ab wahi log meri video share karte hain	en en en en ru ru ru ru en en ru ru
+Hustle is real, aur yeh baat mere haathon ke chhaale jaante hain	en en en ru ru ru ru ru ru ru ru ru
+Jo kal tak saath the, aaj woh sirf stories pe milte hain	ru ru ru ru ru ru ru ru en ru ru ru
+Raat ke teen baje bhi jaag raha hoon kyunke yeh beat mujhe sone nahi deti	ru ru ru ru ru ru ru ru ru ru en ru ru ru ru
+Mere verse mein woh sab hai jo main ammi ko kabhi keh nahi paaya, ab mic pe keh deta hoon	ru en ru ru ru ru ru ru ru ru ru ru ru ru ru en ru ru ru ru
+Log puchte hain kitna kamaya, main kehta hoon jitna gawaya usse zyada seekha	ru ru ru ru ru ru ru ru ru ru ru ru ru
+Tum chain pehen ke ghoomte ho, mujhe chain nahi jab tak yeh album poora na ho	ru en ru ru ru ru ru ru ru ru ru ru en ru ru ru
+Mera dost bola chhod de yeh rap ka shauk, main bola bas ek aur verse	ru ru ru ru ru ru en ru ru ru ru ru ru ru en
+Aankhon mein neend nahi, sirf numbers hain, streams, views, aur ek sapna	ru ru ru ru ru en ru en en ru ru ru
+Beat pe chalta hoon jaise gali mein chalta tha, seena taan ke	en ru ru ru ru ru ru ru ru ru ru ru
+Abbu ne kaha tha izzat kamaana, paisa to khud peeche aayega	ru ru ru ru ru ru ru ru ru ru ru
+Mere andar ka bacha ab bhi cartoon dekhta hai, par bahar se main boss hoon	ru ru ru ru ru ru en ru ru ru ru ru ru en ru
+Woh jo bolte the yeh sab time waste hai, aaj mere show ke ticket dhoondte hain	ru ru ru ru ru ru en en ru ru ru en ru en ru ru
+Hum gire, hum uthe, hum phir se chale, yehi to hai asli comeback	ru ru ru ru ru ru ru ru ru ru ru ru en
+Kya tu ready hai? kyunke yeh verse tere liye nahi, tere ego ke liye hai	ru ru en ru ru ru en ru ru ru ru en ru ru ru
+Mere lafzon mein woh dhoop hai jo sardi ki subah chhat pe milti thi	ru ru ru ru ru ru ru ru ru ru ru ru ru ru
+Thak gaya hoon par ruka nahi, yeh mera promise hai khud se	ru ru ru ru ru ru ru ru en ru ru ru
+Ab bas kar bro, tera diss track bhi mere naam se hi chala hai	ru ru ru en ru en en ru ru ru ru ru ru ru
+Har line pe khoon pasina, har hook pe ek purani yaad	ru en ru ru ru ru en ru ru ru ru
+Har roz naya struggle, har raat nayi kahani, qalam meri talwar aur page mera maidan	ru ru ru en ru ru ru ru ru ru ru ru en ru ru
+Yeh flow paani jaisa hai, rasta khud bana leta hai, dard ko rhyme mein dhaala to gaana ban gaya	ru en ru ru ru ru ru ru ru ru ru ru en ru ru ru ru ru ru
+Vibe check karo pehle, phir dil ki baat karna, bars itne heavy k page bhi jhuk jaye	en en ru ru ru ru ru ru ru en ru en ru en ru ru ru
+Jitni mehnat utna result, simple math hai bro, naam banaya zero se, koi shortcut nahi liya	ru ru ru en en en ru en ru ru en ru ru en ru ru
+Mujhe farq nahi padta, hater bole ya chup rahe, life mein ups and downs, phir bhi smile on	ru ru ru ru en ru ru ru ru en ru en en en ru ru en en
+Chalo phir se shuru karte hain from the bottom, gali ka ladka tha, ab gali ka legend hoon	ru ru ru ru ru ru en en en ru ru ru ru ru ru ru en ru
+Kaam ki baat kar, faltu drama se door reh, seedhi bat kar, ghuma phira ke nahi	ru ru ru ru ru en ru ru ru ru ru ru ru ru ru ru
+Yeh rap nahi therapy hai mere liye, doston ke saath chai pe likhe the pehle bars	ru en ru en ru ru ru ru ru ru ru ru ru ru ru en
+Hustle mein jo maza hai woh aaram mein kahan, unke paas gaadi hai, mere paas vision hai	en ru ru ru ru ru ru ru ru ru ru ru ru ru ru en ru
+Bas kar yaar, kitna jhooth bolega verse mein, raaste mein kaante the, maine unse bhi rhyme nikaala	ru ru ru ru ru ru en ru ru ru ru ru ru ru ru en ru
+Kaun kehta hai underground mein roshni nahi hoti, ek beat, ek mic, aur bas ek jazba	ru ru ru en ru ru ru ru ru en ru en ru ru ru ru
+Saans le, phir se likh, yahi process hai, kitaab band, headphones on, duniya mute pe	ru ru ru ru ru ru en ru ru ru en en ru en ru
+Mera likha har lafz ek chhota sa safar hai, har verse mein thodi si sachai	ru ru ru ru ru ru ru ru ru ru en ru ru ru ru
+Har jab ka jawab ek line se deta hoon, sun set hua to studio ki light on hui	ru en ru ru ru en ru ru ru en en ru ru en ru en en ru
+Itni jaldi kya hai, slow motion mein jeena seekh, haters ko shukriya, unki wajah se tez bhaaga	ru ru ru ru en en ru ru ru en ru ru ru ru ru ru ru
+Us raat ka sannata ab tak kaanon mein hai, zameen se juda hoon par nazar aasmaan pe	ru ru ru ru ru ru ru ru ru ru ru ru ru ru ru ru ru
+Phone pe hazaar notifications, dil mein ek hi khayal, pen uthaya, page bhara, sapna kareeb aaya	en ru ru en ru ru ru ru ru en ru en ru ru ru ru
+Mujhe chahiye sirf ek chance, baaki main khud dekh lunga, tum flex karo, hum chup rehte hain	ru ru ru ru en ru ru ru ru ru ru en ru ru ru ru ru
+Assi gallan ghat karde haan, kaam vadh, beat te chalde haan, dikhava nai	pa pa pa pa pa pa pa en pa pa pa pa pa
+Tusi kehnde si munda kuch nai karda, hun vekho stage te kaun khada ae	pa pa pa pa pa pa pa pa pa en pa pa pa pa
+Mainu ki pata si kalla turna painda, par yaar naal khade rahe	pa pa pa pa pa pa pa pa pa pa pa pa
+Saade pind di mitti, saade har verse vich boldi ae, sun lo dhyaan naal	pa pa pa pa pa pa en pa pa pa pa pa pa pa
+Kudi ne puchya ki karda ae, main keha raat nu verse likhda haan	pa pa pa pa pa pa pa pa pa pa en pa pa
+Sanu ni chahida fame, sanu chahidi ae bas thodi izzat	pa pa pa en pa pa pa pa pa pa
+Tenu ki lagda ae eh sab asaan si, raatan jaag ke kamaaya ae	pa pa pa pa pa pa pa pa pa pa pa pa pa
+Mere yaar di gaddi, volume full, te gallan saadiyan mithiyan	pa pa pa pa en en pa pa pa pa
+Kiddan yaara, ki haal ae, aaj mic te kujh vadda hona ae	pa pa pa pa pa pa en pa pa pa pa pa
+Assi kadi hope ni chhaddi, bhaven jeb khaali si, dil vich sapne bhare si	pa pa en pa pa pa pa pa pa pa pa pa pa pa
+Oh kehnde chup kar ja, assi keha hun te shuru hoye haan	pa pa pa pa pa pa pa pa pa pa pa pa
+Munde saare vibe vich, kudiyan vi naal gaundiyan ne chorus	pa pa en pa pa pa pa pa pa en
+Sohniye, teri hassi vich jehdi beat ae, oh kise studio vich nai	pa pa pa pa pa en pa pa pa en pa pa
+Chal chhad yaar, eh duniya gallan hi kardi ae, assi kaam karange	pa pa pa pa pa pa pa pa pa pa pa pa
+Saadi hustle asli ae, saade hathan vich chhaale ne, par mooh te hassi ae	pa en pa pa pa pa pa pa pa pa pa pa pa pa
+Jado vi diggeya, fer uthya, eh hi saadi kahani ae	pa pa pa pa pa pa pa pa pa pa
+Bebe kehndi putt kha ke ja, main keha pehlan verse mukk jaave	pa pa pa pa pa pa pa pa pa en pa pa
+Gall sun meri, tenu kal nu aape pata lagu, jado mere bars chalange	pa pa pa pa pa pa pa pa pa pa pa en pa
+Bapu ne sikhaya sach bolna, te ohi sach mere bars vich ae	pa pa pa pa pa pa pa pa pa en pa pa
+Assi ohna vichon nai jo dikhava karde, assi chup chaap jitde haan	pa pa pa pa pa pa pa pa pa pa pa pa
+Tuhadi drip mehngi, saadi soch mehngi	pa en pa pa pa pa
+Kithe si tusi jado assi bhukhe si, hun aa gaye mubarakan dene	pa pa pa pa pa pa pa pa pa pa pa pa
+Ithe koi kise da nai, apni beat apne aap banauni paindi ae	pa pa pa pa pa pa en pa pa pa pa pa
+Raat nu taare ginde si, hun taare saade naal nachde ne	pa pa pa pa pa pa pa pa pa pa pa
+Changa maada jo vi hoya, assi mic nu kadi ni chhadeya	pa pa pa pa pa pa en pa pa pa pa
+Tera flex tere kol rakh, sanu bas sukoon chahida, te yaaran da saath	pa en pa pa pa pa pa pa pa pa pa pa pa
+Vadde veer ne keha si padh lai, main padheya vi te rap vi kitta	pa pa pa pa pa pa pa pa pa pa pa en pa pa
+Gaddi vich bass full, sheeshe kambde, yaaran di mehfil sajji ae	pa pa en en pa pa pa pa pa pa pa
+Saada naam hauli hauli banda, par pakka banda, jive ghar di neeh	pa pa pa pa pa pa pa pa pa pa pa pa
+Eh beat sun ke dil nachda, pair aape hilde ne, rukna aunda ni	pa en pa pa pa pa pa pa pa pa pa pa pa
+Tusi jinna marzi hass lo, assi apni chaal nahi chhaddni	pa pa pa pa pa pa pa pa pa pa
+Kalla turya si main, hun naal poori team ae te dil vich koi dar nai	pa pa pa pa pa pa pa en pa pa pa pa pa pa pa
+Mitti de bande haan assi, sone di chain da shauk nai	pa pa pa pa pa pa pa en pa pa pa

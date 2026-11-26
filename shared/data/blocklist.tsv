@@ -1,0 +1,56 @@
+# PENDING OWNER REVIEW: drafted by the engine lane; the owner confirms every row before release.
+# Hand-written for BARZ AI. Licence: CC BY-SA 4.0 as part of the BARZ AI lexicon.
+# Slurs and sexual insults the rhyme finder never suggests. They stay pronounceable and scorable in the artist's own bars.
+# Matched whole after normalisation, never as a substring; an innocent word that only contains one (haram, hijri, kutta) is not listed.
+# Format: headword<TAB>lang (en, ru, pa)<TAB>inflected forms and other spellings, comma-separated. An English row also blocks the -s, -es and -ies plurals of its forms.
+# A row with lang `allow` lists a reviewed innocent headword that has a blocked spelling variant; the finder may still suggest it.
+nigger	en	niggers
+nigga	en	niggaz,niggas
+faggot	en	fagot,faggit
+fag	en	
+dyke	en	
+tranny	en	
+retard	en	retarded,retards
+chink	en	
+gook	en	
+spic	en	
+wetback	en	
+kike	en	
+paki	en	
+coon	en	
+raghead	en	
+towelhead	en	
+cunt	en	
+twat	en	
+whore	en	whorish
+slut	en	slutty
+bitch	en	bitchy
+pussy	en	
+hoe	en	
+skank	en	
+rape	en	raped,raping,rapist,rapists
+chutiya	ru	chutiye,chutiyon,chutia,chootiya,chutiyapa,chutiyap
+gandu	ru	gaandu,ganduon,gandoo
+harami	ru	haraami,haramiyon,haramion
+haramzada	ru	haramzade,haramzadi,haraamzada,haraamzaade,haramzaada,haramzaade,haramzadon
+kanjar	ru	kanjari,kanjaron,kanjri,kanjr
+kamina	ru	kamine,kamini,kameena,kameene,kameeni,kaminon,kaminay,kamino,kameeno
+khusra	ru	khusre,khusray,khusron
+hijra	ru	hijre,hijray,hijron
+dalla	ru	dalle,dallay,dallon,dalli
+randi	ru	randiyan,randiyon,randee
+bhenchod	ru	behenchod,bhanchod,benchod,bhainchod
+madarchod	ru	maderchod,madarchood,maadarchod
+bhosdi	ru	bhosri,bhosdike,bhosadi,bhosdiwale
+phuddi	pa	phudi,fuddi,phuddu
+lund	ru	lundd,lauda,laude
+gashti	ru	gashtee,gashtiyan
+bharwa	ru	bharwe,bharway,bharwon
+bhadwa	ru	bhadwe,bhadway,bhadwon
+kutti	pa	kuttiya,kuttiyan,kutiya,kutteya
+chuhra	pa	chuhre,churha,churhe,chuhray
+chamar	ru	chamaar,chamaron
+dala	allow
+kutte	allow
+hijri	allow
+chooda	allow
