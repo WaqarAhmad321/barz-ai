@@ -180,6 +180,7 @@ describe("songs", () => {
     });
     expect(songListQuery.safeParse({ q: "a" }).success).toBe(false);
     expect(songListQuery.parse({ q: "cafe\u0301" }).q).toBe("caf\u00e9");
+    expect(songListQuery.safeParse({ sort: "recent", page: "2" }).success).toBe(false);
     expect(songListQuery.safeParse({ status: "writing,done" }).success).toBe(false);
     expect(historyQuery.parse({ types: "version,take" }).types).toEqual(["version", "take"]);
   });
@@ -212,6 +213,16 @@ describe("beats", () => {
       sort: "created_at",
       order: "desc",
     });
+  });
+
+  it("normalises tag filters and wants ordered, capped ranges", () => {
+    expect(beatListQuery.parse({ tags: " Lo   Fi ,Drill" }).tags).toEqual(["lo fi", "drill"]);
+    expect(issuePaths(beatListQuery, { tags: "lo fi,<b>" })).toEqual(["tags.1"]);
+    expect(issuePaths(beatListQuery, { bpm_min: "140", bpm_max: "90" })).toEqual(["bpm_min"]);
+    expect(
+      issuePaths(beatListQuery, { duration_min_ms: "60000", duration_max_ms: "30000" }),
+    ).toEqual(["duration_min_ms"]);
+    expect(issuePaths(beatListQuery, { duration_max_ms: "600001" })).toEqual(["duration_max_ms"]);
   });
 });
 
@@ -273,6 +284,16 @@ describe("recordings", () => {
   it("bounds the nudge", () => {
     expect(takePatch.safeParse({ nudge_ms: -2000 }).success).toBe(true);
     expect(takePatch.safeParse({ nudge_ms: 2001 }).success).toBe(false);
+  });
+
+  it("bounds lyric scope indexes and the start measure", () => {
+    expect(takePatch.safeParse({ lyric_scope: { section_indexes: [0, 39] } }).success).toBe(true);
+    expect(takePatch.safeParse({ lyric_scope: { section_indexes: [40] } }).success).toBe(false);
+    expect(
+      takeMetadataField.safeParse(
+        JSON.stringify({ ...recorded, timing: { ...recorded.timing, start_measure: 601 } }),
+      ).success,
+    ).toBe(false);
   });
 });
 

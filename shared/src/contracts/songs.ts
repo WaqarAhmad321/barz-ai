@@ -1,6 +1,6 @@
 import type { RouteConfig } from "@asteasolutions/zod-to-openapi";
 import { z } from "zod";
-import { objectId, pageOf, paginationQuery, timestamp } from "./common.js";
+import { objectId, pageOf, paginationQuery, rangeOrdered, timestamp } from "./common.js";
 import { created, endpoint, noContent, ok } from "./http.js";
 import { beatBpm, musicalKey } from "./music.js";
 import {
@@ -217,9 +217,7 @@ interface BpmRange {
 }
 
 function bpmRangeOrdered({ bpm_min, bpm_max }: BpmRange): boolean {
-  return bpm_min === undefined || bpm_min === null || bpm_max === undefined || bpm_max === null
-    ? true
-    : bpm_min <= bpm_max;
+  return rangeOrdered(bpm_min, bpm_max);
 }
 
 const BPM_ORDER_ISSUE = { path: ["bpm_min"], error: "Must not be above bpm_max." };

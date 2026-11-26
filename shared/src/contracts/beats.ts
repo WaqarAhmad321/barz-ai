@@ -1,11 +1,12 @@
 import type { RouteConfig } from "@asteasolutions/zod-to-openapi";
 import { z } from "zod";
-import { objectId, pageOf, paginationQuery, timestamp } from "./common.js";
+import { objectId, pageOf, paginationQuery, rangeOrdered, timestamp } from "./common.js";
 import { jobAccepted, jobRef } from "./core.js";
 import { created, endpoint, noContent, ok } from "./http.js";
 import {
   BEAT_BPM_MAX,
   BEAT_BPM_MIN,
+  BEAT_DURATION_MAX_MS,
   beatBpm,
   keyMode,
   musicalKey,
@@ -165,32 +166,43 @@ export const beatUpload = z
   .meta({ id: "BeatUpload" });
 
 const queryBpm = z.coerce.number().min(BEAT_BPM_MIN).max(BEAT_BPM_MAX);
-const queryDuration = z.coerce.number().int().min(0);
+const queryDuration = z.coerce.number().int().min(0).max(BEAT_DURATION_MAX_MS);
 
-export const beatListQuery = z.strictObject({
-  ...paginationQuery.shape,
-  bpm_min: queryBpm.optional(),
-  bpm_max: queryBpm.optional(),
-  include_half_double: queryBoolean.default(false),
-  key: z.coerce
-    .number()
-    .int()
-    .min(0)
-    .max(PITCH_CLASS_MAX)
-    .optional()
-    .meta({ description: "Effective key's pitch class." }),
-  mode: keyMode.optional(),
-  moods: commaList(songMood, SONG_MOODS.length).optional(),
-  genres: commaList(genreId, GENRE_IDS.length).optional(),
-  tags: commaList(z.string().min(1).max(CUSTOM_TAG_MAX), TAG_FILTER_MAX).optional(),
-  q: z.string().trim().min(1).max(BEAT_SEARCH_MAX).optional(),
-  status: commaList(z.enum(["processing", "ready", "failed"]), BEAT_STATUS_FILTER_MAX).optional(),
-  archived: queryBoolean.default(false),
-  duration_min_ms: queryDuration.optional(),
-  duration_max_ms: queryDuration.optional(),
-  sort: z.enum(BEAT_SORTS).default("created_at"),
-  order: sortOrder.default("desc"),
-});
+export const beatListQuery = z
+  .strictObject({
+    ...paginationQuery.shape,
+    bpm_min: queryBpm.optional(),
+    bpm_max: queryBpm.optional(),
+    include_half_double: queryBoolean.default(false),
+    key: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(PITCH_CLASS_MAX)
+      .optional()
+      .meta({ description: "Effective key's pitch class." }),
+    mode: keyMode.optional(),
+    moods: commaList(songMood, SONG_MOODS.length).optional(),
+    genres: commaList(genreId, GENRE_IDS.length).optional(),
+    tags: commaList(customTag, TAG_FILTER_MAX)
+      .optional()
+      .meta({ description: "Custom tags, normalised like stored ones; any of." }),
+    q: z.string().trim().min(1).max(BEAT_SEARCH_MAX).optional(),
+    status: commaList(z.enum(["processing", "ready", "failed"]), BEAT_STATUS_FILTER_MAX).optional(),
+    archived: queryBoolean.default(false),
+    duration_min_ms: queryDuration.optional(),
+    duration_max_ms: queryDuration.optional(),
+    sort: z.enum(BEAT_SORTS).default("created_at"),
+    order: sortOrder.default("desc"),
+  })
+  .refine((query) => rangeOrdered(query.bpm_min, query.bpm_max), {
+    path: ["bpm_min"],
+    error: "Must not be above bpm_max.",
+  })
+  .refine((query) => rangeOrdered(query.duration_min_ms, query.duration_max_ms), {
+    path: ["duration_min_ms"],
+    error: "Must not be above duration_max_ms.",
+  });
 export type BeatListQuery = z.infer<typeof beatListQuery>;
 
 export const beatTag = z
@@ -285,7 +297,7 @@ export const beatsEndpoints: RouteConfig[] = [
       415: ["unsupported_audio_format"],
       429: ["job_limit_reached"],
     },
-    problem_extensions: { 409: { existing_beat_id: objectId.optional() } },
+    problem_extensions: { 409: { existing_beat_id: objectId } },
     error_notes: { 409: "`duplicate_beat` carries `existing_beat_id`; the new file is deleted." },
   }),
   endpoint({
@@ -358,7 +370,7 @@ export const beatsEndpoints: RouteConfig[] = [
     params: beatParams,
     success: { 204: noContent("The beat is deleted.") },
     errors: { 409: ["beat_in_use"] },
-    problem_extensions: { 409: { usage: beatUsage.optional() } },
+    problem_extensions: { 409: { usage: beatUsage } },
     error_notes: {
       409: "`beat_in_use` carries `usage`: takes or mixes were made on it; archive it instead.",
     },

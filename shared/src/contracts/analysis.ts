@@ -4,7 +4,7 @@ import { objectId, timestamp } from "./common.js";
 import { jobAccepted, jobRef } from "./core.js";
 import { beatParams, DOWNBEAT_SHIFT_MAX } from "./beats.js";
 import { endpoint, ok } from "./http.js";
-import { musicalKey, peakLevel } from "./music.js";
+import { MEASURES_MAX, musicalKey, peakLevel } from "./music.js";
 import { takeParams } from "./recordings.js";
 import { DRAFT_BARS_MAX, draftId } from "./songs.js";
 
@@ -127,7 +127,6 @@ export const FEEDBACK_FAILURE_CODES = [
 const TEMPO_CANDIDATES_MAX = 5;
 const GRID_BEATS_MAX = 2400;
 const GRID_DOWNBEATS_MAX = 600;
-const MEASURES_MAX = 600;
 const PICKUP_BEATS_MAX = 3;
 const BEAT_SECTIONS_MAX = 40;
 const KEY_NAME_MAX = 16;

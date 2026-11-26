@@ -355,7 +355,7 @@ JSON Merge Patch. Nudge re-times the analysis; lyrics, scope or role re-align; a
 | `latency_ms` | integer | yes | min 0; max 1000 |
 | `latency_source` | `LatencySource` | yes |  |
 | `nudge_ms` | integer | yes | min -2000; max 2000 |
-| `start_measure` | integer \| null | yes | min 1 |
+| `start_measure` | integer \| null | yes | min 1; max 600 |
 
 ### TakeUpload
 

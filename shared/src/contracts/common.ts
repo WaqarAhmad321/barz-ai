@@ -33,6 +33,13 @@ export const paginationQuery = z.strictObject({
 });
 export type PaginationQuery = z.infer<typeof paginationQuery>;
 
+export function rangeOrdered(
+  min: number | null | undefined,
+  max: number | null | undefined,
+): boolean {
+  return min === undefined || min === null || max === undefined || max === null || min <= max;
+}
+
 export function pageOf<Item extends z.ZodType>(item: Item) {
   return z.object({
     items: z.array(item),

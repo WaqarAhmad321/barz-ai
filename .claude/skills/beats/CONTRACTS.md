@@ -21,7 +21,7 @@ All given filters apply together; an unknown sort or filter is 400.
 | `mode` | query | no | `KeyMode` |  |
 | `moods` | query | no | string |  |
 | `genres` | query | no | string |  |
-| `tags` | query | no | string |  |
+| `tags` | query | no | string | Custom tags, normalised like stored ones; any of. |
 | `q` | query | no | string |  |
 | `status` | query | no | string |  |
 | `archived` | query | no | string | `true` or `false`. |

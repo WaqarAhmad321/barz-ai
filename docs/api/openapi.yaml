@@ -4047,8 +4047,9 @@ components:
           items:
             type: integer
             minimum: 0
+            maximum: 39
           minItems: 1
-          maxItems: 50
+          maxItems: 40
       required:
         - section_indexes
       additionalProperties: false
@@ -4089,6 +4090,7 @@ components:
             - integer
             - "null"
           minimum: 1
+          maximum: 600
       required:
         - beat_anchor_ms
         - latency_ms
@@ -23692,6 +23694,7 @@ paths:
                   - detail
                   - code
                   - request_id
+                  - existing_beat_id
                 additionalProperties: {}
         "413":
           description: 413 `file_too_large`, `quota_exceeded`.
@@ -23945,7 +23948,9 @@ paths:
         - schema:
             type: string
             maxLength: 1000
+            description: Custom tags, normalised like stored ones; any of.
           required: false
+          description: Custom tags, normalised like stored ones; any of.
           name: tags
           in: query
         - schema:
@@ -23974,6 +23979,7 @@ paths:
               - integer
               - "null"
             minimum: 0
+            maximum: 600000
           required: false
           name: duration_min_ms
           in: query
@@ -23982,6 +23988,7 @@ paths:
               - integer
               - "null"
             minimum: 0
+            maximum: 600000
           required: false
           name: duration_max_ms
           in: query
@@ -25231,6 +25238,7 @@ paths:
                   - detail
                   - code
                   - request_id
+                  - usage
                 additionalProperties: {}
         "429":
           description: 429 `rate_limited`.
