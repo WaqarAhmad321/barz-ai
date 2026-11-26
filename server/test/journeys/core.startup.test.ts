@@ -1,0 +1,70 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { readinessStatus } from "@barz/shared";
+import { openDatabase } from "../../src/core/db/connection.js";
+import { migrateUp } from "../../src/core/db/migrations.js";
+import { testDatabaseUri, testEnv, uniqueDatabaseName } from "../support/app.js";
+import { freePort, startServerProcess } from "../support/server-process.js";
+
+const STARTUP_TIMEOUT_MS = 20_000;
+
+let storageDir: string;
+
+beforeAll(async () => {
+  storageDir = await mkdtemp(join(tmpdir(), "barz-storage-"));
+});
+
+afterAll(async () => {
+  await rm(storageDir, { recursive: true, force: true });
+});
+
+async function serverEnv(dbName: string): Promise<Record<string, string>> {
+  return testEnv({
+    MONGODB_URI: testDatabaseUri(dbName),
+    STORAGE_DIR: storageDir,
+    LOG_LEVEL: "info",
+    PORT: String(await freePort()),
+    SHUTDOWN_TIMEOUT_MS: "5000",
+  });
+}
+
+describe("server startup and shutdown (real process)", () => {
+  it(
+    "refuses to start while a migration is pending, naming the file (J-CORE-11)",
+    async () => {
+      const server = startServerProcess(await serverEnv(uniqueDatabaseName()));
+      expect(await server.exited).toBe(1);
+      expect(server.output()).toContain("20261126000000-baseline.ts");
+      expect(server.output()).toContain("migrate up");
+    },
+    STARTUP_TIMEOUT_MS,
+  );
+
+  it(
+    "serves, answers readiness, then exits 0 on SIGTERM (J-CORE-13)",
+    async () => {
+      const dbName = uniqueDatabaseName();
+      const db = await openDatabase(testDatabaseUri(dbName));
+      await migrateUp(db);
+      const env = await serverEnv(dbName);
+      const server = startServerProcess(env);
+      await server.waitForOutput("api listening", STARTUP_TIMEOUT_MS);
+
+      const response = await fetch(`http://127.0.0.1:${env.PORT ?? ""}/api/v1/health/ready`);
+      expect(response.status).toBe(200);
+      expect(readinessStatus.parse(await response.json())).toMatchObject({
+        status: "degraded",
+        checks: { database: "ok", migrations: "ok", audio_service: "fail" },
+      });
+
+      server.signal("SIGTERM");
+      expect(await server.exited).toBe(0);
+      expect(server.output()).toContain("shutdown complete");
+      await db.dropDatabase();
+      await db.close();
+    },
+    STARTUP_TIMEOUT_MS,
+  );
+});

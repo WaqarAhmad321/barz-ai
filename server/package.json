@@ -1,0 +1,49 @@
+{
+  "name": "@barz/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm migrate up && tsx watch --conditions=@barz/source --env-file-if-exists=../.env src/main.ts | pino-pretty",
+    "serve": "tsx --conditions=@barz/source src/main.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node --env-file-if-exists=../.env dist/main.js",
+    "migrate": "tsx --conditions=@barz/source --env-file-if-exists=../.env src/migrate.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "gen:docs": "tsx --conditions=@barz/source scripts/gen-schema-docs.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "@barz/shared": "workspace:*",
+    "argon2": "^0.45.2",
+    "busboy": "^1.6.0",
+    "cors": "^2.8.6",
+    "diff": "^9.0.0",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.5",
+    "file-type": "^22.3.0",
+    "helmet": "^8.3.0",
+    "migrate-mongo": "^14.0.7",
+    "mongodb": "~7.9.1",
+    "mongoose": "^9.13.1",
+    "nodemailer": "^10.6.1",
+    "pino": "^10.4.0",
+    "pino-http": "^11.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/busboy": "^1.5.5",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^24.19.4",
+    "@types/nodemailer": "^8.0.2",
+    "@types/supertest": "^7.2.1",
+    "mongodb-memory-server": "^11.4.0",
+    "pino-pretty": "^13.2.0",
+    "supertest": "^7.3.2",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}
