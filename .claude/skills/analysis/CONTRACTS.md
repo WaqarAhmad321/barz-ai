@@ -4,4 +4,474 @@
 
 Operations tagged `analysis` in `docs/api/openapi.yaml`. Errors are `application/problem+json` with a `code` from core's catalogue.
 
-No endpoints yet.
+## GET /api/v1/beats/{beat_id}/analysis
+
+`getBeatAnalysis`: Latest beat analysis with its running job
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `beat_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `BeatAnalysisState` (`application/json`) | The beat's analysis state. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/beats/{beat_id}/analysis
+
+`rerunBeatAnalysis`: Re-run the beat analysis
+
+Returns the active job when one is queued or running. 30 re-runs an hour.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `beat_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+| Status | Body | Description |
+|---|---|---|
+| 202 | `JobAccepted` (`application/json`) | The analysis job. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `beat_not_ready`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `job_limit_reached`, `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## GET /api/v1/takes/{take_id}/analysis
+
+`getTakeAnalysis`: Latest take analysis with bars, words and events
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `take_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `TakeAnalysisState` (`application/json`) | The take's analysis state. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/takes/{take_id}/analysis
+
+`rerunTakeAnalysis`: Re-run the take analysis
+
+Merges into a queued run, or marks a running one for one follow-up. 30 re-runs an hour.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `take_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+Request body: `TakeAnalysisRequest` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 202 | `JobAccepted` (`application/json`) | The analysis job. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `take_not_ready`. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `job_limit_reached`, `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## GET /api/v1/takes/{take_id}/analysis/comparison
+
+`compareTakes`: Bar-by-bar comparison of two takes
+
+Basis `bars` when both are aligned on the same bars, else `measures` (same beat), else `summary`.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `take_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `with` | query | yes | string | The other take of the same song. |
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `TakeComparison` (`application/json`) | The comparison. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `different_songs`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `analysis_not_ready`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## GET /api/v1/takes/{take_id}/feedback
+
+`getDeliveryFeedback`: Feedback for the latest analysis
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `take_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `FeedbackState` (`application/json`) | The feedback state. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/takes/{take_id}/feedback
+
+`requestDeliveryFeedback`: Ask for AI feedback on the latest analysis
+
+Queues `delivery_feedback` once per analysis. 10 an hour plus the daily AI budget.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `take_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+| Status | Body | Description |
+|---|---|---|
+| 202 | `JobAccepted` (`application/json`) | The feedback job. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `analysis_not_ready`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `ai_budget_exceeded`, `job_limit_reached`, `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+| 503 | object (`application/problem+json`), `Retry-After` header | 503 `ai_unavailable`, `ai_paused`. |
+
+## Schemas
+
+### AnalysisProgress
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `stage` | `AnalysisStage` | yes |  |
+| `percent` | number | yes | min 0; max 100 |
+
+### AnalysisRunStatus
+
+`"queued"` \| `"running"` \| `"ready"` \| `"failed"` \| `"cancelled"`
+
+### AnalysisStage
+
+`"waiting_for_beat"` \| `"signal"` \| `"align"` \| `"delivery"` \| `"analyze"`
+
+### BarClass
+
+`"in_pocket"` \| `"slightly_ahead"` \| `"slightly_behind"` \| `"rushed"` \| `"late"` \| `"unknown"`
+
+### BeatAnalysisState
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `status` | `AnalysisRunStatus` \| `"none"` | yes |  |
+| `job` | `JobRef` & object \| null | yes |  |
+| `progress` | `AnalysisProgress` | yes |  |
+| `analysis` | object \| null | yes | The newest ready result, kept while a re-run is in progress. |
+| `outdated` | boolean | yes | A newer major or minor analyser version exists. |
+| `stale_reasons` | `StaleReason`[] | yes |  |
+
+### BeatBleed
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `detected` | boolean | yes |  |
+| `level_db` | number \| null | yes |  |
+| `measured_offset_ms` | number \| null | yes |  |
+| `offset_difference_ms` | number \| null | yes |  |
+| `normalised_peak` | number | yes |  |
+| `peak_to_median` | number | yes |  |
+| `confidence` | number | yes | min 0; max 1 |
+| `searched_ms` | number | yes | min 0 |
+| `status` | `QualityStatus` | yes |  |
+
+### BreathPlan
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `breaths_per_minute` | number | yes | min 0 |
+| `longest_run_s` | number | yes | min 0 |
+| `longest_run_flagged` | boolean | yes |  |
+| `mid_bar_breaths` | integer | yes | min 0 |
+
+### DeliveryFeedback
+
+Plain guidance; no scores or verdicts.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `summary` | string | yes | min length 1; max length 400 |
+| `strengths` | string[] | yes |  |
+| `items` | `DeliveryFeedbackItem`[] | yes |  |
+| `drills` | string[] | yes |  |
+
+### DeliveryFeedbackItem
+
+Points at one performed bar by `ref` and `occurrence`.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `bar_ref` | string | yes | The lyric bar id, or `measure-<n>` when timing is per measure.; pattern `^[A-Za-z0-9_-]{8,36}$` |
+| `occurrence` | integer | yes | min 1 |
+| `kind` | `"timing"` \| `"breath"` \| `"clarity"` \| `"energy"` \| `"pronunciation"` | yes |  |
+| `severity` | `"tip"` \| `"focus"` | yes |  |
+| `text` | string | yes | min length 1; max length 240 |
+
+### DeliverySummary
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `pocket_ms` | number \| null | yes |  |
+| `pocket_label` | `"on_the_beat"` \| `"laid_back"` \| `"pushing"` \| `null` | yes |  |
+| `tightness_ms` | number \| null | yes | min 0 |
+| `on_grid_pct` | number \| null | yes | min 0; max 100 |
+| `tolerance_ms` | number \| null | yes | min 0 |
+| `delivered_rate` | number \| null | yes | min 0 |
+| `confident_words` | integer | yes | min 0 |
+| `suggested_nudge_ms` | number \| null | yes |  |
+| `nudge_reason` | `"possible_latency_error"` \| `"beat_in_take"` \| `null` | yes |  |
+
+### DoubleSync
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `available` | boolean | yes |  |
+| `reason` | `"no_best_main"` \| `"no_shared_words"` \| `null` | yes |  |
+| `median_abs_ms` | number \| null | yes | min 0 |
+| `within_30ms_pct` | number \| null | yes | min 0; max 100 |
+| `loose_bar_refs` | `DraftId`[] | yes |  |
+
+### DraftId
+
+A section or bar id, stable across edits and moves.
+
+string
+
+### FeedbackFailure
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `code` | `"ai_unavailable"` \| `"ai_budget_exceeded"` \| `"ai_refused"` \| `"ai_invalid_output"` \| `"ai_paused"` | yes |  |
+| `resets_at` | string (date-time) | no | An RFC 3339 timestamp in UTC. |
+
+### FeedbackState
+
+Feedback of the latest ready analysis.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `status` | `"none"` \| `"queued"` \| `"running"` \| `"ready"` \| `"failed"` | yes |  |
+| `analysis_id` | `ObjectId` & string \| null | yes |  |
+| `job` | `JobRef` & object \| null | yes |  |
+| `feedback` | `DeliveryFeedback` | yes |  |
+| `model` | string \| null | yes |  |
+| `failure` | `FeedbackFailure` | yes |  |
+| `created_at` | string \| null (date-time) | yes | An RFC 3339 timestamp in UTC. |
+
+### JobAccepted
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `job` | `JobRef` | yes |  |
+
+### JobRef
+
+A queued job; poll `/jobs/{id}` for its progress.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `ObjectId` | yes |  |
+| `status` | `JobStatus` | yes |  |
+
+### JobStatus
+
+`"queued"` \| `"running"` \| `"succeeded"` \| `"failed"` \| `"cancelled"`
+
+### KeyMode
+
+`"major"` \| `"minor"`
+
+### ObjectId
+
+A 24-character hexadecimal record id.
+
+string
+
+### Pause
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `start_ms` | number | yes |  |
+| `duration_ms` | number | yes | min 0 |
+| `measure` | integer \| null | yes |  |
+| `beat_position` | number \| null | yes |  |
+| `after_ref` | string \| null | yes | The lyric bar id, or `measure-<n>` when timing is per measure.; pattern `^[A-Za-z0-9_-]{8,36}$` |
+| `kind` | `"breath"` \| `"silence"` | yes |  |
+
+### PerformedBar
+
+One delivery of a lyric bar, or a measure.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `ref` | string | yes | The lyric bar id, or `measure-<n>` when timing is per measure.; pattern `^[A-Za-z0-9_-]{8,36}$` |
+| `occurrence` | integer | yes | min 1 |
+| `measure` | integer \| null | yes |  |
+| `start_ms` | number | yes |  |
+| `end_ms` | number | yes |  |
+| `subdivision` | `"straight"` \| `"triplet"` \| `null` | yes |  |
+| `grid_step_ms` | number \| null | yes |  |
+| `mean_rel_ms` | number \| null | yes |  |
+| `spread_ms` | number \| null | yes | min 0 |
+| `drift_ms_per_beat` | number \| null | yes |  |
+| `bar_class` | `BarClass` | yes |  |
+| `confident_words` | integer | yes | min 0 |
+| `written` | integer \| null | yes | Written syllables; null per measure.; min 0 |
+| `delivered` | integer | yes | Delivered syllable nuclei.; min 0 |
+| `rate_per_s` | number \| null | yes | min 0 |
+| `syllable_flag` | boolean | yes |  |
+| `mid_bar_breaths` | integer | yes | min 0 |
+
+### PronunciationSummary
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `available` | boolean | yes |  |
+| `reason` | `"alignment_not_confident"` \| `"too_few_words"` \| `"no_alignment"` \| `null` | yes |  |
+| `flagged_words` | integer | yes | min 0 |
+
+### QualityMetric
+
+One A/B-comparable number with its status.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `metric` | `"integrated_lufs"` \| `"true_peak_dbtp"` \| `"clipped_sample_ratio"` \| `"noise_floor_dbfs"` \| `"snr_db"` \| `"hum_prominence_db"` \| `"dc_offset"` \| `"plosives_per_minute"` \| `"sibilance_per_minute"` \| `"bandwidth_hz"` \| `"level_drift_lu"` \| `"bleed_level_db"` | yes |  |
+| `value` | number \| null | yes |  |
+| `unit` | `"LUFS"` \| `"dBTP"` \| `"ratio"` \| `"dBFS"` \| `"dB"` \| `"/min"` \| `"Hz"` \| `"LU"` | yes |  |
+| `status` | `QualityStatus` | yes |  |
+| `lower_is_better` | boolean | yes |  |
+
+### QualityStatus
+
+`"ok"` \| `"check"` \| `"problem"`
+
+### StaleReason
+
+`"offset_changed"` \| `"grid_changed"` \| `"lyrics_changed"` \| `"role_changed"` \| `"beat_changed"`
+
+### TakeAnalysisRequest
+
+`delivery` re-times without re-running signal and alignment.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `stages` | `"all"` \| `"delivery"` | no |  |
+
+### TakeAnalysisState
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `status` | `AnalysisRunStatus` \| `"none"` | yes |  |
+| `job` | `JobRef` & object \| null | yes |  |
+| `progress` | `AnalysisProgress` | yes |  |
+| `analysis` | object \| null | yes | The newest ready result, kept while a re-run is in progress. |
+| `outdated` | boolean | yes | A newer major or minor analyser version exists. |
+| `stale_reasons` | `StaleReason`[] | yes |  |
+
+### TakeComparison
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `basis` | `"bars"` \| `"measures"` \| `"summary"` | yes |  |
+| `take_id` | `ObjectId` | yes |  |
+| `with_take_id` | `ObjectId` | yes |  |
+| `version_warning` | boolean | yes | The analyses come from different major versions. |
+| `units` | object[] | yes |  |
+| `summaries` | object | yes |  |
+| `guidance` | string[] | yes |  |
+
+### TakePitch
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `has_sung_parts` | boolean | yes |  |
+| `sung_s` | number | yes | min 0 |
+| `notes` | object[] | yes |  |
+| `stability_cents` | number \| null | yes | min 0 |
+| `range` | object \| null | yes |  |
+| `in_key_pct` | number \| null | yes | min 0; max 100 |
+
+### TakeQuality
+
+The audio service's signal quality, stored as-is.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `vocal_found` | boolean | yes |  |
+| `integrated_lufs` | number \| null | yes |  |
+| `active_level_dbfs` | number \| null | yes |  |
+| `noise_floor_dbfs` | number \| null | yes |  |
+| `snr_db` | number \| null | yes |  |
+| `true_peak_dbtp` | number \| null | yes | Null when the signal is silent; never an infinity. |
+| `sample_peak_dbfs` | number \| null | yes | Null when the signal is silent; never an infinity. |
+| `crest_factor_db` | number \| null | yes |  |
+| `clipped_sample_ratio` | number | yes | min 0; max 1 |
+| `dc_offset` | number | yes |  |
+| `f0_median_hz` | number \| null | yes | min 0 |
+| `f0_p10_hz` | number \| null | yes | min 0 |
+| `bandwidth_hz` | number | yes | min 0 |
+| `room_decay_db_per_s` | number \| null | yes |  |
+| `spectrum_third_octave_db` | number[] | yes | 31 third-octave bands, 20 Hz to 20 kHz, 0 dB at 1 kHz. |
+| `clipping` | object | yes |  |
+| `hum` | object | yes |  |
+| `plosives` | object | yes |  |
+| `sibilance` | object | yes |  |
+| `level_consistency` | object | yes | Short-term level over 3 s windows: overall drift, dips and jumps. |
+| `statuses` | object | yes |  |
+| `metrics` | `QualityMetric`[] | yes |  |
+| `notes` | string[] | yes |  |
+
+### TakeTempo
+
+The tempo and grid estimated from a take without a beat.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `source` | `"estimated_from_take"` | yes |  |
+| `bpm` | number | yes |  |
+| `confidence` | number | yes | min 0; max 1 |
+| `candidates` | object[] | yes |  |
+| `beats_ms` | number[] | yes |  |
+| `downbeats_ms` | number[] | yes |  |
+
+### WordPronunciation
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `flag` | boolean | yes |  |
+| `weakest_code` | string \| null | yes | max length 4 |
+| `expected_ipa` | string[] | yes |  |
+| `heard_ipa` | string \| null | yes | max length 8 |
+| `weakest_confidence` | number \| null | yes | min 0; max 1 |
+| `muffled` | boolean | yes |  |
+
+### WordTiming
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `bar_ref` | string | yes | The lyric bar id, or `measure-<n>` when timing is per measure.; pattern `^[A-Za-z0-9_-]{8,36}$` |
+| `occurrence` | integer | yes | min 1 |
+| `index` | integer | yes | The word's position in its bar.; min 0 |
+| `timing_point_ms` | number | yes |  |
+| `beat_time_ms` | number | yes |  |
+| `timing_source` | `"vowel_onset"` \| `"aligned"` | yes |  |
+| `deviation_ms` | number \| null | yes |  |
+| `confidence` | number | yes | min 0; max 1 |
+| `clarity_flags` | `"unclear_to_aligner"` \| `"muffled"` \| `"unplaced"`[] | yes |  |
+| `clarity_ratio_db` | number \| null | yes |  |
+| `pronunciation` | `WordPronunciation` | yes |  |
