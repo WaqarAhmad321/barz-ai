@@ -37,7 +37,7 @@ function TabShortcut({ songId, index }: { songId: string; index: number }) {
 
 function StudioTabLinks({ songId, look }: { songId: string; look: "bar" | "bottom" }) {
   return (
-    <ul className={cn("flex", look === "bar" ? "h-full gap-1" : "h-full w-full")}>
+    <ul className={cn("flex", look === "bar" ? "h-full gap-1" : "h-bottombar w-full")}>
       {STUDIO_TABS.map((tab) => (
         <li key={tab.segment} className={cn("flex", look === "bottom" && "flex-1")}>
           <NavLink
@@ -125,7 +125,7 @@ export function StudioFrame({
       )}
       <nav
         aria-label="Song"
-        className="h-bottombar shrink-0 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="shrink-0 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         <StudioTabLinks songId={songId} look="bottom" />
       </nav>
