@@ -155,6 +155,8 @@ export const LANG_CLOSED_CLASS_LOG = Math.log(0.9);
 export const LANG_ZIPF_OFFSET = 2;
 export const LANG_ZIPF_NORMALISER = 2.4;
 export const LANG_OOV_LOG = Math.log(0.04);
+/** A word missing from one pack but present in the other is far more likely the other language's. */
+export const LANG_OTHER_KNOWN_LOG = Math.log(0.05);
 export const LANG_TRIGRAM_FLOOR = -9;
 export const LANG_HOMOGRAPH_CUE_LOG = 2.5;
 export const LANG_PUNJABI_SHARE = 0.5;

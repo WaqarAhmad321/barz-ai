@@ -13,6 +13,11 @@
       "@barz/source": "./src/openapi/index.ts",
       "types": "./dist/openapi/index.d.ts",
       "default": "./dist/openapi/index.js"
+    },
+    "./engine": {
+      "@barz/source": "./src/engine/index.ts",
+      "types": "./dist/engine/index.d.ts",
+      "default": "./dist/engine/index.js"
     }
   },
   "files": [
@@ -20,9 +25,11 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p scripts",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p scripts && tsc --noEmit -p test && tsc --noEmit -p data/build",
     "test": "vitest run",
-    "gen:openapi": "tsx --conditions=@barz/source scripts/gen-openapi.ts"
+    "gen:openapi": "tsx --conditions=@barz/source scripts/gen-openapi.ts",
+    "build:data": "tsx data/build/build-data.ts",
+    "bench": "vitest bench --run"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.1.0",

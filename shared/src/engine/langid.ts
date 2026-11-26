@@ -6,6 +6,7 @@ import {
   LANG_CLOSED_CLASS_LOG,
   LANG_HOMOGRAPH_CUE_LOG,
   LANG_OOV_LOG,
+  LANG_OTHER_KNOWN_LOG,
   LANG_PUNJABI_SHARE,
   LANG_SWITCH_LOG,
   LANG_TRIGRAM_FLOOR,
@@ -244,7 +245,7 @@ function zipf(rank: number): number {
 }
 
 function trigramScore(word: string, table: ReadonlyMap<string, number>, floor: number): number {
-  const padded = `^${word}$`;
+  const padded = `^^${word}$`;
   let total = 0;
   for (let index = 0; index + 3 <= padded.length; index++) {
     total += Math.max(table.get(padded.slice(index, index + 3)) ?? floor, LANG_TRIGRAM_FLOOR);
@@ -285,9 +286,17 @@ function emission(word: string, data: EngineData | null | undefined): Emission {
   }
   const shorthand = data.shorthand.get(letters);
   const model = data.langid;
+  const ruKnown =
+    RU_CLOSED_CLASS.has(letters) || shorthand?.lang === "ru" || ruRank(letters, data) !== null;
+  const enKnown =
+    EN_CLOSED_CLASS.has(word) ||
+    shorthand?.lang === "en" ||
+    data.en.has(word) ||
+    data.en.has(letters);
   const oov = (lang: "ru" | "en"): number =>
     LANG_OOV_LOG +
-    (model === null ? RULES_ONLY_BASE * 3 : trigramScore(letters, model[lang], model.floor));
+    (model === null ? RULES_ONLY_BASE * 3 : trigramScore(letters, model[lang], model.floor)) +
+    ((lang === "ru" ? enKnown : ruKnown) ? LANG_OTHER_KNOWN_LOG : 0);
   let ru: number;
   let en: number;
   if (RU_CLOSED_CLASS.has(letters)) ru = LANG_CLOSED_CLASS_LOG;
