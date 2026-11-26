@@ -277,6 +277,20 @@ export default defineConfig(
     files: ["client/**/*.tsx", "landing/**/*.tsx"],
     extends: [jsxA11y.flatConfigs.recommended],
     rules: {
+      "jsx-a11y/label-has-associated-control": [
+        "error",
+        {
+          controlComponents: [
+            "Checkbox",
+            "RadioGroupItem",
+            "Switch",
+            "Slider",
+            "Input",
+            "Textarea",
+          ],
+          depth: 4,
+        },
+      ],
       "no-restricted-syntax": [
         "error",
         {

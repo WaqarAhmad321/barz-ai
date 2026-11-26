@@ -42,12 +42,6 @@ export function AbToggle({
         role="radiogroup"
         aria-label={label}
         className="inline-flex h-9 items-center rounded-full border border-control bg-surface p-0.5"
-        onKeyDown={(event) => {
-          if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
-            event.preventDefault();
-            select(value === "a" ? "b" : "a");
-          }
-        }}
       >
         {SIDES.map((side) => (
           <button
@@ -61,6 +55,12 @@ export function AbToggle({
             tabIndex={value === side ? 0 : -1}
             onClick={() => {
               select(side);
+            }}
+            onKeyDown={(event) => {
+              if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
+                event.preventDefault();
+                select(value === "a" ? "b" : "a");
+              }
             }}
             className={cn(
               "h-8 min-w-20 rounded-full px-4 type-ui text-ink-soft transition-colors duration-micro",
