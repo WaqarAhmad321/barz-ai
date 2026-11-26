@@ -39,6 +39,7 @@ The hero (Write and Record tabs), the Write section's rhyme finder, the closing 
 | Marks in the bar box use a mirror layer behind the textarea, in one CSS grid cell, so the mirror also sizes the box | The CSS Highlight API cannot reach text inside a `<textarea>`; no JS measuring |
 | The hero box reserves the tallest example's height by stacking invisible copies of every example in the same grid cell | No layout shift at any width (A7) |
 | Pace word from the engine's `tempo_class` at the BPM: relaxed "aaram se", quick "tez", crowded "double-time", steady none | Spec: the word comes from the engine's pace rule, else only the numbers |
+| The packs load and run in a module worker (`src/lib/engine.worker.ts`); the rules-only engine marks each keystroke on the main thread and the worker's answer replaces it bar by bar | Parsing the bundle blocks for about 250 ms on a fast machine (TBT over 1 s on a throttled phone) |
 | Social card renders from static Archivo instances (`src/app/og/*.ttf`, width 72 / 850 and 100 / 500) | `next/og` cannot read variable or woff2 fonts |
 
 ## Read next

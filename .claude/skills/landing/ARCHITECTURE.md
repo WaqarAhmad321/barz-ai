@@ -17,8 +17,9 @@ Visitors, signed out: mostly Pakistani rappers on a phone, writing in Roman Urdu
  the "yaar" query    ──┘    (rules, plus the data bundle in public/engine/ when present)     │
                                                                                             ▼
                     in the browser                                              Vercel (static, CDN)
- idle, or first focus on a bar box ──► engine chunk (lazy) ──► rules-only engine ──► marks while typing
-                                     └► fetch public/engine/engine-data.<hash>.txt ──► sharper marks
+ idle, or first focus on a bar box ──► engine chunk (lazy) ──► rules-only engine ──► marks on each keystroke
+                                     └► web worker: fetch public/engine/engine-data.<hash>.txt,
+                                        parse the packs, answer each edit ──► sharper marks, bar by bar
  Record tab BPM field / Tap ──────────► pace per bar for the bars typed in Write
  any main button ─────────────────────► <form method="get"> ──► ${NEXT_PUBLIC_APP_URL}/sign-up?service=…&bars=…&bpm=…
 ```
@@ -28,7 +29,7 @@ Walk-through:
 1. `pnpm build` first builds `@barz/shared` (so the compiled engine exists in `shared/dist/`) and copies the engine data bundle from `shared/data/dist/` into `public/engine/`, if there is one.
 2. `page.tsx` calls `pageData()`, which runs the engine on the headline, on every prefix of each hero example (one step per finished word, so a mark appears exactly when the engine would mark it while typing) and on the finder query. The result is plain data handed to the section components, so the HTML already holds every mark.
 3. The page loads as static HTML and CSS. Everything is visible and both bar box forms submit without JavaScript; the hero shows the first example with its marks while the box is empty.
-4. Client components hydrate: the hero tabs, the bar boxes, the BPM field, the nav and the theme switch. On idle (or the first focus), the engine chunk loads and marks the visitor's typing; the data bundle follows and the marks may sharpen.
+4. Client components hydrate: the hero tabs, the bar boxes, the BPM field, the nav and the theme switch. On idle (or the first focus), the engine chunk loads and marks the visitor's typing on the rules alone. A web worker fetches and parses the data bundle off the main thread; from then on its answer for each edit replaces the rules' marks, bar by bar.
 5. GSAP adds the moments the spec lists (finder answers, section headlines), once each, only when motion is allowed. The hero typing is a small timer state machine (`src/lib/typing.ts`) that plays each example once.
 6. Every main button builds its hand-off URL with `app-links` and opens the app's sign-up.
 
@@ -59,7 +60,7 @@ Details: [INTERLINKING.md](INTERLINKING.md). Journeys: [FLOWS.md](FLOWS.md).
 
 - `NEXT_PUBLIC_APP_URL` is required; build, dev and start fail without it.
 - `bars` carries at most 4 bars and 400 characters; a longer paste is cut in the box, which says so.
-- The engine chunk (about 27 KB gzipped) and its data load after first paint; the data bundle budget is 250 KB gzipped.
+- The engine chunk (about 27 KB gzipped) loads after first paint; the data bundle (250 KB gzipped budget) is fetched and parsed in a worker, never on the main thread.
 - LCP under 2.5 s on 4G, CLS under 0.05, no sideways scroll at 360 px, no console errors.
 
 ## How it's tested
@@ -81,6 +82,6 @@ Details: [INTERLINKING.md](INTERLINKING.md). Journeys: [FLOWS.md](FLOWS.md).
 | `landing/src/content/home.ts` | Every line of copy, label and example bar |
 | `landing/src/lib/app-links.ts` | Builds hand-off URLs from `NEXT_PUBLIC_APP_URL` |
 | `landing/src/lib/rhymes.ts`, `examples.ts`, `page-data.ts` | Engine results turned into marks, typing steps and finder groups |
-| `landing/src/lib/live-engine.ts`, `live-engine-store.ts` | The lazy browser engine shared by both bar boxes |
+| `landing/src/lib/live-engine.ts`, `live-engine-store.ts`, `engine.worker.ts`, `engine-messages.ts` | The lazy rules engine, the packs worker and `useBarAnalysis`, shared by every bar input |
 | `landing/scripts/copy-engine-data.mjs` | Copies the engine data bundle into `public/engine/` |
 | `landing/e2e/`, `landing/test/` | Playwright journeys and Vitest checks |
