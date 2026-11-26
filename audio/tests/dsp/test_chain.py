@@ -227,3 +227,72 @@ def test_breath_gain_only_builds_the_window() -> None:
     assert window.shape == (SR,)
     np.testing.assert_array_equal(window, full[3 * SR : 4 * SR])
     assert np.allclose(window, db_to_gain(-6.0))
+
+
+def test_stage_report_runs_in_stage_order() -> None:
+    take = synthetic_vocal(6.0, seed=6).audio
+    plan = _plan(hum={"enabled": True}, double={"enabled": True, "amount": 0.5})
+    report = render_chain(take, plan, full_window(take.size)).stage_report
+    assert [entry.stage for entry in report] == list(STAGE_ORDER)
+
+
+def _only(stage: str, **settings: dict[str, object]) -> ChainPlan:
+    """Every optional stage off except `stage`, with the input stage's -20 LUFS gain."""
+    off = {name: {"enabled": False} for name in OPTIONAL_STAGES if name != stage}
+    return apply_settings(resolve_track("clean", "main").chain, off | settings)
+
+
+def _stage_gain_db(x: np.ndarray, plan: ChainPlan, stage: str) -> float:
+    on = render_chain(x, plan, full_window(x.size)).audio
+    off = render_chain(
+        x, apply_settings(plan, {stage: {"enabled": False}}), full_window(x.size)
+    ).audio
+    return _level_change_db(off, on)
+
+
+def test_compressor_stage_static_curve() -> None:
+    plan = _only(
+        "compressor",
+        compressor={
+            "peak_threshold_db": -27.0,
+            "peak_ratio": 4.0,
+            "leveler_threshold_db": 0.0,
+            "makeup_db": 0.0,
+        },
+        output={"ceiling_db": -0.5},
+    )
+    x = tone(1000.0, -10.0, 4.0)
+    out = render_chain(x, plan, full_window(x.size)).audio[0]
+    peak_in = 20 * np.log10(
+        np.max(
+            np.abs(
+                render_chain(
+                    x, apply_settings(plan, {"compressor": {"enabled": False}}), full_window(x.size)
+                ).audio[0][SR : 3 * SR]
+            )
+        )
+    )
+    expected = -27.0 + (peak_in + 27.0) / 4.0
+    steady = out[SR : 3 * SR]
+    assert 20 * np.log10(np.max(np.abs(steady))) == pytest.approx(expected, abs=0.5)
+
+
+@pytest.mark.parametrize(
+    ("stage", "settings", "freq_hz", "expected_db"),
+    [
+        ("eq_corrective", {"bells": [{"freq_hz": 1000.0, "gain_db": -6.0, "q": 1.0}]},
+         1000.0, -6.0),
+        ("eq_tone", {"warmth_db": 0.0, "presence_hz": 3000.0, "presence_db": 4.0,
+                     "air_db": 0.0}, 3000.0, 4.0),
+        ("eq_tone", {"warmth_hz": 200.0, "warmth_db": -5.0, "presence_db": 0.0,
+                     "air_db": 0.0}, 200.0, -5.0),
+        ("eq_tone", {"warmth_db": 0.0, "presence_db": 0.0, "air_hz": 8000.0,
+                     "air_db": 5.0}, 18000.0, 5.0),
+    ],
+)  # fmt: skip
+def test_eq_stages_hit_their_gain(
+    stage: str, settings: dict[str, object], freq_hz: float, expected_db: float
+) -> None:
+    plan = _only(stage, **{stage: {"enabled": True, **settings}}, output={"ceiling_db": -0.5})
+    x = tone(freq_hz, -30.0, 3.0)
+    assert _stage_gain_db(x, plan, stage) == pytest.approx(expected_db, abs=0.3)

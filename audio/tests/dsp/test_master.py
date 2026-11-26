@@ -175,3 +175,43 @@ def test_master_glue_moves_both_sides_together() -> None:
 
     assert drop(0) > 2.0
     assert drop(1) == pytest.approx(drop(0), abs=0.5)
+
+
+def _shaped_level_db(changes: dict[str, object], freq_hz: float, side: bool) -> float:
+    t = np.arange(OUTPUT_RATE * 4) / OUTPUT_RATE
+    sine = 0.05 * np.sin(2 * np.pi * freq_hz * t)
+    stereo = np.vstack([sine, -sine]) if side else np.vstack([sine, sine])
+    flat = master_plan().model_copy(
+        update={"glue": 0.0, "mono_bass_hz": None, "width": 0.0, "tilt_db": 0.0}
+    )
+    shaped = tone_and_dynamics(stereo, flat.model_copy(update=changes), OUTPUT_RATE, [])
+    return float(10 * np.log10(np.mean(shaped[:, OUTPUT_RATE : 3 * OUTPUT_RATE] ** 2)))
+
+
+def _master_tone_db(changes: dict[str, object], freq_hz: float, side: bool = False) -> float:
+    """The level change one control makes against the same master chain with it flat."""
+    return _shaped_level_db(changes, freq_hz, side) - _shaped_level_db({}, freq_hz, side)
+
+
+@pytest.mark.parametrize(
+    ("changes", "freq_hz", "expected_db"),
+    [
+        ({"tilt_db": 3.0}, 100.0, -1.5),
+        ({"tilt_db": 3.0}, 12000.0, 1.5),
+        ({"tilt_db": -2.0}, 100.0, 1.0),
+        ({"low_db": 3.0}, 30.0, 3.0),
+        ({"low_db": 3.0}, 2000.0, 0.0),
+        ({"air_db": -3.0}, 19000.0, -3.0),
+        ({"air_db": 3.0}, 1000.0, 0.0),
+    ],
+)
+def test_master_tone_controls(
+    changes: dict[str, float], freq_hz: float, expected_db: float
+) -> None:
+    assert _master_tone_db(changes, freq_hz) == pytest.approx(expected_db, abs=0.3)
+
+
+def test_mono_bass_removes_low_side_only() -> None:
+    assert _master_tone_db({"mono_bass_hz": 120}, 40.0, side=True) <= -12.0
+    assert _master_tone_db({"mono_bass_hz": 120}, 1000.0, side=True) == pytest.approx(0.0, abs=0.1)
+    assert _master_tone_db({"mono_bass_hz": 120}, 40.0) == pytest.approx(0.0, abs=0.1)
