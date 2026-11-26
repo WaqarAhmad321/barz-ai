@@ -14,6 +14,7 @@ INT16_FULL_SCALE = 32768
 INT24_FULL_SCALE = 8388608
 INT24_TO_INT32_SHIFT = 8
 FLAC_SUBTYPE_BY_DEPTH = {16: "PCM_16", 24: "PCM_24"}
+QUANTIZE_CHUNK = 1 << 20
 
 
 def read_audio(path: Path) -> tuple[np.ndarray, int]:
@@ -35,15 +36,26 @@ def read_mono(path: Path) -> tuple[np.ndarray, int]:
 def quantize_16_tpdf(samples: np.ndarray) -> np.ndarray:
     """16-bit with triangular dither from a fixed seed, so equal input gives equal output."""
     rng = np.random.default_rng(DITHER_SEED)
-    noise = rng.random(samples.shape) - rng.random(samples.shape)
-    scaled = np.asarray(samples, dtype=np.float64) * INT16_FULL_SCALE + noise
-    return np.clip(np.round(scaled), -INT16_FULL_SCALE, INT16_FULL_SCALE - 1).astype(np.int16)
+    flat = np.asarray(samples, dtype=np.float32).reshape(-1)
+    out = np.empty(flat.size, dtype=np.int16)
+    for start in range(0, flat.size, QUANTIZE_CHUNK):
+        chunk = flat[start : start + QUANTIZE_CHUNK]
+        noise = rng.random(chunk.size, dtype=np.float32) - rng.random(chunk.size, dtype=np.float32)
+        scaled = np.round(chunk * np.float32(INT16_FULL_SCALE) + noise)
+        out[start : start + chunk.size] = np.clip(scaled, -INT16_FULL_SCALE, INT16_FULL_SCALE - 1)
+    return out.reshape(np.shape(samples))
 
 
 def quantize_24(samples: np.ndarray) -> np.ndarray:
-    scaled = np.round(np.asarray(samples, dtype=np.float64) * INT24_FULL_SCALE)
-    clipped = np.clip(scaled, -INT24_FULL_SCALE, INT24_FULL_SCALE - 1).astype(np.int32)
-    return clipped << INT24_TO_INT32_SHIFT
+    flat = np.asarray(samples, dtype=np.float32).reshape(-1)
+    out = np.empty(flat.size, dtype=np.int32)
+    for start in range(0, flat.size, QUANTIZE_CHUNK):
+        chunk = flat[start : start + QUANTIZE_CHUNK].astype(np.float64)
+        scaled = np.clip(
+            np.round(chunk * INT24_FULL_SCALE), -INT24_FULL_SCALE, INT24_FULL_SCALE - 1
+        )
+        out[start : start + chunk.size] = scaled.astype(np.int32) << INT24_TO_INT32_SHIFT
+    return out.reshape(np.shape(samples))
 
 
 def write_flac(samples: np.ndarray, sample_rate: int, path: Path, bit_depth: int) -> None:

@@ -7,7 +7,7 @@ from typing import Annotated
 from fastapi import Depends, Header, Request
 
 from app.core.deadline import Deadline
-from app.core.limiter import HeavyCallLimiter
+from app.core.limiter import CallGroup, HeavyCallLimiter
 from app.core.request_context import RequestContext
 from app.core.settings import Settings
 from app.core.storage import Storage
@@ -24,9 +24,9 @@ class CallContext:
     request: RequestContext
 
     @contextmanager
-    def heavy(self) -> Iterator[None]:
+    def heavy(self, group: CallGroup = "analysis") -> Iterator[None]:
         self.deadline.check("start")
-        with self.limiter.slot():
+        with self.limiter.slot(group):
             yield
 
     @contextmanager

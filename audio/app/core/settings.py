@@ -7,6 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 MIN_TOKEN_LENGTH = 32
 MAX_WORKERS = 16
 MAX_THREADS_PER_WORKER = 16
+MAX_RENDER_CONCURRENCY = 8
 
 
 class Settings(BaseSettings):
@@ -17,6 +18,7 @@ class Settings(BaseSettings):
     model_dir: Path
     audio_workers: int = Field(default=2, ge=1, le=MAX_WORKERS)
     audio_threads_per_worker: int = Field(default=2, ge=1, le=MAX_THREADS_PER_WORKER)
+    mix_render_concurrency: int = Field(default=2, ge=1, le=MAX_RENDER_CONCURRENCY)
     log_level: Literal["debug", "info", "warning", "error"] = "info"
 
     @field_validator("storage_dir", "model_dir")

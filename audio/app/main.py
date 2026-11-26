@@ -43,7 +43,7 @@ def create_app(settings: Settings | None = None, load_models: ModelLoader | None
     )
     app.state.settings = resolved
     app.state.storage = Storage(resolved.storage_dir)
-    app.state.limiter = HeavyCallLimiter()
+    app.state.limiter = HeavyCallLimiter(render_slots=resolved.mix_render_concurrency)
     app.state.versions = dict(SERVICE_VERSIONS)
     app.add_middleware(RequestContextMiddleware)
     register_exception_handlers(app)
