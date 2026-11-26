@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch --conditions=@barz/source --env-file-if-exists=../.env src/main.ts | pino-pretty",
+    "dev": "pnpm migrate up && tsx watch --conditions=@barz/source --env-file-if-exists=../.env src/main.ts | pino-pretty",
+    "serve": "tsx --conditions=@barz/source src/main.ts",
     "build": "tsc -p tsconfig.build.json",
     "start": "node --env-file-if-exists=../.env dist/main.js",
     "migrate": "tsx --conditions=@barz/source --env-file-if-exists=../.env src/migrate.ts",
