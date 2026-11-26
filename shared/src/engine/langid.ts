@@ -111,6 +111,7 @@ export const HOMOGRAPHS: ReadonlySet<string> = new Set([
   "jab",
   "sun",
   "he",
+  "hay",
   "me",
   "the",
   "do",
