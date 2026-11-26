@@ -133,13 +133,14 @@ def test_silence_has_no_denormal_slowdown(stem_seconds: float, plan: ChainPlan) 
 PREVIEW_SONG_S = 210.0
 PREVIEW_RANGE_MS = (60_000, 80_000)
 PREVIEW_MEMORY_MIB = 768
+PREVIEW_CALLS = 5
 
 
 def test_mix_preview_with_stored_staging(
     client: TestClient, headers: dict[str, str], storage_dir: Path
 ) -> None:
-    """A 20 s preview of a 3.5-minute 6-track mix that reuses the full mix's staging, timed
-    and measured as one call in a fresh process."""
+    """A 20 s preview of a 3.5-minute 6-track mix that reuses the full mix's staging, called
+    several times in one fresh process: the median time and the memory peak over every call."""
     (storage_dir / "models").mkdir(exist_ok=True)
     tile = synthetic_vocal(30.0, seed=21, lead_silence_s=0.3).audio * 0.5
     plan = six_stem_plan(storage_dir, tile, PREVIEW_SONG_S, "preview")
@@ -165,6 +166,8 @@ def test_mix_preview_with_stored_staging(
             "staging": staging,
         }
     )
-    result = probe(storage_dir, "/v1/dsp/mix", body(preview, "preview", False), "20 s preview")
+    result = probe(
+        storage_dir, "/v1/dsp/mix", body(preview, "preview", False), "20 s preview", PREVIEW_CALLS
+    )
     assert result["seconds"] <= PREVIEW_TARGET_S
     assert result["peak_mib"] <= PREVIEW_MEMORY_MIB

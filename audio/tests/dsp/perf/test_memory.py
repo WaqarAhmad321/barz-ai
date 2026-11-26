@@ -65,11 +65,12 @@ def _plan_fields(plan: DspModel) -> dict:
     return {"plan": data, "plan_hash": settings_hash(data)}
 
 
-def probe(root: Path, path: str, body: dict, label: str) -> dict:
+def probe(root: Path, path: str, body: dict, label: str, calls: int = 1) -> dict:
     body_path = root / f"{label}.json"
     body_path.write_text(json.dumps(body))
+    module = "tests.dsp.perf.memory_probe"
     completed = subprocess.run(
-        [sys.executable, "-m", "tests.dsp.perf.memory_probe", path, str(root), str(body_path)],
+        [sys.executable, "-m", module, path, str(root), str(body_path), str(calls)],
         cwd=AUDIO_DIR,
         capture_output=True,
         text=True,
@@ -78,7 +79,7 @@ def probe(root: Path, path: str, body: dict, label: str) -> dict:
     result = json.loads(completed.stdout.strip().splitlines()[-1])
     print(
         f"{label}: peak {result['peak_mib']} MiB (baseline {result['baseline_mib']}), "
-        f"{result['seconds']} s"
+        f"{result['seconds']} s (calls {result['calls']})"
     )
     assert result["status"] == 200, result["detail"]
     return result
