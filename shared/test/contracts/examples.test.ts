@@ -1,21 +1,23 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import type { z } from "zod";
 import {
   acceptRequest,
   chatSendRequest,
   chatStreamEvent,
+  direction,
+  feedbackReport,
+  rhymeCandidate,
+  rhymeRequest,
+  SSE_EVENTS,
+  structurePlan,
   toolRunRequest,
+  type ChatStreamEvent,
 } from "../../src/contracts/ai.js";
-import {
-  analyzeTakeJobPayload,
-  deliveryFeedback,
-  ingestAudioJobPayload,
-  takeQuality,
-} from "../../src/contracts/analysis.js";
+import { analyzeTakeJobPayload, ingestAudioJobPayload } from "../../src/contracts/analysis.js";
 import { passwordChange, signInRequest, signUpRequest } from "../../src/contracts/auth.js";
 import { beatListQuery, beatPatch } from "../../src/contracts/beats.js";
 import { audioFaultRequest } from "../../src/contracts/core.js";
-import { clip, renderRequest } from "../../src/contracts/mix.js";
+import { clip, loudnessMeasurements, renderRequest } from "../../src/contracts/mix.js";
 import { profilePatch } from "../../src/contracts/profile.js";
 import { takeMetadataField, takePatch } from "../../src/contracts/recordings.js";
 import { historyQuery } from "../../src/contracts/song-history.js";
@@ -135,6 +137,26 @@ describe("songs", () => {
     );
   });
 
+  it.each([
+    ["a vertical tab", "do\vlines"],
+    ["a form feed", "do\flines"],
+    ["a next-line character", "do\u0085lines"],
+    ["a bell", "ding\u0007"],
+    ["a direction override", `seedha ${RLO}ulta`],
+  ])("refuses %s in a bar", (_, text) => {
+    expect(
+      issuePaths(draft, { sections: [section("sec_aaaa1", [bar("bar_aaaa1", text)])] }),
+    ).toEqual(["sections.0.bars.0.text"]);
+  });
+
+  it("stores a whitespace-only brief field as null", () => {
+    expect(songCreateRequest.parse({ brief: { theme: "   ", story: " \n " } }).brief).toEqual({
+      theme: null,
+      story: null,
+    });
+    expect(songPatchRequest.parse({ brief: { tone: "  " } }).brief).toEqual({ tone: null });
+  });
+
   it("caps the draft at 400 bars and keeps bar text as sent", () => {
     const bars = (prefix: string) =>
       Array.from({ length: 64 }, (_, index) =>
@@ -159,6 +181,8 @@ describe("songs", () => {
       limit: 20,
     });
     expect(songListQuery.safeParse({ q: "a" }).success).toBe(false);
+    expect(songListQuery.parse({ q: "cafe\u0301" }).q).toBe("caf\u00e9");
+    expect(songListQuery.safeParse({ sort: "recent", page: "2" }).success).toBe(false);
     expect(songListQuery.safeParse({ status: "writing,done" }).success).toBe(false);
     expect(historyQuery.parse({ types: "version,take" }).types).toEqual(["version", "take"]);
   });
@@ -191,6 +215,17 @@ describe("beats", () => {
       sort: "created_at",
       order: "desc",
     });
+  });
+
+  it("normalises tag filters and wants ordered, capped ranges", () => {
+    expect(beatListQuery.parse({ tags: " Lo   Fi ,Drill" }).tags).toEqual(["lo fi", "drill"]);
+    expect(issuePaths(beatListQuery, { tags: "lo fi,<b>" })).toEqual(["tags.1"]);
+    expect(issuePaths(beatListQuery, { bpm_min: "140", bpm_max: "90" })).toEqual(["bpm_min"]);
+    expect(
+      issuePaths(beatListQuery, { duration_min_ms: "60000", duration_max_ms: "30000" }),
+    ).toEqual(["duration_min_ms"]);
+    expect(issuePaths(beatListQuery, { duration_max_ms: "600001" })).toEqual(["duration_max_ms"]);
+    expect(beatListQuery.parse({ q: " cafe\u0301 " }).q).toBe("caf\u00e9");
   });
 });
 
@@ -253,6 +288,16 @@ describe("recordings", () => {
     expect(takePatch.safeParse({ nudge_ms: -2000 }).success).toBe(true);
     expect(takePatch.safeParse({ nudge_ms: 2001 }).success).toBe(false);
   });
+
+  it("bounds lyric scope indexes and the start measure", () => {
+    expect(takePatch.safeParse({ lyric_scope: { section_indexes: [0, 39] } }).success).toBe(true);
+    expect(takePatch.safeParse({ lyric_scope: { section_indexes: [40] } }).success).toBe(false);
+    expect(
+      takeMetadataField.safeParse(
+        JSON.stringify({ ...recorded, timing: { ...recorded.timing, start_measure: 601 } }),
+      ).success,
+    ).toBe(false);
+  });
 });
 
 describe("analysis", () => {
@@ -264,37 +309,45 @@ describe("analysis", () => {
       analyzeTakeJobPayload.safeParse({ take_id: ID, analysis_id: OTHER_ID, user_id: ID }).success,
     ).toBe(false);
   });
-
-  it("bounds delivery feedback", () => {
-    const item = {
-      bar_index: 3,
-      kind: "timing",
-      severity: "focus",
-      text: "Bar 4 rushes the last two words.",
-    };
-    const feedback = {
-      summary: "Tight verse.",
-      strengths: ["Steady pocket"],
-      items: [item],
-      drills: [],
-    };
-    expect(deliveryFeedback.safeParse(feedback).success).toBe(true);
-    expect(
-      deliveryFeedback.safeParse({ ...feedback, items: Array.from({ length: 13 }, () => item) })
-        .success,
-    ).toBe(false);
-    expect(deliveryFeedback.safeParse({ ...feedback, summary: "x".repeat(401) }).success).toBe(
-      false,
-    );
-  });
-
-  it("needs all 31 third-octave bands", () => {
-    expect(
-      takeQuality.shape.spectrum_third_octave_db.safeParse(Array.from({ length: 30 }, () => -40))
-        .success,
-    ).toBe(false);
-  });
 });
+
+const suggestionExample = {
+  id: ID,
+  song_id: OTHER_ID,
+  kind: "chat",
+  source: "chat",
+  chat_message_id: OTHER_ID,
+  parent_id: null,
+  target: { section_id: "sec_aaaa1", insert_after_bar_id: "bar_aaaa6" },
+  original: { bars: null, title: null, brief: null },
+  base_revision: 7,
+  options: null,
+  directions: [
+    {
+      index: 0,
+      label: "Street",
+      lines: ["Haar ka swaad chakha, tabhi to haq hai jeet pe"],
+      title: null,
+      concept: null,
+      structure: null,
+      explanation: "Keeps street and jeet before the radif.",
+      checks: null,
+      flags: ["rare_word"],
+    },
+  ],
+  report: null,
+  status: "pending",
+  chosen_direction: null,
+  final_lines: null,
+  reject_reason: null,
+  applied_revision: null,
+  decided_at: null,
+  is_stale: false,
+  model: "claude-sonnet-5-5",
+  engine_version: "1.0.0",
+  created_at: "2026-11-26T10:15:00.000Z",
+  updated_at: "2026-11-26T10:15:00.000Z",
+};
 
 describe("ai", () => {
   it("checks tool targets and options per tool", () => {
@@ -331,6 +384,51 @@ describe("ai", () => {
     ).toEqual(["options.flow"]);
   });
 
+  it("applies the text rules to instructions, chat and rhyme queries", () => {
+    const target = { section_id: "sec_aaaa1", bar_ids: ["bar_aaaa5"] };
+    expect(
+      toolRunRequest.parse({ tool: "rewrite", target, options: { instruction: " cafe\u0301 " } })
+        .options.instruction,
+    ).toBe("caf\u00e9");
+    expect(
+      issuePaths(toolRunRequest, {
+        tool: "rewrite",
+        target,
+        options: { instruction: `ulta ${RLO}seedha` },
+      }),
+    ).toEqual(["options.instruction"]);
+    expect(chatSendRequest.safeParse({ text: "pehli line\ndoosri line" }).success).toBe(true);
+    expect(chatSendRequest.safeParse({ text: "ding\u0007" }).success).toBe(false);
+    expect(rhymeRequest.safeParse({ query: `jeet${ZWSP}` }).success).toBe(false);
+  });
+
+  it("bounds what Claude's output may hold", () => {
+    const plan = { type: "verse", label: "Verse 1", bar_count: 16, energy_note: "Builds up." };
+    expect(structurePlan.safeParse({ sections: [plan] }).success).toBe(true);
+    expect(structurePlan.safeParse({ sections: [{ ...plan, bar_count: 65 }] }).success).toBe(false);
+    expect(
+      structurePlan.safeParse({ sections: [{ ...plan, label: "x".repeat(41) }] }).success,
+    ).toBe(false);
+    expect(direction.shape.title.safeParse("x".repeat(121)).success).toBe(false);
+    expect(direction.shape.flags.parse(["suffix_only", "syllable_drift"])).toHaveLength(2);
+    expect(feedbackReport.shape.items.element.shape.kind.safeParse("vibes").success).toBe(false);
+    expect(feedbackReport.shape.items.element.shape.kind.parse("other")).toBe("other");
+  });
+
+  it("parses a rhyme candidate with its dialect and chain", () => {
+    const candidate = {
+      text: "kudi",
+      lang: "ru",
+      dialect: "pa",
+      kind: "perfect",
+      score: 0.97,
+      chain: 2,
+      syllables: 2,
+    };
+    expect(rhymeCandidate.safeParse(candidate).success).toBe(true);
+    expect(rhymeCandidate.safeParse({ ...candidate, chain: 5 }).success).toBe(false);
+  });
+
   it("refuses whitespace-only chat and too many edited lines", () => {
     expect(chatSendRequest.safeParse({ text: "   " }).success).toBe(false);
     expect(
@@ -343,20 +441,44 @@ describe("ai", () => {
   });
 
   it("parses every SSE event shape", () => {
-    expect(chatStreamEvent.parse({ event: "delta", id: 2, data: { text: "Yeh hook" } }).event).toBe(
-      "delta",
-    );
-    expect(
-      chatStreamEvent.parse({
-        event: "notice",
-        id: 3,
-        data: { code: "budget_low", detail: "10% left" },
-      }).event,
-    ).toBe("notice");
-    expect(
-      chatStreamEvent.safeParse({
+    const message = {
+      id: ID,
+      role: "assistant",
+      text: "Yeh hook",
+      status: "complete",
+      reply_to: OTHER_ID,
+      selection: null,
+      suggestion_ids: [],
+      model: "claude-sonnet-5-5",
+      error_code: null,
+      created_at: "2026-11-26T10:15:00.000Z",
+    };
+    const events = [
+      {
+        event: "start",
+        id: 0,
+        data: {
+          user_message: { ...message, role: "user", reply_to: null, model: null },
+          assistant_message_id: OTHER_ID,
+          model: "claude-sonnet-5-5",
+          provider: "anthropic",
+        },
+      },
+      { event: "delta", id: 1, data: { text: "Yeh hook" } },
+      { event: "drafting", id: 2, data: { kind: "propose_lyrics" } },
+      { event: "suggestion", id: 3, data: { suggestion: suggestionExample } },
+      { event: "notice", id: 4, data: { code: "tool_input_truncated", detail: "Cut off." } },
+      {
+        event: "done",
+        id: 5,
+        data: {
+          assistant_message: message,
+          budget: { used_pct: 12, resets_at: "2026-11-27T00:00:00.000Z" },
+        },
+      },
+      {
         event: "error",
-        id: 4,
+        id: 6,
         data: {
           type: "urn:barz:problem:server_restarting",
           title: "Server restarting",
@@ -366,9 +488,21 @@ describe("ai", () => {
           request_id: "req-12345678",
           assistant_message: null,
         },
-      }).success,
-    ).toBe(true);
-    expect(chatStreamEvent.safeParse({ event: "typing", id: 5, data: {} }).success).toBe(false);
+      },
+    ];
+    for (const event of events) {
+      const result = chatStreamEvent.safeParse(event);
+      expect(result.error?.issues ?? [], event.event).toEqual([]);
+    }
+    expect(events.map((event) => event.event)).toEqual([...SSE_EVENTS]);
+    expect(chatStreamEvent.safeParse({ event: "typing", id: 7, data: {} }).success).toBe(false);
+  });
+
+  it("ties SSE_EVENTS to the event union", () => {
+    expectTypeOf<ChatStreamEvent["event"]>().toEqualTypeOf<(typeof SSE_EVENTS)[number]>();
+    expect(chatStreamEvent.options.map((option) => option.shape.event.value)).toEqual([
+      ...SSE_EVENTS,
+    ]);
   });
 });
 
@@ -385,10 +519,34 @@ describe("mix", () => {
       issuePaths(renderRequest, { kind: "master", range: { start_ms: 0, end_ms: 10_000 } }),
     ).toEqual(["range"]);
     expect(issuePaths(renderRequest, { kind: "mix", format: "mp3_320" })).toEqual(["format"]);
+    expect(issuePaths(renderRequest, { kind: "mix", track_id: ID })).toEqual(["track_id"]);
+    expect(issuePaths(renderRequest, { kind: "master", variant: "bypass" })).toEqual(["variant"]);
+    expect(issuePaths(renderRequest, { kind: "stem", track_id: ID, variant: "bypass" })).toEqual(
+      [],
+    );
+    expect(issuePaths(renderRequest, { kind: "mix", solo: [ID, "beat", ID] })).toEqual(["solo"]);
   });
 
-  it("refuses a clip that ends before it starts", () => {
+  it("bounds a clip to at least 100 ms inside the mix limit", () => {
     expect(clip.safeParse({ start_ms: 500, end_ms: 400 }).success).toBe(false);
+    expect(clip.safeParse({ start_ms: 500, end_ms: 599 }).success).toBe(false);
+    expect(clip.safeParse({ start_ms: 500, end_ms: 600 }).success).toBe(true);
+    expect(clip.safeParse({ start_ms: 0, end_ms: 600_001 }).success).toBe(false);
+  });
+
+  it("takes null peaks for a silent render", () => {
+    expect(
+      loudnessMeasurements.safeParse({
+        integrated_lufs: null,
+        short_term_max_lufs: null,
+        lra_lu: null,
+        true_peak_dbtp: null,
+        sample_peak_dbfs: null,
+        plr_db: null,
+        correlation: null,
+        silent: true,
+      }).success,
+    ).toBe(true);
   });
 
   it("refuses audio faults outside 1–10", () => {

@@ -10,7 +10,8 @@ import {
   subjectAnalysisStatus,
 } from "./beats.js";
 import { created, endpoint, noContent, ok } from "./http.js";
-import { revision, songParams } from "./songs.js";
+import { MEASURES_MAX } from "./music.js";
+import { DRAFT_SECTIONS_MAX, revision, songParams } from "./songs.js";
 import { multiLineText, nameText, queryBoolean } from "./text.js";
 
 export const TAKE_ROLES = ["main", "double", "adlib"] as const;
@@ -41,7 +42,6 @@ const BEAT_ANCHOR_MAX_MS = 600_000;
 const LATENCY_MAX_MS = 1000;
 export const TAKE_NUDGE_MAX_MS = 2000;
 const COUNT_IN_MEASURES_MAX = 2;
-const LYRIC_SCOPE_SECTIONS_MAX = 50;
 const BROWSER_FAMILY_MAX = 32;
 const CHANNEL_COUNT_MAX = 32;
 const CONTEXT_SAMPLE_RATE_MIN_HZ = 8000;
@@ -52,9 +52,15 @@ const IDEMPOTENCY_KEY_MAX = 64;
 export const lyricScope = z
   .strictObject({
     section_indexes: z
-      .array(z.number().int().min(0))
+      .array(
+        z
+          .number()
+          .int()
+          .min(0)
+          .max(DRAFT_SECTIONS_MAX - 1),
+      )
       .min(1)
-      .max(LYRIC_SCOPE_SECTIONS_MAX)
+      .max(DRAFT_SECTIONS_MAX)
       .refine((indexes) => new Set(indexes).size === indexes.length, {
         error: "Must not repeat a section.",
       }),
@@ -67,13 +73,15 @@ export type LyricScope = z.infer<typeof lyricScope>;
 
 export const takeNudgeMs = z.number().int().min(-TAKE_NUDGE_MAX_MS).max(TAKE_NUDGE_MAX_MS);
 
+const startMeasure = z.number().int().min(1).max(MEASURES_MAX).nullable();
+
 export const takeTiming = z
   .object({
     beat_anchor_ms: z.number().int().min(BEAT_ANCHOR_MIN_MS).max(BEAT_ANCHOR_MAX_MS),
     latency_ms: z.number().int().min(0).max(LATENCY_MAX_MS),
     latency_source: latencySource,
     nudge_ms: takeNudgeMs,
-    start_measure: z.number().int().min(1).nullable(),
+    start_measure: startMeasure,
   })
   .meta({ id: "TakeTiming" });
 
@@ -172,7 +180,7 @@ export const recordedTakeMetadata = z
       beat_anchor_ms: takeTiming.shape.beat_anchor_ms,
       latency_ms: takeTiming.shape.latency_ms,
       latency_source: z.enum(["calibrated", "estimated"]),
-      start_measure: z.number().int().min(1).nullable(),
+      start_measure: startMeasure,
     }),
     capture: captureSettings,
   })

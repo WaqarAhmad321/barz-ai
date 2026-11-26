@@ -21,7 +21,7 @@ All given filters apply together; an unknown sort or filter is 400.
 | `mode` | query | no | `KeyMode` |  |
 | `moods` | query | no | string |  |
 | `genres` | query | no | string |  |
-| `tags` | query | no | string |  |
+| `tags` | query | no | string | Custom tags, normalised like stored ones; any of. |
 | `q` | query | no | string |  |
 | `status` | query | no | string |  |
 | `archived` | query | no | string | `true` or `false`. |
@@ -189,7 +189,7 @@ Scores up to 200 ready, unarchived beats 0–100 on flow 30, tempo 15, mood 20, 
 | 409 | object (`application/problem+json`) | 409 `no_candidates`. |
 | 429 | object (`application/problem+json`), `Retry-After` header | 429 `ai_budget_exceeded`, `rate_limited`. |
 | 500 | object (`application/problem+json`) | 500 `internal_error`. |
-| 503 | object (`application/problem+json`) | 503 `ai_unavailable`, `ai_paused`. |
+| 503 | object (`application/problem+json`), `Retry-After` header | 503 `ai_unavailable`, `ai_paused`. |
 
 ## Schemas
 

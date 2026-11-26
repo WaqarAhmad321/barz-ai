@@ -50,7 +50,7 @@ Request body (required): `ChatSendRequest` as `application/json`
 | 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
 | 429 | object (`application/problem+json`), `Retry-After` header | 429 `ai_budget_exceeded`, `rate_limited`. `ai_budget_exceeded` carries `Retry-After` until 00:00 UTC. |
 | 500 | object (`application/problem+json`) | 500 `internal_error`. |
-| 503 | object (`application/problem+json`) | 503 `ai_unavailable`, `ai_paused`. |
+| 503 | object (`application/problem+json`), `Retry-After` header | 503 `ai_unavailable`, `ai_paused`. |
 
 ## DELETE /api/v1/songs/{song_id}/chat/messages
 
@@ -94,7 +94,7 @@ Request body (required): `ChatRetryRequest` as `application/json`
 | 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
 | 429 | object (`application/problem+json`), `Retry-After` header | 429 `ai_budget_exceeded`, `rate_limited`. `ai_budget_exceeded` carries `Retry-After` until 00:00 UTC. |
 | 500 | object (`application/problem+json`) | 500 `internal_error`. |
-| 503 | object (`application/problem+json`) | 503 `ai_unavailable`, `ai_paused`. |
+| 503 | object (`application/problem+json`), `Retry-After` header | 503 `ai_unavailable`, `ai_paused`. |
 
 ## POST /api/v1/songs/{song_id}/chat/stop
 
@@ -163,7 +163,7 @@ Request body (required): `ToolRunRequest` as `application/json`
 | 429 | object (`application/problem+json`), `Retry-After` header | 429 `ai_budget_exceeded`, `rate_limited`. `ai_budget_exceeded` carries `Retry-After` until 00:00 UTC. |
 | 500 | object (`application/problem+json`) | 500 `internal_error`. |
 | 502 | object (`application/problem+json`) | 502 `ai_invalid_output`. |
-| 503 | object (`application/problem+json`) | 503 `ai_unavailable`, `ai_paused`. |
+| 503 | object (`application/problem+json`), `Retry-After` header | 503 `ai_unavailable`, `ai_paused`. |
 
 ## GET /api/v1/songs/{song_id}/suggestions/{suggestion_id}
 
@@ -220,7 +220,7 @@ Rejecting a rejected suggestion answers 200.
 | `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
 | `suggestion_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
 
-Request body (required): `RejectRequest` as `application/json`
+Request body: `RejectRequest` as `application/json`
 
 | Status | Body | Description |
 |---|---|---|
@@ -254,7 +254,7 @@ Request body (required): `RhymeRequest` as `application/json`
 | 429 | object (`application/problem+json`), `Retry-After` header | 429 `ai_budget_exceeded`, `rate_limited`. `ai_budget_exceeded` carries `Retry-After` until 00:00 UTC. |
 | 500 | object (`application/problem+json`) | 500 `internal_error`. |
 | 502 | object (`application/problem+json`) | 502 `ai_invalid_output`. |
-| 503 | object (`application/problem+json`) | 503 `ai_unavailable`, `ai_paused`. |
+| 503 | object (`application/problem+json`), `Retry-After` header | 503 `ai_unavailable`, `ai_paused`. |
 
 ## GET /api/v1/ai/usage
 
@@ -305,7 +305,7 @@ Request body (required): `RhymeRequest` as `application/json`
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `id` | `DraftId` | yes |  |
-| `text` | string | yes | One line of lyrics, NFC-normalised, stored as sent.; max length 300 |
+| `text` | string | yes | One line of lyrics, NFC-normalised, stored as sent; line breaks, control, direction and invisible characters are refused.; max length 300 |
 
 ### BarSelection
 
@@ -392,12 +392,12 @@ object \| object \| object \| object \| object \| object \| object
 | `index` | integer | yes | min 0 |
 | `label` | string | yes | max length 60 |
 | `lines` | array \| null | yes |  |
-| `title` | string \| null | yes |  |
+| `title` | string \| null | yes | min length 1; max length 120 |
 | `concept` | `Concept` | yes |  |
 | `structure` | `StructurePlan` | yes |  |
 | `explanation` | string | yes | max length 600 |
 | `checks` | `DirectionChecks` | yes |  |
-| `flags` | `"not_a_rhyme"` \| `"flow_missed"` \| `"mix_drift"` \| `"script_mismatch"`[] | yes |  |
+| `flags` | `"not_a_rhyme"` \| `"identical_rhyme"` \| `"suffix_only"` \| `"rare_word"` \| `"syllable_drift"` \| `"flow_missed"` \| `"mix_drift"` \| `"script_mismatch"`[] | yes |  |
 
 ### DirectionChecks
 
@@ -455,10 +455,12 @@ string
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `text` | string | yes |  |
+| `text` | string | yes | min length 1; max length 40 |
 | `lang` | `"ru"` \| `"en"` \| `"ur"` \| `"mixed"` | yes |  |
+| `dialect` | `"pa"` \| `null` | yes | `pa` for Punjabi, a dialect of Roman Urdu. |
 | `kind` | `RhymeKind` | yes |  |
 | `score` | number | yes | min 0; max 1 |
+| `chain` | integer | yes | Matching syllables from the end.; min 1; max 4 |
 | `syllables` | integer | yes | min 0 |
 
 ### RhymeKind

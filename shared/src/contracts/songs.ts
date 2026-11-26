@@ -1,6 +1,6 @@
 import type { RouteConfig } from "@asteasolutions/zod-to-openapi";
 import { z } from "zod";
-import { objectId, pageOf, paginationQuery, timestamp } from "./common.js";
+import { objectId, pageOf, paginationQuery, rangeOrdered, timestamp } from "./common.js";
 import { created, endpoint, noContent, ok } from "./http.js";
 import { beatBpm, musicalKey } from "./music.js";
 import {
@@ -10,6 +10,7 @@ import {
   multiLineText,
   nameText,
   queryBoolean,
+  blankAsNull,
   singleLineVerbatim,
   uniqueArray,
 } from "./text.js";
@@ -109,17 +110,20 @@ export const draftId = z
   .meta({ id: "DraftId", description: "A section or bar id, stable across edits and moves." });
 
 export const barText = singleLineVerbatim({ max: BAR_TEXT_MAX }).meta({
-  description: "One line of lyrics, NFC-normalised, stored as sent.",
+  description:
+    "One line of lyrics, NFC-normalised, stored as sent; line breaks, control, direction and invisible characters are refused.",
 });
 
 export const bar = z.strictObject({ id: draftId, text: barText }).meta({ id: "Bar" });
 export type Bar = z.infer<typeof bar>;
 
+export const sectionLabel = singleLineVerbatim({ max: SECTION_LABEL_MAX });
+
 export const section = z
   .strictObject({
     id: draftId,
     type: sectionType,
-    label: singleLineVerbatim({ max: SECTION_LABEL_MAX }).meta({
+    label: sectionLabel.meta({
       description: 'Blank shows as the type and its number ("Verse 2").',
     }),
     bars: z.array(bar).max(DRAFT_BARS_PER_SECTION_MAX),
@@ -214,19 +218,19 @@ interface BpmRange {
 }
 
 function bpmRangeOrdered({ bpm_min, bpm_max }: BpmRange): boolean {
-  return bpm_min === undefined || bpm_min === null || bpm_max === undefined || bpm_max === null
-    ? true
-    : bpm_min <= bpm_max;
+  return rangeOrdered(bpm_min, bpm_max);
 }
 
 const BPM_ORDER_ISSUE = { path: ["bpm_min"], error: "Must not be above bpm_max." };
 
+const BLANK_NOTE = "Empty or whitespace-only text is stored as null.";
+
 const briefFields = {
-  theme: lineText({ max: BRIEF_THEME_MAX }),
+  theme: blankAsNull(lineText({ max: BRIEF_THEME_MAX })).meta({ description: BLANK_NOTE }),
   moods,
-  tone: lineText({ max: BRIEF_TONE_MAX }),
-  story: multiLineText({ max: BRIEF_STORY_MAX }),
-  notes: multiLineText({ max: BRIEF_NOTES_MAX }),
+  tone: blankAsNull(lineText({ max: BRIEF_TONE_MAX })).meta({ description: BLANK_NOTE }),
+  story: blankAsNull(multiLineText({ max: BRIEF_STORY_MAX })).meta({ description: BLANK_NOTE }),
+  notes: blankAsNull(multiLineText({ max: BRIEF_NOTES_MAX })).meta({ description: BLANK_NOTE }),
   bpm_min: briefBpm,
   bpm_max: briefBpm,
 };
@@ -348,7 +352,7 @@ export const songListQuery = paginationQuery.extend({
     .optional()
     .meta({ description: "Comma-separated statuses, any of." }),
   archived: queryBoolean.default(false),
-  q: z.string().trim().min(SEARCH_MIN).max(SEARCH_MAX).optional().meta({
+  q: lineText({ min: SEARCH_MIN, max: SEARCH_MAX }).optional().meta({
     description: "Case-insensitive text in the title, theme, tone or any bar; matched literally.",
   }),
   sort: z.enum(SONG_SORTS).default("recent"),
@@ -524,11 +528,10 @@ export const songsEndpoints: RouteConfig[] = [
     operationId: "deleteSong",
     summary: "Delete a song and purge what was made for it",
     description:
-      "Hides the song everywhere at once, then a job removes its versions, takes, mixes and chat; beats stay. A repeat delete is 204.",
+      "Hides the song everywhere at once, then a purge job, exempt from the per-user job cap, removes its versions, takes, mixes and chat; beats stay. A repeat delete is 204.",
     access: "verified",
     params: songParams,
     success: { 204: noContent("The song is deleted.") },
-    errors: { 429: ["job_limit_reached"] },
   }),
   endpoint({
     module: "songs",
@@ -566,7 +569,7 @@ export const songsEndpoints: RouteConfig[] = [
     body: { kind: "json", schema: draftSaveRequest },
     success: { 200: ok("Saved.", draftSaved) },
     errors: { 409: ["revision_conflict"] },
-    problem_extensions: { 409: { current: draftConflictCurrent.optional() } },
+    problem_extensions: { 409: { current: draftConflictCurrent } },
     error_notes: {
       409: "`revision_conflict` carries `current` (revision, draft, draft_updated_at) for a three-way merge; nothing is written.",
     },
@@ -646,7 +649,7 @@ export const songsEndpoints: RouteConfig[] = [
     body: { kind: "json", schema: restoreRequest },
     success: { 200: ok("The restored draft.", restoreResult) },
     errors: { 409: ["revision_conflict"] },
-    problem_extensions: { 409: { current: revisionOnlyCurrent.optional() } },
+    problem_extensions: { 409: { current: revisionOnlyCurrent } },
     error_notes: { 409: REVISION_CONFLICT_NOTE },
   }),
 ];

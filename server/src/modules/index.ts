@@ -26,6 +26,8 @@ export interface ModuleRouters {
   sessionLoader: SessionLoader;
 }
 
+// Every studio router shares one root, so a bare router.use() runs on every studio request:
+// scope middleware per route or under a prefix only that module serves.
 const STUDIO_ROUTERS: readonly ModuleRouterFactory[] = [
   createProfileRouter,
   createSongsRouter,
