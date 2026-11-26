@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { build } from "esbuild";
 import { describe, expect, it } from "vitest";
+import { SOURCES } from "../../data/build/sources.js";
 import { DATA_MANIFEST_HASH } from "../../src/engine/data-version.js";
 import {
   EngineDataError,
@@ -63,12 +64,37 @@ describe("data packs (FR-LYR-20, §8)", () => {
       "CC BY-SA 4.0",
       "CC BY 4.0",
       "BSD-2-Clause",
+      "https://creativecommons.org/licenses/by-sa/4.0/",
+      "https://creativecommons.org/licenses/by/4.0/",
+      "cmudict/blob/74790861f652b15e4ac49015a90074ad62a27690/LICENSE",
+      "What we changed",
+      ...PACK_FILES.map((file) => `\`${file}\``),
+      "`manifest.json`",
     ]) {
       expect(notice).toContain(name);
     }
     expect(readFileSync(`${DATA_DIR}ru-lexicon.tsv`, "utf8")).toContain(
       "this file is licensed CC BY-SA 4.0",
     );
+  });
+
+  it("pins every downloaded source file's sha256 in the manifest", () => {
+    const manifest: unknown = JSON.parse(readFileSync(`${DATA_DIR}manifest.json`, "utf8"));
+    const pinned = new Set<string>();
+    if (typeof manifest === "object" && manifest !== null && "sources" in manifest) {
+      const sources: unknown = manifest.sources;
+      if (Array.isArray(sources))
+        for (const source of sources as unknown[]) {
+          if (typeof source !== "object" || source === null || !("files" in source)) continue;
+          const files: unknown = source.files;
+          if (!Array.isArray(files)) continue;
+          for (const file of files as unknown[])
+            if (typeof file === "object" && file !== null && "sha256" in file)
+              pinned.add(String(file.sha256));
+        }
+    }
+    for (const source of SOURCES)
+      for (const file of source.files) expect(pinned, file.name).toContain(file.sha256);
   });
 
   it("parses every pack file, and every curated respelling is well formed", () => {
