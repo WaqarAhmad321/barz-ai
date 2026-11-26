@@ -28,7 +28,7 @@ Words: a **measure** is a musical bar of the beat (four beats in 4/4); a **bar**
 - Given a duration under 10 seconds or over 10 minutes, then the failure code is `duration_out_of_range`.
 
 **FR-BEAT-04 Detected facts.** A ready beat shows its detected BPM with confidence and half/double candidates, key with confidence, loudness, energy curve and rough sections, all read from the latest beat analysis. (PRD §4.5 A, §4.6)
-- Given a ready analysis, when the beat is read, then `bpm_detected`, `bpm_confidence`, `key_detected` (tonic, mode, confidence) and `duration_ms` are on the beat, and `GET /beats/{id}/analysis` (analysis) gives the full grid, candidates, energy and sections.
+- Given a ready analysis, when the beat is read, then `bpm_detected`, `bpm_confidence`, `key_detected` (pitch_class, mode, confidence) and `duration_ms` are on the beat, and `GET /beats/{id}/analysis` (analysis) gives the full grid, candidates, energy and sections.
 - Given confidence below 0.5, then the BPM shows as "about N, please confirm" and the confirm panel opens by default.
 
 **FR-BEAT-05 Confirm or fix the BPM.** The artist confirms the detected BPM or sets another one by tapping, doubling, halving or typing. (PRD §4.6)
@@ -41,7 +41,7 @@ Words: a **measure** is a musical bar of the beat (four beats in 4/4); a **bar**
 - Given a ready grid, when the artist PATCHes `downbeat_shift` (0 to 3 beats), then the measures restart that many beats later, `grid_revision` increases, and beat analysis is queued; take analyses on this beat re-time (FR-ANA-16).
 
 **FR-BEAT-07 Fix the key.** The artist sets the key when the detector is wrong. (PRD §4.6)
-- Given `key_confirmed: { tonic, mode }` with tonic a pitch class 0 to 11 and mode `major` or `minor`, then it becomes the effective key; `null` clears it.
+- Given `key_confirmed: { pitch_class, mode }` with pitch_class 0 to 11 and mode `major` or `minor`, then it becomes the effective key; `null` clears it.
 
 **FR-BEAT-08 Edit details.** Title (1 to 120 characters), producer (up to 120), licence note (up to 500, for where the beat came from and its lease terms) and notes (up to 2000) are editable with JSON Merge Patch. (PRD §4.6)
 - Given an empty title, then 400 with `errors.title`.
