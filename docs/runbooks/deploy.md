@@ -50,9 +50,12 @@ mkdir -p ~/barz && cd ~/barz
 ```
 
 1. Copy `deploy/docker-compose.prod.yml` and `deploy/mongo-init.js` to `~/barz` (from the repo checkout, or `scp`). The Caddyfile and the backup scripts ship inside the `web` and `backup` images.
-2. Create `~/barz/.env` from `.env.example` with production values (every variable is in core §6.1, the deploy ones under `# deploy`). Set `APP_ORIGIN=https://app.<domain>`, `IMAGE_REPOSITORY` (`ghcr.io/<owner>/barz-ai`) and `IMAGE_TAG` (the commit SHA), `MONGO_ROOT_PASSWORD` and `MONGO_APP_PASSWORD` (`openssl rand -hex 32` each), `AUDIO_SERVICE_TOKEN` (`openssl rand -hex 32`; the audio service reads the same value), `MAIL_FROM` and `MAIL_TRANSPORT=smtp` with the SMTP settings **[OWNER]**, `ANTHROPIC_API_KEY` **[OWNER]**, `AI_PROVIDER=anthropic` (the server refuses `stub` in production), `AUDIO_FAULT_INJECTION` unset or `false` (refused in production), and the AI budgets `AI_DAILY_BUDGET_USD` and `AI_MONTHLY_BUDGET_USD`. The compose file sets `NODE_ENV=production`, `APP_VERSION` (from `IMAGE_TAG`), `TRUST_PROXY_HOPS=1` (Caddy), `MONGODB_URI`, `STORAGE_DIR` and `AUDIO_SERVICE_URL` itself.
-3. `chmod 600 ~/barz/.env`. Never commit it, never paste it in chat, never print it.
-4. Create `~/barz/.env.backup` for the backup job (bucket and rclone settings, see Backups) and `chmod 600` it too.
+2. Create `~/barz/.env` from `.env.example` with production values (every variable is in core §6.1, the deploy ones under `# deploy`). Set `APP_ORIGIN=https://app.<domain>`, `IMAGE_REPOSITORY` (`ghcr.io/<owner>/barz-ai`) and `IMAGE_TAG` (the commit SHA), `MONGO_APP_PASSWORD` (`openssl rand -hex 32`), `AUDIO_SERVICE_TOKEN` (`openssl rand -hex 32`; the audio service reads the same value), `MAIL_FROM` and `MAIL_TRANSPORT=smtp` with the SMTP settings **[OWNER]**, `ANTHROPIC_API_KEY` **[OWNER]**, `AI_PROVIDER=anthropic` (the server refuses `stub` in production), `AUDIO_FAULT_INJECTION` unset or `false` (refused in production), and the AI budgets `AI_DAILY_BUDGET_USD` and `AI_MONTHLY_BUDGET_USD`. The compose file sets `NODE_ENV=production`, `APP_VERSION` (from `IMAGE_TAG`), `TRUST_PROXY_HOPS=1` (Caddy), `MONGODB_URI`, `STORAGE_DIR` and `AUDIO_SERVICE_URL` itself.
+3. Create the secrets only one service reads, so a leak from the server or the backup container never exposes the root password (`.env.example` lists each under its heading, `openssl rand -hex 32` for every password):
+   - `~/barz/.env.mongo` (`# mongo`): `MONGO_INITDB_ROOT_PASSWORD`, `MONGO_BACKUP_PASSWORD` and `MONGO_RESTORE_PASSWORD`. Only MongoDB reads it.
+   - `~/barz/.env.backup` (`# backup`): the bucket and rclone settings (see Backups) and the same `MONGO_BACKUP_PASSWORD`. The backup and restore services read it.
+   - `~/barz/.env.restore` (`# restore`): the same `MONGO_RESTORE_PASSWORD`. Only the restore service reads it.
+4. `chmod 600 ~/barz/.env*`. Never commit them, never paste them in chat, never print them. The root password stays out of `.env`: the server and `migrate` read all of `.env`.
 
 ## 4. Registry access
 
@@ -74,7 +77,7 @@ docker compose -f docker-compose.prod.yml ps
 docker compose -f docker-compose.prod.yml logs --tail=100 server
 ```
 
-On first start MongoDB creates its key file, the root user and the server's `barz` user (`mongo-init.js`), and its healthcheck initiates the replica set. The `migrate` service then applies every migration and exits; the server starts only after it succeeds (section 6). Caddy obtains certificates on the first request to `app.<domain>`.
+On first start MongoDB creates its key file, the root user, the server's `barz` user, and the `backup` (role `backup`) and `restore` (role `restore`) users (`mongo-init.js`), and its healthcheck initiates the replica set. The healthcheck reads the root password inside mongosh from its environment, so it never appears in the process list. The `migrate` service then applies every migration and exits; the server starts only after it succeeds (section 6). Caddy obtains certificates on the first request to `app.<domain>`.
 
 ## 6. Migrations
 
@@ -134,13 +137,13 @@ Then run section 7. If the failed deploy ran a migration that changed data, the 
 
 The `backup` service runs `backup.sh --nightly` (from `deploy/`, inside the `backup` image) every day at `BACKUP_TIME_UTC` (default 21:30 UTC, 02:30 in Karachi). Each run sends two things to the encrypted remote `BACKUP_REMOTE`:
 
-1. MongoDB: a `mongodump --gzip` archive of the `barz` database, as `mongo/mongo-<stamp>.archive.gz`.
+1. MongoDB: a `mongodump --gzip` archive of the `barz` database, made as the `backup`-role user (never root), as `mongo/mongo-<stamp>.archive.gz`.
 2. Storage: an `rclone sync` of the shared storage volume (without `tmp/`) to `storage/current/`. Stored files never change, so a run uploads only new files; files deleted since the last run move to `storage/deleted/<stamp>/`.
 
 Setup:
 
 1. Create a bucket in an object store the owner provides **[OWNER]** (S3-compatible, Backblaze B2 or similar) and an access key limited to that bucket.
-2. In `~/barz/.env.backup`, define two rclone remotes with `RCLONE_CONFIG_*` variables (`.env.example` lists them under `# backup`): the bucket (`offsite`) and a `crypt` remote over it (`barz_crypt`, with `..._REMOTE=offsite:<bucket>/barz` and `..._DIRECTORY_NAME_ENCRYPTION=false`), and set `BACKUP_REMOTE=barz_crypt:`. Backups hold artists' private work, so the crypt remote encrypts file contents and names before upload. Make its `..._PASSWORD` and `..._PASSWORD2` with `docker compose -f docker-compose.prod.yml run --rm backup rclone obscure '<secret>'`, and keep both secrets outside the server too **[OWNER]**: without them no backup can be read.
+2. In `~/barz/.env.backup`, define two rclone remotes with `RCLONE_CONFIG_*` variables (`.env.example` lists them under `# backup`): the bucket (`offsite`) and a `crypt` remote over it (`barz_crypt`, with `..._REMOTE=offsite:<bucket>/barz` and `..._DIRECTORY_NAME_ENCRYPTION=false`), and set `BACKUP_REMOTE=barz_crypt:`. Backups hold artists' private work, so the crypt remote encrypts file contents and names before upload; `backup.sh` and `restore.sh` refuse to run when `BACKUP_REMOTE` is not a `crypt` remote. Make its `..._PASSWORD` and `..._PASSWORD2` with `docker compose -f docker-compose.prod.yml run --rm backup rclone obscure '<secret>'`, and keep both secrets outside the server too **[OWNER]**: without them no backup can be read.
 3. Test the remote, then run one backup by hand:
    ```bash
    docker compose -f docker-compose.prod.yml run --rm backup rclone lsd offsite:
@@ -153,14 +156,14 @@ Setup:
 
 Run the drill after setup and every quarter. It restores into a scratch environment and never touches production.
 
-1. On a spare machine, copy `~/barz` (the compose file, `mongo-init.js`, `.env` with a drill `APP_ORIGIN`, and `.env.backup`).
+1. On a spare machine, copy `~/barz` (the compose file, `mongo-init.js`, `.env` with a drill `APP_ORIGIN`, `.env.mongo`, `.env.backup` and `.env.restore`).
 2. Start only MongoDB under another project name, then restore the latest dump and the storage copy into the drill's volumes (`restore.sh` downloads and decrypts both, and refuses to run without `--confirm-overwrite`):
    ```bash
    docker compose -p barz-drill -f docker-compose.prod.yml up -d --wait mongo
    docker compose -p barz-drill -f docker-compose.prod.yml --profile restore run --rm restore \
      latest --confirm-overwrite
    ```
-   Name an archive instead of `latest` (`mongo-<stamp>.archive.gz`, listed by `rclone lsf barz_crypt:mongo/`) to restore an older night.
+   Name an archive instead of `latest` (`mongo-<stamp>.archive.gz`, listed by `rclone lsf barz_crypt:mongo/`) to restore an older night. The restore runs as the `restore`-role user, and the storage volume comes back as it was at that archive's run: `storage/current` plus every file moved to `storage/deleted/<run>/` by that run or a later one (files added after it are orphans the storage clean-up removes).
 3. Start the stack (`docker compose -p barz-drill -f docker-compose.prod.yml up -d`), run section 7 against it, and open a known song with its take and play it.
 4. Record the time it took. That is your recovery time.
 5. Tear down the drill: `docker compose -p barz-drill -f docker-compose.prod.yml down -v`.
@@ -176,13 +179,14 @@ To restore production after a real loss: stop the server and the audio service (
 
 ## 13. Rotate secrets
 
-Rotate on a schedule and at once after any suspected leak. Edit `~/barz/.env`, then `docker compose -f docker-compose.prod.yml up -d` to recreate the changed services.
+Rotate on a schedule and at once after any suspected leak. Edit the env file that holds the secret, then `docker compose -f docker-compose.prod.yml up -d` to recreate the changed services.
 
 | Secret | Effect of rotating |
 |---|---|
 | `AUDIO_SERVICE_TOKEN` | Change it once in `.env` (the server and the audio service read the same value) and recreate both; audio jobs retry after the restart |
 | `MONGO_APP_PASSWORD` | In `docker compose -f docker-compose.prod.yml exec mongo mongosh -u root -p`, run `db.getSiblingDB("barz").changeUserPassword("barz", "<new>")`, then update `.env` and recreate `migrate` and `server` |
-| `MONGO_ROOT_PASSWORD` | The same way with `db.getSiblingDB("admin").changeUserPassword("root", "<new>")`, then update `.env` and recreate `mongo`, `backup` and `restore` (the variable only seeds a new volume; changing it alone does nothing) |
+| `MONGO_INITDB_ROOT_PASSWORD` | The same way with `db.getSiblingDB("admin").changeUserPassword("root", "<new>")`, then update `.env.mongo` and recreate `mongo` (the variable only seeds a new volume; changing it alone does nothing) |
+| `MONGO_BACKUP_PASSWORD`, `MONGO_RESTORE_PASSWORD` | The same way for the `backup` or `restore` user in the `admin` database, then update `.env.mongo` and `.env.backup` or `.env.restore`. A volume made before these users existed gets them once with `db.getSiblingDB("admin").createUser({ user: "backup", pwd: "<new>", roles: [{ role: "backup", db: "admin" }] })`, and `restore` the same way with the `restore` role |
 | Backup bucket key and crypt password | Create new keys **[OWNER]**; run a backup and a drill afterwards |
 | `ANTHROPIC_API_KEY` | Revoke the old key in the Anthropic console **[OWNER]** after the new one works |
 | SMTP password | Update at the mail provider **[OWNER]** first |

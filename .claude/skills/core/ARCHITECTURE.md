@@ -69,7 +69,7 @@ flowchart LR
   K -->|rclone crypt| R[(off-site bucket)]
 ```
 
-One Linux server runs `deploy/docker-compose.prod.yml`: the `web` image (Caddy with the built client and the Caddyfile), a one-off `migrate` run that must succeed before the server starts, the server, the audio service, MongoDB with access control (a `barz` user limited to its database) and the `backup` service. CI builds the four images on every push to `main` and tags them with the commit, which `IMAGE_TAG` picks. Each night the backup dumps the database and syncs the storage volume through an encrypted rclone remote, then pings a heartbeat; a guarded `restore` service brings a backup back. Browser journeys run the same server and web images through `docker-compose.e2e.yml`. Steps, checks and rollback are in `docs/runbooks/deploy.md`.
+One Linux server runs `deploy/docker-compose.prod.yml`: the `web` image (Caddy with the built client and the Caddyfile), a one-off `migrate` run that must succeed before the server starts, the server, the audio service, MongoDB with access control (a `barz` user limited to its database, `backup` and `restore` role users for the backup service) and the `backup` service. Each secret reaches only the services that use it: the root password lives in its own env file that only MongoDB reads. CI builds the four images on every push to `main` and tags them with the commit, which `IMAGE_TAG` picks. Each night the backup dumps the database and syncs the storage volume through an rclone crypt remote (it refuses any other kind), then pings a heartbeat; a guarded `restore` service brings a dump back with the storage as it was at that run. Browser journeys run the same server and web images through `docker-compose.e2e.yml`. Steps, checks and rollback are in `docs/runbooks/deploy.md`.
 
 ## Data it keeps
 
@@ -124,4 +124,4 @@ Journeys `J-CORE-01` to `J-CORE-15` run with Vitest and supertest against `creat
 - `server/src/core/integrations/`: Claude and audio-service clients (`AI_PROVIDER=anthropic` or `stub`; the stub answers by the prompt `kind` and is refused in production). Every audio call sends `X-Audio-Token`, `X-Request-Id`, `X-Job-Id` and `X-Deadline-Ms`.
 - `server/migrations/`: every index and schema change.
 - `server/test/support/`, `server/test/fakes/`: the harness and edge fakes.
-- `docker-compose.yml`, `docker-compose.e2e.yml`, `deploy/` (production compose, `web.Dockerfile`, `Caddyfile`, `mongo-init.js`, `backup.Dockerfile`, `backup.sh`, `restore.sh`), `.github/workflows/ci.yml`.
+- `docker-compose.yml`, `docker-compose.e2e.yml`, `deploy/` (production compose, `web.Dockerfile`, `Caddyfile`, `mongo-init.js`, `backup.Dockerfile`, `backup.sh`, `restore.sh`, `backup-lib.sh`), `.github/workflows/ci.yml`.

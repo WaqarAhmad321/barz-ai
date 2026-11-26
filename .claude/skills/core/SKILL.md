@@ -81,7 +81,8 @@ Each module's factory in `server/src/modules/<module>/<module>.routes.ts` is a `
 | `Cache-Control: private, no-store` on files | No private audio left in a shared computer's cache |
 | Migrations run in a one-off `migrate` service before every server start | One runner at a time (the lock is off); a deploy can't start a server on an old schema |
 | MongoDB with access control and a `barz` user limited to its database | A leaked server credential can't read or drop anything else |
-| Backups through an rclone crypt remote with clear directory names | Contents and file names are encrypted, while lifecycle rules can still expire `mongo/` and `storage/deleted/` after 30 days |
+| Root, backup and restore passwords in env files only their services read; backups dump as a `backup`-role user, restores write as a `restore`-role user | The server and `migrate` read all of their env file, so the root password never reaches them, and a leaked backup container can only read |
+| Backups through an rclone crypt remote with clear directory names; the scripts refuse any other remote type | Contents and file names are encrypted, while lifecycle rules can still expire `mongo/` and `storage/deleted/` after 30 days |
 | No volume over the audio image's `/models` | A rebuilt image never keeps running stale models |
 
 ## Read next

@@ -1,16 +1,21 @@
 #!/usr/bin/env bash
-# Backs up the barz database (a gzipped mongodump archive) and the storage volume (an rclone sync
-# whose replaced and deleted files move to a dated folder) to the encrypted remote BACKUP_REMOTE,
-# then pings BACKUP_HEARTBEAT_URL. Any failure exits non-zero and skips the ping, so the uptime
-# service alerts.
+# Backs up the barz database (a gzipped mongodump archive, as the backup-role user) and the storage
+# volume (an rclone sync whose replaced and deleted files move to a folder named by the run) to
+# the crypt remote BACKUP_REMOTE, then pings BACKUP_HEARTBEAT_URL. Any failure exits non-zero and
+# skips the ping, so the uptime service alerts. A remote that is not a crypt remote is refused.
 #
 #   backup.sh            one run
 #   backup.sh --nightly  run every day at BACKUP_TIME_UTC (HH:MM, default 21:30, 02:30 in Karachi)
 set -Eeuo pipefail
 
+# shellcheck source-path=SCRIPTDIR source=backup-lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/backup-lib.sh"
+
 : "${MONGODB_URI:?Set MONGODB_URI}"
+: "${MONGO_BACKUP_PASSWORD:?Set MONGO_BACKUP_PASSWORD in .env.backup}"
 : "${STORAGE_DIR:?Set STORAGE_DIR}"
-: "${BACKUP_REMOTE:?Set BACKUP_REMOTE to the rclone crypt remote, for example barz-crypt:}"
+: "${BACKUP_REMOTE:?Set BACKUP_REMOTE to the rclone crypt remote, for example barz_crypt:}"
+require_crypt_remote
 
 log() {
   printf '{"level":"%s","time":"%s","service":"barz-backup","msg":"%s"}\n' \
@@ -26,9 +31,8 @@ run_once() {
   trap 'rm -rf "$work"' EXIT
   archive="$work/mongo-$stamp.archive.gz"
 
-  # The URI carries the password; a 0600 config file keeps it out of the process list.
-  (umask 077 && printf 'uri: "%s"\n' "$MONGODB_URI" > "$work/mongodump.yaml")
-  mongodump --config="$work/mongodump.yaml" --archive="$archive" --gzip
+  write_tool_config "$work/mongodump.yaml" "$MONGO_BACKUP_PASSWORD"
+  mongodump --config="$work/mongodump.yaml" --username backup --archive="$archive" --gzip
   rclone copyto "$archive" "${BACKUP_REMOTE}mongo/mongo-$stamp.archive.gz"
   rclone sync "$STORAGE_DIR" "${BACKUP_REMOTE}storage/current" \
     --exclude "/tmp/**" --backup-dir "${BACKUP_REMOTE}storage/deleted/$stamp"

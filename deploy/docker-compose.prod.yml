@@ -1,6 +1,8 @@
-# Production stack on one server (ADR 0011, docs/runbooks/deploy.md). Reads ~/barz/.env (every
-# variable in core spec section 6.1, plus the deploy ones in .env.example) and ~/barz/.env.backup.
-# Only Caddy publishes ports.
+# Production stack on one server (ADR 0011, docs/runbooks/deploy.md). Each secret reaches only the
+# services that use it: ~/barz/.env (core spec section 6.1 plus the deploy variables; read by the
+# server and migrate, and for interpolation), ~/barz/.env.mongo (the root, backup and restore
+# passwords; MongoDB only), ~/barz/.env.backup (the remotes and the backup user's password) and
+# ~/barz/.env.restore (the restore user's password). Only Caddy publishes ports.
 name: barz
 
 x-logging: &logging
@@ -29,7 +31,8 @@ x-backup: &backup
   image: ${IMAGE_REPOSITORY}/backup:${IMAGE_TAG}
   env_file: .env.backup
   environment:
-    MONGODB_URI: mongodb://root:${MONGO_ROOT_PASSWORD}@mongo:27017/barz?replicaSet=rs0&authSource=admin
+    # No credentials here: the scripts add their user and its password from their own env file.
+    MONGODB_URI: mongodb://mongo:27017/barz?replicaSet=rs0&authSource=admin
     STORAGE_DIR: /data/storage
   depends_on:
     mongo:
@@ -114,9 +117,10 @@ services:
       - mongo-entrypoint
     command:
       ["mongod", "--replSet", "rs0", "--keyFile", "/data/configdb/replica.key", "--bind_ip_all"]
+    # MONGO_INITDB_ROOT_PASSWORD, MONGO_BACKUP_PASSWORD and MONGO_RESTORE_PASSWORD.
+    env_file: .env.mongo
     environment:
       MONGO_INITDB_ROOT_USERNAME: root
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD (openssl rand -hex 32)}
       MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD}
     volumes:
       - mongo-data:/data/db
@@ -124,13 +128,17 @@ services:
       - ./mongo-init.js:/docker-entrypoint-initdb.d/10-app-user.js:ro
     healthcheck:
       # Initiates the single-node replica set on first start, then reports healthy once primary.
+      # mongosh reads the root password from its environment, so it never sits in the process list.
       test:
-        - CMD-SHELL
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
         - >-
-          mongosh --quiet -u root -p "$$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin
-          --eval "try { rs.status() } catch (error) {
+          db.getSiblingDB('admin').auth('root', process.env.MONGO_INITDB_ROOT_PASSWORD);
+          try { rs.status() } catch (error) {
           rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongo:27017' }] }) }
-          if (!db.hello().isWritablePrimary) { quit(1) }"
+          if (!db.hello().isWritablePrimary) { quit(1) }
       interval: 10s
       timeout: 10s
       retries: 10
@@ -149,6 +157,7 @@ services:
   restore:
     <<: *backup
     profiles: ["restore"]
+    env_file: [.env.backup, .env.restore]
     entrypoint: ["restore.sh"]
     command: []
     volumes:
