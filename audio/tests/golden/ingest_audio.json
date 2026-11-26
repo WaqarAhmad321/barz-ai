@@ -1,0 +1,41 @@
+{
+  "analyzer_version": "1.0.0",
+  "channels": 1,
+  "duration_ms": 6000,
+  "frames": 288000,
+  "original": {
+    "bit_depth": 16,
+    "channels": 1,
+    "codec": "pcm_s16le",
+    "container": "wav",
+    "lossless": true,
+    "sample_rate": 48000
+  },
+  "peaks": {
+    "bytes": 3620,
+    "ext": "json",
+    "key": "take/22/2268261b2b93efafa2220925de8cc01b.json",
+    "mime": "application/json",
+    "sha256": "ff44ec5189476b56679c74a21773b31e3f4d747cf2222bbda03b53999936a7d6"
+  },
+  "processing": {
+    "bit_depth": 16,
+    "bytes": 273474,
+    "channels": 1,
+    "ext": "flac",
+    "key": "take/f4/f45d376ff53f688729ed9a7cf602903d.flac",
+    "mime": "audio/flac",
+    "sample_rate": 48000,
+    "sha256": "3beae406f9914794799813beae8bbb1839fa350d6e1801ed257efcaa13f79b20"
+  },
+  "sample_rate": 48000,
+  "stream": {
+    "bytes": 99195,
+    "ext": "m4a",
+    "key": "take/97/970d3a6a7bdb391d0d8a3834291c49d1.m4a",
+    "mime": "audio/mp4",
+    "sha256": "61ad551f36bf712205bc6e5c869af71c02d9c108b36e5065b9a965ad6c6ea749"
+  },
+  "sync": null,
+  "warnings": []
+}
