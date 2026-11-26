@@ -12,6 +12,7 @@ MAX_TRACKS = 24
 MAX_BREATHS = 1000
 MAX_BELLS = 3
 BEAT_SOLO_ID = "beat"
+TAG_MAX_LENGTH = 200
 
 StorageKey = Annotated[str, StringConstraints(min_length=1, max_length=STORAGE_KEY_MAX_LENGTH)]
 TrackId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
@@ -415,9 +416,17 @@ class MasterOutput(DspModel):
     peaks_key: StorageKey
 
 
+class ExportTags(DspModel):
+    """Written into the WAV LIST INFO chunk (INAM, IART) and the MP3's ID3v2.4 (TIT2, TPE1)."""
+
+    title: str = Field(min_length=1, max_length=TAG_MAX_LENGTH)
+    artist: str | None = Field(min_length=1, max_length=TAG_MAX_LENGTH)
+
+
 class MasterRequest(DspModel):
     mix_key: StorageKey
     plan: MasterPlan
+    tags: ExportTags
     output: MasterOutput
 
 

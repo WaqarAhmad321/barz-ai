@@ -22,6 +22,7 @@ from app.dsp.mix import MixInputs, render_mix
 from app.dsp.models import (
     ChainRequest,
     ChainResponse,
+    ExportTags,
     MasterRequest,
     MasterResponse,
     MixRequest,
@@ -52,7 +53,7 @@ MP3_CODEC_ARGS = [
     "-map_metadata",
     "-1",
     "-id3v2_version",
-    "0",
+    "4",
 ]
 ENCODE_TIMEOUT_CAP_S = 120.0
 
@@ -221,11 +222,27 @@ def run_mix(ctx: CallContext, request: MixRequest) -> MixResponse:
     )
 
 
-def write_wav24(path: Path, x: Audio, rate: int) -> None:
-    soundfile.write(path, quantize_24(_frames(x)), rate, format="WAV", subtype="PCM_24")
+def write_wav24(path: Path, x: Audio, rate: int, tags: ExportTags) -> None:
+    frames = _frames(x)
+    with soundfile.SoundFile(
+        path, "w", rate, frames.shape[1], subtype="PCM_24", format="WAV"
+    ) as handle:
+        handle.title = tags.title
+        if tags.artist is not None:
+            handle.artist = tags.artist
+        handle.write(quantize_24(frames))
 
 
-def _encode_mp3(ctx: CallContext, key: str, x: Audio, rate: int) -> tuple[OutputFile, Mp3Result]:
+def mp3_codec_args(tags: ExportTags) -> list[str]:
+    metadata = ["-metadata", f"title={tags.title}"]
+    if tags.artist is not None:
+        metadata += ["-metadata", f"artist={tags.artist}"]
+    return [*MP3_CODEC_ARGS, *metadata]
+
+
+def _encode_mp3(
+    ctx: CallContext, key: str, x: Audio, rate: int, tags: ExportTags
+) -> tuple[OutputFile, Mp3Result]:
     trim_db = 0.0
     encodes = 0
     while True:
@@ -235,7 +252,7 @@ def _encode_mp3(ctx: CallContext, key: str, x: Audio, rate: int) -> tuple[Output
                 _frames(x * db_to_gain(-trim_db)),
                 rate,
                 temp,
-                codec_args=MP3_CODEC_ARGS,
+                codec_args=mp3_codec_args(tags),
                 container="mp3",
                 timeout_s=ctx.timeout_s(ENCODE_TIMEOUT_CAP_S),
             )
@@ -269,7 +286,7 @@ def run_master(ctx: CallContext, request: MasterRequest) -> MasterResponse:
             _write_with(
                 ctx,
                 request.output.wav_key,
-                lambda path: write_wav24(path, rendered.audio, plan.output_rate),
+                lambda path: write_wav24(path, rendered.audio, plan.output_rate, request.tags),
             ),
             _write_peaks(ctx, request.output.peaks_key, rendered.audio, plan.output_rate),
         ]
@@ -277,7 +294,7 @@ def run_master(ctx: CallContext, request: MasterRequest) -> MasterResponse:
     if request.output.mp3_key is not None:
         with ctx.step("encode"):
             written, mp3 = _encode_mp3(
-                ctx, request.output.mp3_key, rendered.audio, plan.output_rate
+                ctx, request.output.mp3_key, rendered.audio, plan.output_rate, request.tags
             )
         outputs.append(written)
     ctx.log(dsp_kind="master", passes=rendered.result.passes)

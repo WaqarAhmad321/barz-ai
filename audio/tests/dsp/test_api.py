@@ -295,6 +295,7 @@ def _master_body(mix_key: str, label: str, mp3: bool) -> dict:
     return {
         "mix_key": mix_key,
         "plan": json.loads(master_plan("streaming").model_dump_json()),
+        "tags": {"title": "Raat Ki Baat", "artist": "Waqar"},
         "output": {
             "wav_key": new_key("master", "wav", f"{label}-wav"),
             "mp3_key": new_key("master", "mp3", f"{label}-mp3") if mp3 else None,
@@ -324,6 +325,13 @@ def test_master_writes_wav_and_mp3(
         44100,
         2,
     )
+    with soundfile.SoundFile(storage_dir / body["output"]["wav_key"]) as tagged:
+        assert (tagged.title, tagged.artist) == ("Raat Ki Baat", "Waqar")
+    mp3_bytes = (storage_dir / body["output"]["mp3_key"]).read_bytes()
+    assert mp3_bytes[:4] == b"ID3\x04"
+    assert b"TIT2" in mp3_bytes[:512]
+    assert b"Raat Ki Baat" in mp3_bytes[:512]
+    assert b"TPE1" in mp3_bytes[:512]
     _golden("dsp_master", result)
 
 
