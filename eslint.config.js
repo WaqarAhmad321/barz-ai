@@ -280,13 +280,7 @@ export default defineConfig(
       "jsx-a11y/label-has-associated-control": [
         "error",
         {
-          controlComponents: [
-            "Checkbox",
-            "RadioGroupItem",
-            "Switch",
-            "Input",
-            "Textarea",
-          ],
+          controlComponents: ["Checkbox", "RadioGroupItem", "Switch", "Input", "Textarea"],
           depth: 4,
         },
       ],
