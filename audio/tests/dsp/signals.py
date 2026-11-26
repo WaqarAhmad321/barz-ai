@@ -74,16 +74,20 @@ def envelope(length: int, attack: int, release: int) -> Audio:
 
 
 def voiced(f0_hz: float, duration_s: float, rms_dbfs: float) -> Audio:
-    """A harmonic series with a speech-like tilt and formant peaks."""
+    """A harmonic series with a speech-like tilt, formant peaks and dispersed phases.
+
+    Aligned phases would make a pulse train with a 20 dB crest; a real voice sits near 10-12 dB.
+    """
     t = np.arange(seconds(duration_s)) / SR
     out = np.zeros_like(t)
+    phases = np.random.default_rng(round(f0_hz * 1000)).uniform(0, 2 * np.pi, int(7000 // f0_hz))
     for k in range(1, int(7000 // f0_hz)):
         freq = k * f0_hz
         formant = sum(
             gain / (1 + ((freq - centre) / width) ** 2)
             for centre, width, gain in ((650, 120, 4.0), (1150, 150, 2.5), (2600, 250, 1.2))
         )
-        out += (1.0 / k + formant / k) * np.sin(2 * np.pi * freq * t + 0.7 * k)
+        out += (1.0 / k + formant / k) * np.sin(2 * np.pi * freq * t + phases[k])
     return rms_scaled(out, rms_dbfs)
 
 
@@ -164,3 +168,31 @@ def click(at_sample: int, length: int) -> Audio:
     out = np.zeros(length)
     out[at_sample] = 0.5
     return out
+
+
+def synthetic_beat(
+    duration_s: float, bpm: float = 90.0, seed: int = 31, level_dbfs: float = -14.0
+) -> Audio:
+    """Stereo kick, snare, hats and a pad on a fixed grid."""
+    rng = np.random.default_rng(seed)
+    total = seconds(duration_s)
+    beat = seconds(60.0 / bpm)
+    t = np.arange(total) / SR
+    out = np.zeros((2, total))
+    pad = 0.08 * (np.sin(2 * np.pi * 110 * t) + 0.5 * np.sin(2 * np.pi * 164.8 * t))
+    out += np.vstack([pad, np.roll(pad, 240)])
+    kick_t = np.arange(seconds(0.35)) / SR
+    kick = np.sin(2 * np.pi * (50 + 60 * np.exp(-kick_t * 30)) * kick_t) * np.exp(-kick_t * 9)
+    snare_len = seconds(0.18)
+    hat_len = seconds(0.04)
+    for index, start in enumerate(range(0, total - seconds(0.4), beat)):
+        if index % 2 == 0:
+            out[:, start : start + kick.size] += 0.9 * kick
+        else:
+            snare = rng.standard_normal(snare_len) * np.exp(-np.arange(snare_len) / (0.04 * SR))
+            out[:, start : start + snare_len] += 0.35 * snare
+        for half in (0, beat // 2):
+            hat = band_component(rng.standard_normal(hat_len), Band(7000, None), SR)
+            hat *= np.exp(-np.arange(hat_len) / (0.008 * SR))
+            out[:, start + half : start + half + hat_len] += 0.25 * hat
+    return out * (db_to_gain(level_dbfs) / np.max(np.abs(out)))
