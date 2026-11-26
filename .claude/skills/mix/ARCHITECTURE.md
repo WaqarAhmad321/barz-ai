@@ -37,6 +37,29 @@ The worker calls the audio service with storage keys and the plan. The service r
 
 Previews render a 5–60 s range. Extra pre-roll and post-roll, grid-aligned starts and absolute-time chunking make a preview the same audio as the final render. Compare pairs are a processed render and a bypass render, played together and switched with a 20 ms crossfade at matched loudness.
 
+## The audio service as built
+
+Job workers call `/v1/dsp/chain`, `/v1/dsp/mix` and `/v1/dsp/master` with storage keys and a resolved plan; `GET /v1/dsp/version` gives the `dsp_version` that is part of every cache key. Each call takes one of the worker's render slots (503 `busy` when they're taken), checks the caller's deadline between read, render, measure, write and encode, and writes its outputs atomically.
+
+| File in `audio/app/dsp/` | Does |
+|---|---|
+| `models.py` | Request and response models, the chain plan with every bound, `STAGE_ORDER` |
+| `routes.py`, `service.py` | Thin endpoints; file reads, conform, writes, MP3 encode-and-check |
+| `audio_io.py` | FLAC/WAV-only reads, soxr conform to 48 kHz, float WAV work files |
+| `chain.py` | The 16 stages in order, the stage report, the safety limiter |
+| `dynamic_band.py` | De-ess, plosive, beat ducking, ducked echoes |
+| `denoise.py` | Quiet-frame profile, noisereduce on absolute 2^19-sample chunks |
+| `saturation.py`, `double.py` | 4x oversampled asymmetric tanh; two LFO-modulated voices |
+| `mix.py` | Placement, gain staging by 400 ms blocks, pan, glue, reverb and delay returns, ducking |
+| `master.py` | Subsonic, mono bass, tilt, shelves, glue, width, clipper, gain search, true-peak correction |
+| `meters.py`, `range.py`, `filters.py`, `timeline.py` | Loudness and true peak, render windows, filters, sample maths |
+| `presets.py`, `auto.py`, `resolve.py`, `hashing.py` | The Python reference of presets, macros, auto rules, plan resolution and the settings hash |
+| `version.py`, `errors.py` | `dsp_version`; the DSP-only problem codes `invalid_range`, `mix_too_long`, `silent_input` (422) |
+
+A range preview renders a window that starts on the 4096-sample grid, 3–10 s before the range, and ends 1 s after it, then trims to the range. Input gain, the noise profile, auto gains and the bus detector levels are computed from the full-length inputs, so the preview nulls against the full render (−60 dB or better, usually bit-identical).
+
+Measured on one core: a 3-minute stem renders in about 7.5 s (9.2 s with the doubler), a 15 s preview in 1.2 s, a full mix of six cached stems in 6.4 s, six stems from scratch, three at a time, plus the mix in 37 s, and a 3-minute master in 9.3 s.
+
 ## Data
 
 Two collections, `mixes` (one per song: tracks, macros, overrides, buses, master, feedback, revision; `mix_feedback` jobs are owned by mix) and `renders` (plan, hash, status, files, measurements). Fields and indexes are in [SCHEMA.md](SCHEMA.md), and the API shapes in [CONTRACTS.md](CONTRACTS.md); both are generated.
@@ -76,5 +99,5 @@ It reads songs, takes, beats and analyses through their services, asks ai for th
 | API, services, jobs, presets, auto engineer, plan and hash | `server/src/modules/mix/` |
 | Mixer UI, compare player, export dialog, feedback panel | `client/src/features/mix/` |
 | Request and response contracts with parameter bounds | `shared/src/contracts/mix.ts` |
-| DSP: conform, chain stages, mix, master, meters, range, peaks, API | `audio/app/dsp/` |
+| DSP: conform, chain stages, mix, master, meters, range, API (see the table above) | `audio/app/dsp/` |
 | Tests | `audio/tests/dsp/`, `server/test/journeys/mix.test.ts`, `e2e/tests/e2e-mix-*.spec.ts` |

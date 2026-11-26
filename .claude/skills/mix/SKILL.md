@@ -29,7 +29,7 @@ Behaviour and acceptance criteria: `docs/specs/mix.md`. Explained for a human: [
 - Render jobs (`render_chain`, `render_mix`, `render_master`) run 15 minutes, 3 attempts with core's backoff, in the `render` concurrency group (`MIX_RENDER_CONCURRENCY`, default 2). `mix_feedback` (2 attempts) and `render_sweep` (hourly) are mix's too.
 - Track auto values carry `analyzer_version` (analysis's spelling).
 - A mix never changes sound on its own: new analysis applies only on "Re-run auto".
-- Pure DSP helpers have one home each: `dsp/dynamic_band.py` (de-ess, plosive, ducking, ducked echoes), `dsp/meters.py` (LUFS, true peak, momentary loudness), `dsp/range.py` (pre-roll, post-roll, alignment), `dsp/master.py::search_gain`.
+- Pure DSP helpers have one home each: `dsp/dynamic_band.py` (de-ess, plosive, ducking, ducked echoes), `dsp/meters.py` (LUFS, true peak, momentary loudness), `dsp/range.py` (pre-roll, post-roll, alignment), `dsp/master.py::search_gain`. The audio service's I/O lives in `dsp/service.py` (routes stay thin in `dsp/routes.py`); everything else in `audio/app/dsp/` is pure numpy.
 
 ## Settled decisions
 
@@ -45,6 +45,11 @@ Behaviour and acceptance criteria: `docs/specs/mix.md`. Explained for a human: [
 | Masters are full-length only; stems and mixes also preview by range | The loudness target is a whole-song property |
 | No `Chorus`, `Phaser`, `PitchShift` or `Distortion` | Phase restarts with every render, so previews wouldn't match; `Distortion` has no oversampling |
 | pedalboard pinned to 0.9.26 | `BrickwallLimiter(true_peak=)` and every parameter used were verified against it |
+| High-pass, subsonic and band filters are our own Butterworth sections (`dsp/filters.py`), denormal-flushed in 64k blocks | pedalboard's `HighpassFilter`/`LowpassFilter` are first order; 24 dB/oct needs real 4th-order sections |
+| The master search falls back to a golden-section search for the loudest point when the target isn't bracketed | Loudness through the limiter peaks inside the 8/10 dB bound on dense material, so the bound isn't the loudest point |
+| Auto turns on a ratio-3 expander 2 dB above the measured floor whenever it turns denoise on | Without it, makeup gain and the tone shelves lift the denoised room back up; with it the matched-loudness floor drops ≥ 10 dB |
+| De-esser baseline: 5–10 kHz, threshold −16 dB relative, ratio 5, depth 10 dB | The smallest setting that cuts a sibilant band ≥ 6 dB while 300 Hz–3 kHz stays within 0.5 dB |
+| Range pre-roll covers an 80 dB decay of the echoes and the reverb (3–10 s) | A 60 dB decay leaves the truncated tail right at the −60 dB null limit |
 
 ## Read next
 
@@ -61,7 +66,8 @@ Behaviour and acceptance criteria: `docs/specs/mix.md`. Explained for a human: [
 
 ```bash
 cd audio && uv run pytest -q tests/dsp                         # known-answer DSP tests and the /v1/dsp API
-cd audio && uv run pytest -q -m perf tests/dsp/perf            # render-time targets
+cd audio && uv run pytest -q -m perf tests/dsp/perf            # render-time targets (skipped without -m perf)
+cd audio && uv run python -m tests.dsp.listening "$LISTENING_SET_DIR" ./listening-out --style trap --beat <beat>  # human A/B set
 pnpm --filter @barz/server test -- mix                         # unit tests and J-MIX-01..15
 pnpm --filter @barz/client test -- mix                         # level match, knobs, shortcuts
 pnpm e2e -- mix                                                # E2E-MIX-01, E2E-MIX-02

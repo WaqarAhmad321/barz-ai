@@ -30,9 +30,12 @@ Every edge between mix and the rest of the system, one per line.
 
 ## Audio service (`audio/app/dsp/`)
 
-- Reads: the take and beat working PCM files, stem files and mix work files by storage key; never writes them.
-- Writes: only to the output keys in the request, through a temporary key and an atomic rename.
-- Imports: nothing from `audio/app/analysis/`; shared helpers come only from `audio/app/core/`.
+- Reads: the take and beat processing FLAC copies, stem FLACs and mix float WAV work files by storage key; never writes them. Any other container (WebM/Opus, MP3, MP4) is 415 `unsupported_audio_format` (`dsp/audio_io.py::sniff_format`).
+- Writes: only to the output keys in the request, through `core/storage.py::Storage.atomic_output`; output keys must differ from each other and from every input (`require_distinct_keys`).
+- Imports from `audio/app/core/` only: `context` (`ctx.heavy("render")` slot, `ctx.step` deadline checks and timings, `ctx.log`), `storage`, `audio_files` (`read_audio`, `write_flac_output`, `write_json_output`, `peaks_document`, `quantize_24`), `ffmpeg` (`encode_from_float`, `probe`, `decode_to_float` for MP3), `errors` (`ServiceError`, `problem_response`). Nothing from `audio/app/analysis/`.
+- Contracts: `dsp/models.py` is the source the server's `modules/mix/dsp-client.ts` mirrors; the tests write `audio/tests/golden/dsp_{version,chain,mix,master,settings_hash}.json` for the server's Zod parse.
+- The server resolves plans in TypeScript (`resolve-plan.ts`, `auto-engineer.ts`, `presets.ts`, `settings-hash.ts`); `dsp/presets.py`, `dsp/auto.py`, `dsp/resolve.py` and `dsp/hashing.py` are the Python reference the audio tests and the listening tool use, and the two must stay equal (`dsp_settings_hash.json` pins the hash).
+- The cache key's `dsp_version` comes from `GET /v1/dsp/version` (`dsp/version.py`: our code version plus the pedalboard, noisereduce, pyloudnorm, numpy, scipy, soxr, soundfile and libsndfile versions). `dsp/version.py::DSP_VERSION` is the value for `"dsp"` in `app/main.py::SERVICE_VERSIONS` (`/v1/meta`), which the platform owns.
 
 ## Data keys
 

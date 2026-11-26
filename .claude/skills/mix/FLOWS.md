@@ -61,3 +61,11 @@ Files: `e2e/tests/e2e-mix-<nn>-<slug>.spec.ts`.
 
 - **E2E-MIX-01**: open, auto values, Trap style, preview, A/B with the level-match readout, full mix, Streaming master, export WAV and MP3, downloads checked. The same flow is repeated keyboard-only.
 - **E2E-MIX-02**: FLAC, WAV 24-bit and MP3 renders play in Chromium, Firefox and WebKit.
+
+## Audio service calls (job workers, `X-Audio-Token`, `X-Request-Id`, `X-Deadline-Ms`)
+
+1. `GET /v1/dsp/version` at server start and every 5 minutes → `dsp_version` for the cache key.
+2. `render_chain`: `POST /v1/dsp/chain { take_key, variant, range, plan, output: { audio_key, peaks_key } }` → 200 with measurements before and after, `input_gain_db`, `stage_report`, `actions` (`denoise_fallback`) and the written files with sizes and sha256. 422 `invalid_range` when the range runs past the take.
+3. `render_mix`: after every stem exists, `POST /v1/dsp/mix { plan: { variant, range, solo, beat, tracks[stem_key, offset, gains, pan, sends, level_offset_lu], buses }, output: { audio_key, listen_key | null, peaks_key } }` → 200 with `track_gains` (auto and effective), `beat_gain_db`, `playback_gain_db` for the listen copy, the delay time used and the stage report. A full mix writes the float WAV and a FLAC listen copy; a range writes only its FLAC. 422 `invalid_range`, `mix_too_long`.
+4. `render_master`: `POST /v1/dsp/master { mix_key, plan, tags: { title, artist }, output: { wav_key, mp3_key | null, peaks_key } }` → 200 with `master_result` and, with an MP3, its decoded true peak and any re-encode trim. 422 `silent_input` for a silent mix ("The mix is silent…"), which the job turns into `render_failed`.
+5. Every call: 400 `invalid_request` (body) or `invalid_storage_key`, 401 `unauthorized`, 404 `input_not_found`, 415 `unsupported_audio_format`, 422 `audio_unreadable`, 503 `busy` (retry after `Retry-After`, no attempt spent), 504 `deadline_exceeded`.
