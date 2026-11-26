@@ -19,24 +19,26 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 
 ## Invariants
 
-- One axios instance (`shared/api/http.ts`, `withCredentials`); fetchers go through `request(schema, config)`, which Zod-parses every response. Never `as`-cast network data. The only other transport is `shared/api/stream.ts` for SSE.
-- Every failure is an `ApiError` (`kind`, `status`, `code`, `detail`, `field_errors`, `retry_after_seconds`, `problem`).
+- One axios instance (`shared/api/http.ts`, `withCredentials`); fetchers go through `request(schema, config)` in `shared/api/request.ts`, which Zod-parses every response and turns a mismatch into a `contract` error. Never `as`-cast network data. The only other transport is `shared/api/stream.ts` for SSE.
+- Every failure is an `ApiError` (`kind`, `status`, `code`, `detail`, `fieldErrors`, `retryAfterSeconds`, `problem`); `messageForError` gives the spec's words per kind and `isRetryableError` drives query retries.
 - A 401 outside `/auth/*` and the session probe clears the query cache and redirects to sign-in once, with `next`.
 - The session probe turns 401 into `null`; any other error is a retryable error, never a sign-out.
 - `next` is used only when `safeNextPath` accepts it (one leading `/`, same origin).
-- Guard loaders `await ensureQueryData(sessionQuery)` and throw `redirect`; page loaders only `prefetchQuery`.
+- Guard loaders `await queryClient.query(sessionQuery)` and return `redirectFrom(request, to)` (TanStack 5.108 deprecates `ensureQueryData`/`prefetchQuery`; lint forbids throwing a Response); the decision is the pure `decideAccess` in `shared/session/access.ts`. Every loader redirect goes through `redirectFrom`: `replace` when the browser already shows the requested URL or the request continues a chain that started with a replace (it remembers the targets; only the last hop's action is committed), a push on in-app navigation.
 - Key roots live in `shared/api/query-keys.ts`; features build factories on their root; cross-feature invalidation uses roots only. Keys include every query input.
 - Retries: queries twice for network, timeout and 5xx only; mutations never.
 - Toasts: mutations unless `meta.errorsShownInline`; queries only when they already had data.
 - Features import only `shared/` and themselves (lint-enforced); the one exception is `features/studio` → `features/songs`. `app/` may import any feature.
-- The theme is applied by `/theme-init.js` in `<head>` before first paint; no inline scripts (CSP `script-src 'self'`; inline `style` attributes allowed for Radix).
+- The theme is applied by `public/theme-init.js` in `<head>` before first paint (`data-theme`, the `dark` class, `color-scheme`); no inline scripts. `startThemeSync` keeps it and `meta[name=theme-color]` in step after load. `data-theme` on any element makes a themed island.
 - shadcn `--primary` = our `accent`; shadcn `--accent` is only a hover surface (`raised`).
 - Studio panel intents: `openPanel("cowriter", { tool_request?: { tool, target } })` and `openPanel("flow", { tab?: "flow" | "rhymes", query? })`.
-- Routes include `/songs/:songId/record/{new,takes/:takeId,takes/:takeId/analysis,ab,compare}`, public `/credits` and `/settings/{account,sessions,appearance}`; the `/sign-up` route loader keeps the valid landing intent (`service`, `bars`, `bpm`) in `sessionStorage` `barz:landing-intent`, strips it with `history.replaceState`, and the first song is created after onboarding; another user signing in clears it.
+- Routes include `/songs/:songId/record/{new,takes/:takeId,takes/:takeId/analysis,ab,compare}`, public `/credits` and `/settings/{account,sessions,appearance}`; the `/sign-up` route loader keeps the valid landing intent (`service`, `bars`, `bpm`) in `sessionStorage` `barz:landing-intent`, strips it by replacing the history entry, and the first song is created after onboarding; another user signing in clears it.
 - No MediaRecorder: in-app capture is an AudioWorklet writing WAV.
 - Sign-out and user switch remove `barz:draft:*` copies of the other or signed-out user and call `queryClient.clear()`.
-- Single-key shortcuts ignore text fields and `isComposing`, and obey the per-device toggle.
-- Appearance keys: `barz:theme`, `barz:shortcuts`, `barz:lyric-size`, `barz:rhyme-letters`; `/credits` is public and built from `shared/data/NOTICE.md`.
+- Shortcuts register through `useShortcut` (`shared/shortcuts/shortcuts-context.ts`); keys without Ctrl/Cmd/Alt ignore text fields, `contenteditable`, dialogs and `isComposing`, and obey the per-device toggle; Space and Enter leave focused buttons alone.
+- One Web Audio transport per studio (`shared/audio/`): `TransportProvider` (disposes the transport on unmount), `useTransport`, `useTransportFrame`; sources start on one context time and others schedule on `contextTimeAt`. Waveforms draw server peaks on canvas; no wavesurfer.js.
+- The shell's New song navigates to `/` with `newSongLocationState` (`shared/shell/intents.ts`); the dashboard opens its dialog when `readsNewSongIntent(location.state)`.
+- Appearance keys: `barz:theme`, `barz:shortcuts` (`on`/`off`), `barz:lyric-size` (`s`/`m`/`l`, applied as `html[data-lyric-size]`), `barz:rhyme-letters` (`always`/`auto`); `/credits` is public and built from `shared/data/NOTICE.md` through `virtual:barz-data-notice` (the production build fails without it), parsed by `parseNoticeMarkdown` into blocks that `NoticeDocument` renders as elements, never as raw HTML.
 - Every device-storage read and write is wrapped in `try`/`catch`.
 
 ## Settled decisions
@@ -44,13 +46,14 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 | Decision | Why |
 |---|---|
 | React Router v7 data mode, `createBrowserRouter`, `lazy` per route | Code splitting and guard loaders without framework mode |
-| Guards in loaders with `ensureQueryData`, not route middleware | Stable API, no future flag; same cached session as the UI |
+| Guards in loaders with `queryClient.query(sessionQuery)`, not route middleware | Stable API, no future flag; same cached session as the UI |
 | Studio context and lazy slots wired in `app/router.tsx` | Studio features cooperate without importing each other |
 | Dark default, light and system, stored per device | Works before sign-in; no server field |
 | sonner toasts, react-error-boundary for panels | shadcn's toast; panel crashes stay local |
 | No remote client error logging | No third-party trackers; the server logs failed calls |
 | Supported: Chrome/Edge 120+, Firefox 125+, Safari/iOS 17+ | `Intl.Segmenter` and `BroadcastChannel` are needed |
-| Budgets: sign-in ≤ 150 KB gzip JS, route chunk ≤ 250 KB, checked by `size-limit` | Fast first load on a mid phone |
+| Budgets: sign-in ≤ 200 KB gzip JS (library floor about 170 KB; sonner is lazy), route chunk ≤ 250 KB, checked from the Vite manifest by `client/scripts/check-bundle-budgets.ts` in `pnpm build` | Globs can't tell which hashed chunks a route loads; the manifest's import graph can |
+| Waveform drawn from peaks on canvas, not wavesurfer.js | One AudioContext clock drives every source; the server already makes the peaks |
 
 ## Read next
 
@@ -68,8 +71,8 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 
 ```bash
 pnpm --filter @barz/client test               # unit: http errors, guard decisions, keys, theme, boundaries
-pnpm --filter @barz/client lint               # jsx-a11y and import boundaries
-pnpm --filter @barz/client build              # chunk sizes; size-limit runs in pnpm check
+pnpm lint                                     # eslint (jsx-a11y, import boundaries) and prettier
+pnpm --filter @barz/client build              # vite build, then the gzip budgets from the manifest
 pnpm e2e --grep "E2E-UI"                        # browser journeys E2E-UI-01 … 15 on the running stack
 pnpm check                                    # everything, before done
 ```
