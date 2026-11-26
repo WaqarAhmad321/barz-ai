@@ -30,6 +30,8 @@ from tests.dsp.signals import (
     voiced,
 )
 
+FLOAT32_BUS_ATOL = float(np.finfo(np.float32).eps)
+
 
 def _vocal(duration_s: float = 20.0, seed: int = 7) -> np.ndarray:
     return synthetic_vocal(duration_s, seed=seed, lead_silence_s=0.5).audio[None, :] * 0.4
@@ -171,7 +173,9 @@ def test_ducking_off_leaves_the_beat_gain_applied() -> None:
     inputs = MixInputs({"main1": _vocal(8.0)}, beat)
     result = render_mix(mix_plan([track()], solo=["beat"]), inputs)
     expected = beat * db_to_gain(result.beat_gain_db)
-    np.testing.assert_allclose(result.audio[:, : beat.shape[-1]], expected, atol=1e-12)
+    np.testing.assert_allclose(
+        result.audio[:, : beat.shape[-1]], expected, rtol=0, atol=FLOAT32_BUS_ATOL
+    )
 
 
 def test_mute_silences_the_track_and_its_sends() -> None:
@@ -189,7 +193,9 @@ def test_solo_plays_only_soloed_tracks() -> None:
     left, right = pan_gains(0.0, 1)
     gain = db_to_gain(alone.track_gains[1].effective_gain_db)
     expected = np.vstack([inputs.stems["dbl1"][0] * left, inputs.stems["dbl1"][0] * right]) * gain
-    np.testing.assert_allclose(alone.audio[:, : expected.shape[-1]], expected, atol=1e-12)
+    np.testing.assert_allclose(
+        alone.audio[:, : expected.shape[-1]], expected, rtol=0, atol=FLOAT32_BUS_ATOL
+    )
     assert both.track_gains == alone.track_gains
 
 

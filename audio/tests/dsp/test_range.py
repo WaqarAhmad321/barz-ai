@@ -1,10 +1,12 @@
+from dataclasses import dataclass, field
+
 import numpy as np
 import pytest
 
 from app.dsp.chain import render_chain
 from app.dsp.denoise import CHUNK_SAMPLES
-from app.dsp.mix import MixInputs, render_mix
-from app.dsp.models import Sends
+from app.dsp.mix import ArrayAudio, MixInputs, render_mix
+from app.dsp.models import MixStaging, Sends
 from app.dsp.presets import PRESETS, STYLE_IDS
 from app.dsp.range import GRID_SAMPLES, full_window, range_window
 from app.dsp.resolve import resolve_track, style_buses
@@ -91,3 +93,71 @@ def test_mix_range_with_long_echoes_still_matches(take: np.ndarray) -> None:
 
 def test_every_preset_is_covered() -> None:
     assert {preset for _, _, preset in COMBINATIONS if preset} | set(STYLE_IDS) == set(PRESETS)
+
+
+@dataclass
+class _CountingAudio:
+    inner: ArrayAudio
+    reads: list[tuple[int, int]] = field(default_factory=list)
+
+    @property
+    def channels(self) -> int:
+        return self.inner.channels
+
+    @property
+    def length(self) -> int:
+        return self.inner.length
+
+    def read(self, start: int, stop: int) -> np.ndarray:
+        self.reads.append((start, stop))
+        return self.inner.read(start, stop)
+
+    def release(self) -> None:
+        return None
+
+
+@pytest.mark.parametrize("variant", ["processed", "bypass"])
+def test_range_with_stored_staging_matches_full_and_reads_only_the_window(
+    take: np.ndarray, variant: str
+) -> None:
+    main = resolve_track("trap", "main")
+    double = resolve_track("trap", "double")
+    stems = {
+        "main1": render_chain(take, main.chain, full_window(take.size)).audio,
+        "dbl1": render_chain(take[::-1].copy(), double.chain, full_window(take.size)).audio,
+    }
+    tracks = [
+        track("main1", sends=main.sends, level_offset_lu=main.level_offset_lu, offset_ms=500.0),
+        track("dbl1", "double", sends=double.sends, level_offset_lu=double.level_offset_lu),
+    ]
+    buses = style_buses("trap", 140.0)
+    beat = synthetic_beat(TAKE_S + 2, bpm=140.0)
+    full = render_mix(
+        mix_plan(tracks, beat=beat_plan("presence"), buses=buses, variant=variant),
+        MixInputs(stems, beat),
+    )
+    staging = MixStaging.model_validate_json(full.staging.model_dump_json())
+    counted = {key: _CountingAudio(ArrayAudio(value)) for key, value in stems.items()}
+    range_ms = (14_000, 29_000)
+    plan = mix_plan(
+        tracks,
+        beat=beat_plan("presence"),
+        buses=buses,
+        variant=variant,
+        range_ms=range_ms,
+        staging=staging,
+    )
+    part = render_mix(plan, MixInputs(counted, beat))
+    start, end = ms_to_samples(range_ms[0]), ms_to_samples(range_ms[1])
+    assert part.track_gains == full.track_gains
+    assert part.staging == full.staging
+    assert _null_db(part.audio, full.audio[:, start:end]) <= -60
+    for source in counted.values():
+        span = max(stop for _, stop in source.reads) - min(first for first, _ in source.reads)
+        assert span <= part.window.window_length
+
+
+def test_staging_must_match_the_tracks() -> None:
+    staging = MixStaging(beat_gain_db=0.0, vocal_active_db=None, main_active_db=None, tracks=[])
+    with pytest.raises(ValueError, match="staging"):
+        mix_plan([track()], staging=staging)

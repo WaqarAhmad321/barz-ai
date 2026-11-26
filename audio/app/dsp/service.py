@@ -2,16 +2,16 @@
 
 from collections.abc import Callable
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 import soundfile
 
 from app.core.audio_files import peaks_document, quantize_24, write_flac_output, write_json_output
 from app.core.context import CallContext
-from app.core.errors import ErrorCode, ServiceError
 from app.core.ffmpeg import decode_to_float, encode_from_float, probe
 from app.core.storage import WrittenFile, sha256_file
-from app.dsp.audio_io import conform, read_audio, resample, write_wav_float
+from app.dsp.audio_io import FileAudio, conform, read_audio, resample, write_wav_float
 from app.dsp.chain import render_bypass, render_chain
 from app.dsp.errors import DspError, DspErrorCode
 from app.dsp.filters import Audio, db_to_gain
@@ -35,7 +35,6 @@ from app.dsp.range import RenderWindow, full_window, range_window
 from app.dsp.timeline import SESSION_RATE_HZ, ms_to_samples, samples_to_ms
 from app.dsp.version import dsp_version
 
-MAX_INPUT_S = 600.0
 FLAC_BITS = 24
 CHAIN_PREROLL_S = 3.0
 MP3_CEILING_DBTP = -0.1
@@ -63,14 +62,12 @@ def _file(written: WrittenFile) -> OutputFile:
 
 
 def _frames(x: Audio) -> Audio:
-    return np.ascontiguousarray(np.atleast_2d(x).T.astype(np.float32))
+    return np.ascontiguousarray(np.atleast_2d(x).T, dtype=np.float32)
 
 
-def _read(ctx: CallContext, key: str) -> tuple[Audio, int]:
+def _read_conformed(ctx: CallContext, key: str, channels: Literal[1, 2]) -> Audio:
     data, rate = read_audio(ctx.storage.input_path(key))
-    if data.shape[-1] > MAX_INPUT_S * rate:
-        raise ServiceError(ErrorCode.DURATION_OUT_OF_RANGE, "DSP inputs are limited to 10 minutes.")
-    return data, rate
+    return conform(data, rate, channels)
 
 
 def _write_flac(ctx: CallContext, key: str, x: Audio, rate: int) -> OutputFile:
@@ -116,9 +113,11 @@ def chain_hash(request: ChainRequest) -> str:
 
 def run_chain(ctx: CallContext, request: ChainRequest) -> ChainResponse:
     with ctx.step("read"):
-        raw, rate = _read(ctx, request.take_key)
-        take = conform(raw, rate, 1)[0]
-    window = _chain_window(request, take.size)
+        take = _read_conformed(ctx, request.take_key, 1)[0]
+    take_length = take.size
+    window = _chain_window(request, take_length)
+    with ctx.step("measure"):
+        before = _vocal_measurements(window.trim(window.cut(take)))
     with ctx.step("render"):
         if request.variant == "bypass":
             audio, report, actions, gain = render_bypass(take, window), [], [], 0.0
@@ -130,15 +129,16 @@ def run_chain(ctx: CallContext, request: ChainRequest) -> ChainResponse:
                 result.actions,
                 result.input_gain_db,
             )
+            del result
+    del take
     with ctx.step("measure"):
-        before = _vocal_measurements(window.trim(window.cut(take)))
         after = _vocal_measurements(audio)
     with ctx.step("write"):
         outputs = [
             _write_flac(ctx, request.output.audio_key, audio, SESSION_RATE_HZ),
             _write_peaks(ctx, request.output.peaks_key, audio, SESSION_RATE_HZ),
         ]
-    ctx.log(dsp_kind="chain", input_duration_ms=round(samples_to_ms(take.size)))
+    ctx.log(dsp_kind="chain", input_duration_ms=round(samples_to_ms(take_length)))
     return ChainResponse(
         dsp_version=dsp_version(),
         plan_hash=chain_hash(request),
@@ -156,48 +156,51 @@ def run_chain(ctx: CallContext, request: ChainRequest) -> ChainResponse:
     )
 
 
-def _stem(ctx: CallContext, key: str) -> Audio:
-    data, rate = _read(ctx, key)
-    channels = 1 if data.shape[0] == 1 else 2
-    return conform(data, rate, channels)
-
-
 def mix_hash(request: MixRequest) -> str:
     return settings_hash(request.plan.model_dump(mode="json"))
+
+
+def _mix_inputs(ctx: CallContext, request: MixRequest) -> MixInputs:
+    plan = request.plan
+    sources: dict[str, FileAudio] = {}
+    stems: dict[str, FileAudio] = {}
+    for track in plan.tracks:
+        if track.stem_key not in sources:
+            sources[track.stem_key] = FileAudio(ctx.storage.input_path(track.stem_key), None)
+        stems[track.id] = sources[track.stem_key]
+    beat = None
+    if plan.beat.key is not None:
+        beat = FileAudio(ctx.storage.input_path(plan.beat.key), 2)
+    return MixInputs(stems, beat)
 
 
 def run_mix(ctx: CallContext, request: MixRequest) -> MixResponse:
     plan = request.plan
     with ctx.step("read"):
-        stems: dict[str, Audio] = {}
-        loaded: dict[str, Audio] = {}
-        for track in plan.tracks:
-            if track.stem_key not in loaded:
-                loaded[track.stem_key] = _stem(ctx, track.stem_key)
-            stems[track.id] = loaded[track.stem_key]
-        beat = None
-        if plan.beat.key is not None:
-            beat_data, beat_rate = _read(ctx, plan.beat.key)
-            beat = conform(beat_data, beat_rate, 2)
+        inputs = _mix_inputs(ctx, request)
     with ctx.step("render"):
-        result = render_mix(plan, MixInputs(stems, beat))
+        result = render_mix(plan, inputs)
+    del inputs
+    audio = result.audio
     with ctx.step("measure"):
-        measurements = measure(result.audio, SESSION_RATE_HZ)
-    listen = result.audio * db_to_gain(result.playback_gain_db)
+        measurements = measure(audio, SESSION_RATE_HZ)
+        playback_gain_db = result.playback_gain_db
     with ctx.step("write"):
         listen_key = request.output.listen_key
+        outputs = []
         if listen_key is not None:
-            outputs = [
+            outputs.append(
                 _write_with(
                     ctx,
                     request.output.audio_key,
-                    lambda path: write_wav_float(path, result.audio, SESSION_RATE_HZ),
-                ),
-                _write_flac(ctx, listen_key, listen, SESSION_RATE_HZ),
-            ]
-        else:
-            outputs = [_write_flac(ctx, request.output.audio_key, listen, SESSION_RATE_HZ)]
-        outputs.append(_write_peaks(ctx, request.output.peaks_key, listen, SESSION_RATE_HZ))
+                    lambda path: write_wav_float(path, audio, SESSION_RATE_HZ),
+                )
+            )
+        audio *= np.float32(db_to_gain(playback_gain_db))
+        outputs.append(
+            _write_flac(ctx, listen_key or request.output.audio_key, audio, SESSION_RATE_HZ)
+        )
+        outputs.append(_write_peaks(ctx, request.output.peaks_key, audio, SESSION_RATE_HZ))
     ctx.log(
         dsp_kind="mix",
         tracks=len(plan.tracks),
@@ -212,11 +215,12 @@ def run_mix(ctx: CallContext, request: MixRequest) -> MixResponse:
         start_ms=round(samples_to_ms(result.window.start), 3),
         duration_ms=round(samples_to_ms(result.window.length), 3),
         measurements=measurements,
-        playback_gain_db=result.playback_gain_db,
+        playback_gain_db=playback_gain_db,
         beat_gain_db=result.beat_gain_db,
         track_gains=result.track_gains,
         delay_time_ms=round(result.delay_time_s * 1000.0, 3),
         delay_synced=result.delay_synced,
+        staging=result.staging,
         stage_report=result.stage_report,
         outputs=outputs,
     )
@@ -259,7 +263,8 @@ def _encode_mp3(
             decoded = decode_to_float(
                 temp, probe(temp), timeout_s=ctx.timeout_s(ENCODE_TIMEOUT_CAP_S)
             )
-            peak = true_peak_dbtp(np.asarray(decoded, dtype=np.float64).T)
+            peak = true_peak_dbtp(np.asarray(decoded).T)
+            del decoded
             if peak is None or peak <= MP3_CEILING_DBTP or encodes >= MAX_MP3_ENCODES:
                 written = OutputFile(key=key, bytes=temp.stat().st_size, sha256=sha256_file(temp))
                 break
@@ -275,8 +280,7 @@ def master_hash(request: MasterRequest) -> str:
 def run_master(ctx: CallContext, request: MasterRequest) -> MasterResponse:
     plan = request.plan
     with ctx.step("read"):
-        data, rate = _read(ctx, request.mix_key)
-        mix = resample(conform(data, rate, 2), SESSION_RATE_HZ, plan.output_rate)
+        mix = resample(_read_conformed(ctx, request.mix_key, 2), SESSION_RATE_HZ, plan.output_rate)
     with ctx.step("master"):
         rendered = master(mix, plan, plan.output_rate)
     with ctx.step("measure"):

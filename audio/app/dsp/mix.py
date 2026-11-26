@@ -1,9 +1,17 @@
-"""The multi-track mix over the beat (spec §6.6): placement, gain staging, buses and ducking."""
+"""The multi-track mix over the beat (spec §6.6): placement, gain staging, buses and ducking.
+
+Stems are read from their sources in chunks and summed straight into float32 buses that cover
+only the render window, one bus at a time (main key, then the beat, the vocal bus and glue, the
+reverb send, the delay send), so a 10-minute mix never holds every stem or every bus at once.
+"""
 
 import math
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
+from typing import Protocol
 
 import numpy as np
+from numpy.typing import NDArray
 from pedalboard import Delay, Plugin, Reverb
 
 from app.dsp.chain import measured_reduction
@@ -15,16 +23,41 @@ from app.dsp.dynamic_band import (
     linked_compress,
 )
 from app.dsp.errors import DspError, DspErrorCode
-from app.dsp.filters import WIDEBAND, Audio, Band, db_to_gain, highpass, lowpass, run_plugins
+from app.dsp.filters import (
+    NYQUIST_FRACTION_LIMIT,
+    WIDEBAND,
+    Audio,
+    Band,
+    butter_sos,
+    db_to_gain,
+    run_plugins,
+    sosfilt_flushed,
+)
 from app.dsp.meters import (
     ABSOLUTE_GATE_LUFS,
+    LUFS_BLOCK_S,
+    LUFS_HOP_S,
     active_level_db,
-    block_loudness,
+    array_chunks,
+    block_grid,
+    chunk_block_power,
+    complete_block_count,
     frame_power,
     integrated_lufs,
+    loudness_of,
     sample_peak_dbfs,
 )
-from app.dsp.models import BEAT_SOLO_ID, DelayBus, MixPlan, MixTrack, StageReport, TrackGain
+from app.dsp.models import (
+    AUTO_GAIN_LIMIT_DB,
+    BEAT_SOLO_ID,
+    DelayBus,
+    MixPlan,
+    MixStaging,
+    MixTrack,
+    StageReport,
+    TrackGain,
+    TrackStaging,
+)
 from app.dsp.range import (
     RenderWindow,
     echo_decay_s,
@@ -41,8 +74,8 @@ CLIP_FADE_MS = 5.0
 BEAT_TARGET_LUFS = -20.0
 ACTIVE_BLOCK_RANGE_LU = 15.0
 ACTIVE_BLOCK_PERCENTILE = 95
-AUTO_GAIN_LIMIT_DB = 40.0
 LEVEL_BLOCK_S = 0.4
+CHUNK_LEVEL_BLOCKS = 16
 GLUE_RATIO = 2.0
 GLUE_ATTACK_MS = 10.0
 GLUE_RELEASE_MS = 120.0
@@ -71,13 +104,64 @@ LISTEN_PEAK_DBFS = -1.0
 GAIN_STEPS_PER_DB = 1000
 REPORT_DECIMALS = 2
 
+LEVEL_FRAME_SAMPLES = seconds_to_samples(LEVEL_BLOCK_S)
+CHUNK_SAMPLES = LEVEL_FRAME_SAMPLES * CHUNK_LEVEL_BLOCKS
+
+
+class AudioSource(Protocol):
+    """A stem or beat at 48 kHz that the mix reads in pieces."""
+
+    @property
+    def channels(self) -> int: ...
+
+    @property
+    def length(self) -> int: ...
+
+    def read(self, start: int, stop: int) -> Audio:
+        """Samples [start, stop) as (channels, stop - start); 0 <= start <= stop <= length."""
+        ...
+
+    def release(self) -> None:
+        """Drops anything cached; the mix calls it once it no longer needs the source."""
+        ...
+
+
+@dataclass(frozen=True)
+class ArrayAudio:
+    audio: Audio
+
+    @property
+    def channels(self) -> int:
+        return int(np.atleast_2d(self.audio).shape[0])
+
+    @property
+    def length(self) -> int:
+        return int(np.atleast_2d(self.audio).shape[-1])
+
+    def read(self, start: int, stop: int) -> Audio:
+        return np.atleast_2d(self.audio)[:, start:stop]
+
+    def release(self) -> None:
+        return None
+
+
+def as_source(audio: Audio | AudioSource) -> AudioSource:
+    return ArrayAudio(audio) if isinstance(audio, np.ndarray) else audio
+
 
 @dataclass(frozen=True)
 class MixInputs:
-    """Stems by track id, each (channels, samples) at 48 kHz from take time 0; the beat (2, n)."""
+    """Stems by track id, each (channels, samples) at 48 kHz from take time 0; the beat (2, n).
+    Arrays or sources that read in pieces."""
 
-    stems: dict[str, Audio]
-    beat: Audio | None
+    stems: Mapping[str, Audio | AudioSource]
+    beat: Audio | AudioSource | None
+
+    def stem(self, track_id: str) -> AudioSource:
+        return as_source(self.stems[track_id])
+
+    def beat_source(self) -> AudioSource | None:
+        return None if self.beat is None else as_source(self.beat)
 
 
 @dataclass(frozen=True)
@@ -89,6 +173,7 @@ class MixResult:
     track_gains: list[TrackGain]
     delay_time_s: float
     delay_synced: bool
+    staging: MixStaging
     stage_report: list[StageReport] = field(default_factory=list)
 
     @property
@@ -119,6 +204,8 @@ def delay_time_s(delay: DelayBus) -> tuple[float, bool]:
 
 @dataclass(frozen=True)
 class Placement:
+    """The stem's audible part [first, last) in stem samples, starting at timeline base."""
+
     base: int
     first: int
     last: int
@@ -132,6 +219,10 @@ class Placement:
     def end(self) -> int:
         return self.base + self.last
 
+    @property
+    def fade(self) -> int:
+        return min(ms_to_samples(CLIP_FADE_MS), (self.last - self.first) // 2) if self.fades else 0
+
 
 def placement(track: MixTrack, stem_length: int) -> Placement:
     first, last = 0, stem_length
@@ -143,22 +234,25 @@ def placement(track: MixTrack, stem_length: int) -> Placement:
     )
 
 
-def place(stem: Audio, where: Placement, window_start: int, window_length: int) -> Audio:
-    """The stem's audible part on the timeline window, with 5 ms raised-cosine clip fades."""
-    data = np.atleast_2d(stem)
-    out = np.zeros((data.shape[0], window_length))
-    segment = data[:, where.first : where.last]
-    if where.fades and segment.shape[-1] > 0:
-        segment = segment.copy()
-        fade = min(ms_to_samples(CLIP_FADE_MS), segment.shape[-1] // 2)
-        if fade > 0:
-            ramp = 0.5 - 0.5 * np.cos(np.pi * np.arange(fade) / fade)
-            segment[:, :fade] *= ramp
-            segment[:, -fade:] *= ramp[::-1]
-    start = where.start - window_start
-    lo, hi = max(start, 0), min(start + segment.shape[-1], window_length)
-    if hi > lo:
-        out[:, lo:hi] = segment[:, lo - start : hi - start]
+def _fade_ramp(position: NDArray[np.int64], fade: int) -> Audio:
+    return np.where(position < fade, 0.5 - 0.5 * np.cos(np.pi * position / fade), 1.0)
+
+
+def placed(source: AudioSource, where: Placement, start: int, stop: int) -> Audio:
+    """Timeline samples [start, stop) of the stem's audible part, with 5 ms raised-cosine clip
+    fades and silence outside it, in float64."""
+    out = np.zeros((source.channels, stop - start))
+    lo, hi = max(start, where.start), min(stop, where.end)
+    if hi <= lo:
+        return out
+    local = np.arange(lo - where.base, hi - where.base)
+    segment = np.asarray(source.read(int(local[0]), int(local[-1]) + 1), dtype=np.float64)
+    if where.fade > 0:
+        segment = segment * (
+            _fade_ramp(local - where.first, where.fade)
+            * _fade_ramp(where.last - 1 - local, where.fade)
+        )
+    out[:, lo - start : hi - start] = segment
     return out
 
 
@@ -171,11 +265,11 @@ def pan_gains(pan: float, channels: int) -> tuple[float, float]:
     return left * np.sqrt(2.0), right * np.sqrt(2.0)
 
 
-def to_stereo(placed: Audio, pan: float) -> Audio:
-    left, right = pan_gains(pan, placed.shape[0])
-    if placed.shape[0] == 1:
-        return np.vstack([placed[0] * left, placed[0] * right])
-    return np.vstack([placed[0] * left, placed[1] * right])
+def to_stereo(audio: Audio, pan: float) -> Audio:
+    left, right = pan_gains(pan, audio.shape[0])
+    if audio.shape[0] == 1:
+        return np.vstack([audio[0] * left, audio[0] * right])
+    return np.vstack([audio[0] * left, audio[1] * right])
 
 
 def _sends_active(plan: MixPlan) -> tuple[bool, bool]:
@@ -193,34 +287,21 @@ def _effect_decays(plan: MixPlan) -> tuple[float | None, float | None]:
     return echo, tail
 
 
-def timeline_length(plan: MixPlan, inputs: MixInputs) -> int:
-    beat_end = 0 if inputs.beat is None else inputs.beat.shape[-1]
+def timeline_length(
+    plan: MixPlan, sources: Mapping[str, AudioSource], beat: AudioSource | None
+) -> int:
+    beat_end = 0 if beat is None else beat.length
     vocal_end = 0
     for track in plan.tracks:
-        if track.mute:
-            continue
-        where = placement(track, np.atleast_2d(inputs.stems[track.id]).shape[-1])
-        vocal_end = max(vocal_end, where.end)
+        if not track.mute:
+            vocal_end = max(vocal_end, placement(track, sources[track.id].length).end)
     echo, reverb = _effect_decays(plan)
     tails = [s for s in (echo, reverb) if s is not None]
     tail = seconds_to_samples(min(max(tails), MAX_TAIL_S)) if tails and vocal_end > 0 else 0
     return max(beat_end, vocal_end + tail)
 
 
-def _beat_gain_db(plan: MixPlan, inputs: MixInputs) -> float | None:
-    if inputs.beat is None:
-        return None
-    gain = plan.beat.gain_trim_db
-    if plan.beat.auto_level:
-        loudness = integrated_lufs(inputs.beat, SESSION_RATE_HZ)
-        if loudness is not None:
-            gain += float(
-                np.clip(BEAT_TARGET_LUFS - loudness, -AUTO_GAIN_LIMIT_DB, AUTO_GAIN_LIMIT_DB)
-            )
-    return round(gain, 3)
-
-
-def _active_blocks(loudness: Audio) -> np.ndarray:
+def _active_blocks(loudness: Audio) -> NDArray[np.bool_]:
     finite = np.isfinite(loudness) & (loudness >= ABSOLUTE_GATE_LUFS)
     if not np.any(finite):
         return finite
@@ -228,16 +309,80 @@ def _active_blocks(loudness: Audio) -> np.ndarray:
     return finite & (loudness >= top - ACTIVE_BLOCK_RANGE_LU)
 
 
-def _track_gain(
-    track: MixTrack,
-    stem: Audio,
-    length: int,
-    beat_blocks: Audio | None,
-) -> TrackGain:
-    placed = place(stem, placement(track, np.atleast_2d(stem).shape[-1]), 0, length)
-    stem_blocks = block_loudness(placed, SESSION_RATE_HZ)
-    active = _active_blocks(stem_blocks)
+def _clamped_auto(value: float) -> float:
+    return float(np.clip(value, -AUTO_GAIN_LIMIT_DB, AUTO_GAIN_LIMIT_DB))
+
+
+def _beat_staging(
+    plan: MixPlan, beat: AudioSource | None, length: int
+) -> tuple[float | None, Audio | None]:
+    """The beat's gain (trim plus auto level to -20 LUFS) and its 400 ms block loudness at that
+    gain on the timeline's 100 ms grid."""
+    if beat is None:
+        return None, None
+    audio = beat.read(0, min(beat.length, length))
+    gain = plan.beat.gain_trim_db
+    if plan.beat.auto_level:
+        loudness = integrated_lufs(audio, SESSION_RATE_HZ)
+        if loudness is not None:
+            gain += _clamped_auto(BEAT_TARGET_LUFS - loudness)
+    gain = round(gain, 3)
+    block, hop, _ = block_grid(SESSION_RATE_HZ, LUFS_BLOCK_S, LUFS_HOP_S)
+    linear = db_to_gain(gain)
+    ringing = np.zeros((audio.shape[0], min(block, length - audio.shape[-1])))
+    chunks = [*(chunk * linear for chunk in array_chunks(audio)), ringing]
+    count = complete_block_count(length, block, hop)
+    power = chunk_block_power(iter(chunks), SESSION_RATE_HZ, LUFS_BLOCK_S, LUFS_HOP_S, count)
+    return gain, loudness_of(power)
+
+
+def _placed_chunks(source: AudioSource, where: Placement, start: int, stop: int) -> Iterator[Audio]:
+    for chunk_start in range(start, stop, CHUNK_SAMPLES):
+        yield placed(source, where, chunk_start, min(chunk_start + CHUNK_SAMPLES, stop))
+
+
+def track_staging(
+    track: MixTrack, source: AudioSource, length: int, beat_blocks: Audio | None
+) -> TrackStaging:
+    """Auto gain from the 400 ms blocks that hold the placed stem, measured over the stem's own
+    extent on the timeline's 100 ms grid (the rest of the timeline is silence for it)."""
+    where = placement(track, source.length)
+    block, hop, _ = block_grid(SESSION_RATE_HZ, LUFS_BLOCK_S, LUFS_HOP_S)
+    first = max(0, (where.start - block) // hop + 1)
+    last = min(complete_block_count(length, block, hop), -(-where.end // hop))
+    silent = TrackStaging(track_id=track.id, auto_gain_db=None, over_beat_unity_lu=None)
+    if last <= first:
+        return silent
+    chunks = _placed_chunks(source, where, first * hop, (last - 1) * hop + block)
+    stem = loudness_of(
+        chunk_block_power(chunks, SESSION_RATE_HZ, LUFS_BLOCK_S, LUFS_HOP_S, last - first)
+    )
+    active = _active_blocks(stem)
     if not np.any(active):
+        return silent
+    both = active
+    beat = None
+    if beat_blocks is not None:
+        beat = np.full(last - first, -np.inf)
+        overlap = beat_blocks[first:last]
+        beat[: overlap.size] = overlap
+        both = active & np.isfinite(beat) & (beat >= ABSOLUTE_GATE_LUFS)
+    if beat is not None and np.any(both):
+        difference = float(np.median(beat[both] - stem[both]))
+        over = float(np.median(stem[both] - beat[both]))
+    else:
+        difference, over = float(np.median(BEAT_TARGET_LUFS - stem[active])), None
+    return TrackStaging(
+        track_id=track.id,
+        auto_gain_db=_clamped_auto(difference + track.level_offset_lu),
+        over_beat_unity_lu=over,
+    )
+
+
+def track_gain(track: MixTrack, staged: TrackStaging) -> TrackGain:
+    """Effective gain = auto + trim (trim alone with auto-level off); the same rule for a full
+    render and for a range that reuses stored staging."""
+    if staged.auto_gain_db is None:
         return TrackGain(
             track_id=track.id,
             auto_gain_db=None,
@@ -245,21 +390,9 @@ def _track_gain(
             over_beat_lu=None,
             silent=True,
         )
-    beat_active = None
-    if beat_blocks is not None:
-        beat_active = np.isfinite(beat_blocks) & (beat_blocks >= ABSOLUTE_GATE_LUFS)
-    both = active if beat_active is None else active & beat_active
-    if beat_blocks is not None and np.any(both):
-        difference = float(np.median(beat_blocks[both] - stem_blocks[both]))
-    else:
-        difference = float(np.median(BEAT_TARGET_LUFS - stem_blocks[active]))
-    auto = float(
-        np.clip(difference + track.level_offset_lu, -AUTO_GAIN_LIMIT_DB, AUTO_GAIN_LIMIT_DB)
-    )
+    auto = staged.auto_gain_db
     effective = auto + track.gain_trim_db if track.auto_level else track.gain_trim_db
-    over = None
-    if beat_blocks is not None and np.any(both):
-        over = float(np.median(stem_blocks[both] + effective - beat_blocks[both]))
+    over = None if staged.over_beat_unity_lu is None else staged.over_beat_unity_lu + effective
     return TrackGain(
         track_id=track.id,
         auto_gain_db=round(auto, 3),
@@ -269,24 +402,6 @@ def _track_gain(
     )
 
 
-def gain_staging(
-    plan: MixPlan, inputs: MixInputs, length: int
-) -> tuple[float | None, dict[str, TrackGain]]:
-    """Whole-song gains from full-length stems and the full beat, so every range agrees."""
-    beat_gain = _beat_gain_db(plan, inputs)
-    beat_blocks = None
-    if inputs.beat is not None and beat_gain is not None:
-        timeline_beat = np.zeros((inputs.beat.shape[0], length))
-        usable = min(length, inputs.beat.shape[-1])
-        timeline_beat[:, :usable] = inputs.beat[:, :usable] * db_to_gain(beat_gain)
-        beat_blocks = block_loudness(timeline_beat, SESSION_RATE_HZ)
-    gains = {
-        track.id: _track_gain(track, inputs.stems[track.id], length, beat_blocks)
-        for track in plan.tracks
-    }
-    return beat_gain, gains
-
-
 def _audible(plan: MixPlan) -> tuple[list[MixTrack], bool]:
     solo = set(plan.solo)
     tracks = [t for t in plan.tracks if not t.mute and (not solo or t.id in solo)]
@@ -294,45 +409,81 @@ def _audible(plan: MixPlan) -> tuple[list[MixTrack], bool]:
     return tracks, beat
 
 
-@dataclass
-class _Buses:
-    vocal: Audio
-    reverb_send: Audio
-    delay_send: Audio
-    main_key: Audio
+@dataclass(frozen=True)
+class _Feed:
+    """One audible track as it enters the buses."""
+
+    track: MixTrack
+    source: AudioSource
+    where: Placement
+    gain: float
+
+    def stereo(self, start: int, stop: int) -> Audio:
+        return to_stereo(placed(self.source, self.where, start, stop) * self.gain, self.track.pan)
 
 
-def _sum_tracks(
-    tracks: list[MixTrack],
-    inputs: MixInputs,
-    gains: dict[str, TrackGain],
-    window: RenderWindow,
-) -> _Buses:
-    width = window.window_length
-    buses = _Buses(
-        np.zeros((2, width)), np.zeros((2, width)), np.zeros((2, width)), np.zeros(width)
-    )
-    for track in tracks:
-        stem = inputs.stems[track.id]
-        where = placement(track, np.atleast_2d(stem).shape[-1])
-        if where.end <= window.window_start or where.start >= window.window_end:
+Send = Callable[[MixTrack], float | None]
+
+
+def _vocal_send(track: MixTrack) -> float | None:
+    return 1.0
+
+
+def _reverb_send(track: MixTrack) -> float | None:
+    return None if track.sends.reverb_db is None else db_to_gain(track.sends.reverb_db)
+
+
+def _delay_send(track: MixTrack) -> float | None:
+    return None if track.sends.delay_db is None else db_to_gain(track.sends.delay_db)
+
+
+def _sum_bus(feeds: list[_Feed], start: int, stop: int, send: Send) -> Audio:
+    """The post-fader stereo sum of the feeds over timeline [start, stop), float32."""
+    bus = np.zeros((2, stop - start), dtype=np.float32)
+    for feed in feeds:
+        level = send(feed.track)
+        lo, hi = max(start, feed.where.start), min(stop, feed.where.end)
+        if level is None or hi <= lo:
             continue
-        placed = place(stem, where, window.window_start, width) * db_to_gain(
-            gains[track.id].effective_gain_db
-        )
-        stereo = to_stereo(placed, track.pan)
-        buses.vocal += stereo
-        if track.sends.reverb_db is not None:
-            buses.reverb_send += stereo * db_to_gain(track.sends.reverb_db)
-        if track.sends.delay_db is not None:
-            buses.delay_send += stereo * db_to_gain(track.sends.delay_db)
-        if track.role == "main":
-            buses.main_key += stereo.mean(axis=0)
-    return buses
+        for chunk_start in range(lo, hi, CHUNK_SAMPLES):
+            chunk_stop = min(chunk_start + CHUNK_SAMPLES, hi)
+            bus[:, chunk_start - start : chunk_stop - start] += (
+                feed.stereo(chunk_start, chunk_stop) * level
+            )
+    return bus
+
+
+def _sum_main_key(feeds: list[_Feed], start: int, stop: int) -> Audio:
+    """The main-role tracks' mono sum over timeline [start, stop): the ducking key, float32."""
+    key = np.zeros(stop - start, dtype=np.float32)
+    for feed in feeds:
+        lo, hi = max(start, feed.where.start), min(stop, feed.where.end)
+        if feed.track.role != "main" or hi <= lo:
+            continue
+        for chunk_start in range(lo, hi, CHUNK_SAMPLES):
+            chunk_stop = min(chunk_start + CHUNK_SAMPLES, hi)
+            key[chunk_start - start : chunk_stop - start] += feed.stereo(
+                chunk_start, chunk_stop
+            ).mean(axis=0)
+    return key
 
 
 def _active_rms_db(x: Audio) -> float | None:
-    return active_level_db(frame_power(x, seconds_to_samples(LEVEL_BLOCK_S)))
+    return active_level_db(frame_power(x, LEVEL_FRAME_SAMPLES))
+
+
+def _streamed_levels(feeds: list[_Feed], length: int) -> tuple[float | None, float | None]:
+    """Whole-song vocal and main bus levels, summed chunk by chunk over the full timeline: the
+    same values a full render reads off its buses."""
+    vocal: list[Audio] = []
+    main: list[Audio] = []
+    for start in range(0, length, CHUNK_SAMPLES):
+        stop = min(start + CHUNK_SAMPLES, length)
+        vocal.append(frame_power(_sum_bus(feeds, start, stop, _vocal_send), LEVEL_FRAME_SAMPLES))
+        main.append(frame_power(_sum_main_key(feeds, start, stop), LEVEL_FRAME_SAMPLES))
+    if not vocal:
+        return None, None
+    return active_level_db(np.concatenate(vocal)), active_level_db(np.concatenate(main))
 
 
 def _duck_settings(band: Band, threshold_db: float, depth_db: float) -> DynamicBandSettings:
@@ -359,29 +510,14 @@ def echo_duck_settings(duck: float, key_active_db: float) -> DynamicBandSettings
     )
 
 
-@dataclass(frozen=True)
-class _SongLevels:
-    """Whole-song detector levels of the audible buses, so ranges and full renders agree."""
-
-    vocal_active_db: float | None
-    main_active_db: float | None
-
-
-def _song_levels(
-    tracks: list[MixTrack], inputs: MixInputs, gains: dict[str, TrackGain], length: int
-) -> _SongLevels:
-    buses = _sum_tracks(tracks, inputs, gains, full_window(length))
-    return _SongLevels(_active_rms_db(buses.vocal), _active_rms_db(buses.main_key))
-
-
-def _glue(vocal: Audio, plan: MixPlan, levels: _SongLevels, report: list[StageReport]) -> Audio:
+def _glue(
+    vocal: Audio, plan: MixPlan, vocal_active_db: float | None, report: list[StageReport]
+) -> Audio:
     amount = plan.buses.vocal_glue / 100.0
-    if amount <= 0 or levels.vocal_active_db is None:
+    if amount <= 0 or vocal_active_db is None:
         report.append(StageReport(stage="vocal_glue", applied=False))
         return vocal
-    threshold = float(
-        min(levels.vocal_active_db + GLUE_ABOVE_ACTIVE_DB - GLUE_RANGE_DB * amount, 0.0)
-    )
+    threshold = float(min(vocal_active_db + GLUE_ABOVE_ACTIVE_DB - GLUE_RANGE_DB * amount, 0.0))
     settings = compressor_settings(
         threshold, GLUE_RATIO, GLUE_ATTACK_MS, GLUE_RELEASE_MS, GLUE_MAX_REDUCTION_DB
     )
@@ -400,8 +536,11 @@ def _glue(vocal: Audio, plan: MixPlan, levels: _SongLevels, report: list[StageRe
 
 
 def _filter_return(x: Audio, tone_hz: float) -> Audio:
-    shaped = highpass(x, RETURN_HIGHPASS_HZ, SESSION_RATE_HZ, RETURN_FILTER_ORDER)
-    return lowpass(shaped, tone_hz, SESSION_RATE_HZ, RETURN_FILTER_ORDER)
+    """High-pass at 300 Hz then low-pass at tone_hz, as one cascade in a single pass."""
+    sections = [butter_sos(RETURN_FILTER_ORDER, RETURN_HIGHPASS_HZ, SESSION_RATE_HZ, "highpass")]
+    if tone_hz < NYQUIST_FRACTION_LIMIT * SESSION_RATE_HZ:
+        sections.append(butter_sos(RETURN_FILTER_ORDER, tone_hz, SESSION_RATE_HZ, "lowpass"))
+    return sosfilt_flushed(np.vstack(sections), x)
 
 
 def _reverb_return(send: Audio, plan: MixPlan) -> Audio:
@@ -419,9 +558,9 @@ def _reverb_return(send: Audio, plan: MixPlan) -> Audio:
 
 def _delay_return(
     send: Audio,
-    key: Audio,
+    key: Audio | None,
     plan: MixPlan,
-    levels: _SongLevels,
+    vocal_active_db: float | None,
     report: list[StageReport],
 ) -> Audio:
     delay = plan.buses.delay
@@ -431,12 +570,13 @@ def _delay_return(
     )
     if delay.wide:
         shift = ms_to_samples(WIDE_DELAY_MS)
-        echoes[1] = np.concatenate([np.zeros(shift), echoes[1, :-shift]])
-    if delay.duck <= 0 or levels.vocal_active_db is None:
+        echoes[1, shift:] = echoes[1, :-shift]
+        echoes[1, :shift] = 0.0
+    if key is None or vocal_active_db is None:
         report.append(StageReport(stage="delay", applied=True, gain_db=_round(time_s * 1000.0)))
         return echoes
     ducked = dynamic_band(
-        echoes, SESSION_RATE_HZ, echo_duck_settings(delay.duck, levels.vocal_active_db), key=key
+        echoes, SESSION_RATE_HZ, echo_duck_settings(delay.duck, vocal_active_db), key=key
     )
     report.append(
         StageReport(
@@ -452,30 +592,28 @@ def _delay_return(
 
 def _beat(
     plan: MixPlan,
-    source: Audio,
+    source: AudioSource,
     beat_gain_db: float,
     window: RenderWindow,
-    main_key: Audio,
-    levels: _SongLevels | None,
-    report: list[StageReport],
-) -> Audio:
-    beat = window.cut(source) * db_to_gain(beat_gain_db)
+    main_key: Audio | None,
+    main_active_db: float | None,
+) -> tuple[Audio, StageReport]:
+    beat = np.zeros((2, window.window_length), dtype=np.float32)
+    available = max(0, min(window.window_end, source.length) - window.window_start)
+    beat[:, :available] = source.read(window.window_start, window.window_start + available)
+    beat *= db_to_gain(beat_gain_db)
     duck = plan.beat.duck
-    if levels is None or duck.mode == "off" or duck.depth_db <= 0 or levels.main_active_db is None:
-        report.append(StageReport(stage="beat_duck", applied=False))
-        return beat
-    settings = beat_duck_settings(duck.mode, duck.depth_db, levels.main_active_db)
+    if main_key is None or duck.mode == "off" or duck.depth_db <= 0 or main_active_db is None:
+        return beat, StageReport(stage="beat_duck", applied=False)
+    settings = beat_duck_settings(duck.mode, duck.depth_db, main_active_db)
     ducked = dynamic_band(beat, SESSION_RATE_HZ, settings, key=main_key)
-    report.append(
-        StageReport(
-            stage="beat_duck",
-            applied=True,
-            mode=duck.mode,
-            reduction_avg_db=_round(ducked.mean_reduction_db),
-            reduction_max_db=_round(ducked.max_reduction_db),
-        )
+    return ducked.audio, StageReport(
+        stage="beat_duck",
+        applied=True,
+        mode=duck.mode,
+        reduction_avg_db=_round(ducked.mean_reduction_db),
+        reduction_max_db=_round(ducked.max_reduction_db),
     )
-    return ducked.audio
 
 
 def mix_window(plan: MixPlan, length: int) -> RenderWindow:
@@ -492,42 +630,118 @@ def mix_window(plan: MixPlan, length: int) -> RenderWindow:
     return range_window(start, end, length, effect_preroll_s(echo, reverb))
 
 
+def _staging(
+    plan: MixPlan, sources: Mapping[str, AudioSource], beat: AudioSource | None, length: int
+) -> MixStaging:
+    """The stored staging when the plan carries it, else gains from the full-length inputs
+    (bus levels are filled in later)."""
+    if plan.staging is not None:
+        return plan.staging
+    beat_gain, beat_blocks = _beat_staging(plan, beat, length)
+    return MixStaging(
+        beat_gain_db=beat_gain,
+        vocal_active_db=None,
+        main_active_db=None,
+        tracks=[
+            track_staging(track, sources[track.id], length, beat_blocks) for track in plan.tracks
+        ],
+    )
+
+
+@dataclass
+class _Levels:
+    vocal_active_db: float | None
+    main_active_db: float | None
+
+
 def render_mix(plan: MixPlan, inputs: MixInputs) -> MixResult:
-    length = timeline_length(plan, inputs)
+    sources = {track.id: inputs.stem(track.id) for track in plan.tracks}
+    beat = inputs.beat_source() if plan.beat.key is not None else None
+    length = timeline_length(plan, sources, beat)
     if length > seconds_to_samples(MAX_MIX_S):
         raise DspError(
             DspErrorCode.MIX_TOO_LONG,
             "Mixes are limited to 10 minutes. Trim the beat or the takes.",
         )
     window = mix_window(plan, length)
-    beat_gain, gains = gain_staging(plan, inputs, length)
+    staging = _staging(plan, sources, beat, length)
+    staged = {entry.track_id: entry for entry in staging.tracks}
+    gains = {track.id: track_gain(track, staged[track.id]) for track in plan.tracks}
     tracks, beat_on = _audible(plan)
+    feeds = [
+        _Feed(
+            track,
+            sources[track.id],
+            placement(track, sources[track.id].length),
+            db_to_gain(gains[track.id].effective_gain_db),
+        )
+        for track in tracks
+    ]
     processed = plan.variant == "processed"
+    measure_buses = plan.staging is None and window.is_full
+    levels = _Levels(staging.vocal_active_db, staging.main_active_db)
+    if plan.staging is None and not window.is_full and processed:
+        levels = _Levels(*_streamed_levels(feeds, length))
+    start, stop = window.window_start, window.window_end
+    total = np.zeros((2, window.window_length), dtype=np.float32)
     report: list[StageReport] = []
-    buses = _sum_tracks(tracks, inputs, gains, window)
-    levels = _song_levels(tracks, inputs, gains, length) if processed else None
-    total = np.zeros((2, window.window_length))
-    if processed and levels is not None:
-        key = buses.vocal.mean(axis=0)
-        total += _glue(buses.vocal, plan, levels, report)
-        reverb_on, delay_on = _sends_active(plan)
-        if reverb_on and np.any(buses.reverb_send):
-            total += _reverb_return(buses.reverb_send, plan)
-            report.append(StageReport(stage="reverb", applied=True))
-        if delay_on and np.any(buses.delay_send):
-            total += _delay_return(buses.delay_send, key, plan, levels, report)
+
+    main_key = _sum_main_key(feeds, start, stop) if processed or measure_buses else None
+    if measure_buses and main_key is not None:
+        levels.main_active_db = _active_rms_db(main_key)
+    beat_entry = None
+    if beat_on and beat is not None and staging.beat_gain_db is not None:
+        beat_audio, beat_entry = _beat(
+            plan,
+            beat,
+            staging.beat_gain_db,
+            window,
+            main_key if processed else None,
+            levels.main_active_db,
+        )
+        total += beat_audio
+        del beat_audio
+    if beat is not None:
+        beat.release()
+    del main_key
+
+    vocal = _sum_bus(feeds, start, stop, _vocal_send)
+    if measure_buses:
+        levels.vocal_active_db = _active_rms_db(vocal)
+    if not processed:
+        total += vocal
     else:
-        total += buses.vocal
-    if beat_on and inputs.beat is not None and beat_gain is not None:
-        total += _beat(plan, inputs.beat, beat_gain, window, buses.main_key, levels, report)
+        reverb_on, delay_on = _sends_active(plan)
+        echo_key = vocal.mean(axis=0) if delay_on and plan.buses.delay.duck > 0 else None
+        total += _glue(vocal, plan, levels.vocal_active_db, report)
+        del vocal
+        if reverb_on:
+            send = _sum_bus(feeds, start, stop, _reverb_send)
+            if np.any(send):
+                total += _reverb_return(send, plan)
+                report.append(StageReport(stage="reverb", applied=True))
+            del send
+        if delay_on:
+            send = _sum_bus(feeds, start, stop, _delay_send)
+            if np.any(send):
+                total += _delay_return(send, echo_key, plan, levels.vocal_active_db, report)
+            del send
+    if beat_entry is not None:
+        report.append(beat_entry)
     time_s, synced = delay_time_s(plan.buses.delay)
     return MixResult(
         audio=window.trim(total),
         window=window,
         length=length,
-        beat_gain_db=beat_gain,
+        beat_gain_db=staging.beat_gain_db,
         track_gains=[gains[track.id] for track in plan.tracks],
         delay_time_s=time_s,
         delay_synced=synced,
+        staging=staging.model_copy(
+            update={
+                "vocal_active_db": levels.vocal_active_db,
+                "main_active_db": levels.main_active_db,
+            }
+        ),
         stage_report=report,
     )

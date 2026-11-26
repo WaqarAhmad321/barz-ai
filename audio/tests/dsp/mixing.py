@@ -1,6 +1,16 @@
 """Helpers that build mix plans and inputs for tests."""
 
-from app.dsp.models import BeatPlan, Buses, Clip, Duck, MixPlan, MixTrack, RenderRange, Sends
+from app.dsp.models import (
+    BeatPlan,
+    Buses,
+    Clip,
+    Duck,
+    MixPlan,
+    MixStaging,
+    MixTrack,
+    RenderRange,
+    Sends,
+)
 from app.dsp.resolve import style_buses
 
 STEM_KEY = "stems/ab/ab000000000000000000000000000000.flac"
@@ -49,6 +59,7 @@ def mix_plan(
     variant: str = "processed",
     range_ms: tuple[int, int] | None = None,
     solo: list[str] | None = None,
+    staging: MixStaging | None = None,
 ) -> MixPlan:
     return MixPlan(
         variant=variant,  # type: ignore[arg-type]
@@ -57,6 +68,7 @@ def mix_plan(
         beat=beat or beat_plan(),
         tracks=tracks,
         buses=buses or style_buses("clean", 90.0).model_copy(update={"vocal_glue": 0.0}),
+        staging=staging,
     )
 
 

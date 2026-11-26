@@ -14,6 +14,8 @@ MAX_BREATHS = 1000
 MAX_BELLS = 3
 BEAT_SOLO_ID = "beat"
 TAG_MAX_LENGTH = 200
+AUTO_GAIN_LIMIT_DB = 40.0
+LEVEL_LIMIT_DB = 200.0
 
 StorageKey = Annotated[str, StringConstraints(min_length=1, max_length=STORAGE_KEY_MAX_LENGTH)]
 TrackId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
@@ -325,6 +327,25 @@ class Buses(DspModel):
     delay: DelayBus
 
 
+class TrackStaging(DspModel):
+    """A track's whole-song staging: its auto gain (null for a silent stem) and its loudness
+    over the beat at 0 dB (null without beat overlap)."""
+
+    track_id: TrackId
+    auto_gain_db: float | None = Field(ge=-AUTO_GAIN_LIMIT_DB, le=AUTO_GAIN_LIMIT_DB)
+    over_beat_unity_lu: float | None = Field(ge=-LEVEL_LIMIT_DB, le=LEVEL_LIMIT_DB)
+
+
+class MixStaging(DspModel):
+    """Whole-song values a full mix computes and a range render can reuse: the beat gain, each
+    track's auto gain, and the vocal and main bus levels the glue and ducking key on."""
+
+    beat_gain_db: float | None = Field(ge=-LEVEL_LIMIT_DB, le=LEVEL_LIMIT_DB)
+    vocal_active_db: float | None = Field(ge=-LEVEL_LIMIT_DB, le=LEVEL_LIMIT_DB)
+    main_active_db: float | None = Field(ge=-LEVEL_LIMIT_DB, le=LEVEL_LIMIT_DB)
+    tracks: list[TrackStaging] = Field(max_length=MAX_TRACKS)
+
+
 class MixPlan(DspModel):
     variant: Variant
     range: RenderRange | None
@@ -332,6 +353,7 @@ class MixPlan(DspModel):
     beat: BeatPlan
     tracks: list[MixTrack] = Field(max_length=MAX_TRACKS)
     buses: Buses
+    staging: MixStaging | None
 
     @model_validator(mode="after")
     def _ids(self) -> Self:
@@ -345,6 +367,12 @@ class MixPlan(DspModel):
             raise ValueError(f"solo names unknown tracks: {sorted(unknown)}")
         if not self.tracks and self.beat.key is None:
             raise ValueError("a mix needs a beat or at least one track")
+        if self.staging is not None:
+            staged = [entry.track_id for entry in self.staging.tracks]
+            if sorted(staged) != sorted(ids):
+                raise ValueError("staging must list every track of the plan exactly once")
+            if (self.staging.beat_gain_db is None) != (self.beat.key is None):
+                raise ValueError("staging has a beat gain exactly when the plan has a beat")
         return self
 
 
@@ -390,6 +418,7 @@ class MixResponse(DspModel):
     track_gains: list[TrackGain]
     delay_time_ms: float
     delay_synced: bool
+    staging: MixStaging
     stage_report: list[StageReport]
     outputs: list[OutputFile]
 

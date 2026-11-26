@@ -74,6 +74,8 @@ def k_weighted_energy(chunks: Iterator[Audio], rate_hz: int, sub_samples: int) -
     carry = 0.0
     filled = 0
     for chunk in chunks:
+        if chunk.shape[-1] == 0:
+            continue
         if state is None:
             state = np.zeros((sos.shape[0], chunk.shape[0], 2))
         weighted, state = signal.sosfilt(sos, chunk, axis=-1, zi=state)

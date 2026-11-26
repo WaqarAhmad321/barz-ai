@@ -6,34 +6,34 @@
   "dsp_version": "dsp=1.0.0;pedalboard=0.9.26;noisereduce=3.0.3;pyloudnorm=0.2.0;numpy=2.5.5;scipy=1.18.1;soxr=1.1.0;soundfile=0.14.0;libsndfile=1.2.2",
   "duration_ms": 16250.0,
   "measurements": {
-    "correlation": 0.817,
-    "integrated_lufs": -16.417,
-    "lra_lu": 7.645,
-    "plr_db": 16.376,
-    "sample_peak_dbfs": -0.041,
-    "short_term_max_lufs": -15.139,
+    "correlation": 0.818,
+    "integrated_lufs": -16.414,
+    "lra_lu": 7.648,
+    "plr_db": 16.436,
+    "sample_peak_dbfs": 0.021,
+    "short_term_max_lufs": -15.144,
     "silent": false,
-    "true_peak_dbtp": -0.041
+    "true_peak_dbtp": 0.021
   },
   "outputs": [
     {
       "bytes": 6240058,
       "key": "render/7c/7c5f5e0ffd4769b31e0253243431645d.wav",
-      "sha256": "fcc944ff59e967a43ebb4978c4726dad0cd5ce0bfe5e8e0d6bc3084c49599273"
+      "sha256": "1f0f866f496f94067fa88fda5ba82139bb5494727be25f02f1f061536aa13aeb"
     },
     {
-      "bytes": 2505850,
+      "bytes": 2505648,
       "key": "render/5a/5a6ed8fcec95086ef2928c93b49b9060.flac",
-      "sha256": "1235260536b8d0abaee9c6a89d31595f15f808efd97a30a3bb708ade06c2ac8b"
+      "sha256": "98073b88d19d882b2863f898e465f38110bcb8c134175031501006b80f46cda6"
     },
     {
-      "bytes": 9059,
+      "bytes": 9050,
       "key": "render/88/88d70e5b28803f88633a3e3cd29d6964.json",
-      "sha256": "3b0d278be7211e7c71f360a82b9625f0ad58abcbce747d515ad91dc5260b0fbe"
+      "sha256": "72789ca57bea4ab8c5eeba63edc4a30c3fe213988e02fd7086f913ec73b4610d"
     }
   ],
-  "plan_hash": "21ab558b443a116018a21f080cd77633cc7bd137227a0486e381f99f7beac0ce",
-  "playback_gain_db": -0.959,
+  "plan_hash": "e3fcf780e0c7623a1c08efa5ea40c44cfab035ee1da91d458eb71601c5ddc051",
+  "playback_gain_db": -1.022,
   "sample_rate": 48000,
   "stage_report": [
     {
@@ -77,11 +77,23 @@
       "stage": "beat_duck"
     }
   ],
+  "staging": {
+    "beat_gain_db": 15.167,
+    "main_active_db": -20.02864137549362,
+    "tracks": [
+      {
+        "auto_gain_db": 2.1904033590027563,
+        "over_beat_unity_lu": -0.1904033590027563,
+        "track_id": "main1"
+      }
+    ],
+    "vocal_active_db": -20.02864137549362
+  },
   "start_ms": 0.0,
   "track_gains": [
     {
-      "auto_gain_db": 2.199,
-      "effective_gain_db": 2.199,
+      "auto_gain_db": 2.19,
+      "effective_gain_db": 2.19,
       "over_beat_lu": 2.0,
       "silent": false,
       "track_id": "main1"
