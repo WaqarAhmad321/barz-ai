@@ -234,14 +234,15 @@ export function createAccountsService(ctx: AuthContext, sessions: SessionsServic
   async function ensureVerifiedAccount(email: string, password: string): Promise<UserRecord> {
     const emailNormalized = normalizeEmail(email);
     const existing = await repo.users.findByEmail(emailNormalized);
+    const passwordHash = await hashPassword(password);
     if (existing !== null) {
-      await repo.users.markVerified(existing.id, clock.now());
+      await repo.users.setPassword(existing.id, passwordHash, clock.now(), { mark_verified: true });
       return existing;
     }
     return repo.users.insert({
       email,
       email_normalized: emailNormalized,
-      password_hash: await hashPassword(password),
+      password_hash: passwordHash,
       email_verified_at: clock.now(),
       now: clock.now(),
     });

@@ -9,7 +9,7 @@ import { authLinks, type AuthContext } from "./auth.context.js";
 import { createAuthController } from "./auth.controller.js";
 import { AUTH_POLICIES } from "./auth.policies.js";
 import { createAuthRepository } from "./auth.repository.js";
-import { createAuthSeeder } from "./auth.seed.js";
+import { createAuthSeeder, demoCredentialsPath } from "./auth.seed.js";
 import { createDeletionService } from "./deletion.service.js";
 import { createDummyHash } from "./passwords.js";
 import { sessionCookieFor } from "./session-cookie.js";
@@ -32,7 +32,10 @@ export const createAuthModule: AuthModuleFactory = (core) => {
   const accounts = createAccountsService(ctx, sessions);
   const deletion = createDeletionService(ctx, sessions);
   deletion.registerDeleteAccountJob();
-  core.addSeeder("auth", createAuthSeeder(accounts, core.config.env));
+  core.addSeeder(
+    "auth",
+    createAuthSeeder(accounts, core.config.env, demoCredentialsPath(core.config.storage.dir)),
+  );
 
   const controller = createAuthController({ accounts, sessions, deletion });
   const perIp = (policy: (typeof AUTH_POLICIES)[keyof typeof AUTH_POLICIES]) =>
