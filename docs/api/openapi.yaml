@@ -903,6 +903,7 @@ components:
         theme:
           type: string
           maxLength: 200
+          description: Empty or whitespace-only text is stored as null.
         moods:
           type: array
           items:
@@ -912,12 +913,15 @@ components:
         tone:
           type: string
           maxLength: 120
+          description: Empty or whitespace-only text is stored as null.
         story:
           type: string
           maxLength: 2000
+          description: Empty or whitespace-only text is stored as null.
         notes:
           type: string
           maxLength: 5000
+          description: Empty or whitespace-only text is stored as null.
         bpm_min:
           type: integer
           minimum: 40
@@ -1043,6 +1047,7 @@ components:
             - string
             - "null"
           maxLength: 200
+          description: Empty or whitespace-only text is stored as null.
         moods:
           type:
             - array
@@ -1057,16 +1062,19 @@ components:
             - string
             - "null"
           maxLength: 120
+          description: Empty or whitespace-only text is stored as null.
         story:
           type:
             - string
             - "null"
           maxLength: 2000
+          description: Empty or whitespace-only text is stored as null.
         notes:
           type:
             - string
             - "null"
           maxLength: 5000
+          description: Empty or whitespace-only text is stored as null.
         bpm_min:
           type:
             - integer
@@ -15500,7 +15508,7 @@ paths:
       tags:
         - songs
       summary: Delete a song and purge what was made for it
-      description: Hides the song everywhere at once, then a job removes its versions, takes, mixes and chat; beats stay. A repeat delete is 204.
+      description: Hides the song everywhere at once, then a purge job, exempt from the per-user job cap, removes its versions, takes, mixes and chat; beats stay. A repeat delete is 204.
       parameters:
         - schema:
             $ref: "#/components/schemas/ObjectId"
@@ -15636,7 +15644,7 @@ paths:
                   - request_id
                 additionalProperties: {}
         "429":
-          description: 429 `job_limit_reached`, `rate_limited`.
+          description: 429 `rate_limited`.
           headers:
             Retry-After:
               schema:
@@ -15664,7 +15672,6 @@ paths:
                   code:
                     type: string
                     enum:
-                      - job_limit_reached
                       - rate_limited
                   request_id:
                     type: string
@@ -16473,6 +16480,7 @@ paths:
                   - detail
                   - code
                   - request_id
+                  - current
                 additionalProperties: {}
         "413":
           description: 413 `payload_too_large`.
@@ -18529,6 +18537,7 @@ paths:
                   - detail
                   - code
                   - request_id
+                  - current
                 additionalProperties: {}
         "413":
           description: 413 `payload_too_large`.

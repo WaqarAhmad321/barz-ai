@@ -94,7 +94,7 @@ Request body (required): `SongPatchRequest` as `application/merge-patch+json`, `
 
 `deleteSong`: Delete a song and purge what was made for it
 
-Hides the song everywhere at once, then a job removes its versions, takes, mixes and chat; beats stay. A repeat delete is 204.
+Hides the song everywhere at once, then a purge job, exempt from the per-user job cap, removes its versions, takes, mixes and chat; beats stay. A repeat delete is 204.
 
 | Parameter | In | Required | Type | Notes |
 |---|---|---|---|---|
@@ -106,7 +106,7 @@ Hides the song everywhere at once, then a job removes its versions, takes, mixes
 | 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
 | 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
 | 404 | object (`application/problem+json`) | 404 `not_found`. |
-| 429 | object (`application/problem+json`), `Retry-After` header | 429 `job_limit_reached`, `rate_limited`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
 | 500 | object (`application/problem+json`) | 500 `internal_error`. |
 
 ## POST /api/v1/songs/{song_id}/copies
@@ -354,11 +354,11 @@ Song created, status changes, versions, decided suggestions, takes and ready mix
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `theme` | string | no | max length 200 |
+| `theme` | string | no | Empty or whitespace-only text is stored as null.; max length 200 |
 | `moods` | `SongMood`[] | no |  |
-| `tone` | string | no | max length 120 |
-| `story` | string | no | max length 2000 |
-| `notes` | string | no | max length 5000 |
+| `tone` | string | no | Empty or whitespace-only text is stored as null.; max length 120 |
+| `story` | string | no | Empty or whitespace-only text is stored as null.; max length 2000 |
+| `notes` | string | no | Empty or whitespace-only text is stored as null.; max length 5000 |
 | `bpm_min` | integer | no | min 40; max 220 |
 | `bpm_max` | integer | no | min 40; max 220 |
 | `language_mix` | `LanguageMix` | no |  |
@@ -369,11 +369,11 @@ JSON Merge Patch: an absent field is unchanged, `null` clears it.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `theme` | string \| null | no | max length 200 |
+| `theme` | string \| null | no | Empty or whitespace-only text is stored as null.; max length 200 |
 | `moods` | array \| null | no | `null` empties the list. |
-| `tone` | string \| null | no | max length 120 |
-| `story` | string \| null | no | max length 2000 |
-| `notes` | string \| null | no | max length 5000 |
+| `tone` | string \| null | no | Empty or whitespace-only text is stored as null.; max length 120 |
+| `story` | string \| null | no | Empty or whitespace-only text is stored as null.; max length 2000 |
+| `notes` | string \| null | no | Empty or whitespace-only text is stored as null.; max length 5000 |
 | `bpm_min` | integer \| null | no | min 40; max 220 |
 | `bpm_max` | integer \| null | no | min 40; max 220 |
 | `language_mix` | object | no |  |

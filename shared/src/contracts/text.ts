@@ -2,7 +2,8 @@ import { z } from "zod";
 
 const CARRIAGE_RETURNS = /\r\n?/g;
 const WHITESPACE_RUN = /\s+/gu;
-const LINE_BREAK = /[\r\n\u2028\u2029]/u;
+const LINE_BREAK = /[\n\v\f\r\u0085\u2028\u2029]/u;
+const LINE_BREAKS = new RegExp(LINE_BREAK.source, "gu");
 const LINE_FEED = /\n/g;
 const CONTROL_CHARACTER = /[\p{Cc}]/u;
 const LINE_FEED_AND_TAB = /[\n\t]/g;
@@ -92,12 +93,19 @@ export function multiLineText({ max_line_breaks, ...bounds }: MultiLineBounds): 
 
 export function singleLineVerbatim(bounds: TextBounds): z.ZodString {
   return withCodePointLength(
-    z
-      .string()
-      .normalize("NFC")
-      .refine((value) => !LINE_BREAK.test(value), { error: "Must be one line." }),
+    refuseSpoofing(
+      z
+        .string()
+        .normalize("NFC")
+        .refine((value) => !LINE_BREAK.test(value), { error: "Must be one line." }),
+      LINE_BREAKS,
+    ),
     bounds,
   );
+}
+
+export function blankAsNull(schema: z.ZodString) {
+  return schema.transform((value) => (value === "" ? null : value));
 }
 
 const COMMA_LIST_MAX_LENGTH = 1000;

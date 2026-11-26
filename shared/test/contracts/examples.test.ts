@@ -130,6 +130,26 @@ describe("songs", () => {
     );
   });
 
+  it.each([
+    ["a vertical tab", "do\vlines"],
+    ["a form feed", "do\flines"],
+    ["a next-line character", "do\u0085lines"],
+    ["a bell", "ding\u0007"],
+    ["a direction override", `seedha ${RLO}ulta`],
+  ])("refuses %s in a bar", (_, text) => {
+    expect(
+      issuePaths(draft, { sections: [section("sec_aaaa1", [bar("bar_aaaa1", text)])] }),
+    ).toEqual(["sections.0.bars.0.text"]);
+  });
+
+  it("stores a whitespace-only brief field as null", () => {
+    expect(songCreateRequest.parse({ brief: { theme: "   ", story: " \n " } }).brief).toEqual({
+      theme: null,
+      story: null,
+    });
+    expect(songPatchRequest.parse({ brief: { tone: "  " } }).brief).toEqual({ tone: null });
+  });
+
   it("caps the draft at 400 bars and keeps bar text as sent", () => {
     const bars = (prefix: string) =>
       Array.from({ length: 64 }, (_, index) =>
@@ -154,6 +174,7 @@ describe("songs", () => {
       limit: 20,
     });
     expect(songListQuery.safeParse({ q: "a" }).success).toBe(false);
+    expect(songListQuery.parse({ q: "cafe\u0301" }).q).toBe("caf\u00e9");
     expect(songListQuery.safeParse({ status: "writing,done" }).success).toBe(false);
     expect(historyQuery.parse({ types: "version,take" }).types).toEqual(["version", "take"]);
   });
