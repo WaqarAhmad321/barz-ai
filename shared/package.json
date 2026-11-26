@@ -13,10 +13,17 @@
       "@barz/source": "./src/openapi/index.ts",
       "types": "./dist/openapi/index.d.ts",
       "default": "./dist/openapi/index.js"
-    }
+    },
+    "./engine": {
+      "@barz/source": "./src/engine/index.ts",
+      "types": "./dist/engine/index.d.ts",
+      "default": "./dist/engine/index.js"
+    },
+    "./styles/tokens.css": "./styles/tokens.css"
   },
   "files": [
-    "dist"
+    "dist",
+    "styles"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
