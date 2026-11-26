@@ -16,7 +16,7 @@ flowchart LR
     W --> I[(IndexedDB chunks)] --> V[WAV encoder worker]
   end
   V -->|POST /songs/:id/takes + Idempotency-Key| R[recordings module]
-  R -->|snapshot_version, set_song_milestones| SO[songs]
+  R -->|snapshot_version, pin_version, set_song_milestones| SO[songs]
   R -->|store_upload| CO[core files]
   R -->|enqueue_ingest| AN[analysis] --> AS[audio service]
 ```
@@ -36,11 +36,11 @@ One collection, `takes`: song, beat, pinned lyric version and scope, source, num
 
 ## Connections
 
-All edges: [INTERLINKING.md](INTERLINKING.md). Songs (ownership, version pin, milestones, the studio context), beats (the beat), core (uploads, files), analysis (ingest, analysis, summaries), mix (the delete guard), auth (verified gate).
+All edges: [INTERLINKING.md](INTERLINKING.md). Songs (ownership, version pin, milestones, the studio context), beats (the beat), core (uploads, files), analysis (ingest, analysis, summaries), mix (the delete guard and cleanup), auth (verified gate).
 
 ## Key decisions
 
-- AudioWorklet capture instead of MediaRecorder, for a sample-accurate anchor on the beat clock and lossless audio.
+- AudioWorklet capture instead of MediaRecorder (whose formats are accepted only as uploads), for a sample-accurate anchor on the beat clock and lossless audio.
 - Loopback calibration is the accurate path; the estimate exists so a first take still lands close.
 - Lossless sync copies for every timed playback; AAC copies only for previews.
 - Every recording is a new take; nothing replaces part of an existing one.
@@ -51,7 +51,7 @@ All edges: [INTERLINKING.md](INTERLINKING.md). Songs (ownership, version pin, mi
 
 ## Tests
 
-HTTP journeys J-REC-01 to J-REC-10 in `server/test/journeys/recordings.test.ts`; client unit tests for the offset maths, latency estimate, chirp detection and WAV encoder; browser journeys J-REC-11 to J-REC-14 in `e2e/record.spec.ts` on Chromium, Firefox and WebKit with a fake microphone. Journeys in order: [FLOWS.md](FLOWS.md).
+HTTP journeys J-REC-01 to J-REC-10 in `server/test/journeys/recordings.test.ts`; client unit tests for the offset maths, latency estimate, chirp detection and WAV encoder; browser journeys E2E-REC-01 to E2E-REC-04 on Chromium, Firefox and WebKit with a fake microphone. Journeys in order: [FLOWS.md](FLOWS.md).
 
 ## Where the code lives
 

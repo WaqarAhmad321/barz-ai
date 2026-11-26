@@ -24,10 +24,11 @@ One kind of account: the artist. Every song, beat, take and mix belongs to exact
 ## How it fits together
 
 ```
-browser ── client (React) ──HTTPS──> server (Express, /api/v1) ──> MongoDB
-                                         │  job worker
-                                         ├──> Claude API (co-writer, tools, feedback)
-                                         └──> audio service (FastAPI, internal) ──> shared storage volume
+browser ──HTTPS──> app.<domain> (Caddy) ──> client (React, static)
+                                      └──/api/v1──> server (Express) ──> MongoDB
+                                                      │  job worker
+                                                      ├──> Claude API (co-writer, tools, feedback)
+                                                      └──> audio service (FastAPI, internal) ──> shared storage volume
 landing (Next.js) ── links ──> client sign-up
 ```
 

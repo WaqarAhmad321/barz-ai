@@ -7,7 +7,7 @@ Each flow lists the calls in the order the client or operator makes them, and th
 1. A feature shows a take, beat, render or avatar and sets the element's `src` to `/api/v1/files/{file_id}`.
 2. The browser sends `GET` with `Range: bytes=0-` → 206 with `Content-Range`, `Accept-Ranges: bytes`, `Cache-Control: private, no-store`.
 3. Scrubbing sends further ranges → 206 each; a range past the end → 416.
-4. Export uses `?download=1` → 200 with `Content-Disposition: attachment`.
+4. Export uses `?download=1` (or a module route calling `files.send_file` with `attachment_name`, as mix's `/renders/{id}/download` does) → 200 with `Content-Disposition: attachment` and an RFC 6266 `filename*`.
 5. Another artist's id → 404; signed out → 401.
 
 ## Follow a long task (J-CORE-05, J-CORE-06)
@@ -22,7 +22,7 @@ Each flow lists the calls in the order the client or operator makes them, and th
 1. The client sends `multipart/form-data` with one `file` part (and module fields) to the module's endpoint.
 2. Core checks `Content-Length` against the kind's cap and the quota, streams to a temp file, sniffs the first bytes, hashes, and checks the quota again.
 3. The module stores it (`store_upload` or `store_buffer`) and answers with its resource.
-4. Errors: 400 `upload_missing`, 413 `file_too_large` or `quota_exceeded`, 415 `unsupported_audio_format` or `unsupported_image_format`.
+4. Errors: 400 `upload_missing`, 413 `file_too_large` or `quota_exceeded`, 415 `unsupported_audio_format` or `unsupported_image_format`. A wrong request Content-Type is 415 `unsupported_media_type`.
 
 ## Hit a limit (J-CORE-07)
 
@@ -50,7 +50,9 @@ Each flow lists the calls in the order the client or operator makes them, and th
 
 ## Operate the server (J-CORE-01, J-CORE-10, J-CORE-11, J-CORE-14)
 
-1. Deploy: the migrate service runs `migrate-mongo up`; the server starts only with no pending migration.
-2. The healthcheck calls `/health/ready`: `ready`, `degraded` (audio service down, or mail or AI unconfigured) or 503 `not_ready`.
-3. Daily at 03:00 Asia/Karachi, `cleanup_storage` removes orphans and old temp files.
-4. The test harness proves it runs on a replica set of the production MongoDB major version.
+1. Deploy: the server image's `node dist/migrate.js up` runs before `up -d`; dev runs `pnpm --filter @barz/server migrate up`; the server starts only with no pending migration.
+2. `GET /health` answers `{ status: "ok", version, ai_provider }`. The healthcheck calls `/health/ready` (checks `database`, `storage`, `migrations`, `audio_service`, `mail`, `ai`, each `ok`, `fail` or `unconfigured`): `ready`, `degraded` (audio service down, or mail or AI unconfigured) or 503 `not_ready`.
+3. Daily at 03:00 Asia/Karachi, `cleanup_storage` removes orphans and old temp files (registered with `jobs.schedule`, as is mix's hourly `render_sweep`).
+4. Migration files are `<timestamp>-<module>-<what>.ts` (erasable syntax, no relative imports); the run lock is off (`lockTtl: 0`), so migrations run from one place at a time.
+5. The test harness proves it runs on a replica set of the production MongoDB major version.
+6. `docker-compose.e2e.yml` overlays the stack with `AI_PROVIDER=stub`, `MAIL_TRANSPORT=file` and `AUDIO_FAULT_INJECTION=true` for the browser journeys (the last mounts `POST`/`DELETE /api/v1/test/audio-faults`, refused in production); `pnpm --filter @barz/server seed` fills a dev database through the real services and refuses production.

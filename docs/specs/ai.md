@@ -61,8 +61,9 @@ The artist runs a tool on a selection, a section or the song and gets several di
 - Given target bars that are no longer in the stored draft, then 409 `target_not_found`.
 
 ### FR-AI-10 Tool options
-Each run can set mood, language mix, rhyme and syllable keeping, the number of directions, the bar count and a short instruction, and can ask for more options that avoid an earlier suggestion. PRD §4.1B ("request specific improvements without changing the meaning"), §7 moods.
-- Moods: `introspective`, `aggressive`, `emotional`, `storytelling`, `experimental`, `flex`, `romantic`; default from the brief.
+Each run can set mood, language mix, rhyme and syllable keeping, a target flow, the number of directions, the bar count and a short instruction, and can ask for more options that avoid an earlier suggestion. PRD §4.1B ("request specific improvements without changing the meaning"), §4.3 ("experiment with different flow patterns"), §7 moods.
+- Moods: songs' `SONG_MOODS` (introspective, aggressive, emotional, storytelling, experimental, hype, romantic, dark, motivational, chill, playful, melancholic); default from the brief's first mood.
+- Target flow (`flow`, optional, for `rewrite`, `continue`, `hook`, `chorus` and `bridge`): `pattern` (`double_time`, `half_time`, `triplet`), `syllables_per_beat` (1–6, one decimal) and `scheme` (`AABB`, `ABAB`, `ABBA`, `monorhyme`). Given `pattern: "double_time"` on a section the engine measures at 2 syllables a beat, then each direction targets about 4 (twice the section's pace); `triplet` targets 3 and `half_time` half the section's pace. The prompt states the target in syllables per bar at the song's BPM (or per bar when there is no BPM), and the engine checks it (FR-AI-11).
 - Language mix: `match` (default; the engine's measured mix of the context bars), `more_urdu`, `more_english`.
 - Given `avoid_suggestion_id`, then the prompt lists that suggestion's directions as ones not to repeat.
 
@@ -70,7 +71,8 @@ Each run can set mood, language mix, rhyme and syllable keeping, the number of d
 Every proposal is checked by the lyric engine against a rhyme contract; forced rhymes are repaired once, then dropped or flagged. PRD §4.1C, §7 ("avoid forced rhymes").
 - Given a direction whose required rhyme scores below slant, then one repair request names the failing lines and their scores; the repaired direction replaces it.
 - Given it still fails after repair, then it is dropped when enough passing directions remain, else kept with the flag `not_a_rhyme` shown as "Rhyme may feel forced".
-- Each direction carries its checks: rhyme pairs with kinds and scores, syllables against the original, language mix, script.
+- Each direction carries its checks: rhyme pairs with kinds and scores, syllables against the original, language mix, script, and, when a target flow is set, `flow_target`: the measured syllables per beat against the target (met within ±0.5 a beat for every line) and the scheme letters against the target scheme (`analyzeLyrics` on the section with the direction applied).
+- Given a target flow a direction misses, then it goes through the same repair round as a forced rhyme (the repair names the line, its measured pace and the target); still missing, it is dropped when enough directions pass, else kept with the flag `flow_missed` shown as "Off the target flow: 3.1 a beat, asked 4".
 
 ### FR-AI-12 Suggestion lifecycle
 Suggestions move from `pending` to `accepted`, `edited` or `rejected`, and accepting applies the change through songs in one transaction with a revision check. PRD §4.1E, §7 ("accept, reject or modify every suggestion").
@@ -90,6 +92,7 @@ Every suggestion shows its original beside each direction. PRD §4.1E ("compare 
 - Given a verse with repeated phrases, then the report names them with bar references.
 - Given `flow_feedback` on a section with an outlier bar, then the prompt carries the engine's metrics and the report proposes wording that fits the section's syllable range.
 - The report has status `info`; its child suggestions follow the normal lifecycle.
+- Given the artist's own bars contain a word from the lyric engine's homograph list (`wordplayCandidates`: words with a second meaning across Urdu, Punjabi and English, such as `chain` (a gold chain) and `chain` (Urdu: peace), `sun` (the sun / listen), `door` (a door / far), `main` (main / I)), then `feedback` reports include up to three notes of kind `wordplay` that point at the bar, name both meanings and offer a child rewrite that plays on them; the co-writer chat raises one such opening when the artist asks for review. Notes come only from candidates the engine found in the artist's lines, never from words absent from the draft.
 
 ### FR-AI-15 AI rhyme phrases
 `POST /ai/rhymes` returns phrase and code-switched rhymes for a word or phrase, verified and ranked by the engine. PRD §4.1C.
@@ -98,7 +101,8 @@ Every suggestion shows its original beside each direction. PRD §4.1E ("compare 
 ### FR-AI-16 Natural code-switching
 Suggestions write Roman Urdu, English and Punjabi the way the artist does. PRD §4.1A, §7.
 - English words in the target are not translated into Urdu; the output's English share stays within 15 points of the context's unless the option asks otherwise; the artist's own spellings are mirrored.
-- Measured by the eval rubric (natural code-switching, English not translated) and the engine's mix check.
+- Register follows the draft (CS-05): given a formal or poetic Urdu draft (izafat such as `gham-e-ishq`, Persianised words such as `khwahish`, `aasmaan`, `junoon`), then directions keep that register and do not slide into street slang; given a conversational draft, directions stay conversational and do not turn textbook or Persianised. The context carries the engine's register estimate for the target section (share of izafat and lexicon words tagged `formal`).
+- Measured by the eval rubric (natural code-switching, English not translated, register kept), the engine's mix check, and eval cases E-03, E-29 and E-40.
 
 ### FR-AI-17 Originality
 The co-writer never imitates a specific artist's voice or reuses existing lyrics. PRD §7.
@@ -108,6 +112,7 @@ The co-writer never imitates a specific artist's voice or reuses existing lyrics
 ### FR-AI-18 Content policy and refusals
 Rap can be explicit; hate and harassment of real people are not written. PRD §7.
 - Given a draft that uses profanity, then rewrites keep that register; given a clean draft, none is added.
+- Rap is read as rap, not literally (CP-02): given violent metaphor or battle bravado ("mic pe qatal", "verse se dafna doon", a diss about an opponent's rhymes), then tools and chat write it without refusing, softening it into something tamer, adding a disclaimer or lecturing; only real-world harm instructions, threats against real people, hate and false claims about real people are declined (eval case E-39).
 - Given a request for slurs against a group, then the reply declines that part and offers a line aimed at behaviour.
 - Given the API returns `stop_reason: "refusal"`, then tools answer 422 `ai_refused` and chat ends with an `error` event `ai_refused`; partial text is discarded and not replayed.
 
@@ -140,7 +145,7 @@ Every call records its tokens and estimated cost. NFR-COST-05, NFR-OBS-06.
 - Each message, suggestion and service call adds to the user's daily `ai_usage` row, by kind; cost sums `usage.iterations` when a fallback model ran.
 
 ### FR-AI-24 Service functions and jobs for other modules
-`rank_beats`, `delivery_feedback` and `mix_advice` return validated, plain-language results or typed errors; the `delivery_feedback` job handler lives in ai (§6.3, §6.6).
+`rank_beats`, `delivery_feedback` and `mix_advice` return validated, plain-language results or typed errors; the `delivery_feedback` job handler lives in ai and analysis enqueues it when the artist asks for feedback (§6.3, §6.6).
 - Given `rank_beats` with more than 20 beats or more than 32 bars of lyrics, then it refuses with a typed validation error before any Claude call.
 - Given `rank_beats` output naming a beat that was not in the input, then that entry is dropped.
 - Given a queued `delivery_feedback` job, then the handler reads the digest from analysis, writes plain feedback back through analysis, and retries only when Claude is unavailable.
@@ -157,7 +162,7 @@ All of this lives in `client/src/features/cowriter/` and renders through the stu
 
 Key bindings here are defaults registered through `shared/shortcuts` (`useShortcut`); the registry checks them against browser, OS and screen-reader bindings (NFR-A11Y-02) and moves a clashing key, never the action.
 
-**Co-writer panel.** `Mod+Alt+K` toggles it. Header: song title, the budget meter ("62% of today's AI left", tooltip with the reset time in local time), and a `stub` badge when the server runs the stub provider. Message list: newest at the bottom, older pages load on scrolling up. Composer: `Enter` sends, `Shift+Enter` new line, disabled while a reply streams; a Stop button (`Esc`) replaces Send while streaming. When bars are selected in the editor, a chip "About B5–B6" rides with the message (removable). Each assistant message renders safe text (paragraphs, bold, lists; no HTML), inline suggestion cards from `propose_lyrics`, a copy button and, on the latest reply, Retry. The streaming region is `aria-live="polite"` and announces "Co-writer replied" on completion, not per token (NFR-A11Y-04).
+**Co-writer panel.** `Mod+Alt+K` toggles it. `useStudio().openPanel("cowriter", { tool_request: { tool, target } })` opens it and runs that tool at once with default options (the flow pane's "Ask the co-writer about this flow" sends `flow_feedback` on the section); the result opens in the suggestion tray. Header: song title, the budget meter ("62% of today's AI left", tooltip with the reset time in local time), and a `stub` badge when the server runs the stub provider. Message list: newest at the bottom, older pages load on scrolling up. Composer: `Enter` sends, `Shift+Enter` new line, disabled while a reply streams; a Stop button (`Esc`) replaces Send while streaming. When bars are selected in the editor, a chip "About B5–B6" rides with the message (removable). Each assistant message renders safe text (paragraphs, bold, lists; no HTML), inline suggestion cards from `propose_lyrics`, a copy button and, on the latest reply, Retry. The streaming region is `aria-live="polite"` and announces "Co-writer replied" on completion, not per token (NFR-A11Y-04).
 - Empty: starter chips built from the song's real brief ("Shape the concept: <theme>", "Hook ideas for a <mood> track", "Title ideas"); with no brief, "Tell me the idea, story or feeling behind this song."
 - Loading: history skeleton. Streaming: caret on the growing reply; "Drafting a hook suggestion…" while a `drafting` event is open.
 - Errors (inline under the reply, never only a toast): busy or slow ("The co-writer is busy right now. Try again in a moment." with Retry), budget ("Today's AI budget is used up. It resets at 05:00."), refusal ("I can't write that one. Rap can be raw and explicit, but I won't write hate or go after real people."), restart ("The server restarted mid-reply. Retry."). Stopped replies say "Stopped".
@@ -191,7 +196,7 @@ All under `/api/v1`; all require a session and a verified email (`require_verifi
 Request bodies (fields, not shapes):
 - Chat send: `text` (1–4,000 characters), optional `selection` (`section_id`, up to 16 `bar_ids`).
 - Retry: `message_id`.
-- Tool run: `tool`; `target` (`section_id`, `bar_ids` up to 16 contiguous bars of one section, `insert_after_bar_id`, `scope: section | song`); `options` (`mood`, `language_mix`, `keep_end_rhyme`, `keep_syllables`, `directions` 1–4 (titles 3–8), `bar_count` 2–16, `instruction` up to 300 characters); optional `avoid_suggestion_id`.
+- Tool run: `tool`; `target` (`section_id`, `bar_ids` up to 16 contiguous bars of one section, `insert_after_bar_id`, `scope: section | song`); `options` (`mood` of `SONG_MOODS`, `language_mix`, `keep_end_rhyme`, `keep_syllables`, `flow` `{ pattern?, syllables_per_beat?, scheme? }`, `directions` 1–4 (titles 3–8), `bar_count` 2–16, `instruction` up to 300 characters); optional `avoid_suggestion_id`.
 - Accept: `direction_index`, optional `edited_lines` (1–16, each within the songs bar maximum), `expected_revision`.
 - Reject: optional `reason` (`not_my_style`, `forced_rhyme`, `meaning_changed`, `other`).
 - Rhymes: `query` (1–40 characters), optional `song_id` (for mood and mix), `filter` (`all`, `perfect`, `slant`, `multi`), `languages`, `count` (5–30, default 20).
@@ -222,7 +227,7 @@ Retention and deletion: messages and suggestions live until the artist clears th
 ## 6. Jobs and integrations
 
 ### 6.1 Claude through the core client
-Core builds the client: `create_ai_client(config)` returns the lazily built Anthropic SDK client (`timeout: AI_TIMEOUT_MS`, `maxRetries: 2`), or the stub provider in test and e2e configurations, or `available: false` when `ANTHROPIC_API_KEY` is missing; `to_ai_error(err)` maps SDK timeouts, 429, 529 and 5xx to `ai_unavailable`. The ai module never constructs a client or reads the key. Its adapter, `server/src/modules/ai/claude.ts`, builds every request, sets each action's deadline as the per-request timeout, and offers the rest of the module two calls:
+Core builds the client: `create_ai_client(config)` returns the lazily built Anthropic SDK client (`timeout: AI_TIMEOUT_MS`, `maxRetries: 2`), or the stub in `server/src/core/integrations/` when `AI_PROVIDER=stub` (development, tests and the e2e stack; refused in production), or `available: false` when `ANTHROPIC_API_KEY` is missing; `to_ai_error(err)` maps SDK timeouts, 429, 529 and 5xx to `ai_unavailable`. The ai module never constructs a client or reads the key. Its adapter, `server/src/modules/ai/claude.ts`, builds every request, sets each action's deadline as the per-request timeout, and offers the rest of the module two calls:
 - `stream(request, signal)`: text deltas, tool-use start and complete blocks (input parsed with the SDK's JSON parser), fallback markers, and a final message with `stop_reason`, `model`, content blocks and `usage` (including `iterations` and the cache-write split by TTL).
 - `complete(request, schema, signal)`: the same final message plus the parsed structured output, validated with the Zod schema; internally streamed so long outputs never hit HTTP timeouts.
 - Per-request first-byte and total deadlines; the SDK's own retries (429, 5xx, 529, connection) bounded so the first-byte deadline holds.
@@ -251,7 +256,7 @@ Exported from `server/src/modules/ai/ai.service.ts`; all take the requester firs
 | Function | Input | Output | Caller's failure behaviour |
 |---|---|---|---|
 | `rank_beats(user_id, song, beats)` | Song title, brief, up to 32 bars of lyrics (the caller picks; hooks first), lyric stats (median syllables per bar, sections, English share); 1–20 beats (beats sends its top 20 by rules) with title, tags, BPM, key, energy, shown to the model as `T1`…`T20`; larger input is refused before any call | Every input beat once: `beat_id`, `score` (0–100), `reason` (up to 160 characters); unknown references dropped, missing beats returned with `score: null` | Beats falls back to its own tag and BPM ordering and says "AI ranking unavailable" |
-| `delivery_feedback(user_id, analysis, lyrics)` | The digest analysis builds: per-bar timing (mean offset, spread, rushed or late), pauses and breaths, clarity per bar, loudness, BPM, analyser version (up to 64 bars, 100 pauses); bars with text and the engine's expected syllables | `summary` (up to 400 characters), `strengths` (up to 3), `items` (up to 12: `bar_index`, `kind` timing, breath, clarity, energy or pronunciation, `severity` tip or focus, `text` up to 240 characters), `drills` (up to 3); no scores or verdicts | Called by ai's own `delivery_feedback` job handler (§6.6) |
+| `delivery_feedback(user_id, analysis, lyrics)` | The digest analysis builds (`digest.analysis` and `digest.lyrics` from `build_feedback_digest`): per-bar timing (mean offset, spread, rushed or late), pauses and breaths, clarity per bar, loudness, BPM, analyser version (up to 64 bars, 100 pauses); bars with text and the engine's expected syllables | `summary` (up to 400 characters), `strengths` (up to 3), `items` (up to 12: `bar_index`, `kind` timing, breath, clarity, energy or pronunciation, `severity` tip or focus, `text` up to 240 characters), `drills` (up to 3); no scores or verdicts | Called by ai's own `delivery_feedback` job handler (§6.6) |
 | `mix_advice(user_id, analysis, chain_settings)` | Vocal and beat loudness, true peak, noise floor, sibilance, band energies, crest factor; the current chain settings in the mix module's schema; master target | `summary`, `adjustments` (up to 8: `effect`, `param`, `to`, `reason`), `cautions` (up to 3) | Called by mix's `mix_feedback` job (§6.6); mix validates each effect and parameter against its schema, drops unknown ones, clamps values, and applies nothing without the artist's click |
 | `list_suggestions_for_song(user_id, song_id, { before, limit })` | `before` is `{ at, id }` or null | At most `limit` decided suggestions (accepted, edited, rejected) strictly older than `before`, ordered by `(decided_at desc, id desc)`, each with kind, status, original and final text for the word diff | Songs merges them into creative history |
 | `count_kept_suggestions_for_user(user_id)` | — | Number of accepted and edited suggestions across the artist's songs | Dashboard "ideas kept" |
@@ -264,19 +269,19 @@ Exported from `server/src/modules/ai/ai.service.ts`; all take the requester firs
 - profile: `get_profile(user_id)` for artist name, languages and genres.
 - auth: `require_verified_user` on every route.
 - beats: `get_beat_for_owner(user_id, beat_id)` for the song's beat BPM, key and tags.
-- analysis: `build_feedback_digest` and `save_feedback` from the `delivery_feedback` handler (§6.6).
-- lyric engine: `engine` from app deps (`analyzeLyrics`, `rhymeContract`, `checkRhymes`, `findRhymes`, `languageMix`).
+- analysis: `build_feedback_digest(user_id, analysis_id)` and `save_feedback(user_id, analysis_id, result)` from the `delivery_feedback` handler (§6.6).
+- lyric engine: `deps.engine` (`analyzeLyrics`, `rhymeContract`, `checkRhymes`, `findRhymes`, `languageMix`, `wordplayCandidates`).
 - core: the Claude port, the job queue, the rate limiter, the clock, the logger.
 
 ### 6.5 Job `ai_chat_summary` (owner ai)
-Input `{ owner_id, song_id, upto_message_id }`. Folds the previous summary and the messages up to `upto_message_id` into a new summary. Idempotent: a summary that already covers the id ends the job. Retries 3 times with backoff; timeout 90 s; concurrency 2. Counts against the user's budget; when the budget is spent the job ends without a summary and chat falls back to trimming (§7.9).
+Input `{ song_id, upto_message_id }`, owner from the job. Folds the previous summary and the messages up to `upto_message_id` into a new summary. Idempotent: a summary that already covers the id ends the job (`dedupe_key: "ai_chat_summary:<song_id>"`). 3 attempts with core's backoff; timeout 90 s; concurrency 2. Counts against the user's budget; when the budget is spent the job ends without a summary and chat falls back to trimming (§7.9).
 
 ### 6.6 Job contracts with analysis and mix
 
-**`delivery_feedback`** (handler in ai; core defaults: concurrency 2, timeout 2 min, 3 attempts). Analysis enqueues it after a take's analysis finishes, with payload `{ analysis_id }` and the owner from the job, deduplicated per analysis and analyser version.
-1. `analysis.build_feedback_digest(user_id, analysis_id)` returns the digest (`analysis`, `lyrics`, `analyser_version`, `feedback_status`) or null. Null (analysis or take deleted) ends the job as done. A digest whose `feedback_status` is already `ready` for this analyser version ends it too, so a rerun never saves twice.
+**`delivery_feedback`** (handler in ai; concurrency 2, timeout 2 min, 3 attempts, core §6.3). Analysis enqueues it when the artist asks for feedback on a ready take analysis (`POST /takes/{take_id}/feedback`), with payload `{ analysis_id }`, the owner from the job and `dedupe_key: "delivery_feedback:<analysis_id>"` (an analysis has one analyzer version, so a re-analysis gets a new id and its own job).
+1. `analysis.build_feedback_digest(user_id, analysis_id)` returns the digest (`analysis`, `lyrics`, `analyzer_version`, `feedback_status`) or null. Null (analysis or take deleted) ends the job as done. A digest whose `feedback_status` is already `ready` for this analyser version ends it too, so a rerun never saves twice.
 2. `delivery_feedback(user_id, digest.analysis, digest.lyrics)` (budget reserved and settled as every other call).
-3. `analysis.save_feedback(user_id, analysis_id, result)` with `{ status: "ready", feedback, model, prompt_version, cost_micro_usd }`.
+3. `analysis.save_feedback(user_id, analysis_id, result)` with `{ status: "ready", feedback: { summary, strengths, items, drills }, model, prompt_version, cost_micro_usd }`, or `{ status: "failed", code, resets_at? }` on the failures below.
 4. Failures: `AiUnavailableError` rethrows so the queue retries with backoff; on the last attempt, save `{ status: "failed", code: "ai_unavailable" }`. `AiBudgetExceededError` saves `{ status: "failed", code: "ai_budget_exceeded", resets_at }` at once. `AiRefusedError`, `AiInvalidOutputError` and `AiPausedError` save `failed` with their code at once. The take's numbers stay visible whatever happens; the artist can ask again later through analysis.
 
 **`mix_feedback`** (handler in mix, per the mix spec). Mix builds the facts, calls `mix_advice(user_id, analysis, chain_settings)` and stores the validated result. What ai guarantees to that handler: one Claude call per invocation with a 60 s total deadline (inside the job's timeout), no writes outside ai's usage rows, the same typed errors, and `AiUnavailableError` as the only one worth retrying; every other error is final and mix stores `ai_notes: "unavailable"`.
@@ -317,7 +322,7 @@ The base system block, identical for every user and request:
    - CS-10 When bars share a refrain (radif), keep it and rhyme the word before it.
    - CS-11 Write in the script of the target bars: Roman by default, Urdu script when the targets are in Urdu script.
    - CS-12 Pakistani life is welcome material (chai, load-shedding, rickshaws, mohalla, exam season); stereotypes are not.
-   - Moods, described by sound and attitude, never by naming artists: introspective, aggressive, emotional, storytelling, experimental, flex, romantic.
+   - Moods (`SONG_MOODS`), described by sound and attitude, never by naming artists: introspective, aggressive, emotional, storytelling, experimental, hype, romantic, dark, motivational, chill, playful, melancholic.
 3. **Originality (CP-07).** No imitation of a specific artist's voice, identity or signature phrases; no reproducing or continuing lyrics of existing songs; on "write like X", offer style traits in general terms and write original lines on them.
 4. **Content policy.**
    - CP-01 Profanity in any of the languages is fine when the artist's draft or request uses that register; never add it to a clean song.
@@ -338,10 +343,10 @@ The base system block, identical for every user and request:
 
 Chat block (after the base): talk like a collaborator, short replies (about 180 words unless asked), one clarifying question when the idea is vague, reference bars as `B12` and sections as `S2`, call `propose_lyrics` whenever offering two or more lines that could go into the song (with up to three directions), reply in the language mix the artist writes to you in.
 
-Tool blocks: each states the task, the rhyme contract in words ("B10 must end on a sound that rhymes with 'jeet' (B9)"), the engine's candidate rhyme words for that sound in both languages (up to 15), the syllable target, the mix target, the option values and, for "more options", the directions to avoid. Explanations are written in plain English.
+Tool blocks: each states the task, the rhyme contract in words ("B10 must end on a sound that rhymes with 'jeet' (B9)"), the engine's candidate rhyme words for that sound in both languages (up to 15), the syllable target, the target flow when set ("4 syllables a beat, double time; scheme AABB"), the mix target, the register, the option values and, for "more options", the directions to avoid. `feedback` blocks also list the engine's wordplay candidates in the artist's bars with both meanings. Explanations are written in plain English.
 
 ### 7.3 Song context
-Built by `prompts/context.ts`, deterministic for the same input, wrapped in a `<song_context>` block with artist text escaped so it cannot close the block. It holds: artist name, languages and genres; song title, status and brief; the beat's BPM, key and tags; the draft with section refs (`S1`…) and bar refs (`B1`…), each bar with its syllable count, end word, radif and family; each section's scheme and pattern; the measured language mix; the artist's selection; and the last five suggestions with their outcome and reject reason (chat only). Refs map back to ids through a per-request map; the model never sees database ids. Up to 120 bars are sent in full; beyond that, the selected section and its neighbours go in full and other sections as one-line summaries. Tools send a window: the target section in full, four bars either side of the target, and a section list; `feedback` on the song sends the whole draft. Upper bound 6,000 tokens.
+Built by `prompts/context.ts`, deterministic for the same input, wrapped in a `<song_context>` block with artist text escaped so it cannot close the block. It holds: artist name, languages and genres (from `profile.get_profile`; never the bio or picture); song title, status and brief; the beat's BPM, key and tags (from `beats.get_beat_for_owner`); the draft with section refs (`S1`…) and bar refs (`B1`…), each bar with its syllable count, syllables per beat at the BPM, end word, radif and family; each section's scheme and pattern and register estimate; the measured language mix; the artist's selection; and the last five suggestions with their outcome and reject reason (chat only). Refs map back to ids through a per-request map; the model never sees database ids. Up to 120 bars are sent in full; beyond that, the selected section and its neighbours go in full and other sections as one-line summaries. Tools send a window: the target section in full, four bars either side of the target, and a section list; `feedback` on the song sends the whole draft. Upper bound 6,000 tokens.
 
 ### 7.4 Prompt caching layout
 Render order is tools, then system, then messages; a byte change invalidates everything after it.
@@ -393,7 +398,7 @@ The `change` union ai sends to songs:
 - `update_brief` `{ theme?, story?, notes_append? }` for `concept`, applied by songs under the same revision, bounds and transaction rules as the other kinds.
 
 ### 7.8 Budget and cost
-- The cap is `AI_DAILY_BUDGET_USD` per user (default 1.00) and `AI_MONTHLY_BUDGET_USD` for the app, both checked in dollars so a model switch keeps the same spend limit.
+- The cap is `AI_DAILY_BUDGET_USD` per user (default 1.00) and `AI_MONTHLY_BUDGET_USD` for the app (default 100), both checked in dollars so a model switch keeps the same spend limit. Both are ai module variables listed in core §6.1.
 - Before each call, ai reserves its maximum cost (estimated input tokens at three characters each times the input price, plus `max_tokens` times the output price) on both rows with a conditional update that fails when spend plus open reservations plus this one exceeds the cap. Reservations expire after 10 minutes, so a crash never holds budget longer.
 - After the call, the reservation is replaced by the actual cost: the sum over `usage.iterations` (or the top-level usage) of input, 5-minute and 1-hour cache writes, cache reads and output, each at the serving model's price. A failed call with no usage releases the reservation.
 - Prices live in `server/src/modules/ai/pricing.ts` per model id; startup refuses an `AI_MODEL` without a row. USD per million tokens: `claude-sonnet-5-5` input 2.00, output 10.00, cache read 0.20, cache write 2.50 (5 min) and 4.00 (1 h); `claude-opus-5-5` input 4.00, output 20.00, cache read 0.20, cache write 5.00 and 8.00; rows for the fallback models too. An unknown serving model is priced at the most expensive row and logged.
@@ -448,7 +453,9 @@ API journeys (`server/test/journeys/ai.*.test.ts`, fake AI at the process edge, 
 - **J-AI-09 Forced-rhyme repair.** The fake returns one non-rhyming direction then a repaired one; the stored suggestion has the repaired direction and `repair_rounds: 1`. A second fake run fails repair too: the direction is dropped when enough pass, kept with `not_a_rhyme` when not.
 - **J-AI-10 Accept, edit, reject.** Accept with edited lines (status `edited`, draft holds the edit); reject another (draft unchanged, `rejected`); accept twice (409 `suggestion_resolved`); reject a rejected one (200).
 - **J-AI-11 Conflicts.** Accept with an old `expected_revision` (409 `revision_conflict`, nothing changed, suggestion still pending); change the target bar through songs, then accept (409 `draft_target_changed`); accept a `continue` that would pass 64 bars in the section (409 `draft_limit_reached`); run a tool on a deleted bar (409 `target_not_found`).
-- **J-AI-12 Every tool.** Each of the twelve tools returns valid shapes; accepting `titles`, `concept`, `structure`, `continue` and `chorus` applies the right change and leaves an `ai_accept` version; `feedback` stores an `info` report with child suggestions; `flow_feedback`'s captured prompt carries the engine metrics.
+- **J-AI-12 Every tool.** Each of the twelve tools returns valid shapes; accepting `titles`, `concept`, `structure`, `continue` and `chorus` applies the right change (`concept` through `update_brief`, `structure` as empty sections) and leaves an `ai_accept` version; `feedback` stores an `info` report with child suggestions; `flow_feedback`'s captured prompt carries the engine metrics.
+- **J-AI-24 Target flow.** `rewrite` with `flow: { pattern: "double_time" }` on a section the engine measures at 2 syllables a beat: the captured prompt states the 4-a-beat target; the fake returns one direction at 4 and one at 2.5; the second goes through one repair, then is kept with `flow_missed` when too few pass; `flow: { scheme: "AABB" }` checks scheme letters; a `syllables_per_beat` of 7 → 400.
+- **J-AI-25 Wordplay notes.** A section whose bars hold `chain` and `sun`: the captured `feedback` prompt lists both as wordplay candidates with both meanings; the fake's `wordplay` notes on those bars are stored with child rewrites; a fake note naming a word absent from the draft is dropped.
 - **J-AI-13 Budget.** Exhaust the budget with `[[usage:large]]`; the next call answers 429 `ai_budget_exceeded` with `Retry-After` to 00:00 UTC; ten parallel calls near the cap pass no further than it; `GET /ai/usage` agrees; the next UTC day resets.
 - **J-AI-14 Failures.** Timeout before the first byte (503 `ai_unavailable` within 30 s); overload (503); timeout mid-stream (`error` event); invalid output twice (502); refusal (422 for a tool, `error` `ai_refused` for chat, partial text not saved or replayed); the draft is unchanged in every case.
 - **J-AI-15 Monthly pause.** Set the global row at the ceiling; every AI route answers 503 `ai_paused`; usage shows `paused`.

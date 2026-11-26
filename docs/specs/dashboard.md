@@ -95,7 +95,7 @@ The dashboard owns no collection and writes nothing. It reads through other modu
 | song events, titles | songs `list_recent_song_events`, `get_song_titles` | `song_versions { owner_id, created_at, _id }`, `songs { owner_id, … }` (songs) |
 | takes count, recent takes | recordings `count_takes_for_user`, `list_recent_takes_for_user` | `takes { owner_id, created_at: -1, _id: -1 }` (recordings) |
 | ideas kept, recent kept | ai `count_kept_suggestions_for_user`, `list_recent_kept_suggestions_for_user` | `suggestions { owner_id, status, decided_at: -1, _id: -1 }` (ai) |
-| recent renders | mix `list_recent_renders_for_user` | `renders { owner_id, status, finished_at: -1, _id: -1 }` (mix) |
+| recent renders | mix `list_recent_renders_for_user` | `renders { owner_id, finished_at: -1, _id: -1 }` partial on `in_history: true` (mix) |
 
 ## 6. Jobs and integrations
 
@@ -131,7 +131,7 @@ Journey tests (`server/test/journeys/dashboard.test.ts`), as anonymous (401), ow
 
 Unit tests: `compute_progress` weights, rounding, the 16-bar next-step rule and finished (lives in songs, specified here); activity merge and cut; URL filter parsing with invalid values; page join with duplicate removal.
 
-Browser journeys: **E2E-DASH-01** new artist: empty state, type an idea, Start writing, studio opens with the theme set, back home shows the card; **E2E-DASH-02** search with debounce, chips, sort, archived toggle, URL kept on reload, Clear; **E2E-DASH-03** card actions (status, archive, duplicate, delete) and a change made in the studio show on return; **E2E-DASH-04** phone viewport, no horizontal scroll, axe clean.
+Browser journeys (`e2e/tests/e2e-dash-NN-<slug>.spec.ts`): **E2E-DASH-01** new artist: empty state, type an idea, Start writing, studio opens with the theme set, back home shows the card; **E2E-DASH-02** search with debounce, chips, sort, archived toggle, URL kept on reload, Clear; **E2E-DASH-03** card actions (status, archive, duplicate, delete) and a change made in the studio show on return; **E2E-DASH-04** phone viewport, no horizontal scroll, axe clean.
 
 ## 10. Open questions
 

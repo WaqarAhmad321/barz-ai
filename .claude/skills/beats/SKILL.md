@@ -14,10 +14,11 @@ The artist's private beat library and the matching of beats to a song. How BPM, 
 ## Invariants
 
 - Every query filters by `{ _id, owner_id }` in the same query; a foreign or unknown id is 404 (DELETE answers 204).
-- Uploads go through core `files.receive_upload(req, "beat")`: magic bytes decide the type, never the name or client MIME.
+- Uploads go through core `files.receive_upload(req, "beat")`: magic bytes decide the type (WAV, AIFF, FLAC, MP3, M4A, AAC, OGG, Opus, WebM), never the name or client MIME; at most 120 MiB. Wrong bytes are 415 `unsupported_audio_format`, a full quota 413 `quota_exceeded`.
 - `bpm` and `key` (effective values) are recomputed in the same update as their detected or confirmed source, only through `beats.service.effective_values`.
 - Any change to `bpm_confirmed` or `downbeat_shift` increments `grid_revision` and calls `analysis.enqueue_beat_analysis`; the job reads hints at start.
-- `get_beat_for_owner` returns any state except `deleting`, archived included; callers that assign a beat check `status` and `archived_at` themselves.
+- `get_beat_for_owner` returns any state except `deleting`, archived included, with `id, title, status, archived_at, bpm, bpm_confirmed, key, moods, genres, custom_tags, duration_ms, files`; callers that assign a beat check `status` and `archived_at` themselves.
+- `get_beat_summaries(user_id, beat_ids)` returns `{ id, title, bpm, key, status, archived_at }` per beat (deleting and missing ones left out); `mark_beat_used(user_id, beat_id)` sets `last_used_at` (songs on link, recordings on take create).
 - Delete is guarded by takes and mixes only (409 `beat_in_use`); songs are unlinked with `songs.clear_beat_references`.
 - Delete sets `status: "deleting"` before counting usage, so no new take or song can attach mid-delete.
 - Timed playback (detail with click, recorder, synced takes) uses the sync FLAC, never the AAC stream copy.

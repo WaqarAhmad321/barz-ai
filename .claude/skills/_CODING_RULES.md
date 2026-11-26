@@ -18,7 +18,7 @@ These apply to every module. The global rules in `~/.claude/rules/` (code style,
 ## Server
 
 - Layers: `*.routes.ts` → `*.controller.ts` → `*.service.ts` → `*.repository.ts` (the only files importing Mongoose models) → `*.model.ts`. Responses go through DTO functions in `*.dto.ts`.
-- `createApp(deps)` takes its collaborators (`config`, `logger`, `db`, `storage`, `mailer`, `ai`, `audio`, `clock`), so tests pass fakes at the process edge and nothing reads globals.
+- `createApp(deps)` takes its collaborators (`config`, `logger`, `db`, `storage`, `mailer`, `ai`, `audio`, `clock`, `engine`), so tests pass fakes at the process edge and nothing reads globals.
 - Services take the requester (`user_id`) first and scope every query by it. Repositories filter by `{ _id, owner_id }` in the same query.
 - Writes touching more than one document use a transaction. Counters use `$inc`. Arrays inside a document are bounded by the schema and the contract.
 - Config is parsed once in `config.ts`; nothing else reads `process.env`.
@@ -38,7 +38,7 @@ These apply to every module. The global rules in `~/.claude/rules/` (code style,
 
 ## Audio service
 
-- FastAPI with Pydantic models (`extra=forbid`) for every request and response. The server's `core/integrations/audio-service.ts` is a generic transport (token, request id, deadline, per-call timeout); each calling module mirrors its own endpoints with Zod (`modules/analysis/audio-contracts.ts`, `modules/mix/dsp-client.ts`), checked against golden JSON responses from the audio tests.
+- FastAPI with Pydantic models (`extra=forbid`) for every request and response. The server's `core/integrations/audio-service.ts` is a generic transport (token, request id, deadline, per-call timeout); each caller passes its own Zod schema for the endpoints it calls (analysis's mirrors live in `modules/analysis/audio-contracts.ts`, mix's in `modules/mix/dsp-client.ts`), checked against golden JSON responses from the audio tests.
 - Stateless and idempotent: same input keys and settings give the same output. Outputs are written to the output key the server provides.
 - Every endpoint is covered by pytest on generated audio with known answers (a click track at a known BPM, a tone at a known pitch, a signal at a known loudness).
 - `ruff` clean, type-annotated.
