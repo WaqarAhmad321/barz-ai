@@ -1,5 +1,6 @@
 """The multi-track mix over the beat (spec §6.6): placement, gain staging, buses and ducking."""
 
+import math
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -67,6 +68,7 @@ DUCK_RATIO = 100.0
 DUCK_KNEE_DB = 6.0
 ECHO_DUCK_MAX_DB = 12.0
 LISTEN_PEAK_DBFS = -1.0
+GAIN_STEPS_PER_DB = 1000
 REPORT_DECIMALS = 2
 
 
@@ -91,8 +93,16 @@ class MixResult:
 
     @property
     def playback_gain_db(self) -> float:
-        peak = sample_peak_dbfs(self.audio)
-        return 0.0 if peak is None else round(min(0.0, LISTEN_PEAK_DBFS - peak), 3)
+        return listen_gain_db(self.audio)
+
+
+def listen_gain_db(audio: Audio) -> float:
+    """Gain that keeps the listen copy's peak at or under -1 dBFS, rounded down to 0.001 dB so
+    rounding never lifts it over."""
+    peak = sample_peak_dbfs(audio)
+    if peak is None:
+        return 0.0
+    return min(0.0, math.floor((LISTEN_PEAK_DBFS - peak) * GAIN_STEPS_PER_DB) / GAIN_STEPS_PER_DB)
 
 
 def _round(value: float | None) -> float | None:

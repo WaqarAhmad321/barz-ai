@@ -9,7 +9,14 @@ from app.dsp.dynamic_band import dynamic_band
 from app.dsp.errors import DspError
 from app.dsp.filters import db_to_gain, run_plugins
 from app.dsp.meters import block_loudness, integrated_lufs
-from app.dsp.mix import MixInputs, beat_duck_settings, delay_time_s, pan_gains, render_mix
+from app.dsp.mix import (
+    MixInputs,
+    beat_duck_settings,
+    delay_time_s,
+    listen_gain_db,
+    pan_gains,
+    render_mix,
+)
 from app.dsp.models import DelayBus, Sends
 from app.dsp.resolve import style_buses
 from tests.dsp.mixing import beat_plan, clip, mix_plan, track
@@ -270,3 +277,11 @@ def test_vocal_glue_moves_both_sides_together() -> None:
     right_drop = rms_db(dry[1, during]) - rms_db(glued[1, during])
     assert left_drop > 3.0
     assert right_drop == pytest.approx(left_drop, abs=0.5)
+
+
+@pytest.mark.parametrize("peak_db", [2.45649, -0.4996, 0.0004, -1.0])
+def test_listen_gain_never_lifts_the_peak_over_minus_1_dbfs(peak_db: float) -> None:
+    audio = np.zeros((2, 100))
+    audio[0, 10] = db_to_gain(peak_db)
+    listened = audio * db_to_gain(listen_gain_db(audio))
+    assert np.max(np.abs(listened)) <= db_to_gain(-1.0)
