@@ -24,6 +24,7 @@ export interface EngineContext {
   readonly tokenPhrases: WeakMap<object, Phrase | null>;
   /** Bumped whenever the phrase ids are reset, so an id remembered on an older phrase is never reused. */
   readonly interning: { generation: number };
+  readonly phraseIdLimit: number;
 }
 
 const MEMO_LIMIT = 50_000;
@@ -31,7 +32,10 @@ const MEMO_LIMIT = 50_000;
 const PHRASE_ID_SPACE = 2 ** 26;
 const PHRASE_ID_LIMIT = MEMO_LIMIT * 4;
 
-export function makeContext(data: EngineData | null | undefined): EngineContext {
+export function makeContext(
+  data: EngineData | null | undefined,
+  phraseIdLimit = PHRASE_ID_LIMIT,
+): EngineContext {
   return {
     data: data ?? null,
     prons: new Map(),
@@ -41,6 +45,7 @@ export function makeContext(data: EngineData | null | undefined): EngineContext 
     phraseIdOf: new WeakMap(),
     tokenPhrases: new WeakMap(),
     interning: { generation: 0 },
+    phraseIdLimit,
   };
 }
 
@@ -110,7 +115,7 @@ function phraseId(context: EngineContext, phrase: Phrase): number {
   if (known?.generation === context.interning.generation) return known.id;
   let id = context.phraseIds.get(phrase.key);
   if (id === undefined) {
-    if (context.phraseIds.size >= PHRASE_ID_LIMIT) {
+    if (context.phraseIds.size >= context.phraseIdLimit) {
       context.phraseIds.clear();
       context.scores.clear();
       context.interning.generation++;
@@ -125,7 +130,12 @@ function phraseId(context: EngineContext, phrase: Phrase): number {
 /** Kind, score and chain of two phrases, memoised by their interned ids. */
 export function verdictIn(context: EngineContext, a: Phrase, b: Phrase): RhymeVerdict {
   const [first, second] = a.key <= b.key ? [a, b] : [b, a];
-  const key = phraseId(context, first) * PHRASE_ID_SPACE + phraseId(context, second);
+  const generation = context.interning.generation;
+  const firstId = phraseId(context, first);
+  const secondId = phraseId(context, second);
+  const settledFirstId =
+    context.interning.generation === generation ? firstId : phraseId(context, first);
+  const key = settledFirstId * PHRASE_ID_SPACE + secondId;
   const known = context.scores.get(key);
   if (known !== undefined) return known;
   return remember(
