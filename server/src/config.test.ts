@@ -55,7 +55,14 @@ describe("parseConfig", () => {
         dir: ".data/mail",
         smtp: null,
       },
-      ai: { provider: "anthropic", apiKey: null, model: "claude-sonnet-5-5", timeoutMs: 60_000 },
+      ai: {
+        provider: "anthropic",
+        apiKey: null,
+        model: "claude-sonnet-5-5",
+        timeoutMs: 60_000,
+        dailyBudgetUsd: 1,
+        monthlyBudgetUsd: 100,
+      },
       audio: {
         url: "http://localhost:8100",
         token: AUDIO_TOKEN,
@@ -63,6 +70,7 @@ describe("parseConfig", () => {
         faultInjection: false,
       },
       jobs: { workerEnabled: true, concurrency: 4, pollIntervalMs: 1_000 },
+      mix: { renderConcurrency: 2 },
       shutdownTimeoutMs: 25_000,
     });
   });

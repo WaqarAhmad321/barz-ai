@@ -65,14 +65,14 @@ describe("J-CORE-01 health and readiness", () => {
     ctx.fakes.audio.healthState = "ok";
 
     ctx.fakes.mailer.status = "unconfigured";
-    ctx.fakes.ai.status = "unconfigured";
+    ctx.fakes.ai.available = false;
     const unconfigured = await request(ctx.app).get("/api/v1/health/ready").expect(200);
     expect(readinessStatus.parse(unconfigured.body)).toMatchObject({
       status: "degraded",
       checks: { mail: "unconfigured", ai: "unconfigured" },
     });
     ctx.fakes.mailer.status = "ok";
-    ctx.fakes.ai.status = "ok";
+    ctx.fakes.ai.available = true;
   });
 
   it("answers 503 not_ready naming the check while a migration is pending", async () => {
@@ -87,9 +87,15 @@ describe("J-CORE-01 health and readiness", () => {
 
 describe("J-CORE-02 problem responses", () => {
   it("answers an unknown path with 404 not_found carrying the request id", async () => {
-    for (const path of ["/api/v1/nope", "/nope", "/api/v2/health"]) {
+    const artist = ctx.createUser();
+    for (const [path, cookie] of [
+      ["/api/v1/nope", artist.cookie],
+      ["/nope", ""],
+      ["/api/v2/health", ""],
+    ] as const) {
       const response = await request(ctx.app)
         .get(path)
+        .set("Cookie", cookie)
         .set("X-Request-Id", "req-404-check")
         .expect(404);
       expect(response.headers["content-type"]).toMatch(PROBLEM_CONTENT_TYPE_PATTERN);

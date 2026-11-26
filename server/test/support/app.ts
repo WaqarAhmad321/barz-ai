@@ -1,24 +1,27 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Express } from "express";
-import mongoose, { type Connection } from "mongoose";
+import type { Express, Request } from "express";
+import mongoose, { Types, type Connection } from "mongoose";
 import { inject } from "vitest";
-import { createApp } from "../../src/app.js";
+import { createApp, type AppHooks, type CoreServices } from "../../src/app.js";
 import { parseConfig, type AppConfig } from "../../src/config.js";
 import { openDatabase } from "../../src/core/db/connection.js";
 import { migrateUp } from "../../src/core/db/migrations.js";
+import type { Mailer } from "../../src/core/email/mailer.js";
 import { lyricEngineNotWired } from "../../src/core/engine.js";
+import type { SessionUser } from "../../src/core/http/session.js";
 import { createLogger, type Logger } from "../../src/core/logger.js";
-import { createDiskStorage } from "../../src/core/storage.js";
+import { createDiskStorage } from "../../src/core/storage/storage.js";
 import { FakeAiClient } from "../fakes/ai.js";
 import { FakeAudioClient } from "../fakes/audio.js";
 import { FakeClock } from "../fakes/clock.js";
 import { FakeMailer } from "../fakes/mailer.js";
 
 export const APP_ORIGIN = "http://localhost:5173";
-const TEST_AUDIO_TOKEN = "test-only-audio-token-0123456789abcdef";
+export const TEST_AUDIO_TOKEN = "test-only-audio-token-0123456789abcdef";
+const SESSION_COOKIE = "test_session";
 
 export function uniqueDatabaseName(): string {
   return `test_${randomUUID().replaceAll("-", "")}`;
@@ -49,24 +52,52 @@ export interface TestFakes {
   clock: FakeClock;
 }
 
+export interface TestUser {
+  id: string;
+  cookie: string;
+}
+
 export interface TestApp {
   app: Express;
+  core: CoreServices;
   db: Connection;
   config: AppConfig;
   fakes: TestFakes;
   storageDir: string;
+  createUser(options?: { verified?: boolean }): TestUser;
+  start(): Promise<void>;
   beginShutdown(): void;
   close(): Promise<void>;
 }
 
 export interface TestAppOptions {
   logger?: Logger;
+  env?: Record<string, string>;
+  mailer?: Mailer;
+  hooks?: Omit<AppHooks, "sessionLoader">;
 }
 
+function cookieValue(req: Request): string | null {
+  const header = req.headers.cookie ?? "";
+  for (const part of header.split(";")) {
+    const [name, value] = part.trim().split("=");
+    if (name === SESSION_COOKIE && value !== undefined) {
+      return value;
+    }
+  }
+  return null;
+}
+
+// Stands in for auth's session loader until auth lands; journeys sign in with createUser().
 export async function buildTestApp(options: TestAppOptions = {}): Promise<TestApp> {
   const storageDir = await mkdtemp(join(tmpdir(), "barz-storage-"));
   const config = parseConfig(
-    testEnv({ MONGODB_URI: testDatabaseUri(uniqueDatabaseName()), STORAGE_DIR: storageDir }),
+    testEnv({
+      MONGODB_URI: testDatabaseUri(uniqueDatabaseName()),
+      STORAGE_DIR: storageDir,
+      MAIL_DIR: join(storageDir, "mail"),
+      ...options.env,
+    }),
   );
   const db = await openDatabase(config.mongodb.uri);
   await migrateUp(db);
@@ -76,24 +107,46 @@ export async function buildTestApp(options: TestAppOptions = {}): Promise<TestAp
     audio: new FakeAudioClient(),
     clock: new FakeClock(),
   };
-  const app = createApp({
-    config,
-    logger: options.logger ?? createLogger(config.logLevel),
-    db,
-    storage: createDiskStorage(storageDir),
-    ...fakes,
-    engine: lyricEngineNotWired,
-  });
+  const sessions = new Map<string, SessionUser>();
+  const app = createApp(
+    {
+      config,
+      logger: options.logger ?? createLogger(config.logLevel),
+      db,
+      storage: createDiskStorage(storageDir),
+      mailer: options.mailer ?? fakes.mailer,
+      ai: fakes.ai,
+      audio: fakes.audio,
+      clock: fakes.clock,
+      engine: lyricEngineNotWired,
+    },
+    {
+      ...options.hooks,
+      sessionLoader: (req) => {
+        const token = cookieValue(req);
+        return Promise.resolve(token === null ? null : (sessions.get(token) ?? null));
+      },
+    },
+  );
   return {
     app: app.http,
+    core: app.core,
     db,
     config,
     fakes,
     storageDir,
+    createUser({ verified = true } = {}) {
+      const id = new Types.ObjectId().toHexString();
+      const token = randomBytes(16).toString("hex");
+      sessions.set(token, { id, email_verified: verified });
+      return { id, cookie: `${SESSION_COOKIE}=${token}` };
+    },
+    start: () => app.start(),
     beginShutdown: () => {
       app.beginShutdown();
     },
     async close() {
+      await app.stopJobs(0);
       if (db.readyState === mongoose.ConnectionStates.connected) {
         await db.dropDatabase();
       }

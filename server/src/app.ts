@@ -1,20 +1,44 @@
 import cors from "cors";
 import express, { Router, type Express } from "express";
 import helmet from "helmet";
-import type { Connection } from "mongoose";
+import type { ClientSession, Connection } from "mongoose";
 import { API_BASE_PATH } from "@barz/shared";
 import type { AppConfig } from "./config.js";
 import type { Clock } from "./core/clock.js";
+import { withTransaction } from "./core/db/transaction.js";
+import { createEmailService, registerSendEmail, type EmailService } from "./core/email/email.service.js";
+import type { Mailer } from "./core/email/mailer.js";
 import type { LyricEngine } from "./core/engine.js";
+import { CLEANUP_SCHEDULE, registerCleanupStorage } from "./core/files/cleanup.js";
+import { createFilesRepository } from "./core/files/files.repository.js";
+import { createFilesRouter } from "./core/files/files.routes.js";
+import { createFilesService, type FilesService } from "./core/files/files.service.js";
 import { createHealthRouter } from "./core/health/health.routes.js";
 import { JSON_CONTENT_TYPES, requireKnownContentType } from "./core/http/content-type.js";
 import { requireAppOrigin } from "./core/http/origin-check.js";
 import { errorHandler, notFoundHandler } from "./core/http/problem.js";
+import {
+  loadSession,
+  noSessions,
+  requireVerifiedUser,
+  type SessionLoader,
+} from "./core/http/session.js";
 import type { AiClient } from "./core/integrations/ai.js";
+import { createAudioFaults, withAudioFaults, type AudioFaults } from "./core/integrations/audio-faults.js";
+import { createAudioFaultsRouter } from "./core/integrations/audio-faults.routes.js";
 import type { AudioClient } from "./core/integrations/audio-service.js";
-import type { Mailer } from "./core/integrations/mailer.js";
+import { createJobsRepository } from "./core/jobs/jobs.repository.js";
+import { createJobsRouter } from "./core/jobs/jobs.routes.js";
+import { createJobQueue, type JobQueue, type JobQueueTimings } from "./core/jobs/queue.js";
 import { createHttpLogger, type Logger } from "./core/logger.js";
-import type { Storage } from "./core/storage.js";
+import { createLimits, type Limits } from "./core/rate-limit/limits.js";
+import {
+  createRateLimitFactory,
+  generalRateLimit,
+  type RateLimitFactory,
+} from "./core/rate-limit/rate-limit.middleware.js";
+import { createRateLimitStore } from "./core/rate-limit/rate-limit.store.js";
+import type { Storage } from "./core/storage/storage.js";
 
 const JSON_BODY_LIMIT = "256kb";
 const CORS_PREFLIGHT_MAX_AGE_SECONDS = 600;
@@ -24,6 +48,8 @@ const CORS_EXPOSED_HEADERS = [
   "Retry-After",
   "RateLimit",
   "RateLimit-Policy",
+  "Content-Range",
+  "Accept-Ranges",
 ];
 
 export interface AppDeps {
@@ -38,43 +64,169 @@ export interface AppDeps {
   engine: LyricEngine;
 }
 
-export interface App {
-  http: Express;
-  beginShutdown(): void;
+// What modules build on. Each module's factory takes this and returns its routers and handlers.
+export interface CoreServices {
+  config: AppConfig;
+  logger: Logger;
+  db: Connection;
+  clock: Clock;
+  engine: LyricEngine;
+  storage: Storage;
+  files: FilesService;
+  jobs: JobQueue;
+  email: EmailService;
+  limits: Limits;
+  rateLimit: RateLimitFactory;
+  ai: AiClient;
+  audio: AudioClient;
+  withTransaction<T>(fn: (session: ClientSession) => Promise<T>): Promise<T>;
+  onStart(task: () => Promise<void>): void;
 }
 
-export function createApp(deps: AppDeps): App {
-  const { appOrigin, trustProxyHops } = deps.config.http;
-  const lifecycle = { shuttingDown: false };
-  const isShuttingDown = () => lifecycle.shuttingDown;
+// The session loader is auth's; the test harness signs artists in through its own loader and
+// mounts test routes until the modules that own those routes exist.
+export interface AppHooks {
+  sessionLoader?: SessionLoader;
+  mountRoutes?: (router: Router, core: CoreServices) => void;
+  jobTimings?: Partial<JobQueueTimings>;
+  random?: () => number;
+}
 
+export interface App {
+  http: Express;
+  core: CoreServices;
+  start(): Promise<void>;
+  beginShutdown(): void;
+  stopJobs(graceMs: number): Promise<void>;
+}
+
+interface ApiRouterContext {
+  core: CoreServices;
+  deps: AppDeps;
+  audioFaults: AudioFaults | null;
+  hooks: AppHooks;
+  isShuttingDown: () => boolean;
+}
+
+function createApiRouter(ctx: ApiRouterContext): Router {
+  const { core, deps } = ctx;
   const api = Router();
-  api.use(createHealthRouter({ ...deps, isShuttingDown }));
+  api.use(createHealthRouter({ ...deps, audio: core.audio, isShuttingDown: ctx.isShuttingDown }));
+  api.use(requireVerifiedUser);
+  api.use(createFilesRouter(core.files));
+  api.use(createJobsRouter(core.jobs));
+  if (ctx.audioFaults !== null) {
+    api.use(createAudioFaultsRouter(ctx.audioFaults));
+  }
+  ctx.hooks.mountRoutes?.(api, core);
+  return api;
+}
+
+export function createApp(deps: AppDeps, hooks: AppHooks = {}): App {
+  const { config, logger, db, clock } = deps;
+  const lifecycle = { shuttingDown: false };
+  const startTasks: (() => Promise<void>)[] = [];
+
+  const jobsRepository = createJobsRepository(db);
+  const filesRepository = createFilesRepository(db);
+  const jobs = createJobQueue({
+    repository: jobsRepository,
+    clock,
+    logger,
+    concurrency: config.jobs.concurrency,
+    pollIntervalMs: config.jobs.pollIntervalMs,
+    ...(hooks.jobTimings === undefined ? {} : { timings: hooks.jobTimings }),
+    ...(hooks.random === undefined ? {} : { random: hooks.random }),
+  });
+  const files = createFilesService({
+    repository: filesRepository,
+    storage: deps.storage,
+    clock,
+    logger,
+    quotaBytes: config.storage.quotaBytes,
+  });
+  const rateLimitStore = createRateLimitStore(db, clock);
+  const audioFaults = config.audio.faultInjection ? createAudioFaults() : null;
+  const core: CoreServices = {
+    config,
+    logger,
+    db,
+    clock,
+    engine: deps.engine,
+    storage: deps.storage,
+    files,
+    jobs,
+    email: createEmailService(jobs),
+    limits: createLimits(rateLimitStore, clock),
+    rateLimit: createRateLimitFactory(rateLimitStore, clock),
+    ai: deps.ai,
+    audio: audioFaults === null ? deps.audio : withAudioFaults(deps.audio, audioFaults),
+    withTransaction: (fn) => withTransaction(db, fn),
+    onStart(task) {
+      startTasks.push(task);
+    },
+  };
+  registerSendEmail(jobs, deps.mailer);
+  registerCleanupStorage(jobs, {
+    storage: deps.storage,
+    files: filesRepository,
+    jobs: jobsRepository,
+    clock,
+  });
 
   const app = express();
   app.disable("x-powered-by");
-  app.set("trust proxy", trustProxyHops);
-  app.use(createHttpLogger(deps.logger));
+  app.set("trust proxy", config.http.trustProxyHops);
+  app.use(createHttpLogger(logger));
   app.use(helmet({ referrerPolicy: { policy: "no-referrer" } }));
   app.use(
     cors({
-      origin: [appOrigin],
+      origin: [config.http.appOrigin],
       credentials: true,
       maxAge: CORS_PREFLIGHT_MAX_AGE_SECONDS,
       exposedHeaders: CORS_EXPOSED_HEADERS,
     }),
   );
-  app.use(requireAppOrigin(appOrigin));
+  app.use(requireAppOrigin(config.http.appOrigin));
   app.use(requireKnownContentType);
   app.use(express.json({ limit: JSON_BODY_LIMIT, type: [...JSON_CONTENT_TYPES], inflate: false }));
-  app.use(API_BASE_PATH, api);
+  app.use(loadSession(hooks.sessionLoader ?? noSessions));
+  app.use(generalRateLimit(core.rateLimit));
+  app.use(
+    API_BASE_PATH,
+    createApiRouter({
+      core,
+      deps,
+      audioFaults,
+      hooks,
+      isShuttingDown: () => lifecycle.shuttingDown,
+    }),
+  );
   app.use(notFoundHandler);
   app.use(errorHandler);
 
   return {
     http: app,
+    core,
+    async start() {
+      const unhandled = jobs.typesWithoutHandler();
+      if (unhandled.length > 0) {
+        logger.info({ job_types: unhandled }, "job types without a handler here are never claimed");
+      }
+      await jobs.recoverExpiredLeases();
+      await jobs.schedule("cleanup_storage", CLEANUP_SCHEDULE);
+      for (const task of startTasks) {
+        await task();
+      }
+      if (config.jobs.workerEnabled) {
+        jobs.start();
+      }
+    },
     beginShutdown() {
       lifecycle.shuttingDown = true;
+    },
+    stopJobs(graceMs) {
+      return jobs.stop(graceMs);
     },
   };
 }

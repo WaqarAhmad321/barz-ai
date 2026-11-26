@@ -6,14 +6,15 @@ import { systemClock } from "./core/clock.js";
 import { STARTUP_CONNECT_RETRY_MS, openDatabaseWithRetry } from "./core/db/connection.js";
 import { pendingMigrations } from "./core/db/migrations.js";
 import { lyricEngineNotWired } from "./core/engine.js";
+import { createMailer } from "./core/email/mailer.js";
 import { createAiClient } from "./core/integrations/ai.js";
 import { createAudioClient } from "./core/integrations/audio-service.js";
-import { createMailer } from "./core/integrations/mailer.js";
 import { createLogger, type Logger } from "./core/logger.js";
-import { createDiskStorage } from "./core/storage.js";
+import { createDiskStorage } from "./core/storage/storage.js";
 
 const REQUEST_TIMEOUT_MS = 10 * 60 * 1_000;
 const HEADERS_TIMEOUT_MS = 60 * 1_000;
+const JOB_GRACE_SHARE = 0.6;
 const MIGRATE_COMMAND =
   "pnpm --filter @barz/server migrate up (the image runs node dist/migrate.js up)";
 
@@ -71,17 +72,29 @@ async function start(config: AppConfig, logger: Logger): Promise<Running> {
     },
   });
   await assertNoPendingMigrations(db);
+  const mailer = createMailer({ mail: config.mail, clock: systemClock, logger });
+  if (config.mail.transport === "smtp" && mailer.status === "ok") {
+    mailer.verify().then(
+      () => {
+        logger.info("SMTP connection verified");
+      },
+      (error: unknown) => {
+        logger.warn({ err: error }, "SMTP verification failed; mail jobs will retry");
+      },
+    );
+  }
   const app = createApp({
     config,
     logger,
     db,
     storage,
-    mailer: createMailer(config.mail, logger),
-    ai: createAiClient(config.ai),
+    mailer,
+    ai: createAiClient({ ai: config.ai, logger }),
     audio: createAudioClient({ audio: config.audio, clock: systemClock, logger }),
     clock: systemClock,
     engine: lyricEngineNotWired,
   });
+  await app.start();
   const server = createServer(
     { requestTimeout: REQUEST_TIMEOUT_MS, headersTimeout: HEADERS_TIMEOUT_MS },
     app.http,
@@ -124,7 +137,10 @@ function onSignal(signal: NodeJS.Signals): void {
     logger.error({ timeout_ms: config.shutdownTimeoutMs }, "shutdown timed out, exiting");
     process.exit(1);
   }, config.shutdownTimeoutMs).unref();
-  closeServer(server)
+  Promise.all([
+    closeServer(server),
+    app.stopJobs(Math.floor(config.shutdownTimeoutMs * JOB_GRACE_SHARE)),
+  ])
     .then(() => db.close())
     .then(
       () => {

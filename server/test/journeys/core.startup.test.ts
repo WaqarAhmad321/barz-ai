@@ -36,7 +36,7 @@ describe("server startup and shutdown (real process)", () => {
     async () => {
       const server = startServerProcess(await serverEnv(uniqueDatabaseName()));
       expect(await server.exited).toBe(1);
-      expect(server.output()).toContain("20261126000000-baseline.ts");
+      expect(server.output()).toContain("20261126000000-core-baseline.ts");
       expect(server.output()).toContain("migrate up");
     },
     STARTUP_TIMEOUT_MS,

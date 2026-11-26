@@ -29,6 +29,14 @@ function wholeNumber(min: number, max: number) {
     .pipe(z.number().int().min(min).max(max));
 }
 
+function decimal(min: number, max: number) {
+  return z
+    .string()
+    .regex(/^\d+(\.\d+)?$/, "Must be a number such as 1.50.")
+    .transform(Number)
+    .pipe(z.number().min(min).max(max));
+}
+
 const host = z.string().regex(/^[A-Za-z0-9.:-]{1,253}$/, "Must be an IP address or a hostname.");
 
 const origin = z.string().refine((value) => {
@@ -100,6 +108,9 @@ const envSchema = z
     JOB_WORKER_CONCURRENCY: wholeNumber(1, 32).default(4),
     JOB_POLL_INTERVAL_MS: wholeNumber(100, 60_000).default(1_000),
     SHUTDOWN_TIMEOUT_MS: wholeNumber(1_000, 120_000).default(25_000),
+    AI_DAILY_BUDGET_USD: decimal(0.01, 100).default(1),
+    AI_MONTHLY_BUDGET_USD: decimal(1, 100_000).default(100),
+    MIX_RENDER_CONCURRENCY: wholeNumber(1, 8).default(2),
   })
   .superRefine((env, ctx) => {
     const smtp = {
@@ -161,9 +172,17 @@ export interface AppConfig {
   mongodb: { uri: string };
   storage: { dir: string; quotaBytes: number };
   mail: { transport: MailTransport; from: string; dir: string; smtp: SmtpConfig | null };
-  ai: { provider: AiProvider; apiKey: string | null; model: AiModel; timeoutMs: number };
+  ai: {
+    provider: AiProvider;
+    apiKey: string | null;
+    model: AiModel;
+    timeoutMs: number;
+    dailyBudgetUsd: number;
+    monthlyBudgetUsd: number;
+  };
   audio: { url: string; token: string; timeoutMs: number; faultInjection: boolean };
   jobs: { workerEnabled: boolean; concurrency: number; pollIntervalMs: number };
+  mix: { renderConcurrency: number };
   shutdownTimeoutMs: number;
 }
 
@@ -210,6 +229,8 @@ function toAppConfig(env: ParsedEnv): AppConfig {
       apiKey: env.ANTHROPIC_API_KEY ?? null,
       model: env.AI_MODEL,
       timeoutMs: env.AI_TIMEOUT_MS,
+      dailyBudgetUsd: env.AI_DAILY_BUDGET_USD,
+      monthlyBudgetUsd: env.AI_MONTHLY_BUDGET_USD,
     },
     audio: {
       url: env.AUDIO_SERVICE_URL,
@@ -222,6 +243,7 @@ function toAppConfig(env: ParsedEnv): AppConfig {
       concurrency: env.JOB_WORKER_CONCURRENCY,
       pollIntervalMs: env.JOB_POLL_INTERVAL_MS,
     },
+    mix: { renderConcurrency: env.MIX_RENDER_CONCURRENCY },
     shutdownTimeoutMs: env.SHUTDOWN_TIMEOUT_MS,
   };
 }
