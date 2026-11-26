@@ -37,7 +37,7 @@ Each flow lists the calls in the order the client or operator makes them, and th
 
 ## Receive an email (J-CORE-08)
 
-1. An auth action calls `queue_email`; the request answers without waiting.
+1. An auth action calls `email.queueEmail`; the request answers without waiting.
 2. The `send_email` job renders and delivers; in development the message appears in `.data/mail/` as `.eml` and `.json`.
 3. On success the job document is deleted; on final failure its data is scrubbed.
 

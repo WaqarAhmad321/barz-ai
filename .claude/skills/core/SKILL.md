@@ -34,7 +34,7 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 - Codes come from the catalogue in `docs/specs/core.md` §7.1 and `ProblemCode`; a new code is added to both in the same change.
 - Mongoose globals: `sanitizeFilter: true`, `strictQuery: "throw"`, `autoIndex: false`, `transactionAsyncLocalStorage: true`. Operators core builds itself (`$in`, `$lte`, `$lt`) are wrapped in `mongoose.trusted()`.
 - Indexes exist only through migrations, in every environment; `main.ts` refuses to start with a pending migration. Files are `server/migrations/<timestamp>-<module>-<what>.ts`, erasable TypeScript syntax only, no relative imports. migrate-mongo's run lock is off (`lockTtl: 0`; there is no `changelog_lock`), so migrations run from one place at a time.
-- Storage keys come from `storage.new_key`, match the key pattern and resolve inside `STORAGE_DIR`. No filesystem path is ever built from input.
+- Storage keys come from `storage.newKey`, match the key pattern and resolve inside `STORAGE_DIR`. No filesystem path is ever built from input.
 - Writes go to a temp file, are flushed and renamed. The `files` record is created after the file exists and deleted before the file is unlinked.
 - The quota is a sum over `files.bytes`, checked before streaming and again before the record is written.
 - After a claim, every job write filters on `lease_token`; completion also filters on `status: "running"`.
@@ -47,6 +47,8 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 - File kinds are `avatar | beat | take | render | analysis`; caps avatar 5 MiB, beat 120 MiB, take 100 MiB; AIFF is allowed for beats and takes. Quota is 413 `quota_exceeded`, rate limits 429 `rate_limited`, `unsupported_media_type` only a wrong request Content-Type.
 - Time comes from `deps.clock`; services never call `Date.now()` or `new Date()` for rules.
 - `createApp(deps)` reads no globals (`deps`: `config`, `logger`, `db`, `storage`, `mailer`, `ai`, `audio`, `clock`, `engine`, built for real by `openAppDeps` in `server/src/runtime.ts`, shared by `main.ts` and `seed.ts`); fakes exist only for `mailer`, `ai`, `audio` and `clock`. `AI_PROVIDER=stub` and `AUDIO_FAULT_INJECTION=true` are refused in production.
+- The verified-session guard runs before the 404 catch-all, so an anonymous request to an unknown `/api/v1` path answers 401 `unauthenticated` (private routes stay unlisted); a signed-in artist, or a path outside `/api/v1`, gets 404 `not_found`.
+- The general limiter (300 a minute per client IP, 600 per signed-in account, keyed through `TRUST_PROXY_HOPS`) fails open: when MongoDB can't count, requests pass uncounted, so health still answers during an outage. Route policies fail closed unless they pass `fail_open`.
 - Each request logs one line with `req.id`, method, path without query, status, duration, `user_id` (or null) and `ip` cut to /24 or /48; never a body, cookie, token or email.
 - The production stack (`deploy/`) has one origin: Caddy serves the client and proxies `/api` on `APP_ORIGIN`, with core's CSP (`script-src 'self'`, `style-src 'self' 'unsafe-inline'` for Radix's style attributes), HSTS, a 130 MB body cap, no `encode` for event streams or media, and an access log without query strings.
 
