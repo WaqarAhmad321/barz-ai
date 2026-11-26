@@ -16,12 +16,14 @@ Behaviour and acceptance criteria: `docs/specs/mix.md`. Explained for a human: [
 ## Invariants
 
 - Originals never change: takes, beats and analyses are read-only here, and every render writes new files.
-- All audio processing runs in the audio service (`/v1/dsp/*`), called only by mix job workers. The browser plays files and applies the A/B level-match gain; it never processes audio.
+- All audio processing runs in the audio service (`/v1/dsp/*`): renders are called only by mix job workers; `/v1/dsp/plan` and `/v1/dsp/presets` by the mix module. The browser plays files and applies the A/B level-match gain; it never processes audio.
 - A render runs the `plan` it was hashed from. Queued jobs never read the current mix.
-- Settings resolve in one place, `resolve_plan` (`server/src/modules/mix/resolve-plan.ts`): override > macro > auto > preset. The client shows resolved values and never computes DSP parameters.
-- Cache identity is `settings_hash` (`settings-hash.ts`, canonical JSON of the plan) plus the current `dsp_version`. Any input, parameter, range, variant, solo set or format change gives a new hash.
+- Plans resolve in one place, the audio service's `POST /v1/dsp/plan` (`audio/app/dsp/plan.py` over `presets.py`, `auto.py`, `resolve.py`): override > macro > auto > preset, then bypass. The server stores the plan, `plan_hash` and actions it returns and never re-implements presets, macros, auto rules or hashing; the client shows resolved values and never computes DSP parameters.
+- A plan's hash comes only from `audio/app/dsp/hashing.py` (canonical JSON, decimal half-up rounding; `audio/tests/golden/dsp_settings_hash.json` pins the half-way cases). Render calls carry `plan` and `plan_hash` and are refused with 422 `plan_hash_mismatch` when they disagree. The server's cache identity is `settings_hash` = the plan hash combined with the render kind, input file ids, range, variant and format, plus the current `dsp_version`; any change to any of them gives a new hash.
 - A range render equals the same range of the full render within −60 dB. To keep that: power-of-two hops, starts on a 4096-sample grid, pre-roll ≥ effect decay, a 1 s post-roll, noise reduction on absolute chunks (`dsp/denoise.py`), and LFO phase taken from the absolute sample index. Whole-song values (input gain, noise profile, auto gains, master gain) always come from full-length inputs.
 - Every A/B is loudness-matched by integrated LUFS, turning the louder side down (`level_match_gain_db` in `client/src/features/mix/hooks/`). A null (silent) LUFS means no match, labelled as such.
+- Stereo buses (the vocal glue and the master glue) compress with one linked detector (`dynamic_band` keyed on max(|L|, |R|)); oversampled nonlinear stages (saturation, the master clipper) add back only what they change, `x + downsample(f(u) − u)`.
+- A DSP call stays within 1.5 GB at 10 minutes: inputs are read in chunks, buses are float32 over the window only, stages run one at a time, and nothing keeps a full-length copy it doesn't need (`tests/dsp/perf/test_memory.py`).
 - Ceilings use `BrickwallLimiter`, then our own 4x true-peak meter (`dsp/meters.py::true_peak_dbtp`), with up to two ceiling corrections. pedalboard's `Limiter` is never used.
 - Mix work files are 32-bit float WAV, because integer formats clip silently. Stems end in the safety limiter, which can't be bypassed.
 - Every mutation checks `If-Match` against `mixes.revision`. Every query filters by `owner_id`, and someone else's record is 404.
@@ -39,7 +41,10 @@ Behaviour and acceptance criteria: `docs/specs/mix.md`. Explained for a human: [
 | De-esser is split-band dynamic EQ with a zero-phase band (`sosfiltfilt`) and a relative detector | pedalboard has no de-esser or sidechain; offline rendering allows zero-phase filtering; g = 1 is exactly transparent |
 | Noise reduction: noisereduce, stationary, profile from the take's quiet frames, `prop_decrease ≤ 0.9` | The profile is the room's own noise; full gating sounds "underwater" |
 | Chain input normalised to −20 LUFS; preset thresholds are relative to it | Presets behave the same for any mic level |
-| Auto engineer is a pure TS function on stored analysis | Knob values appear instantly; only workers call the audio service |
+| Presets, macros, the auto engineer and the settings hash have one implementation, in Python behind `POST /v1/dsp/plan` | Two implementations drifted (rounding, auto deviations); the plan call answers in milliseconds, so knob values still appear at once |
+| Plosive control compares the band under 160 Hz with 200 Hz–2 kHz, firing above +4 dB | Against the full band, a deep voice's fundamental looks like a pop (2–3 dB cut under 160 Hz at f0 85–110 Hz); pops measure +13 dB and up against 200 Hz–2 kHz, vowels −1 dB and down |
+| A full mix returns its `staging` (gains and bus levels); a range plan may carry it back | A preview reads only its window instead of every stem in full, and still nulls against the full render |
+| The Clean macro scales denoise by m/50 up to 50, then moves from the preset's amount toward 0.9 at 100 | A linear × m/50 would pass 0.9 for presets above 0.45 |
 | Master gain is a bracketed Illinois search bounded by peak reduction (8 dB, or 10 dB with the clipper) | Loudness against gain through a limiter is non-linear and non-monotonic |
 | Loudness targets: Streaming −14 / −1.0 dBTP (default), Apple −16 / −1.0, Loud −11 / −2.0, Club −9 / −2.0 | Spotify's guidance: −14 at −1 dBTP, and −2 dBTP for louder masters |
 | Masters are full-length only; stems and mixes also preview by range | The loudness target is a whole-song property |
@@ -66,7 +71,8 @@ Behaviour and acceptance criteria: `docs/specs/mix.md`. Explained for a human: [
 
 ```bash
 cd audio && uv run pytest -q tests/dsp                         # known-answer DSP tests and the /v1/dsp API
-cd audio && uv run pytest -q -m perf tests/dsp/perf            # render-time targets (skipped without -m perf)
+cd audio && uv run pytest -q -m perf tests/dsp/perf            # render-time targets and 10-minute peak memory (skipped without -m perf)
+cd audio && uv run python -m tests.dsp.golden_plans            # regenerate the /v1/dsp/plan and hash goldens after an intended change
 cd audio && uv run python -m tests.dsp.listening "$LISTENING_SET_DIR" ./listening-out --style trap --beat <beat>  # human A/B set
 pnpm --filter @barz/server test -- mix                         # unit tests and J-MIX-01..15
 pnpm --filter @barz/client test -- mix                         # level match, knobs, shortcuts

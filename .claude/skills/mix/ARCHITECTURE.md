@@ -31,7 +31,7 @@ The master runs tone, glue and width, then searches for the gain that hits the l
 
 ## How a render happens
 
-The client PATCHes settings, then POSTs a render request. The server resolves the full plan (`resolve_plan`), hashes it and looks it up. A ready render with that hash is returned at once. Otherwise the server stores the render with its plan and queues a job (core jobs, [ADR 0007](../../../docs/decisions/0007-mongodb-backed-job-queue.md)).
+The client PATCHes settings. On every track change the server sends the track's preset, macros, overrides, bypass, role and stored analysis to the audio service's `POST /v1/dsp/plan`, which resolves the chain plan (preset < auto < macro < override), runs the auto engineer and returns the plan with its hash; the server stores them. A render request combines the stored plan hashes with the render's file ids, range, variant and format into its cache key and looks it up. A ready render with that hash is returned at once. Otherwise the server stores the render with its plan and queues a job (core jobs, [ADR 0007](../../../docs/decisions/0007-mongodb-backed-job-queue.md)).
 
 The worker calls the audio service with storage keys and the plan. The service reads inputs from the shared volume ([ADR 0006](../../../docs/decisions/0006-local-disk-storage-on-a-shared-volume.md)), writes outputs atomically to the keys it was given, and returns measurements as JSON. The client polls `/renders/{id}` for status, progress and stage, then streams the files.
 
@@ -39,7 +39,7 @@ Previews render a 5–60 s range. Extra pre-roll and post-roll, grid-aligned sta
 
 ## The audio service as built
 
-Job workers call `/v1/dsp/chain`, `/v1/dsp/mix` and `/v1/dsp/master` with storage keys and a resolved plan; `GET /v1/dsp/version` gives the `dsp_version` that is part of every cache key. Each call takes one of the worker's render slots (503 `busy` when they're taken), checks the caller's deadline between read, render, measure, write and encode, and writes its outputs atomically.
+The mix module calls `POST /v1/dsp/plan` to resolve and hash plans and `GET /v1/dsp/presets` for the preset catalogue; job workers call `/v1/dsp/chain`, `/v1/dsp/mix` and `/v1/dsp/master` with storage keys, a resolved plan and its `plan_hash` (a mismatch is 422 `plan_hash_mismatch`); `GET /v1/dsp/version` gives the `dsp_version` that is part of every cache key. Outputs go only to `render` keys. Each call takes one of the worker's render slots (503 `busy` when they're taken), checks the caller's deadline between read, render, measure, write and encode, and writes its outputs atomically.
 
 | File in `audio/app/dsp/` | Does |
 |---|---|
@@ -50,13 +50,15 @@ Job workers call `/v1/dsp/chain`, `/v1/dsp/mix` and `/v1/dsp/master` with storag
 | `dynamic_band.py` | De-ess, plosive, beat ducking, ducked echoes |
 | `denoise.py` | Quiet-frame profile, noisereduce on absolute 2^19-sample chunks |
 | `saturation.py`, `double.py` | 4x oversampled asymmetric tanh; two LFO-modulated voices |
-| `mix.py` | Placement, gain staging by 400 ms blocks, pan, glue, reverb and delay returns, ducking |
-| `master.py` | Subsonic, mono bass, tilt, shelves, glue, width, clipper, gain search, true-peak correction |
+| `mix.py` | Placement, gain staging by 400 ms blocks, pan, linked glue, streamed reverb and delay returns, ducking, reusable staging; stems read in chunks into float32 window buses |
+| `master.py` | Subsonic, mono bass, tilt, shelves, linked glue, width, clipper (residual only), gain search from where limiting starts, true-peak correction |
 | `meters.py`, `range.py`, `filters.py`, `timeline.py` | Loudness and true peak, render windows, filters, sample maths |
-| `presets.py`, `auto.py`, `resolve.py`, `hashing.py` | The Python reference of presets, macros, auto rules, plan resolution and the settings hash |
-| `version.py`, `errors.py` | `dsp_version`; the DSP-only problem codes `invalid_range`, `mix_too_long`, `silent_input` (422) |
+| `presets.py`, `auto.py`, `resolve.py`, `hashing.py`, `plan.py` | The only implementation of presets, macros, auto rules, plan resolution and the settings hash, served by `/v1/dsp/plan` and `/v1/dsp/presets` |
+| `version.py`, `errors.py` | `dsp_version`; the DSP-only problem codes `invalid_range`, `mix_too_long`, `silent_input`, `plan_hash_mismatch` (422) |
 
-A range preview renders a window that starts on the 4096-sample grid, 3–10 s before the range, and ends 1 s after it, then trims to the range. Input gain, the noise profile, auto gains and the bus detector levels are computed from the full-length inputs, so the preview nulls against the full render (−60 dB or better, usually bit-identical).
+A range preview renders a window that starts on the 4096-sample grid, 3–10 s before the range, and ends 1 s after it, then trims to the range. Input gain, the noise profile, auto gains and the bus detector levels are computed from the full-length inputs, or taken from the `staging` the last full mix returned, so the preview nulls against the full render (−60 dB or better, usually bit-identical). With staging, a mix preview reads only its window from each stem.
+
+Memory: a call stays within 1.5 GB at 10 minutes. Loudness is measured from K-weighted energy summed per sub-block while filtering in chunks; zero-phase filters, oversampled stages, the doubler and `dynamic_band`'s gain work block by block; the chain runs one stage at a time; the mix reads stems in chunks into float32 buses that cover only the window, one bus at a time, and streams the reverb and delay returns through pedalboard with `reset=False` (bit-identical to one call).
 
 Measured on one core: a 3-minute stem renders in about 7.5 s (9.2 s with the doubler), a 15 s preview in 1.2 s, a full mix of six cached stems in 6.4 s, six stems from scratch, three at a time, plus the mix in 37 s, and a 3-minute master in 9.3 s.
 
