@@ -320,7 +320,7 @@ Our wrapper processes fixed chunks of 2^19 samples on the take's absolute timeli
 
 ### 6.3 De-esser and the shared `dynamic_band` helper
 pedalboard has no de-esser and no sidechain input. A wideband compressor keyed on "s" would dip the whole voice on every sibilant, so the chain uses split-band dynamic EQ instead.
-- **Band**: a zero-phase 4th-order Butterworth band-pass (`sosfiltfilt`). Zero-phase filtering is possible because rendering is offline, so the band stays phase-aligned with the input.
+- **Band**: a zero-phase 4th-order Butterworth band-pass (`filters.zero_phase`: `sosfilt` forward, then backward from the forward pass's ringing over 4096 samples of padding, in float64 blocks). Zero-phase filtering is possible because rendering is offline, so the band stays phase-aligned with the input.
 - **Detector**: 64-sample RMS frames of the band and of the full signal. The relative level r = band dB − full dB, so the trigger doesn't depend on how loud the take is. Band envelope attack 1 ms, release 60 ms; full-band 5 ms and 120 ms.
 - **Gain**: reduction = min(depth, max(0, r − threshold) × (1 − 1/ratio)), with a 3 dB soft knee and 2 ms lookahead, interpolated to the sample.
 - **Output**: y = x + (g − 1) × band, so g = 1 returns the input exactly.
@@ -347,7 +347,7 @@ Auto settings: the band is [0.7, 1.6] × the sibilance peak, clamped to 3.5–12
 | `active_level_dbfs` < −40 | warning only | `recorded_too_quiet` |
 
 ### 6.5 Presets and macros
-Presets are data in `audio/app/dsp/presets.py`. The server serves them as `GET /mix/presets` from the audio service's `GET /v1/dsp/presets`, and resolves every plan (preset < auto < macro < override, then bypass) through `POST /v1/dsp/plan`. Neither the server nor the client computes DSP parameters. Main-role baselines:
+Presets are data in `audio/app/dsp/presets.py`. The server serves them as `GET /mix/presets` from the audio service's `GET /v1/dsp/presets`, and resolves every plan (preset < auto < macro < override, then bypass) through `POST /v1/dsp/plan`. Neither the server nor the client computes DSP parameters. The parameter bounds in `GET /mix/presets` (`chain_bounds`, `mix_bounds`) aren't in `/v1/dsp/presets`: the server takes them from `CHAIN_BOUNDS` and `MIX_BOUNDS` in `shared/src/contracts/mix.ts`, which must equal the field bounds of the audio service's models (`audio/app/dsp/models.py`). The audio service enforces its own bounds and answers anything outside them with 400 `invalid_request`. Main-role baselines:
 
 | Preset | HPF | Peak / leveler | Parallel | Warmth / Presence / Air | Saturation | Color | Reverb, delay | Vocal over beat |
 |---|---|---|---|---|---|---|---|---|

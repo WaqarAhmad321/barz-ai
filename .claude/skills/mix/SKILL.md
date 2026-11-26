@@ -38,7 +38,7 @@ Behaviour and acceptance criteria: `docs/specs/mix.md`. Explained for a human: [
 | Decision | Why |
 |---|---|
 | Session rate 48 kHz; the master is resampled to its output rate (44.1 kHz default) before the master chain | Browser takes are 48 kHz; the true-peak ceiling must hold at the delivered rate |
-| De-esser is split-band dynamic EQ with a zero-phase band (`sosfiltfilt`) and a relative detector | pedalboard has no de-esser or sidechain; offline rendering allows zero-phase filtering; g = 1 is exactly transparent |
+| De-esser is split-band dynamic EQ with a zero-phase band (`filters.zero_phase`) and a relative detector | pedalboard has no de-esser or sidechain; offline rendering allows zero-phase filtering; g = 1 is exactly transparent |
 | Noise reduction: noisereduce, stationary, profile from the take's quiet frames, `prop_decrease ≤ 0.9` | The profile is the room's own noise; full gating sounds "underwater" |
 | Chain input normalised to −20 LUFS; preset thresholds are relative to it | Presets behave the same for any mic level |
 | Presets, macros, the auto engineer and the settings hash have one implementation, in Python behind `POST /v1/dsp/plan` | Two implementations drifted (rounding, auto deviations); the plan call answers in milliseconds, so knob values still appear at once |
