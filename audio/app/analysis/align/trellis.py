@@ -203,6 +203,12 @@ def _end_costs(graph: Graph, bars: int) -> np.ndarray:
     return cost
 
 
+def history_dtype(states: int) -> np.dtype:
+    """The smallest unsigned type that holds every state id: the back-pointers of a 10-minute
+    take are kept for every frame, so their width sets most of the search's memory."""
+    return np.min_scalar_type(max(states - 1, 0))
+
+
 def viterbi(
     graph: Graph, class_scores: np.ndarray, blank: np.ndarray, wild: np.ndarray, bars: int
 ) -> Path:
@@ -224,7 +230,10 @@ def viterbi(
     order_initial = np.argsort(active)
     active, initial_cost = active[order_initial], initial_cost[order_initial]
     scores = -initial_cost + emission(0, active)
-    history: list[tuple[np.ndarray, np.ndarray]] = [(active, np.full(active.size, -1))]
+    state_type = history_dtype(len(graph.kind))
+    history: list[tuple[np.ndarray, np.ndarray]] = [
+        (active.astype(state_type), np.zeros(active.size, dtype=state_type))
+    ]
     for t in range(1, class_scores.shape[0]):
         counts = pointer[active + 1] - pointer[active]
         arc_index = np.repeat(
@@ -243,7 +252,7 @@ def viterbi(
             threshold = np.partition(new_scores, -MAX_ACTIVE)[-MAX_ACTIVE]
             keep &= new_scores >= threshold
         active, scores = new_states[keep], new_scores[keep]
-        history.append((active, previous[keep]))
+        history.append((active.astype(state_type), previous[keep].astype(state_type)))
     final = scores + _end_costs(graph, bars)[active]
     state = int(active[int(np.argmax(final))])
     path = np.empty(len(history), dtype=int)

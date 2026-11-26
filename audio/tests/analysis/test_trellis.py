@@ -9,6 +9,7 @@ from app.analysis.align.trellis import (
     WordSpec,
     baseline_score,
     build_graph,
+    history_dtype,
     viterbi,
 )
 
@@ -211,3 +212,13 @@ def _wild(planted: Planted) -> np.ndarray:
 def test_tiny_inputs_do_not_crash(frames: int) -> None:
     planted = Planted(frames)
     planted.run(BARS)
+
+
+@pytest.mark.parametrize(
+    ("states", "dtype"),
+    [(1, np.uint8), (256, np.uint8), (257, np.uint16), (65_536, np.uint16), (65_537, np.uint32)],
+)
+def test_back_pointers_use_the_smallest_type_that_holds_every_state(
+    states: int, dtype: type
+) -> None:
+    assert history_dtype(states) == dtype
