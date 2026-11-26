@@ -4,10 +4,10 @@ Each flow lists the calls in the order the client makes them, and the journey te
 
 ## Onboarding (J-PROF-01)
 
-1. After verifying, `GET /me` shows `profile.artist_name: null`; the guard opens `/onboarding`.
-2. Steps 1–3 keep answers in `sessionStorage`. Picking a picture calls `PUT /me/avatar` at once → 200 with `avatar_url`.
+1. After verifying, `GET /me` shows `profile.artist_name: null` and `onboarding_completed: false`; the guard opens `/onboarding`.
+2. Steps (1 artist name, 2 languages and genres, 3 picture and bio) keep answers in `sessionStorage`. Picking a picture calls `PUT /me/avatar` at once → 200 with `avatar_url`.
 3. Finish sends one `PATCH /me/profile` with `artist_name`, `languages`, `genres`, custom entries and `bio` → 200.
-4. The client invalidates `profile` and `session`; `GET /me` shows the name; the guard opens the studio home.
+4. The client invalidates `profile` and `session`; `GET /me` shows the name and `onboarding_completed: true`; the guard opens the studio home (or the first song made from the landing hand-off).
 
 ## Edit the profile (J-PROF-02)
 
@@ -17,7 +17,7 @@ Each flow lists the calls in the order the client makes them, and the journey te
 
 ## Set, replace and remove the picture (J-PROF-03)
 
-1. `PUT /me/avatar` (multipart `file`) → 200 with a new `avatar_url`; the old picture's URL now answers 404.
+1. `PUT /me/avatar` (multipart `file`) → 200 with a new `avatar_url`; the old picture's URL answers 404.
 2. Errors: 413 `file_too_large` or `quota_exceeded`, 415 `unsupported_image_format`, 400 `image_too_small` or `image_unreadable`, 429.
 3. `DELETE /me/avatar` → 204; the shell falls back to initials.
 
@@ -27,8 +27,13 @@ Each flow lists the calls in the order the client makes them, and the journey te
 
 ## The co-writer reads the profile (J-PROF-05)
 
-1. An AI action calls `get_profile(user_id)` and uses the languages in order and the genres; defaults when nothing is saved.
+1. An AI action calls `get_profile(user_id)` and uses the artist name, the languages in order and the genres (the bio and picture never go to Claude); defaults when nothing is saved.
 
 ## Account deletion (J-AUTH-09)
 
 1. The `delete_account` job calls `delete_all_for_user`; the profile is gone and core deletes the picture file.
+
+## Browser round trip (E2E-PROF-01)
+
+1. Verified sign-up, onboarding with a picture, home shows the name and picture.
+2. Edit the profile; a reload shows the saved values.

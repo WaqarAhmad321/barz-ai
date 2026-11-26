@@ -4,7 +4,7 @@ The mix module is the studio engineer. A rapper records takes on whatever mic th
 
 ## Who uses it
 
-The artist, in the mixer screen (`/songs/:song_id/mix`). Songs' history lists the masters. Auth and songs call its delete hooks; recordings calls `remove_take_from_mix`.
+The artist, in the mixer screen (`/songs/:song_id/mix`). Songs' history lists the ready full mixes and masters. Auth and songs call its delete hooks; recordings calls `remove_take_from_mix`.
 
 ## Signal flow
 
@@ -39,7 +39,7 @@ Previews render a 5–60 s range. Extra pre-roll and post-roll, grid-aligned sta
 
 ## Data
 
-Two collections, `mixes` (one per song: tracks, macros, overrides, buses, master, feedback, revision) and `renders` (plan, hash, status, files, measurements). Fields and indexes are in [SCHEMA.md](SCHEMA.md), and the API shapes in [CONTRACTS.md](CONTRACTS.md); both are generated.
+Two collections, `mixes` (one per song: tracks, macros, overrides, buses, master, feedback, revision; `mix_feedback` jobs are owned by mix) and `renders` (plan, hash, status, files, measurements). Fields and indexes are in [SCHEMA.md](SCHEMA.md), and the API shapes in [CONTRACTS.md](CONTRACTS.md); both are generated.
 
 ## Connections
 
@@ -55,7 +55,7 @@ It reads songs, takes, beats and analyses through their services, asks ai for th
 
 ## Rules and limits
 
-- 24 tracks per mix, 10-minute songs, ranges of 5–60 s, 30 render requests per minute per user, at most 2 running renders per user.
+- 24 tracks per mix, 10-minute songs, ranges of 5–60 s, 30 render requests per minute per user (429 `rate_limited`), at most 2 running renders per user. Render jobs (`render_chain`, `render_mix`, `render_master`) run 15 minutes at most, 3 attempts with core's backoff, in the `render` concurrency group capped by `MIX_RENDER_CONCURRENCY` (default 2); a full quota is 413 `quota_exceeded`.
 - Previews live 24 hours (40 per song); stems and mixes live 14 days after last use; the five newest masters and any marked Keep are kept.
 - A finished 3-minute song uses about 250 MB.
 - Reference speed: a 3-minute vocal stem renders in under 10 s on one core, and a master in under 20 s.
@@ -65,7 +65,7 @@ It reads songs, takes, beats and analyses through their services, asks ai for th
 
 - Audio: known-answer pytest on generated signals (levels, spectra, de-ess band energy, LUFS ±0.5 LU, true-peak ceilings, range-against-full nulls, determinism) and performance tests.
 - Server: unit tests for the auto engineer, plan resolution and hashing; HTTP journeys J-MIX-01..15 with fakes only at the audio-service and AI edges.
-- Browser: B-MIX-01 (enhance → mix → master → export, also keyboard-only) and B-MIX-02 (playback formats in three engines).
+- Browser: E2E-MIX-01 (enhance → mix → master → export, also keyboard-only) and E2E-MIX-02 (playback formats in three engines).
 - A human listening checklist on real recordings (spec §9).
 - Journeys in client order are in [FLOWS.md](FLOWS.md).
 
@@ -77,4 +77,4 @@ It reads songs, takes, beats and analyses through their services, asks ai for th
 | Mixer UI, compare player, export dialog, feedback panel | `client/src/features/mix/` |
 | Request and response contracts with parameter bounds | `shared/src/contracts/mix.ts` |
 | DSP: conform, chain stages, mix, master, meters, range, peaks, API | `audio/app/dsp/` |
-| Tests | `audio/tests/dsp/`, `server/test/journeys/mix.test.ts`, `e2e/mix.spec.ts` |
+| Tests | `audio/tests/dsp/`, `server/test/journeys/mix.test.ts`, `e2e/tests/e2e-mix-*.spec.ts` |

@@ -38,7 +38,7 @@ Thirteen modules. Each row says what the module does, which folders it owns, whi
 | mix | `server/src/modules/mix/` | `client/src/features/mix/` | `shared/src/contracts/mix.ts` | `audio/app/dsp/`, `audio/tests/dsp/` |
 | landing | — | — | — | `landing/` |
 
-The scaffold creates every folder above, registers every module's router in `server/src/app.ts`, every page route in `client/src/app/router.tsx`, every contract export in `shared/src/index.ts`, and the audio service shell (`audio/app/main.py`, `audio/app/core/`), which core owns afterwards. After that, lanes touch only their own rows. Each lane adds its own migration files to `server/migrations/`, named `<timestamp>-<module>-<what>.cjs`; core owns the runner and its config.
+The scaffold creates every folder above, registers every module's router in `server/src/app.ts`, every page route in `client/src/app/router.tsx`, every contract export in `shared/src/index.ts`, and the audio service shell (`audio/app/main.py`, `audio/app/core/`), which core owns afterwards. After that, lanes touch only their own rows. Each lane adds its own migration files to `server/migrations/`, named `<timestamp>-<module>-<what>.ts` (TypeScript with erasable syntax only, run directly by Node's type stripping in production, and no relative imports, which lint enforces); core owns the runner and its config.
 
 ## Collections
 
@@ -52,16 +52,16 @@ The scaffold creates every folder above, registers every module's router in `ser
 | `song_versions` | songs | named and automatic snapshots of a song's lyrics |
 | `chat_messages` | ai | the co-writer conversation per song |
 | `suggestions` | ai | every AI suggestion: kind, target bars, original, proposal, status (pending, accepted, rejected, edited) |
-| `ai_usage` | ai | per-user daily token and request counters |
+| `ai_usage` | ai | per-user daily and app-wide monthly spend, token and request counters, with open budget reservations |
 | `beats` | beats | title, tags, bpm (detected and confirmed), key, file, analysis status |
 | `takes` | recordings | song, lyric version, beat, file, capture timing and latency compensation (the beat offset is derived from them), role (main, double, ad-lib) |
-| `analyses` | analysis | results for one beat or take, versioned by analyser version |
+| `analyses` | analysis | results for one beat or take, versioned by `analyzer_version` |
 | `mixes` | mix | one mix per song: tracks, per-track chains and levels, master settings |
-| `renders` | mix | rendered files: enhanced vocals, mix previews, masters, with settings hash and loudness |
-| `files` | core | every stored file: owner, kind, mime, bytes, duration, storage key |
+| `renders` | mix | rendered files: enhanced vocals, mix previews, masters, with settings hash, plan and loudness |
+| `files` | core | every stored file: owner, kind (`avatar`, `beat`, `take`, `render`, `analysis`), mime, bytes, duration, storage key |
 | `jobs` | core | background jobs: type, status, lease, attempts, error |
 | `rate_limits` | core | rate-limit counters (TTL) |
-| `changelog`, `changelog_lock` | core | migrate-mongo's applied migrations and its run lock |
+| `changelog` | core | migrate-mongo's applied migrations (its run lock is off, `lockTtl: 0`; migrations run from one place at a time) |
 
 ## API paths
 
@@ -72,43 +72,47 @@ All under `/api/v1`. Exact request and response shapes are the Zod contracts in 
 | `/health`, `/health/ready` | core |
 | `/files/{file_id}` (owner-only streaming with Range) | core |
 | `/jobs/{job_id}` | core |
+| `/test/audio-faults` (only with `AUDIO_FAULT_INJECTION=true`, never in production) | core |
 | `/auth/*` | auth |
 | `/me`, `/me/password`, `/me/deletion` | auth |
 | `/me/profile`, `/me/avatar` | profile |
 | `/songs`, `/songs/{song_id}`, `/songs/{song_id}/versions/*`, `/songs/{song_id}/history` | songs |
 | `/dashboard` | dashboard |
-| `/songs/{song_id}/chat`, `/songs/{song_id}/suggestions/*`, `/ai/usage`, `/ai/rhymes` | ai |
+| `/songs/{song_id}/chat/*` (`messages`, `retry`, `stop`), `/songs/{song_id}/suggestions/*`, `/ai/usage`, `/ai/rhymes` | ai |
 | `/beats/*`, `/songs/{song_id}/beat-matches` | beats |
 | `/songs/{song_id}/takes/*`, `/takes/{take_id}` | recordings |
-| `/takes/{take_id}/analysis`, `/beats/{beat_id}/analysis`, `/takes/{take_id}/feedback` | analysis |
+| `/takes/{take_id}/analysis` (and `/analysis/comparison`), `/beats/{beat_id}/analysis`, `/takes/{take_id}/feedback` | analysis |
 | `/songs/{song_id}/mix/*`, `/renders/{render_id}`, `/mix/presets` | mix |
 
 ## Job types
 
+The owner registers the handler. Concurrency, timeouts and attempts are in core §6.3, which matches each owner's spec.
+
 | Job type | Owner | Does |
 |---|---|---|
-| `ingest_audio` | analysis | decode an upload into a working file, a streaming copy and waveform peaks |
+| `ingest_audio` | analysis | decode an upload into the processing, sync and stream copies and waveform peaks |
 | `analyze_beat`, `analyze_take` | analysis | run the audio analysis and store an `analyses` record |
-| `delivery_feedback` | ai | turn a take's analysis into plain feedback |
-| `render_chain`, `render_mix`, `render_master` | mix | render an enhanced stem, a mix, a master |
-| `mix_feedback` | ai (called by mix) | engineer-style notes on a mix |
-| `render_sweep` | mix | recurring clean-up of expired renders |
+| `delivery_feedback` | ai (enqueued by analysis when the artist asks) | turn a take's analysis into plain feedback |
+| `ai_chat_summary` | ai | fold a long co-writer conversation into a rolling summary |
+| `render_chain`, `render_mix`, `render_master` | mix | render an enhanced stem, a mix, a master (one concurrency group, `MIX_RENDER_CONCURRENCY`) |
+| `mix_feedback` | mix (calls `ai.mix_advice`) | engineer-style notes on a mix |
+| `render_sweep` | mix | hourly clean-up of expired renders |
 | `purge_song` | songs | remove a deleted song's data across modules |
 | `send_email` | core | deliver one queued email with retries |
-| `cleanup_storage` | core | remove orphaned files and expired data |
+| `cleanup_storage` | core | daily removal of orphaned and temp files, and the `ops_summary` log line |
 | `delete_account` | auth | run the account-deletion cascade, then remove the user's files |
 
 ## Audio service (internal)
 
-`audio/` is reachable only from the server on the internal network, authenticated by a shared token header. It is stateless: the server and the audio service share the storage volume, the server sends storage keys for inputs and output locations, and the audio service returns JSON. Server job workers call it; browsers never do. Endpoints are versioned under `/v1/` and grouped by owner: `/v1/ingest/*` and `/v1/analyze/*` (analysis), `/v1/dsp/*` (mix).
+`audio/` is reachable only from the server on the internal network, authenticated by the shared token header `X-Audio-Token` (`AUDIO_SERVICE_TOKEN`). It is stateless: the server and the audio service share the storage volume, the server sends storage keys for inputs and output locations, and the audio service returns JSON. Server job workers call it; browsers never do. Endpoints are versioned under `/v1/` and grouped by owner: `/v1/ingest/*` and `/v1/analyze/*` (analysis), `/v1/dsp/*` (mix).
 
 ## Main edges
 
-- songs → profile: none. songs → beats: a song may point at one beat.
+- songs → profile: none. songs → beats: a song may point at one beat; deleting a beat unlinks it from songs (`clear_beat_references`), while takes and mixes made on it block the delete.
 - landing → shared: the landing site imports the lyric engine from `@barz/shared` for its live demo and `shared/styles/tokens.css` for the brand; nothing else.
 - ai reads songs (brief, draft, versions) and the lyric engine; accepting a suggestion asks songs to apply the change.
-- recordings reads songs (to snapshot the lyric version) and beats; every new take queues ingest and analysis jobs.
+- recordings reads songs (to snapshot and pin the lyric version, and to report milestones) and beats; every new take queues ingest and analysis jobs; deleting a take asks mix first (`count_mixes_using_take`, then `remove_take_from_mix`).
 - analysis reads takes, beats, the song's lyrics (for alignment) and the lyric engine (syllables per bar); ai writes the plain-language feedback.
-- mix reads takes, beats and analyses; renders run through the audio service.
-- dashboard reads songs, takes and suggestions through their services.
+- mix reads takes, beats, analyses and the profile's artist name (export tags); renders run through the audio service; mix reports `has_mix` and `has_master` to songs.
+- dashboard reads songs, takes, suggestions and renders through their services; songs' history reads suggestions, takes and renders through the shared history-source contract.
 - Account deletion (auth) calls each module's `delete_all_for_user` and core storage cleanup.

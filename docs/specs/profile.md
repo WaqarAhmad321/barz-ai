@@ -30,11 +30,11 @@ Out of scope: public profile pages, followers and sharing (PRD §9), and the acc
 - Given more than 3 custom entries, an entry under 2 or over 30 characters, an entry with characters other than letters, marks, digits, spaces and `- & ' .`, or more than 8 genres in total, then 400 `validation_failed`.
 
 **FR-PROF-04 Languages.** The artist picks the languages they write in, first one primary, and may add up to two of their own. (PRD §4.1 A, §5 A)
-- Given `languages: ["roman_urdu", "english", "punjabi"]`, then they are saved in that order and the first is the primary.
-- Given more than 2 custom entries or more than 6 languages in total, then 400 `validation_failed`; custom entries follow the genre text rules and map to list ids the same way (`"Roman Urdu"` → `roman_urdu`).
+- Given `languages: ["roman_urdu", "english", "punjabi"]`, then they are saved in that order and the first is the primary. The list ids are songs' `SONG_LANGUAGES` (`roman_urdu`, `english`, `punjabi`, `urdu`), the languages the lyric engine and the co-writer handle; any other language the artist writes in (Pashto, Sindhi, Saraiki, Balochi) is a custom entry.
+- Given more than 2 custom entries or more than 6 languages in total, then 400 `validation_failed`; custom entries follow the genre text rules and map to list ids the same way (`"Roman Urdu"` → `roman_urdu`, `"Urdu script"` → `urdu`).
 
 **FR-PROF-05 Onboarding.** Onboarding is done once the profile has an artist name; the client guard sends a verified artist without one to `/onboarding`. (PRD §6 step 1, `docs/specs/client.md` FR-UI-03)
-- Given Finish in the wizard, then one PATCH saves the name, languages, genres and bio together, and `GET /me` then shows `profile.artist_name`.
+- Given Finish in the wizard, then one PATCH saves the name, languages, genres and bio together, and `GET /me` then shows `profile.artist_name` and `onboarding_completed: true`; the client then goes to the studio home, or to the first song made from a landing hand-off (client FR-UI-21).
 - Given a reload mid-wizard, then the wizard restores its answers from `sessionStorage` (nothing is saved to the server before Finish except a picture).
 - Given a picture uploaded during onboarding, then the profile document exists with `artist_name: null` until Finish, and the artist is still in onboarding.
 
@@ -51,7 +51,7 @@ Out of scope: public profile pages, followers and sharing (PRD §9), and the acc
 
 **FR-PROF-08 Profile for the co-writer.** Other modules read the profile through `get_profile(user_id)`. (PRD §7)
 - Given a user without a profile document, then `get_profile` returns the defaults of FR-PROF-01.
-- Given the ai module building a prompt, then it uses `languages`, `custom_languages`, `genres` and `custom_genres` only; the artist name, bio and picture never go to Claude.
+- Given the ai module building a prompt, then it uses `artist_name`, `languages`, `custom_languages`, `genres` and `custom_genres`; the bio and picture never go to Claude. The artist name is sent because rappers write their name into bars and it is the public persona they chose (ai §8, J-AI-21).
 - Given empty `languages`, then the ai module assumes Roman Urdu first and English second (ADR 0005).
 
 **FR-PROF-09 Deletion with the account.** `delete_all_for_user(user_id)` removes the profile; core removes the picture file in the same cascade.
@@ -73,7 +73,7 @@ Pages live in `client/src/features/profile/routes/`; the client foundation's rou
 
 ## 4. API
 
-All under `/api/v1`, all for a signed-in, verified user (403 `email_not_verified` otherwise, from core's global guard). Shapes are in `shared/src/contracts/profile.ts`, which also exports the `GENRES` and `LANGUAGES` lists with labels.
+All under `/api/v1`, all for a signed-in, verified user (403 `email_not_verified` otherwise, from core's global guard). Shapes are in `shared/src/contracts/profile.ts`, which also exports the `GENRES` and `LANGUAGES` lists with labels (`LANGUAGES` carries the ids of `SONG_LANGUAGES` from `contracts/songs.ts`).
 
 | Method | Path | Purpose | Success | Errors |
 |---|---|---|---|---|
@@ -101,7 +101,7 @@ The profile response: `artist_name`, `bio`, `genres`, `custom_genres`, `language
 ## 7. Rules and edge cases
 
 1. **Genre list** (id → label): `desi_hip_hop` Desi hip-hop, `boom_bap` Boom bap, `trap` Trap, `drill` Drill, `old_school` Old school, `conscious` Conscious, `lofi` Lo-fi, `rnb` R&B, `pop_rap` Pop rap, `emo_rap` Emo rap, `grime` Grime, `punjabi_rap` Punjabi rap, `sufi_fusion` Sufi fusion, `experimental` Experimental.
-2. **Language list** (id → label): `roman_urdu` Roman Urdu, `urdu` Urdu (script), `english` English, `punjabi` Punjabi, `pashto` Pashto, `sindhi` Sindhi, `saraiki` Saraiki, `balochi` Balochi.
+2. **Language list** (id → label): `roman_urdu` Roman Urdu, `english` English, `punjabi` Punjabi, `urdu` Urdu (script). These are songs' `SONG_LANGUAGES`, so a song's language mix and the profile use the same ids; other languages are custom entries.
 3. Ids are stable; labels may change. The lists live in `shared/src/contracts/profile.ts` and grow only by adding ids.
 4. Text normalisation for every text field: NFC, CRLF to LF, trim; names and custom entries also collapse inner whitespace. Validation runs after normalisation, so the stored value is the one checked.
 5. Zero-width joiner and non-joiner are allowed (Urdu script, emoji sequences); bidirectional overrides and isolates are not, so a name can't display reversed or spoofed.
@@ -120,7 +120,7 @@ The profile response: `artist_name`, `bio`, `genres`, `custom_genres`, `language
 - The picture is served only to its owner through core's `/files/{file_id}`; there are no public profiles in this release.
 - Upload rate limit `avatar_upload`: 20 per hour per user.
 - Text renders as text in the client, never as HTML.
-- Only the language and genre fields reach Claude, as quoted data inside the ai module's prompt, bounded by the limits here.
+- Only the artist name and the language and genre fields reach Claude, as quoted data inside the ai module's prompt, bounded by the limits here.
 - Never logged: artist name, bio, custom entries.
 
 ## 9. Verification
@@ -135,8 +135,8 @@ Journeys (`server/test/journeys/profile.*.test.ts`), with a verified user unless
 
 Unit tests: text normalisation and forbidden characters, custom-entry mapping and dedupe, totals, merge patch to `$set`/`$unset`.
 
-Browser journey (`e2e/profile.spec.ts`): verified sign-up → onboarding with a picture → home shows the name and picture; edit the profile; reload shows the saved values.
+Browser journey **E2E-PROF-01** (`e2e/tests/e2e-prof-01-profile.spec.ts`): verified sign-up → onboarding with a picture → home shows the name and picture; edit the profile; reload shows the saved values.
 
 ## 10. Open questions
 
-- **Genre and language lists.** The lists in §7 are a starting set for the Pakistani scene. Confirm them or name additions; artists can add their own either way, and ids can be added later without a migration.
+- **Genre list.** The genre list in §7 is a starting set for the Pakistani scene. Confirm it or name additions; artists can add their own either way, and ids can be added later without a migration. The language list follows `SONG_LANGUAGES` and grows only when the lyric engine and the co-writer handle a new language.

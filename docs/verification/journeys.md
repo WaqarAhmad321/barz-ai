@@ -3,7 +3,7 @@
 A journey is a real use of the system from start to finish, with expected results at each step. Two kinds exist.
 
 - **API journeys** `J-<CODE>-NN` are Vitest + supertest tests on `createApp`. Each module spec defines its own in its Verification section. They live in `server/test/journeys/`.
-- **Browser journeys** `E2E-NN` are Playwright tests against the running stack. They are defined here and live in `e2e/tests/`, one file per journey, named `e2e-NN-<slug>.spec.ts`.
+- **Browser journeys** are Playwright tests against the running stack, one file per journey in `e2e/tests/`, named `<id in lower case>-<slug>.spec.ts`. Cross-module journeys are `E2E-NN` and are defined here. Module journeys are `E2E-<CODE>-NN` and are defined in the module spec; the index below lists them.
 
 How they run, what is faked and how AI behaves without paid calls: [strategy.md](strategy.md).
 
@@ -18,21 +18,21 @@ How they run, what is faked and how AI behaves without paid calls: [strategy.md]
 
 ## Index of module journeys
 
-| Module | Spec | API journeys | Browser journeys |
+| Module | Journeys defined in | API and engine journeys | Browser journeys |
 |---|---|---|---|
-| core | [core.md](../specs/core.md#9-verification) | `J-CORE-NN` | E2E-17 |
-| auth | [auth.md](../specs/auth.md#9-verification) | `J-AUTH-NN` | E2E-02, E2E-14 |
-| profile | [profile.md](../specs/profile.md#9-verification) | `J-PROF-NN` | E2E-03 |
-| songs | [songs.md](../specs/songs.md#9-verification) | `J-SONG-NN` | E2E-04 |
-| dashboard | [dashboard.md](../specs/dashboard.md#9-verification) | `J-DASH-NN` | E2E-05 |
-| client foundation | [client.md](../specs/client.md#9-verification) | none (browser only) | E2E-15, E2E-17 |
-| lyric engine | [lyric-engine.md](../specs/lyric-engine.md#9-verification) | unit tests | E2E-06 |
-| ai | [ai.md](../specs/ai.md#9-verification) | `J-AI-NN` | E2E-07, E2E-08 |
-| beats | [beats.md](../specs/beats.md#9-verification) | `J-BEAT-NN` | E2E-09 |
-| recordings | [recordings.md](../specs/recordings.md#9-verification) | `J-REC-NN` | E2E-10, E2E-11 |
-| analysis | [analysis.md](../specs/analysis.md#9-verification) | `J-ANA-NN` | E2E-12 |
-| mix | [mix.md](../specs/mix.md#9-verification) | `J-MIX-NN` | E2E-13 |
-| landing | [landing.md](../design/landing.md) | none | E2E-16 |
+| core | [core.md](../specs/core.md#9-verification) | J-CORE-01..15 | none (E2E-17 covers recovery) |
+| auth | [auth.md](../specs/auth.md#9-verification) | J-AUTH-01..12 | E2E-AUTH-01; E2E-02, E2E-14, E2E-18 |
+| profile | [profile.md](../specs/profile.md#9-verification) | J-PROF-01..05 | E2E-PROF-01; E2E-03 |
+| songs | [songs.md](../specs/songs.md#9-verification) | J-SONG-01..17 | E2E-SONG-01..07; E2E-04 |
+| dashboard | [dashboard.md](../specs/dashboard.md#9-verification) | J-DASH-01..07 | E2E-DASH-01..04; E2E-05 |
+| client foundation | [client.md](../specs/client.md#9-verification) | none | E2E-UI-01..15; E2E-15, E2E-17, E2E-18 |
+| lyric engine | [lyric-engine.md](../specs/lyric-engine.md#9-verification) | J-LYR-01..09 (engine journeys, Vitest, no HTTP) | E2E-06 |
+| ai | [ai.md](../specs/ai.md#9-verification) | J-AI-01..25 | E2E-07, E2E-08 |
+| beats | [beats.md](../specs/beats.md#9-verification) | J-BEAT-01..09 | E2E-BEAT-01; E2E-09 |
+| recordings | [recordings.md](../specs/recordings.md#9-verification) | J-REC-01..11 | E2E-REC-01..04; E2E-10, E2E-11 |
+| analysis | analysis spec (pending owner decision) | J-ANA-01..10 | E2E-ANA-01..02; E2E-12 |
+| mix | [mix.md](../specs/mix.md#9-verification) | J-MIX-01..16 | E2E-MIX-01..02; E2E-13 |
+| landing | [landing.md](../design/landing.md#9-verification) (journey steps in [landing FLOWS.md](../../.claude/skills/landing/FLOWS.md)) | J-LAND-13..14 (unit checks) | J-LAND-01..12; E2E-16, E2E-18 |
 | full product | PRD §6 and §10 | all | E2E-01 |
 
 ## E2E-01 The full creative flow
@@ -45,7 +45,7 @@ The demo journey from PRD §10. It is the one journey that must always pass; it 
 | 2 | Open the verification link from `.data/mail/`. | The email is verified; the artist is signed in and lands on profile setup. |
 | 3 | Fill the profile: artist name, bio, a generated avatar image, genres, languages (Roman Urdu, English). Save. | The profile is saved; after reload, every value and the avatar show. The artist reaches the empty dashboard. |
 | 4 | On the empty dashboard choose to start a new song. | The new-song form opens; the dashboard shows an empty state, not placeholder data. |
-| 5 | Describe the idea: a title, theme "fake friends who show up after success", mood, tone. Save. | The song exists in `draft` status; the studio editor opens with the brief shown. |
+| 5 | Describe the idea: a title, theme "fake friends who show up after success", mood, tone. Save. | The song exists in `idea` status; the studio editor opens with the brief shown. |
 | 6 | Open the co-writer and send the idea as a message. | The reply streams in, announced in an `aria-live` region; the conversation is kept after reload. |
 | 7 | Ask for hook ideas; accept one into a hook section. | The suggestion shows its original and proposal; the lyrics change only after the accept; the suggestion is marked accepted in history. |
 | 8 | Write a verse of eight bars in the editor; the rhyme highlights update as the artist types. | Rhyming bars share colours by sound; autosave shows saved; the revision advances. |
@@ -54,7 +54,7 @@ The demo journey from PRD §10. It is the one journey that must always pass; it 
 | 11 | Open the flow panel. | Syllables per bar, the rhyme scheme, internal rhymes and plain-language notes show and match the lyrics shown. |
 | 12 | Open the beat step, upload a generated click-track beat at a known BPM, then select it for the song. | The beat's BPM is detected within tolerance and shown; the beat is linked to the song. |
 | 13 | Open recording, calibrate latency, and record a take over the beat with the fake microphone; stop; save. | The take appears with a waveform and playback; it is tied to the current lyric version and the beat. |
-| 14 | Open delivery analysis for the take. | A progress state shows while the job runs, then timing against the beat per bar, rushed and late spots, breaths, clarity and plain feedback. The feedback reads as guidance, not a score of quality. |
+| 14 | Open delivery analysis for the take and choose "Get feedback". | A progress state shows while the job runs, then timing against the beat per bar, rushed and late spots, breaths, clarity; the artist's request brings plain feedback. The feedback reads as guidance, not a score of quality. |
 | 15 | Open the studio and apply an enhance chain to the take. | A new render is created; the original take is unchanged; before and after play. |
 | 16 | Build a mix with the beat, the main take and a double; set levels; render a preview. | The preview renders and plays; the mix settings are saved after reload. |
 | 17 | Master the mix; use A/B to compare master and mix preview. | The master reports loudness within tolerance of the target; A/B switches without losing position. |
@@ -68,7 +68,7 @@ The demo journey from PRD §10. It is the one journey that must always pass; it 
 | # | Step | Expected |
 |---|---|---|
 | 1 | Sign up with a weak password. | Field error on the password; nothing created. |
-| 2 | Sign up with a valid email; try to sign in before verifying. | Sign-in is refused with a clear "verify your email" message and an option to resend. |
+| 2 | Sign up with a valid email; try to sign in before verifying. | The sign-in succeeds and the studio sends the artist to "Check your inbox" with a Resend option; no studio data loads. |
 | 3 | Resend, open the newest link; open the older link. | The newest verifies; the older shows a clear invalid or used message. |
 | 4 | Sign out and sign in with a wrong password, then the right one. | Wrong password gives a generic message; the right one signs in. Reload keeps the session. |
 | 5 | Run forgot password for the email and for an unknown email. | The same confirmation both times; only the real address gets a mail. |
@@ -90,7 +90,7 @@ The demo journey from PRD §10. It is the one journey that must always pass; it 
 | # | Step | Expected |
 |---|---|---|
 | 1 | Create a song, edit lyrics in sections, change status. | Autosave shows saving then saved; reload keeps everything. |
-| 2 | Open the same song in two tabs and edit both. | The second save is refused as a conflict; the UI offers to reload or compare; no text is lost silently. |
+| 2 | Open the same song in two tabs and edit both. | The tabs merge bar by bar and show "Merged changes from another tab"; both texts survive, and a bar changed in both is marked "two versions". |
 | 3 | Save a named version, edit more, save another. | Both versions list with times and names. |
 | 4 | Compare two versions. | Added, removed and changed bars are marked. |
 | 5 | Restore an older version. | The draft changes to it; a new version records the restore; nothing is deleted. |
@@ -156,7 +156,7 @@ The demo journey from PRD §10. It is the one journey that must always pass; it 
 | 2 | Allow the microphone and run latency calibration. | A latency value is shown and saved. |
 | 3 | Record over the beat, stop and save, as main role. | A take appears with waveform, duration and role. |
 | 4 | Record a double and an ad-lib. | Each is saved under its role. |
-| 5 | Reload during no recording; then start a recording and reload mid-way. | The saved takes remain; the interrupted one is not saved as a broken take, and the artist is told. |
+| 5 | Reload during no recording; then start a recording and reload mid-way. | The saved takes remain; a recovery banner offers Save or Discard for the interrupted recording; nothing is saved as a broken take without the artist's choice. |
 
 ## E2E-11 Takes: upload, organize, compare
 
@@ -166,7 +166,7 @@ The demo journey from PRD §10. It is the one journey that must always pass; it 
 | 2 | Upload an unsupported or corrupt file. | A clear refusal; no take created. |
 | 3 | Rename a take and change its role. | Saved after reload. |
 | 4 | Compare two takes. | Both play in sync from the same position, with switching and the waveforms side by side. |
-| 5 | Delete a take. | It disappears from the list, from compare and from the mix; its file is gone from storage. |
+| 5 | Delete a take a mix track uses; then remove the track from the mix and delete again. | The first delete is refused ("remove it from the mix first", 409 `take_in_mix`). After the track is removed, the take disappears from the list and compare, and its files are gone from storage. |
 
 ## E2E-12 Delivery analysis
 
@@ -175,8 +175,8 @@ The demo journey from PRD §10. It is the one journey that must always pass; it 
 | 1 | Open analysis for a take made from the generated vocal stand-in over the click track. | A progress state, then results. |
 | 2 | Read the timing view. | Each bar shows early, on-beat or late against the beat, matching the generated offsets within tolerance. |
 | 3 | Read pauses and breaths, and clarity. | Pauses match the generated gaps; unclear sections are marked with plain wording. |
-| 4 | Read the feedback. | Plain-language guidance tied to the bars; no claim of quality. |
-| 5 | Re-run after changing the beat's BPM. | A new analysis replaces the display; the old one is kept by analyser version, not deleted. |
+| 4 | Press "Get feedback", then read it. | A progress state, then plain-language guidance tied to the bars (clicking an item selects its bar); no claim of quality. |
+| 5 | Re-run after changing the beat's BPM. | A new analysis replaces the display; earlier ones are kept (the three newest per take), not deleted. |
 | 6 | Analyse a silent take. | A clear "no vocal found" result, not an error. |
 
 ## E2E-13 Studio: enhance, mix, master, A/B, export
@@ -189,8 +189,8 @@ The demo journey from PRD §10. It is the one journey that must always pass; it 
 | 4 | Master with a loudness target. | The reported loudness is within tolerance of the target; the true peak stays under the ceiling. |
 | 5 | Use A/B between before and after, and between mix and master. | Switching keeps the playback position; levels are matched so louder does not sound better. |
 | 6 | Export in each offered format. | Files download; durations match; the file names are safe. |
-| 7 | Change a take after mastering. | The master is marked out of date; nothing is replaced automatically. |
-| 8 | Fail a render through the audio stub failure switch. | A clear error and retry; no half-written render is listed. |
+| 7 | Change a take after mastering. | The last master is labelled "Settings changed since this master"; nothing re-renders on its own. |
+| 8 | Arm the audio fault switch (`POST /api/v1/test/audio-faults`, `mode: unavailable`, core FR-CORE-21), then render. | After the retries, a clear error with Retry; no half-written render is listed; Retry after clearing the switch renders. |
 
 ## E2E-14 Privacy between artists
 
@@ -228,3 +228,14 @@ The demo journey from PRD §10. It is the one journey that must always pass; it 
 | 3 | Take the audio service down and upload a take. | The take is kept and its analysis shows a retryable failure; restarting the service lets the job finish. |
 | 4 | Open an unknown route and an unknown song id. | A clear not-found page with a way back. |
 | 5 | Exceed an auth rate limit. | A clear "try again later" message. |
+
+## E2E-18 Landing hand-off into the app
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | Open the landing build (with `NEXT_PUBLIC_APP_URL` pointing at the e2e app); in the hero's Write tab type two bars and press "Bars save karo". | The browser opens `<app>/sign-up?service=write&bars=…`. |
+| 2 | Look at the address bar and the page. | The address is `/sign-up` with no query; the left panel shows the two bars, rhyme-marked, under "Your bars are waiting" (client FR-UI-21). |
+| 3 | Sign up, open the verification link in the same tab, finish onboarding. | Onboarding ends in the studio's Write tab of a new song whose first verse holds exactly the two bars; the home lists that song. |
+| 4 | Repeat from the Record tab with a BPM of 92. | The new song's brief has a target BPM of 92 to 92 and the studio opens on Record. |
+| 5 | Check the server log captured in the run. | No line holds the bars' text (query strings are never logged). |
+

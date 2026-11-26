@@ -32,7 +32,7 @@ Tests: J-SONG-04, E2E-SONG-02, unit `merge-drafts`.
 1. Offline: edits go to the device copy; indicator "Offline".
 2. Tab closed and reopened: `GET draft`; the device copy differs → merge (base, device, server) → `PUT draft`; toast "Recovered unsaved lyrics".
 
-Tests: E2E-SONG-03, J-UI-04.
+Tests: E2E-SONG-03, E2E-UI-04.
 
 ## Save a named version
 
@@ -54,14 +54,14 @@ Tests: J-SONG-06, E2E-SONG-04, unit `diff-drafts`.
 1. Co-writer calls `flushDraft()` → revision n.
 2. `POST /songs/{id}/suggestions/{sid}/accept` `{ expected_revision: n, … }` (ai) → inside ai's transaction `apply_suggestion` snapshots `ai_accept`, applies the change, bumps the revision.
 3. Co-writer calls `adoptServerDraft({ draft, revision })`; the history and dashboard roots are invalidated.
-4. Changed target bar → 409 `draft_target_changed`; stale revision → 409 `revision_conflict` (flush and retry).
+4. Changed target bar → 409 `draft_target_changed`; stale revision → 409 `revision_conflict` (flush and retry). The change kinds are `replace_bars`, `insert_bars`, `insert_sections` (empty `bars` allowed), `set_title` and `update_brief`; the revision is checked for all, the draft revision bumps only when the draft changes.
 
 Tests: J-SONG-07, the ai accept journey.
 
 ## Record a take (driven by recordings)
 
 1. Record tab calls `flushDraft()`.
-2. recordings creates the take; in its transaction `snapshot_version(take)` pins the lyric version and `set_song_milestones({ has_main_take })` updates progress and status.
+2. recordings creates the take; in its transaction `snapshot_version(take)` pins the lyric version and `set_song_milestones({ has_main_take })` updates progress and status; it also calls beats `mark_beat_used`.
 
 Tests: J-SONG-08, J-SONG-02, J-DASH-03.
 
@@ -71,14 +71,15 @@ Tests: J-SONG-08, J-SONG-02, J-DASH-03.
 2. Filter chips: `?types=version,suggestion` (new query key).
 3. Load more: `?cursor=<next_cursor>` until null.
 
-Tests: J-SONG-10.
+Tests: J-SONG-10. Each source (ai `list_suggestions_for_song` by `decided_at`, recordings `list_takes_for_song` by `created_at`, mix `list_renders_for_song` by `finished_at`) takes `(user_id, song_id, { before: { at, id } | null, limit })`.
 
 ## Song menu
 
 - Duplicate: `POST /songs/{id}/copies` → 201 → navigate to the copy. J-SONG-11.
 - Archive: `PATCH /songs/{id}` `{ archived: true }`; unarchive with `false`. J-SONG-12.
-- Delete: `DELETE /songs/{id}` → 204 → navigate home; the purge job cascades. J-SONG-13.
-- Link a beat: beat picker → `PATCH /songs/{id}` `{ beat_id }` → detail shows the beat; 404 `beat_not_found` or 409 `beat_unavailable` show in the picker. J-SONG-14.
+- Delete: `DELETE /songs/{id}` → 204 → navigate home; the `purge_song` job calls `mix.delete_all_for_song`, `recordings.delete_all_for_song`, `ai.delete_all_for_song`. J-SONG-13.
+- Download lyrics (.txt): built in the browser from the draft, no request.
+- Link a beat: beat picker → `PATCH /songs/{id}` `{ beat_id }` → detail shows the beat and songs calls `mark_beat_used`; 404 `beat_not_found` (unknown or foreign beat) or 409 `beat_unavailable` (archived or not ready) show in the picker. J-SONG-14.
 - Status: `PATCH /songs/{id}` `{ status }` (optimistic, rolled back on error). J-SONG-02.
 
 ## Account deletion (driven by auth)

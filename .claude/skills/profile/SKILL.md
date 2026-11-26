@@ -6,7 +6,7 @@ paths:
   - "client/src/features/profile/**"
   - "shared/src/contracts/profile.ts"
   - "server/test/journeys/profile.*.test.ts"
-  - "e2e/**/profile*.spec.ts"
+  - "e2e/tests/e2e-prof-*.spec.ts"
 ---
 
 # Profile
@@ -23,10 +23,11 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 - A custom entry that matches a list entry by id or label becomes that id; duplicates are dropped after mapping.
 - Merge patch: an absent field is unchanged, a list replaces the old one in full, `null` empties a list or the bio; `artist_name` can change but not be removed.
 - The patch schema is strict: unknown fields, `user_id` and `avatar_file_id` are rejected.
-- Onboarding is done exactly when `artist_name` is set; there is no separate flag.
+- Onboarding is done exactly when `artist_name` is set (`profile.onboarding_completed` in `GET /me`); there is no stored flag. Steps: 1 artist name, 2 languages and genres, 3 picture and bio.
 - A picture is never stored as uploaded: `sharp` decodes with `limitInputPixels` 25 MP, rotates from EXIF, crops to 512 × 512 and writes WebP with metadata stripped.
 - Replacing a picture sets the new id with `returnDocument: "before"` and deletes the file it replaced; if that update fails, the new file is deleted.
-- The co-writer receives only `languages`, `custom_languages`, `genres` and `custom_genres`; never the name, bio or picture.
+- The co-writer may receive the artist name, `languages`, `custom_languages`, `genres` and `custom_genres`; never the bio or picture.
+- `LANGUAGES` ids equal songs' `SONG_LANGUAGES` (`roman_urdu`, `english`, `punjabi`, `urdu`); Pashto, Sindhi, Saraiki and Balochi are custom entries (at most 2).
 - Genre and language ids are stable and only ever added to.
 
 ## Settled decisions
@@ -39,7 +40,7 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 | Process the picture in the request, not a job | At most 5 MiB and 25 MP; the artist sees the result at once |
 | Last write wins per field, no revision | One person edits one profile |
 | Onboarding answers kept in `sessionStorage` until Finish | One PATCH; the guard's "has an artist name" rule stays exact |
-| Bio and name stay out of prompts | Privacy and a smaller prompt-injection surface |
+| Bio and picture never reach prompts; the name may | Privacy and a smaller prompt-injection surface |
 
 ## Read next
 
@@ -58,6 +59,6 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 ```bash
 pnpm --filter @barz/server test profile          # J-PROF-* journeys and text-rule unit tests
 pnpm --filter @barz/client test features/profile # onboarding wizard, profile form, avatar picker
-pnpm e2e --grep profile                          # browser journey on the running stack
+pnpm e2e --grep E2E-PROF                         # browser journey on the running stack
 pnpm check                                       # everything, before done
 ```

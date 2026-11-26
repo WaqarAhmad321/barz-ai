@@ -408,7 +408,7 @@ phone
 └──────────────────────────┘
 ```
 
-- The avatar menu holds Profile, Settings, Theme (System, Light, Dark), Log out.
+- The avatar menu holds Profile, Settings, Theme (System, Light, Dark), Credits (`/credits`), Log out.
 - "New song" is the accent action on the dashboard only; on other pages it moves into the menu.
 - Inside the studio the shell's top bar is replaced by the studio bar.
 
@@ -434,7 +434,7 @@ phone: the dark panel shrinks to a 120px band with the wordmark; the form follow
 
 - The left panel is a dark island in both themes. Its couplet is marked live by the lyric engine in the browser (real output, not a picture).
 - Sign up: email, password (show/hide, rule shown under the field), "Create account". Sign in: email, password, "Log in", "Forgot password?".
-- **Arriving from the landing site** with `?bars=` (once sign-up reads it; see the open decisions in [landing.md](landing.md#open-decisions)): the left panel shows the visitor's own bars, rhyme-marked, under "Your bars are waiting." After verification they become the first song's draft.
+- **Arriving from the landing site** with `service`, `bars` and `bpm` (auth, landing hand-off): the sign-up page keeps the valid values, removes them from the address, and the left panel shows the visitor's own bars, rhyme-marked, under "Your bars are waiting." After onboarding they become the first song's draft and the studio opens on the tab `service` names.
 - **Verify:** "Check your inbox" with the address, "Resend email" (disabled with a countdown during the cooldown), "Use a different email". Opening the link shows "Email verified" and continues to onboarding.
 - **Forgot / reset:** email field → "If that email has an account, a reset link is on its way." Reset: new password twice → "Password changed" → log in.
 - Errors: field errors under the field (linked with `aria-describedby`); a problem's `detail` above the button; 429 shows "Too many tries. Wait a minute and try again." with the wait time when the server gives one. Logging in unverified goes to the verify screen.
@@ -447,18 +447,17 @@ phone: the dark panel shrinks to a 120px band with the wordmark; the form follow
 │                                               │
 │ What should we call you?                      │  Display type
 │ Artist name [                     ]           │
-│ Photo       ◯  Upload                         │
 │                                               │
 │                              [Continue]       │
 └───────────────────────────────────────────────┘
  centred card, max 520px; phone full width with the button pinned above the keyboard
 ```
 
-1. **Name:** artist name (required), photo (optional).
-2. **How you write:** languages (Roman Urdu, English, Punjabi, Urdu script) and genres as toggle chips. Preselected: Roman Urdu, English.
-3. **First song:** "What do you want to write about?" one line, optional mood chips → "Start writing" (accent) creates the song and opens the studio on Write with the brief filled. If bars came from the landing site, they are already in the draft and the step says so.
+1. **Artist name:** required.
+2. **How you write:** language chips (Roman Urdu, English, Punjabi, Urdu script; Roman Urdu and English preselected) and genre chips as toggles, plus "Add your own" for custom languages and genres.
+3. **Picture and bio:** both optional; the picture uploads on pick. "Finish" saves everything and goes to the studio home, or, when the visitor arrived from the landing site, to the first song made from their bars.
 
-"Skip" on step 3 goes to the dashboard. The step count is real progress, so it is shown.
+"Skip" on step 3 finishes without a picture or bio. The step count is real progress, so it is shown.
 
 ### Dashboard (songs)
 
@@ -466,7 +465,7 @@ phone: the dark panel shrinks to a 120px band with the wordmark; the form follow
 desktop
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ Songs                                                                        │ Display
-│ ⌕ Search        [All] Writing  Recording  Mixing  Done        Sort: Recent ▾ │
+│ ⌕ Search        [All] Idea  Writing  Recording  Mixing  Finished   Sort: Recent ▾ │
 ├────────────────────────────────────────────────────────┬─────────────────────┤
 │ ┌──────────────────────┐ ┌──────────────────────┐      │ Recent              │
 │ │ Wohi Log             │ │ Raat ki baat         │      │ Accepted a hook     │
@@ -479,7 +478,7 @@ desktop
 ```
 
 - Card: title (Heading), brief theme (Body, `ink-soft`, one line), progress strip of four segments (brief, lyrics, takes, mix; filled when that part exists), status, BPM and last edited (Data). Click opens the studio on the tab where work last happened.
-- Status filters are a toggle group; status values come from `shared/src/contracts/songs.ts`.
+- Status filters are a toggle group with the songs spec's five statuses: Idea, Writing, Recording, Mixing, Finished (`shared/src/contracts/songs.ts`).
 - Search filters as you type (debounced 250ms), matching title and theme.
 - Empty: "No songs yet. Start with one line about what you want to say." with an inline input and "Start writing".
 - Phone: the activity rail moves under a "Recent" tab above the list; cards are full width.
@@ -566,7 +565,7 @@ phone
 
 - Teleprompter: the bars in Lyric type without rhyme marks (delivery is the focus here); the current bar is `ink` and enlarged 10%, the others `ink-faint`. Follows the beat grid when lyrics are aligned, otherwise the artist scrolls.
 - Before recording, the record slot asks for what's missing in order: a beat ("Pick a beat"), microphone permission ("Allow the microphone"), latency calibration ("Check timing, 10 seconds").
-- Recording: count-in overlay, the `rec` dot blinking with elapsed time, the lane's red edge, input meter live. Stop (Space or the button) ends the take; it uploads and the job progress shows under the take.
+- Recording: count-in overlay, the `rec` dot blinking with elapsed time, the lane's red edge, input meter live. Stop (Space or the button) ends the capture and opens the review (Keep, Keep and record again, Discard); nothing uploads until the artist chooses Keep, then the job progress shows under the take.
 - Take list: each take with role, date, duration, waveform thumbnail, a star for the chosen take per role, and its delivery map once analysis finishes. Compare: select two takes to play them A/B from the same bar.
 - States: mic denied ("The browser blocked the microphone. Allow it in the address bar, then try again."), no input signal for 3s ("No sound coming in. Check the mic."), clipping ("Too loud: turn the input down" in `warning`), upload failed (the take stays local with "Retry upload"), analysis failed (map shows the error with "Try again").
 - Phone: the timeline shows one lane at a time (lane picker); the teleprompter takes the top half; the record button is 64px in the mini transport.
@@ -586,10 +585,11 @@ phone
 ```
 
 - Channel strips for the beat and each role with a chosen take, then the master. Chain slots open a popover with that effect's knobs.
-- Preview plays the live settings when the audio service can stream them, otherwise the last render; the label says which ("Playing render from 10:42").
-- "Render mix" (accent) runs the mix and master job; renders list with loudness, date and download.
-- Before / After compares the raw takes with the render, level-matched by default.
-- States: no takes ("Record a main take first", linking to Record), rendering, render failed, settings changed since the last render ("Render again to hear these changes").
+- Two tabs: Enhance (one track at a time, solo preview) and Mix (the whole song and the master section).
+- Every sound is a server render. Playback uses the last ready render; while a new one renders, a "You're hearing the previous render" badge shows, and the new render swaps in when ready.
+- "Full mix" and "Master" are separate actions (accent on the one the artist runs); renders list with loudness, date and download.
+- Before / After is level-matched by default, with a scope: Vocal (raw take vs processed), Mix (bypass vs processed), Master (mix vs master).
+- States: no takes ("Record a main take first", linking to Record), rendering, render failed, settings changed since the last render ("Render again to hear these changes"); a master whose settings differ from the mix is labelled "Settings changed since this master".
 - Phone: one strip at a time in a horizontal scroll-snap row with the master pinned at the end; engineer notes and renders move under a tab.
 
 #### History
@@ -636,13 +636,13 @@ phone
 
 ### Settings
 
-Sections in one scrolling page with an anchor list on the left (desktop) or a list of sections (phone):
+Three pages with a section nav on the left (desktop) or a list of sections (phone): `/settings/account`, `/settings/sessions`, `/settings/appearance`.
 
-- **Account:** email (shown), change password (current + new), log out of other devices.
-- **Appearance:** theme (System, Light, Dark), lyric text size (S, M, L), "Always show rhyme letters".
-- **Audio:** input device, latency calibration (last result in ms, "Check again"), monitor while recording.
-- **AI:** today's usage as a meter against the daily budget, and when it resets.
-- **Danger zone:** delete account. The AlertDialog asks the artist to type their email and states what is deleted (songs, takes, beats, mixes) and that it can't be undone.
+- **Account:** email (shown), change password (current + new), delete account. The AlertDialog states what is deleted (songs, takes, beats, mixes) and that it can't be undone, and asks for the password and an "I understand" checkbox.
+- **Sessions:** the devices signed in, with "Sign out" for each and for all other devices.
+- **Appearance:** theme (System, Light, Dark), single-key shortcuts, lyric text size (S, M, L), "Always show rhyme letters".
+
+The audio device and latency calibration live on the record screen; the AI budget meter lives in the co-writer header. A credits link opens `/credits`, the public page listing the data licences.
 
 ### 404
 
@@ -671,4 +671,3 @@ Sections in one scrolling page with an anchor list on the left (desktop) or a li
 ## Open questions
 
 - **App UI language.** Recommended: English for controls, labels and errors (studio words are English, and so are the specs), with the landing site in Roman Urdu. The alternative is a Roman Urdu UI throughout. Waqar decides.
-- **Status names** for songs come from the songs spec; the dashboard shows whatever it defines, in order.

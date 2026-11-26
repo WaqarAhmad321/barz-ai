@@ -44,11 +44,11 @@ Every edge is listed in [INTERLINKING.md](INTERLINKING.md). In short: core for u
 
 ## Rules and limits
 
-100 MiB per upload, 10 seconds to 10 minutes, 30 uploads an hour; 3 moods, 3 genres and 10 custom tags per beat, 200 custom tags per artist; 200 candidates scored per match request; 20 AI re-ranks an hour plus the AI budget. Full list: `docs/specs/beats.md` §7 and §8.
+120 MiB per upload, 10 seconds to 10 minutes, 30 uploads an hour; 3 moods, 3 genres and 10 custom tags per beat, 200 custom tags per artist; 200 candidates scored per match request; 20 AI re-ranks an hour plus the AI budget. Full list: `docs/specs/beats.md` §7 and §8.
 
 ## Tests
 
-HTTP journeys J-BEAT-01 to J-BEAT-09 in `server/test/journeys/beats.test.ts` (fake audio service and fake AI at the edge), unit tests for the sniffer, tag rules, effective values and scoring, and the browser journey J-BEAT-10. Detection accuracy is tested in the audio service (`docs/specs/analysis.md` §9). Journeys in order: [FLOWS.md](FLOWS.md).
+HTTP journeys J-BEAT-01 to J-BEAT-09 in `server/test/journeys/beats.test.ts` (fake audio service and fake AI at the edge), unit tests for the sniffer, tag rules, effective values and scoring, and the browser journey E2E-BEAT-01. Detection accuracy is tested in the audio service (`docs/specs/analysis.md` §9). Journeys in order: [FLOWS.md](FLOWS.md).
 
 ## Where the code lives
 

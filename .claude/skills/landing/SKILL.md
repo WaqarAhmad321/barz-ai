@@ -13,7 +13,7 @@ Always load the `landing-page-design` skill too: its `RULES.md` applies in full,
 ## Invariants
 
 - Every rhyme mark, syllable count and finder result comes from `@barz/shared` (the lyric engine). Nothing in `src/content/` places a mark by hand; when the engine disagrees with an example, change the example.
-- Every action lands on `${NEXT_PUBLIC_APP_URL}/signup` (or `/login` for "Log in"), built only by `src/lib/app-links.ts`, which throws at build time when the variable is missing.
+- Every action lands on `${NEXT_PUBLIC_APP_URL}/sign-up` (or `/sign-in` for "Log in"), built only by `src/lib/app-links.ts`, which throws at build time when the variable is missing.
 - Forms are real `<form method="get">`; the bar box is a real `<textarea>`. The page works without JavaScript.
 - All copy, links and example bars live in `src/content/home.ts`. Components hold no strings.
 - The accent fills the main action only; rhyme colours appear only on rhyme marks; the `rec` red never appears.

@@ -12,31 +12,35 @@
 
 - ai, recordings, mix, beats, analysis → `get_song_for_owner(user_id, song_id)` → song record without draft, or `NotFoundError` (deleted songs included).
 - ai, analysis → `get_draft(user_id, song_id, { version_id? })` → `{ draft, revision, version_id }`.
-- ai → `apply_suggestion(user_id, song_id, change, expected_revision, session)` → `{ draft, revision, version_id, applied_bar_ids }`; throws core `ConflictError` with `revision_conflict` (plus `current.revision`), `draft_target_changed` or `draft_limit_reached`. Runs in ai's transaction; never commits.
+- ai → `apply_suggestion(user_id, song_id, change, expected_revision, session)` → `{ draft, revision, version_id, applied_bar_ids }`; `change` is `replace_bars`, `insert_bars`, `insert_sections` (a section's `bars` may be empty), `set_title` or `update_brief { theme?, story?, notes_append? }`; the revision is checked for every kind, the draft revision bumps only when the draft changes; throws core `ConflictError` with `revision_conflict` (plus `current.revision`), `draft_target_changed` or `draft_limit_reached`. Runs in ai's transaction; never commits.
 - recordings → `snapshot_version(user_id, song_id, "take", session?)` → `{ version_id, number }`; dedupes by content hash and pins.
 - recordings → `set_song_milestones(user_id, song_id, { has_main_take }, session?)` after any take is created, deleted or changes role.
 - mix → `set_song_milestones(user_id, song_id, { has_mix, has_master }, session?)` after any mix or master render finishes or is deleted.
 - recordings → `pin_version(user_id, song_id, version_id, session?)` when a take is re-pinned to another version of the same song.
-- beats → `count_songs_using_beat(user_id, beat_id)` before deleting a beat (non-deleted songs, archived included); beats answers 409 `beat_in_use` when it is above 0.
+- beats → `count_songs_by_beat(user_id, beat_ids)` → map of beat id to the count of non-deleted songs (archived included); beats asks before deleting a beat. A beat used only by songs may be deleted (beats FR-BEAT-16); takes and mixes block it with 409 `beat_in_use`.
+- beats → `clear_beat_references(user_id, beat_id, session?)` unlinks a deleted beat from songs.
 - dashboard → `list_for_dashboard(user_id, { limit })`, `get_song_stats(user_id)`, `get_song_titles(user_id, song_ids)`, `list_recent_song_events(user_id, { limit })`.
 - auth → `delete_all_for_user(user_id)` during account deletion.
 
 ## Functions songs calls
 
-- beats `get_beat_for_owner(user_id, beat_id)` → link check on PATCH `beat_id`.
-- beats `get_beat_summaries(user_id, beat_ids)` → `{ id, title, bpm, key }` for song detail and list items.
-- ai `list_suggestions_for_song(user_id, song_id, { before, limit })` → decided suggestions (accepted, edited, rejected) for history; `at` is `decided_at`.
-- recordings `list_takes_for_song(user_id, song_id, { before, limit })` → takes for history; `at` is `created_at`.
-- mix `list_renders_for_song(user_id, song_id, { before, limit })` → finished renders for history; `at` is `finished_at`.
+- beats `get_beat_for_owner(user_id, beat_id)` → link check on PATCH `beat_id`: unknown, foreign or deleting beat → 404 `beat_not_found`; archived or not-ready beat → 409 `beat_unavailable`.
+- beats `mark_beat_used(user_id, beat_id)` on link (sets `last_used_at`).
+- beats `get_beat_summaries(user_id, beat_ids)` → map id → `{ id, title, bpm, key, status, archived_at }` for song detail and list items.
+- History sources share the contract `(user_id, song_id, { before: { at, id } | null, limit })`:
+- ai `list_suggestions_for_song` → decided suggestions (accepted, edited, rejected); `at` is `decided_at`.
+- recordings `list_takes_for_song` → takes for history; `at` is `created_at`.
+- mix `list_renders_for_song` → ready full mixes and masters (`in_history`); `at` is `finished_at`.
 - History sources all take `before: { at, id } | null` and return items strictly older in `(at desc, id desc)` order, with an index for that sort.
-- Purge job → mix `delete_all_for_song(user_id, song_id)`, then recordings `delete_all_for_song(user_id, song_id)` (which also removes those takes' analyses), then ai `delete_all_for_song(user_id, song_id)`; each idempotent.
+- Purge job (`purge_song`) → mix `delete_all_for_song(user_id, song_id)`, then recordings `delete_all_for_song(user_id, song_id)` (which also removes those takes' analyses), then ai `delete_all_for_song(user_id, song_id)`; each idempotent.
 - core `jobs.enqueue("purge_song", { song_id }, user_id, { dedupe_key: "purge_song:<song_id>" })` on DELETE, before `deleted_at` is set; `jobs.register("purge_song", …)` at start.
 - core `with_transaction(fn)` → restore, version saves, finished snapshots and pruning.
 - lyric engine `detectScript(line)` (client) → bar `dir`; no server call.
+- Song menu "Download lyrics (.txt)" builds the file in the browser from the draft (NFR-PRIV-06); no server call.
 
 ## Jobs
 
-- `purge_song` `{ song_id }` (owner on the job) → sets `deleted_at` if missing → cascade above → versions deleted → song wiped to a tombstone with `expire_at` (TTL 30 days).
+- `purge_song` `{ song_id }` (owner on the job; concurrency 2, timeout 2 min, 5 attempts) → sets `deleted_at` if missing → cascade above → versions deleted → song wiped to a tombstone with `expire_at` (TTL 30 days).
 - Jobs of other modules that find their song gone (`NotFoundError` from `get_song_for_owner`) finish as cancelled, not failed.
 
 ## Client edges
