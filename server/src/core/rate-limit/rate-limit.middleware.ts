@@ -80,7 +80,10 @@ export interface RateLimitOptions {
   fail_open?: boolean;
 }
 
-export type RateLimitFactory = (policy: RateLimitPolicy, options: RateLimitOptions) => RequestHandler;
+export type RateLimitFactory = (
+  policy: RateLimitPolicy,
+  options: RateLimitOptions,
+) => RequestHandler;
 
 export function createRateLimitFactory(store: RateLimitStore, clock: Clock): RateLimitFactory {
   return (policy, options) =>
@@ -101,7 +104,11 @@ export function createRateLimitFactory(store: RateLimitStore, clock: Clock): Rat
 
 export function generalRateLimit(factory: RateLimitFactory): RequestHandler {
   return factory(
-    { name: GENERAL_POLICY.name, limit: GENERAL_POLICY.anonymous_limit, window_ms: GENERAL_POLICY.window_ms },
+    {
+      name: GENERAL_POLICY.name,
+      limit: GENERAL_POLICY.anonymous_limit,
+      window_ms: GENERAL_POLICY.window_ms,
+    },
     {
       key: (req) => {
         const user = findRequestUser(req);

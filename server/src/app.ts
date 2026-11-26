@@ -6,7 +6,11 @@ import { API_BASE_PATH } from "@barz/shared";
 import type { AppConfig } from "./config.js";
 import type { Clock } from "./core/clock.js";
 import { withTransaction } from "./core/db/transaction.js";
-import { createEmailService, registerSendEmail, type EmailService } from "./core/email/email.service.js";
+import {
+  createEmailService,
+  registerSendEmail,
+  type EmailService,
+} from "./core/email/email.service.js";
 import type { Mailer } from "./core/email/mailer.js";
 import type { LyricEngine } from "./core/engine.js";
 import { CLEANUP_SCHEDULE, registerCleanupStorage } from "./core/files/cleanup.js";
@@ -24,7 +28,11 @@ import {
   type SessionLoader,
 } from "./core/http/session.js";
 import type { AiClient } from "./core/integrations/ai.js";
-import { createAudioFaults, withAudioFaults, type AudioFaults } from "./core/integrations/audio-faults.js";
+import {
+  createAudioFaults,
+  withAudioFaults,
+  type AudioFaults,
+} from "./core/integrations/audio-faults.js";
 import { createAudioFaultsRouter } from "./core/integrations/audio-faults.routes.js";
 import type { AudioClient } from "./core/integrations/audio-service.js";
 import { createJobsRepository } from "./core/jobs/jobs.repository.js";

@@ -92,7 +92,9 @@ function typeOf(schema: JsonSchema): string | undefined {
     return type;
   }
   if (Array.isArray(type)) {
-    const first = type.find((entry): entry is string => typeof entry === "string" && entry !== "null");
+    const first = type.find(
+      (entry): entry is string => typeof entry === "string" && entry !== "null",
+    );
     return first ?? "null";
   }
   if (isSchema(schema.properties)) {
@@ -102,12 +104,7 @@ function typeOf(schema: JsonSchema): string | undefined {
 }
 
 // A deterministic value that satisfies the request's output schema, labelled by the prompt kind.
-export function exampleFor(
-  root: JsonSchema,
-  input: JsonSchema,
-  label: string,
-  depth = 0,
-): unknown {
+export function exampleFor(root: JsonSchema, input: JsonSchema, label: string, depth = 0): unknown {
   const schema = resolveRef(root, input);
   if (depth > MAX_DEPTH) {
     return null;
@@ -232,7 +229,11 @@ function eventsFor(model: AiModel, id: string, prompt: string, text: string): Ra
       index: 0,
       content_block: { type: "thinking", thinking: "", signature: "" },
     },
-    { type: "content_block_delta", index: 0, delta: { type: "signature_delta", signature: "stub" } },
+    {
+      type: "content_block_delta",
+      index: 0,
+      delta: { type: "signature_delta", signature: "stub" },
+    },
     { type: "content_block_stop", index: 0 },
   ];
   if (!refused) {
@@ -300,7 +301,10 @@ function failureFor(prompt: string): Error | null {
   return null;
 }
 
-function toReadable(events: readonly RawEvent[], failure: Error | null): ReadableStream<Uint8Array> {
+function toReadable(
+  events: readonly RawEvent[],
+  failure: Error | null,
+): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
   return new ReadableStream<Uint8Array>({
     start(controller) {
@@ -329,7 +333,10 @@ export function createStubAiClient(model: AiModel): AiClient {
       const prompt = lastUserText(request);
       const id = `msg_stub_${options.kind}_${String(counter).padStart(6, "0")}`;
       const stream = BetaMessageStream.fromReadableStream(
-        toReadable(eventsFor(model, id, prompt, replyText(request, options.kind, prompt)), failureFor(prompt)),
+        toReadable(
+          eventsFor(model, id, prompt, replyText(request, options.kind, prompt)),
+          failureFor(prompt),
+        ),
       );
       options.signal?.addEventListener(
         "abort",

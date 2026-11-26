@@ -37,7 +37,10 @@ export function createRateLimitStore(db: Connection, clock: Clock): RateLimitSto
     },
 
     async peek(id) {
-      const row = await RateLimit.findOne({ _id: id, expires_at: live(clock.now()) }).lean<WindowState>();
+      const row = await RateLimit.findOne({
+        _id: id,
+        expires_at: live(clock.now()),
+      }).lean<WindowState>();
       return row === null ? null : { hits: row.hits, expires_at: row.expires_at };
     },
 

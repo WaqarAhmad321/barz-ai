@@ -53,7 +53,8 @@ export interface AiClient {
   stream(request: AiRequest, options: AiCallOptions): AiStream;
 }
 
-export type AiUnavailableReason = "unconfigured" | "timeout" | "overloaded" | "rate_limited" | "connection" | "server";
+export type AiUnavailableReason =
+  "unconfigured" | "timeout" | "overloaded" | "rate_limited" | "connection" | "server";
 
 export class AiUnavailableError extends ServiceUnavailableError {
   readonly reason: AiUnavailableReason;
@@ -92,7 +93,10 @@ function unavailable(
   });
 }
 
-const AI_REQUEST_FAILED = new AppError("internal_error", "Something went wrong on our side. Try again in a moment.");
+const AI_REQUEST_FAILED = new AppError(
+  "internal_error",
+  "Something went wrong on our side. Try again in a moment.",
+);
 
 // Timeouts, connection failures, 429, 529 and 5xx are Claude being unavailable (503); auth and
 // request errors are our bug (500, logged by the caller with the cause).

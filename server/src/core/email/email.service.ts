@@ -4,7 +4,12 @@ import type { ClientSession } from "mongoose";
 import { RetryableJobError } from "../jobs/errors.js";
 import type { JobQueue } from "../jobs/queue.js";
 import { MailUnavailableError, type Mailer } from "./mailer.js";
-import { MAIL_TEMPLATES, parseMailMessage, type MailTemplate, type MailTemplateData } from "./templates.js";
+import {
+  MAIL_TEMPLATES,
+  parseMailMessage,
+  type MailTemplate,
+  type MailTemplateData,
+} from "./templates.js";
 
 const sendEmailPayload = z.strictObject({
   template: z.enum(MAIL_TEMPLATES),

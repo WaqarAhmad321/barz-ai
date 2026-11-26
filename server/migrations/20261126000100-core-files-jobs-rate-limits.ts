@@ -40,7 +40,16 @@ export async function up(db: Db): Promise<void> {
 }
 
 export async function down(db: Db): Promise<void> {
-  await db.collection("rate_limits").drop().catch(() => false);
-  await db.collection("jobs").drop().catch(() => false);
-  await db.collection("files").drop().catch(() => false);
+  await db
+    .collection("rate_limits")
+    .drop()
+    .catch(() => false);
+  await db
+    .collection("jobs")
+    .drop()
+    .catch(() => false);
+  await db
+    .collection("files")
+    .drop()
+    .catch(() => false);
 }

@@ -121,7 +121,11 @@ export interface JobsRepository {
   findActiveByDedupeKey(key: string, session?: ClientSession): Promise<JobRecord | null>;
   countActiveForOwner(ownerId: string, type: JobType, session?: ClientSession): Promise<number>;
   claim(input: ClaimInput): Promise<JobRecord | null>;
-  heartbeat(lease: Lease, now: Date, lockedUntil: Date): Promise<{ cancel_requested: boolean } | null>;
+  heartbeat(
+    lease: Lease,
+    now: Date,
+    lockedUntil: Date,
+  ): Promise<{ cancel_requested: boolean } | null>;
   setProgress(lease: Lease, progress: number, now: Date): Promise<void>;
   succeed(lease: Lease, now: Date, result: JobPayload | null, expireAt: Date): Promise<boolean>;
   deleteRunning(lease: Lease): Promise<boolean>;
@@ -177,8 +181,11 @@ export function createJobsRepository(db: Connection): JobsRepository {
     },
 
     async findActiveByDedupeKey(key, session) {
-      const row = await Job.findOne({ dedupe_key: key }, null, session === undefined ? {} : { session })
-        .lean<JobRow>();
+      const row = await Job.findOne(
+        { dedupe_key: key },
+        null,
+        session === undefined ? {} : { session },
+      ).lean<JobRow>();
       return row === null ? null : toRecord(row);
     },
 
@@ -288,7 +295,10 @@ export function createJobsRepository(db: Connection): JobsRepository {
       )
         .limit(limit)
         .lean<
-          Pick<JobRow, "_id" | "type" | "lease_token" | "attempts" | "max_attempts" | "started_at">[]
+          Pick<
+            JobRow,
+            "_id" | "type" | "lease_token" | "attempts" | "max_attempts" | "started_at"
+          >[]
         >();
       return rows.flatMap((row) =>
         row.lease_token === null

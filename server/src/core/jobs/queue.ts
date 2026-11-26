@@ -282,7 +282,10 @@ export function createJobQueue(deps: JobQueueDeps): JobQueue {
     }
     if (error instanceof AudioRejectedError) {
       jobLogger.warn({ err: error, service_code: error.serviceCode }, "audio service rejected");
-      return { kind: "failed", error: { code: error.serviceCode, message: MESSAGES.audio_rejected } };
+      return {
+        kind: "failed",
+        error: { code: error.serviceCode, message: MESSAGES.audio_rejected },
+      };
     }
     if (error instanceof RetryableJobError || error instanceof AppError) {
       jobLogger.warn({ err: error }, "job attempt failed");
@@ -329,7 +332,14 @@ export function createJobQueue(deps: JobQueueDeps): JobQueue {
         finished = true;
         break;
       case "failed":
-        written = await repository.finish(lease, now, "failed", outcome.error, failedUntil, redacted);
+        written = await repository.finish(
+          lease,
+          now,
+          "failed",
+          outcome.error,
+          failedUntil,
+          redacted,
+        );
         finished = true;
         break;
       case "cancelled":
@@ -345,7 +355,14 @@ export function createJobQueue(deps: JobQueueDeps): JobQueue {
         break;
       case "retry":
         if (job.attempts >= job.max_attempts) {
-          written = await repository.finish(lease, now, "failed", outcome.error, failedUntil, redacted);
+          written = await repository.finish(
+            lease,
+            now,
+            "failed",
+            outcome.error,
+            failedUntil,
+            redacted,
+          );
           finished = true;
         } else {
           const runAt = new Date(now.getTime() + backoffMs(job.attempts, random));
@@ -413,7 +430,11 @@ export function createJobQueue(deps: JobQueueDeps): JobQueue {
 
     const beat = async () => {
       const now = clock.now();
-      const state = await repository.heartbeat(lease, now, new Date(now.getTime() + timings.leaseMs));
+      const state = await repository.heartbeat(
+        lease,
+        now,
+        new Date(now.getTime() + timings.leaseMs),
+      );
       if (state === null) {
         controller.abort(new JobAbort("lease_lost"));
       } else if (state.cancel_requested) {
@@ -444,7 +465,10 @@ export function createJobQueue(deps: JobQueueDeps): JobQueue {
         const work = definition.run(job.payload, ctx);
         work.catch(() => undefined);
         const result = await Promise.race([work, rejectOnAbort(controller.signal)]);
-        if (result !== undefined && (!isPlainObject(result) || byteLength(result) > RESULT_MAX_BYTES)) {
+        if (
+          result !== undefined &&
+          (!isPlainObject(result) || byteLength(result) > RESULT_MAX_BYTES)
+        ) {
           throw new PermanentJobError("handler_failed", MESSAGES.handler_failed);
         }
         outcome = { kind: "succeeded", result: result ?? null };

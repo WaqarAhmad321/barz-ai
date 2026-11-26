@@ -1,4 +1,5 @@
 import { Writable } from "node:stream";
+import mongoose from "mongoose";
 import { describe, expect, it } from "vitest";
 import { createLogger } from "./logger.js";
 
@@ -72,5 +73,41 @@ describe("createLogger", () => {
     expect(output()).not.toContain("artist@example.com");
     expect(output()).toContain('"keyPattern":{"email":1}');
     expect(output()).toContain("E11000 duplicate key error collection: barz.users index: email_1");
+  });
+
+  it("keeps bulk-write documents and their error messages out of the log", () => {
+    const { logger, output } = captureLogger();
+    const bulk = Object.assign(new Error('E11000 dup key: { email: "artist@example.com" }'), {
+      name: "MongoBulkWriteError",
+      code: 11000,
+      writeErrors: [
+        {
+          err: {
+            errmsg: 'E11000 dup key: { email: "artist@example.com" }',
+            op: { email: "artist@example.com", password_hash: "$argon2id$v=19$secret" },
+          },
+        },
+      ],
+    });
+    logger.error({ err: bulk }, "bulk insert failed");
+    expect(output()).not.toContain("artist@example.com");
+    expect(output()).not.toContain("argon2id");
+    expect(output()).toContain('"code":11000');
+  });
+
+  it("keeps the value a Mongoose validator saw out of the log", () => {
+    const { logger, output } = captureLogger();
+    const validation = new mongoose.Error.ValidationError();
+    validation.addError(
+      "email",
+      new mongoose.Error.ValidatorError({
+        message: "Path `email` (`artist@example.com`) is invalid.",
+        path: "email",
+        value: "artist@example.com",
+      }),
+    );
+    logger.error({ err: validation }, "save failed");
+    expect(output()).not.toContain("artist@example.com");
+    expect(output()).toContain("ValidationError");
   });
 });

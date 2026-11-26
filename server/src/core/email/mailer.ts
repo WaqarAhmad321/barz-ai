@@ -68,7 +68,11 @@ function smtpMailer(mail: AppConfig["mail"], smtp: NonNullable<AppConfig["mail"]
 // which the browser journeys read to follow verification and reset links.
 function fileMailer(mail: AppConfig["mail"], clock: Clock): Mailer {
   const dir = resolve(mail.dir);
-  const transport = nodemailer.createTransport({ streamTransport: true, buffer: true, newline: "unix" });
+  const transport = nodemailer.createTransport({
+    streamTransport: true,
+    buffer: true,
+    newline: "unix",
+  });
   return {
     status: "ok",
     async verify() {

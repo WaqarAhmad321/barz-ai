@@ -13,9 +13,7 @@ export interface SendFileOptions {
 }
 
 export type RangeDecision =
-  | { kind: "whole" }
-  | { kind: "partial"; range: ByteRange }
-  | { kind: "unsatisfiable" };
+  { kind: "whole" } | { kind: "partial"; range: ByteRange } | { kind: "unsatisfiable" };
 
 // range-parser (through req.range) answers -1 for a range past the end and -2 for a malformed
 // header; several ranges and malformed headers get the whole file, as media players expect.
@@ -105,12 +103,10 @@ export async function sendStoredFile(input: SendStoredFileInput): Promise<void> 
   if (range === undefined) {
     res.status(200).set("Content-Length", String(size));
   } else {
-    res
-      .status(206)
-      .set({
-        "Content-Range": `bytes ${String(range.start)}-${String(range.end)}/${String(size)}`,
-        "Content-Length": String(range.end - range.start + 1),
-      });
+    res.status(206).set({
+      "Content-Range": `bytes ${String(range.start)}-${String(range.end)}/${String(size)}`,
+      "Content-Length": String(range.end - range.start + 1),
+    });
   }
   if (req.method === "HEAD") {
     res.end();

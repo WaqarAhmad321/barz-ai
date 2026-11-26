@@ -91,7 +91,10 @@ export function renderMail(message: MailMessage): RenderedMail {
     case "verify_email":
       return render("Verify your email for BARZ AI", [
         { text: "Welcome to BARZ AI. Confirm this is your email to open the studio." },
-        { text: "Verify your email:", link: { label: "Verify email", href: message.data.verify_url } },
+        {
+          text: "Verify your email:",
+          link: { label: "Verify email", href: message.data.verify_url },
+        },
         {
           text: `The link works for ${String(message.data.expires_in_hours)} hours. If you didn't sign up, ignore this email.`,
         },
@@ -108,7 +111,10 @@ export function renderMail(message: MailMessage): RenderedMail {
     case "reset_password":
       return render("Reset your BARZ AI password", [
         { text: "Set a new password for your BARZ AI account:" },
-        { text: "Reset password:", link: { label: "Reset password", href: message.data.reset_url } },
+        {
+          text: "Reset password:",
+          link: { label: "Reset password", href: message.data.reset_url },
+        },
         {
           text: `The link works for ${String(message.data.expires_in_minutes)} minutes and only once. If you didn't ask for it, ignore this email.`,
         },
@@ -123,7 +129,9 @@ export function renderMail(message: MailMessage): RenderedMail {
       ]);
     case "account_deleted":
       return render("Your BARZ AI account is deleted", [
-        { text: "Your BARZ AI account and everything in it are deleted. Thanks for making music with us." },
+        {
+          text: "Your BARZ AI account and everything in it are deleted. Thanks for making music with us.",
+        },
       ]);
   }
 }

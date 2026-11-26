@@ -97,7 +97,10 @@ export function createFilesRepository(db: Connection): FilesRepository {
       if (id === null) {
         return null;
       }
-      const row = await File.findOne({ _id: id, owner_id: toOwnerObjectId(ownerId) }).lean<FileRow>();
+      const row = await File.findOne({
+        _id: id,
+        owner_id: toOwnerObjectId(ownerId),
+      }).lean<FileRow>();
       return row === null ? null : toRecord(row);
     },
 

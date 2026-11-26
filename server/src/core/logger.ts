@@ -10,10 +10,9 @@ const SERVICE_NAME = "barz-server";
 const REQUEST_ID_HEADER = "x-request-id";
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9-]{8,64}$/;
 const AUDIO_TOKEN_HEADER = 'headers["x-audio-token"]';
-const MAX_SCRUB_DEPTH = 8;
-const PERSONAL_ERROR_FIELDS = new Set(["keyValue", "errorResponse"]);
-const ERROR_TEXT_FIELDS = new Set(["message", "stack"]);
+const MAX_CAUSE_DEPTH = 4;
 const DUPLICATE_KEY_VALUE = /dup key: \{.*?\}/gs;
+const QUOTED_VALUE = /\(`[^`]*`\)|"[^"]*"/g;
 const LIVENESS_PATH = `${API_BASE_PATH}/health`;
 
 const SENSITIVE_KEYS = [
@@ -41,34 +40,62 @@ export const REDACTED_PATHS = [
   ...SENSITIVE_KEYS.flatMap((key) => [key, `*.${key}`, `*.*.${key}`]),
 ];
 
-function withoutPersonalErrorFields(value: unknown, depth: number): unknown {
-  if (depth > MAX_SCRUB_DEPTH || typeof value !== "object" || value === null) {
-    return value;
-  }
-  if (Array.isArray(value)) {
-    return value.map((item: unknown) => withoutPersonalErrorFields(item, depth + 1));
-  }
-  const scrubbed: Record<string, unknown> = {};
-  for (const [key, field] of Object.entries(value)) {
-    if (PERSONAL_ERROR_FIELDS.has(key)) {
-      continue;
-    }
-    scrubbed[key] =
-      ERROR_TEXT_FIELDS.has(key) && typeof field === "string"
-        ? field.replaceAll(DUPLICATE_KEY_VALUE, "dup key: [redacted]")
-        : withoutPersonalErrorFields(field, depth + 1);
-  }
-  return scrubbed;
+function masked(text: string | undefined): string | undefined {
+  return text
+    ?.replaceAll(DUPLICATE_KEY_VALUE, "dup key: [redacted]")
+    .replaceAll(QUOTED_VALUE, "[redacted]");
 }
 
-// MongoDB duplicate-key errors copy the offending values (emails) into keyValue, errorResponse
-// and the message, so every serialized error drops or masks them, causes included.
-export function serializeError(error: unknown): unknown {
+function keyPatternOf(error: Error): Record<string, number> | undefined {
+  if (
+    !("keyPattern" in error) ||
+    typeof error.keyPattern !== "object" ||
+    error.keyPattern === null
+  ) {
+    return undefined;
+  }
+  return Object.fromEntries(
+    Object.entries(error.keyPattern).filter(
+      (entry): entry is [string, number] => typeof entry[1] === "number",
+    ),
+  );
+}
+
+function scalarField(error: Error, name: string): string | number | undefined {
+  if (!(name in error)) {
+    return undefined;
+  }
+  const value: unknown = Reflect.get(error, name);
+  return typeof value === "string" || typeof value === "number" ? value : undefined;
+}
+
+function serializeCause(cause: unknown, depth: number): unknown {
+  if (cause === undefined || depth >= MAX_CAUSE_DEPTH) {
+    return undefined;
+  }
+  return serializeAt(cause, depth + 1);
+}
+
+// An allowlist: database errors copy document values (emails, password hashes) into keyValue,
+// writeErrors[].op, errorResponse, ValidatorError.value and their messages.
+function serializeAt(error: unknown, depth: number): unknown {
   if (!(error instanceof Error)) {
     return { type: "NonError", value_type: typeof error };
   }
-  const serialized: unknown = pino.stdSerializers.err(error);
-  return withoutPersonalErrorFields(serialized, 0);
+  return {
+    type: error.name,
+    message: masked(error.message),
+    stack: masked(error.stack),
+    code: scalarField(error, "code"),
+    codeName: scalarField(error, "codeName"),
+    status: scalarField(error, "status"),
+    keyPattern: keyPatternOf(error),
+    cause: serializeCause(error.cause, depth),
+  };
+}
+
+export function serializeError(error: unknown): unknown {
+  return serializeAt(error, 0);
 }
 
 export function createLogger(level: LogLevel, destination?: DestinationStream): Logger {
