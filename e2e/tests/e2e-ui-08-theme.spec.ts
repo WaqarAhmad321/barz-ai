@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { authAvailable, setTheme, WAITS_ON_AUTH } from "./support/stack.js";
+import { openArtistSession } from "./support/session.js";
+import { setTheme } from "./support/stack.js";
 
 async function themeBeforeTheApp(page: Page): Promise<string | null> {
   await page.route(/\/src\/main\.tsx|\/assets\/index-.*\.js/, (route) => route.abort());
@@ -34,12 +35,15 @@ test("E2E-UI-08 System follows the device", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
 
-test("E2E-UI-08 the theme switch in Settings applies at once", async ({ page, request }) => {
-  test.skip(!(await authAvailable(request)), WAITS_ON_AUTH);
-  const { createArtist, signInThroughPage } = await import("./support/stack.js");
-  const artist = await createArtist(page.request, { verified: true, onboarded: true });
+test("E2E-UI-08 the theme switch in Settings applies at once", async ({
+  page,
+  context,
+  request,
+}) => {
+  const session = await openArtistSession(context, request);
   await page.goto("/sign-in?next=/settings/appearance");
-  await signInThroughPage(page, artist);
+  await session.signInThroughPage(page);
+  await expect(page).toHaveURL("/settings/appearance");
   await page.getByRole("radio", { name: /Light/ }).check();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.reload();
