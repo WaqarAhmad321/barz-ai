@@ -24,7 +24,8 @@ RUN pnpm --filter "@barz/server..." build
 
 FROM node:24-bookworm-slim AS runtime
 ENV NODE_ENV=production
-ENV PORT=4000
+ENV HOST=0.0.0.0
+ENV PORT=3000
 RUN groupadd --gid 10001 app \
     && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin app \
     && mkdir -p /data/storage \
@@ -40,7 +41,7 @@ COPY --from=build /repo/server/migrations ./server/migrations
 COPY --from=build /repo/server/dist ./server/dist
 WORKDIR /app/server
 USER 10001
-EXPOSE 4000
+EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
     CMD ["node", "-e", "fetch('http://127.0.0.1:' + process.env.PORT + '/api/v1/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 CMD ["node", "dist/main.js"]

@@ -69,7 +69,7 @@ export function toApiError(error: unknown): ApiError {
   return new ApiError({
     status: problem.data.status,
     title: problem.data.title,
-    detail: problem.data.detail ?? problem.data.title,
+    detail: problem.data.detail,
     code: problem.data.code,
     fieldErrors: problem.data.errors,
     cause: error,

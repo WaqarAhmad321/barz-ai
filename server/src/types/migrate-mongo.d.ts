@@ -2,7 +2,7 @@ declare module "migrate-mongo" {
   import type { Db, MongoClient, MongoClientOptions } from "mongodb";
 
   export interface MigrateMongoConfig {
-    mongodb: { url: string; databaseName?: string; options?: MongoClientOptions };
+    mongodb?: { url: string; databaseName?: string; options?: MongoClientOptions };
     migrationsDir: string;
     changelogCollectionName: string;
     lockCollectionName: string;

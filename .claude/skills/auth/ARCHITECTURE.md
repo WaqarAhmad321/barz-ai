@@ -6,7 +6,7 @@ Auth looks after accounts. An artist signs up with an email and password, proves
 
 ## Who uses it
 
-Artists, through the sign-up, sign-in, verify, reset and settings pages. Every other server module, through the middleware core mounts in front of their routes. The client's route guard, through `GET /me`.
+Artists, through the sign-up, sign-in, verify, reset and settings pages. The landing site links to `/sign-up`, which can carry a landing hand-off (`service`, `bars`, `bpm`) that the client keeps in `sessionStorage` and uses after onboarding. Every other server module, through the middleware core mounts in front of their routes. The client's route guard, through `GET /me` (`id`, `email`, `email_verified`, `created_at` and a `profile` summary with `artist_name`, `avatar_url`, `onboarding_completed`; the last is true once the artist name is set).
 
 ## How it works
 
@@ -22,7 +22,7 @@ sequenceDiagram
   B->>A: POST /auth/sessions (same credentials)
   A-->>B: 201 + HttpOnly cookie, email_verified false
   J->>M: send link /verify-email#token=…
-  B->>A: POST /auth/email-verifications (token)
+  B->>A: POST /auth/email-verifications (token from #token=)
   A-->>B: 200, studio unlocked
 ```
 
@@ -43,7 +43,7 @@ Sessions and tokens expire through TTL indexes and are also checked against the 
 
 ## Connections
 
-See [INTERLINKING.md](INTERLINKING.md). In short: core mounts auth's middleware and sends its email and deletion jobs; auth reads the profile for `GET /me` and calls every module's `delete_all_for_user` when an account goes; the client guard routes on `email_verified` and the artist name from `GET /me`.
+See [INTERLINKING.md](INTERLINKING.md). In short: core mounts auth's middleware and sends its email and deletion jobs; auth reads the profile summary for `GET /me` and calls every module's `delete_all_for_user` when an account goes; the client guard routes on `email_verified` and the artist name from `GET /me`.
 
 ## Key decisions
 
@@ -62,10 +62,11 @@ See [INTERLINKING.md](INTERLINKING.md). In short: core mounts auth's middleware 
 
 ## How it is tested
 
-Journeys `J-AUTH-01` to `J-AUTH-12` call the real endpoints in the order the client does, against a real MongoDB replica set, with the fake mailer capturing message data and a fake clock moving time for expiry and limits. They cover anonymous, owner, a second user and an unverified user. Unit tests cover the password policy, normalisation, tokens, expiry maths and cookie options. A Playwright journey signs up, reads the link from `.data/mail/`, verifies, signs out and in, resets and deletes. See [FLOWS.md](FLOWS.md).
+Journeys `J-AUTH-01` to `J-AUTH-12` call the real endpoints in the order the client does, against a real MongoDB replica set, with the fake mailer capturing message data and a fake clock moving time for expiry and limits. They cover anonymous, owner, a second user and an unverified user. Unit tests cover the password policy, normalisation, tokens, expiry maths and cookie options. Browser journey `E2E-AUTH-01` (Playwright) signs up, reads the link from `.data/mail/`, verifies, signs out and in, resets and deletes. See [FLOWS.md](FLOWS.md).
 
 ## Where the code lives
 
+- `e2e/tests/e2e-auth-01-*.spec.ts`: the browser journey.
 - `server/src/modules/auth/`: routes, controllers, services (accounts, sessions, tokens, passwords, deletion), repositories, models, DTOs, middleware, rate-limit policies, the common-password list.
 - `client/src/features/auth/`: sign-up, sign-in, verify, forgot and reset pages, account and sessions settings, the verify banner.
 - `shared/src/contracts/auth.ts`: request and response schemas.

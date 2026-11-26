@@ -1,6 +1,6 @@
 # Analysis: journeys in client call order
 
-HTTP journeys live in `server/test/journeys/analysis.test.ts`; browser journeys in `e2e/analysis.spec.ts`; audio service tests in `audio/tests/`.
+HTTP journeys live in `server/test/journeys/analysis.test.ts`; browser journeys `E2E-ANA-01` and `E2E-ANA-02` in `e2e/tests/e2e-ana-<nn>-<slug>.spec.ts`; audio service tests in `audio/tests/`.
 
 ## J-ANA-01 Beat analysis lifecycle
 
@@ -34,7 +34,7 @@ HTTP journeys live in `server/test/journeys/analysis.test.ts`; browser journeys 
 
 ## J-ANA-07 AI feedback
 
-1. `POST /takes/{take_id}/feedback` → 202 `job` (409 before analysis).
+1. `POST /takes/{take_id}/feedback` → 202 `job` (409 `analysis_not_ready` before analysis, 429 `rate_limited` past the hourly limit); the job is `delivery_feedback` (owned by ai), payload `{ analysis_id }`.
 2. `GET /jobs/{job_id}` until done.
 3. `GET /takes/{take_id}/feedback` → items linked to bars, or `failed` with `ai_budget_exceeded` / `ai_unavailable`.
 
@@ -50,10 +50,10 @@ HTTP journeys live in `server/test/journeys/analysis.test.ts`; browser journeys 
 
 1. Fake service answers 503 busy (deferred, no attempt used), 504 and connection refused (retried, then a clear failure code), 422 (permanent); the client never sees a 5xx.
 
-## J-ANA-11 Browser: the delivery map
+## E2E-ANA-01 Browser: the delivery map
 
-Continues J-REC-11: open the take's analysis → arrow keys select bars → Enter opens the drawer → Play bar starts one beat early → List view shows the same classes → a card's Limits opens → Get feedback → an item selects its bar.
+Continues E2E-REC-01: open the take's analysis → arrow keys select bars → Enter opens the drawer → Play bar starts one beat early → List view shows the same classes → a card's Limits opens → Get feedback → an item selects its bar.
 
-## J-ANA-12 Browser: comparison
+## E2E-ANA-02 Browser: comparison
 
 Pick two takes → compare page → guidance lines → Play bar 3 from A, then from B.

@@ -1,6 +1,10 @@
+import type { AiProvider } from "@barz/shared";
 import type { AiClient, AiTextRequest, AiTextResult } from "../../src/core/integrations/ai.js";
+import type { IntegrationStatus } from "../../src/core/integrations/availability.js";
 
 export class FakeAiClient implements AiClient {
+  readonly provider: AiProvider = "stub";
+  status: IntegrationStatus = "ok";
   readonly requests: AiTextRequest[] = [];
   private readonly scripted: AiTextResult[] = [];
 

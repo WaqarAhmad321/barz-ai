@@ -14,7 +14,7 @@ flowchart LR
   AN -->|POST /v1/ingest, /v1/analyze/*  X-Audio-Token| AS[audio service, FastAPI]
   AS <-->|keys only| ST[(shared storage volume)]
   AN -->|adapter callbacks| BE
-  AN -->|digest| AI[ai: delivery_feedback]
+  AN -->|enqueue delivery_feedback, digest| AI[ai: delivery_feedback handler]
   AN --> DB[(analyses)]
   MX[mix] -->|get_latest_analysis| AN
   UI[client: delivery map, cards, compare] -->|/takes/:id/analysis| AN
@@ -28,11 +28,11 @@ flowchart LR
 4. **Alignment stage.** The pinned lyrics become phonemes through the lyric engine. A multilingual phoneme model turns the vocal into per-frame probabilities, and our own Viterbi search finds the best path through the lyrics, allowing skipped bars, repeated sections, ad-libs and optional words. Each word gets a span and a confidence. If too little aligns, analysis falls back to timing from the sound alone.
 5. **Delivery stage.** Pure maths on the earlier results and the beat grid: each word's vowel onset is compared with the nearest straight or triplet grid line; the take's pocket and tightness, each bar's class, pauses, breath plan, syllable counts, clarity flags and double sync follow. Changing the nudge or the grid re-runs only this stage.
 6. **Showing it.** The delivery map places performed bars on the beat timeline coloured by timing, with words marked by clarity; cards carry the catalogue's "what this measures" and "limits" text. Comparison lines up two takes bar by bar.
-7. **Feedback.** On request, a compact digest of the numbers goes to the AI, which writes guidance linked to bars; analysis stores it with the analysis it describes.
+7. **Feedback.** On request, a compact digest of the numbers goes to the AI, which writes guidance linked to bars; analysis enqueues a `delivery_feedback` job (owned by ai, payload `{ analysis_id }`), and the result is stored with the analysis it describes.
 
 ## Data
 
-`analyses`: one document per run of a beat or take, with status and stage, analyser version, models, inputs, results and feedback; large arrays (contours, curves) in a JSON data file. The 3 newest ready runs per subject are kept. Fields: `SCHEMA.md` and `docs/specs/analysis.md` §5.
+`analyses`: one document per run of a beat or take, with status and stage, analyser version, models, inputs, results and feedback; large arrays (contours, curves) in a JSON data file (core file kind `analysis`). The 3 newest ready runs per subject are kept. Fields: `SCHEMA.md` and `docs/specs/analysis.md` §5.
 
 ## Connections
 
@@ -48,11 +48,11 @@ flowchart LR
 
 ## Rules and limits
 
-Inputs up to 10 minutes; 30 re-runs and 10 feedback requests an hour; one active job per subject; per-call timeouts and a deadline header. Thresholds and edge cases: `docs/specs/analysis.md` §7.
+Inputs up to 10 minutes; 30 re-runs and 10 feedback requests an hour (429 `rate_limited`); one active job per subject; job payloads carry no user id (the owner comes from the job); per-call timeouts and a deadline header. Thresholds and edge cases: `docs/specs/analysis.md` §7.
 
 ## Tests
 
-Audio service pytest on generated audio with known answers (click tracks, half-time patterns, chord progressions, calibrated loudness, synthetic vocals with planted offsets, tones), a bench suite for speed and memory, a real-take evaluation set; HTTP journeys J-ANA-01 to J-ANA-10; browser journeys J-ANA-11 and J-ANA-12. Journeys in order: [FLOWS.md](FLOWS.md).
+Audio service pytest on generated audio with known answers (click tracks, half-time patterns, chord progressions, calibrated loudness, synthetic vocals with planted offsets, tones), a bench suite for speed and memory, a real-take evaluation set; HTTP journeys J-ANA-01 to J-ANA-10; browser journeys E2E-ANA-01 and E2E-ANA-02. Journeys in order: [FLOWS.md](FLOWS.md).
 
 ## Where the code lives
 

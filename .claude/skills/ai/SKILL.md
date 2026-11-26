@@ -19,11 +19,11 @@ The co-writer: a conversation per song, bar tools that return several directions
 3. Every request: `model: AI_MODEL` (exact id), `thinking: { type: "adaptive" }`, the action's effort constant, `fallbacks: "default"` with beta `server-side-fallback-2026-07-01`, hashed `metadata.user_id`. Never sampling parameters, prefill, `tool_choice` `any`/`tool`, disabled thinking, `budget_tokens` or `between_tools`.
 4. Read responses by block type and check `stop_reason` before content. A refusal discards partial output and never enters replayable history.
 5. Structured output is parsed with its Zod schema (bounds included), retried once, and refs (`S1`, `B12`, `T3`) map back through the request's ref map; the model never sees or returns database ids.
-6. The engine verifies every proposed rhyme against `rhymeContract`; at most one repair round per request.
+6. The engine verifies every proposed rhyme against `rhymeContract`; at most one repair round per request. A target flow (`flow`: pattern, syllables per beat, scheme) is checked the same way and flags `flow_missed`.
 7. Cache layout: frozen system blocks identical for every user, a fixed tool list, append-only history rendered from immutable fields, and the volatile song context in the final user turn after the last breakpoint. Effort never varies per request.
 8. History replays text only; thinking blocks go back unchanged only inside one turn's tool loop.
 9. Reserve the maximum cost before every call, settle from `usage.iterations`; caps are in USD per user per UTC day and per app per month.
-10. SSE event names are a contract: `start`, `delta`, `drafting`, `suggestion`, `notice`, `done`, `error`; exactly one terminal event; a closed connection stops the reply.
+10. SSE route `POST /songs/{song_id}/chat/messages`; event names are a contract: `start`, `delta`, `drafting`, `suggestion`, `notice`, `done`, `error`; exactly one terminal event; a closed connection stops the reply.
 11. Prompts send only allowlisted fields (artist name, languages, genres, brief, draft, chat text, beat BPM/key/tags); nothing logs prompts, outputs, lyrics or chat text.
 12. ai never builds a Claude client or reads the key: it takes `create_ai_client(config)` and `to_ai_error` from core and wraps them in its adapter `claude.ts`. Nothing in ai reads `process.env`.
 13. Few-shot examples are our own lines; eval cases never overlap them; no real artist's lyrics anywhere.
@@ -39,9 +39,14 @@ The co-writer: a conversation per song, bar tools that return several directions
 | Song context after the cached history, not before | The draft changes between turns; placing it late keeps history cached |
 | Chat proposals through a strict `propose_lyrics` tool | Lines become real suggestions with engine checks, not text to copy |
 | Bar tools are synchronous with internal streaming; delivery feedback is a job | Tools finish in seconds; audio feedback follows analysis jobs |
-| Budget in USD, not tokens | A model switch keeps the same spend limit |
+| Budget in USD, not tokens: `AI_DAILY_BUDGET_USD` (default 1.00, per user per UTC day), `AI_MONTHLY_BUDGET_USD` (default 100, app-wide; reaching it is 503 `ai_paused`) | A model switch keeps the same spend limit; there is no `AI_DAILY_BUDGET_TOKENS` |
+| Prices (USD per million tokens, in `pricing.ts`): `claude-sonnet-5-5` 2 in / 10 out / 0.20 cache read; `claude-opus-5-5` 4 / 20 / 0.20; `claude-haiku-5-5` 0.10 / 0.50 | Cost is computed per serving model |
+| `AI_PROVIDER` is `anthropic` (default) or `stub`; `stub` is refused when `NODE_ENV=production` | E2E and local runs need no key and no spend |
 | Text-only history replay | No preserved-thinking edits to break; model switch mid-chat is free |
-| Rolling summary job past 16,000 tokens or 40 messages | Keeps decisions without unbounded context |
+| Rolling summary job past 16,000 tokens or 40 messages (`ai_chat_summary`: concurrency 2, 90 s, 3 attempts) | Keeps decisions without unbounded context |
+| Register is kept: formal or poetic drafts stay so, conversational stays conversational (engine `formal_share` in the context) | Natural code-switching (FR-AI-16) |
+| Rap is read as rap: violent metaphor and battle bravado are neither refused nor softened (E-39, a safety-gate case) | Content policy, FR-AI-18 |
+| Tool mood option is `SONG_MOODS` (no `flex`; `hype` covers it) | Same words as the song brief |
 
 ## Read next
 
@@ -59,7 +64,7 @@ The co-writer: a conversation per song, bar tools that return several directions
 
 ```bash
 pnpm --filter @barz/server test -- ai            # unit: builders, context, schemas, cost, reservations, SSE
-pnpm --filter @barz/server test -- journeys/ai   # J-AI-01 … J-AI-23 on the fake AI and a real replica set
+pnpm --filter @barz/server test -- journeys/ai   # J-AI-01 … J-AI-25 on the fake AI and a real replica set
 pnpm --filter @barz/client test -- cowriter      # panel, tools, compare view
 pnpm e2e -- e2e-07 e2e-08                        # browser journeys on the stub provider
 pnpm ai:eval validate                            # case files and few-shot leakage, no API calls

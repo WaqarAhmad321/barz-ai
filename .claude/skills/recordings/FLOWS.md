@@ -1,6 +1,6 @@
 # Recordings: journeys in client call order
 
-HTTP journeys live in `server/test/journeys/recordings.test.ts`; browser journeys in `e2e/record.spec.ts`.
+HTTP journeys live in `server/test/journeys/recordings.test.ts`; browser journeys `E2E-REC-01` to `E2E-REC-04` in `e2e/tests/e2e-rec-<nn>-<slug>.spec.ts`.
 
 ## J-REC-01 Record and save a take
 
@@ -18,7 +18,7 @@ HTTP journeys live in `server/test/journeys/recordings.test.ts`; browser journey
 
 ## J-REC-03 Upload rejections
 
-1. `POST /songs/{song_id}/takes` with no file, bad metadata, a disguised file, oversize, over quota, the 301st take, past the hourly limit → 400, 400, 415, 413, 413, 409 `take_limit`, 429.
+1. `POST /songs/{song_id}/takes` with no file, bad metadata, a disguised file, oversize, over quota, the 301st take, past the hourly limit → 400 `upload_missing`, 400, 415 `unsupported_audio_format`, 413 `file_too_large`, 413 `quota_exceeded`, 409 `take_limit`, 429 `rate_limited`.
 
 ## J-REC-04 Upload an existing take
 
@@ -42,7 +42,7 @@ HTTP journeys live in `server/test/journeys/recordings.test.ts`; browser journey
 
 ## J-REC-08 Delete a take
 
-1. `DELETE /takes/{take_id}` → 409 `take_in_mix` when a mix uses it; else 204, milestone recomputed.
+1. `DELETE /takes/{take_id}` → 409 `take_in_mix` when `mix.count_mixes_using_take` is above 0; else 204, then `mix.remove_take_from_mix(user_id, take_id)` and the milestone recomputed.
 
 ## J-REC-09 Retry processing
 
@@ -52,18 +52,22 @@ HTTP journeys live in `server/test/journeys/recordings.test.ts`; browser journey
 
 1. songs purge → `recordings.delete_all_for_song`; auth → `recordings.delete_all_for_user`; takes, files and analyses gone.
 
-## J-REC-11 Browser: record → analyse
+## J-REC-11 Service functions for songs, dashboard and beats
+
+1. songs history → `list_takes_for_song(user_id, song_id, { before, limit })`; dashboard → `count_takes_for_user`, `list_recent_takes_for_user`; beats → `count_takes_for_beat`. Pages end with no gaps or duplicates, and only the owner's takes count.
+
+## E2E-REC-01 Browser: record → analyse
 
 Sign in → song with a ready 90 BPM beat → Record tab → fake mic → count-in → 8 measures → Keep → take ready → analysis map shows bars within 15 ms of the planted positions.
 
-## J-REC-12 Browser: calibration
+## E2E-REC-02 Browser: calibration
 
 Loopback fake with a known delay → result equals it ± 1 ms → Save → next take has `latency_source: "calibrated"`.
 
-## J-REC-13 Browser: crash recovery
+## E2E-REC-03 Browser: crash recovery
 
 Record → reload mid-take → recovery banner → Save → one take uploaded.
 
-## J-REC-14 Browser: sync copies
+## E2E-REC-04 Browser: sync copies
 
 Each engine decodes a 16-bit FLAC sync copy and plays take and beat with at most one render quantum of offset error.
