@@ -8,6 +8,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 PROBLEM_JSON = "application/problem+json"
 BUSY_RETRY_AFTER_SECONDS = 5
+MEMORY_BUSY_RETRY_AFTER_SECONDS = 15
 
 
 class ErrorCode(StrEnum):
@@ -73,6 +74,14 @@ def busy_error() -> ServiceError:
         ErrorCode.BUSY,
         "This worker is already running a heavy call. Retry after the Retry-After delay.",
         headers={"Retry-After": str(BUSY_RETRY_AFTER_SECONDS)},
+    )
+
+
+def memory_busy_error() -> ServiceError:
+    return ServiceError(
+        ErrorCode.BUSY,
+        "Another large analysis is using this host's memory. Retry after the Retry-After delay.",
+        headers={"Retry-After": str(MEMORY_BUSY_RETRY_AFTER_SECONDS)},
     )
 
 

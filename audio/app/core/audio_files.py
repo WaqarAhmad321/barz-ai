@@ -32,6 +32,15 @@ def read_audio(path: Path) -> tuple[np.ndarray, int]:
     return samples, int(sample_rate)
 
 
+def audio_seconds(path: Path) -> float:
+    """Duration from the file's header; for the working FLACs ingest writes it is exact."""
+    try:
+        info = sf.info(path)
+    except (sf.LibsndfileError, RuntimeError):
+        raise _unreadable() from None
+    return info.frames / info.samplerate
+
+
 def read_mono(path: Path) -> tuple[np.ndarray, int]:
     """The channel average as float32, read block by block so a stereo file never sits in
     memory whole; a file whose data disagrees with its header's frame count is unreadable."""
