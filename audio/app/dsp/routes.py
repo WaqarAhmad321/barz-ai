@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.context import CallContext, Context
 from app.core.errors import ErrorCode, ServiceError, problem_response
-from app.core.storage import require_distinct_keys
+from app.core.storage import require_distinct_keys, validate_key
 from app.dsp.errors import DspError
 from app.dsp.models import (
     ChainRequest,
@@ -27,8 +27,10 @@ RENDER_KIND = "render"
 
 
 def require_render_outputs(inputs: list[str], outputs: list[str]) -> None:
-    """Renders write only to `render` keys, so a bad key can never overwrite a take or beat."""
+    """Renders write only to well-formed `render` keys, checked before any work, so a bad key
+    can never overwrite a take or beat or leave half the outputs written."""
     for key in outputs:
+        validate_key(key)
         if key.split("/", 1)[0] != RENDER_KIND:
             raise ServiceError(
                 ErrorCode.INVALID_STORAGE_KEY,

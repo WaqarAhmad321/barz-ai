@@ -266,6 +266,21 @@ def test_outputs_must_be_render_keys(
     assert not (storage_dir / body["output"]["peaks_key"]).exists()
 
 
+@pytest.mark.parametrize(
+    "bad",
+    ["render/../take/ab/ab000000000000000000000000000000.json", "render/zz/ab0000.json"],
+)
+def test_bad_output_keys_fail_before_any_work(
+    client: TestClient, headers: dict[str, str], take_key: str, storage_dir: Path, bad: str
+) -> None:
+    body = _chain_body(take_key, "dsp-bad-output")
+    body["output"]["peaks_key"] = bad
+    response = client.post("/v1/dsp/chain", json=body, headers=headers)
+    assert response.status_code == 400
+    assert response.json()["code"] == "invalid_storage_key"
+    assert not (storage_dir / body["output"]["audio_key"]).exists()
+
+
 def _render_stem(client: TestClient, headers: dict[str, str], take_key: str, label: str) -> str:
     body = _chain_body(take_key, label)
     _post(client, "/v1/dsp/chain", body, headers)
