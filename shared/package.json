@@ -28,10 +28,11 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit && tsc --noEmit -p scripts && tsc --noEmit -p test && tsc --noEmit -p data/build",
-    "test": "vitest run --exclude test/engine/perf.test.ts && vitest run test/engine/perf.test.ts",
+    "test": "vitest run --project node --project browser && vitest run --project perf",
     "gen:docs": "tsx --conditions=@barz/source scripts/gen-docs.ts",
     "build:data": "tsx data/build/build-data.ts",
-    "bench": "vitest run test/engine/perf.test.ts"
+    "bench": "vitest run --project perf",
+    "coverage": "vitest run --project node --coverage"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.1.0",
@@ -39,7 +40,10 @@
   },
   "devDependencies": {
     "@types/node": "^24.19.4",
+    "@vitest/browser-playwright": "5.1.2",
+    "@vitest/coverage-v8": "5.1.2",
     "esbuild": "0.28.2",
+    "playwright": "1.65.1",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2",
