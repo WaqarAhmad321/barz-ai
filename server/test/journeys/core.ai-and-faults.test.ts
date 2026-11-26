@@ -6,6 +6,7 @@ import { problemDetails } from "@barz/shared";
 import { parseConfig, type AppConfig } from "../../src/config.js";
 import { AppError } from "../../src/core/http/errors.js";
 import { AiUnavailableError, createAiClient, toAiError } from "../../src/core/integrations/ai.js";
+import { STUB_TRIGGERS } from "../../src/core/integrations/ai-stub.js";
 import {
   AudioRejectedError,
   AudioUnavailableError,
@@ -97,6 +98,77 @@ describe("J-CORE-15 Claude client", () => {
     }
     const typed = new AppError("ai_budget_exceeded", "Budget used.");
     expect(toAiError(typed)).toBe(typed);
+  });
+});
+
+describe("J-CORE-15 Claude error inside a started stream", () => {
+  let ctx: TestApp;
+  let artist: TestUser;
+
+  beforeAll(async () => {
+    ctx = await buildTestApp({
+      hooks: {
+        mountRoutes(router, core) {
+          router.post("/test-ai/reply", async (req, res) => {
+            const prompt = z.object({ prompt: z.string() }).parse(req.body).prompt;
+            const stream = core.ai.stream(
+              { max_tokens: 1_000, messages: [{ role: "user", content: prompt }] },
+              { kind: "chat" },
+            );
+            const message = await stream.finalMessage().catch((error: unknown) => {
+              throw toAiError(error);
+            });
+            res.json({ stop_reason: message.stop_reason });
+          });
+        },
+      },
+    });
+    artist = ctx.createUser();
+  });
+
+  afterAll(async () => {
+    await ctx.close();
+  });
+
+  const reply = (prompt: string) =>
+    request(ctx.app)
+      .post("/api/v1/test-ai/reply")
+      .set("Origin", APP_ORIGIN)
+      .set("Cookie", artist.cookie)
+      .send({ prompt });
+
+  it("answers 503 ai_unavailable with Retry-After when Claude sends an error event", async () => {
+    expect((await reply("Raat ki baat")).body).toEqual({ stop_reason: "end_turn" });
+
+    const response = await reply(`bars ${STUB_TRIGGERS.midStreamOverload}`);
+    expect(response.status).toBe(503);
+    expect(problemDetails.parse(response.body).code).toBe("ai_unavailable");
+    expect(response.headers["retry-after"]).toMatch(/^\d+$/);
+  });
+
+  it("maps every unavailable error type an event stream carries", () => {
+    const streamError = (
+      type: "overloaded_error" | "rate_limit_error" | "api_error" | "timeout_error",
+    ) =>
+      new Anthropic.APIError(
+        undefined,
+        { type: "error", error: { type, message: type } },
+        undefined,
+        new Headers(),
+        type,
+      );
+    expect(toAiError(streamError("overloaded_error"))).toMatchObject({ reason: "overloaded" });
+    expect(toAiError(streamError("rate_limit_error"))).toMatchObject({ reason: "rate_limited" });
+    expect(toAiError(streamError("api_error"))).toMatchObject({ reason: "server" });
+    expect(toAiError(streamError("timeout_error"))).toMatchObject({ reason: "timeout" });
+    const invalid = new Anthropic.APIError(
+      undefined,
+      { type: "error" },
+      undefined,
+      new Headers(),
+      "invalid_request_error",
+    );
+    expect(toAiError(invalid)).toMatchObject({ code: "internal_error", status: 500 });
   });
 });
 

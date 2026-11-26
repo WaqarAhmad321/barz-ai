@@ -93,13 +93,35 @@ function unavailable(
   });
 }
 
+type SdkApiError = InstanceType<typeof Anthropic.APIError>;
+type AnthropicErrorType = NonNullable<SdkApiError["type"]>;
+
+function isSdkApiError(error: unknown): error is SdkApiError {
+  return error instanceof Anthropic.APIError;
+}
+
+// The SDK throws a status-less APIError for an SSE `error` event; its type says what failed.
+const STREAM_ERROR_REASONS: ReadonlyMap<AnthropicErrorType, AiUnavailableReason> = new Map([
+  ["overloaded_error", "overloaded"],
+  ["rate_limit_error", "rate_limited"],
+  ["api_error", "server"],
+  ["timeout_error", "timeout"],
+]);
+
+function streamErrorReason(error: SdkApiError): AiUnavailableReason | undefined {
+  if (error.status !== undefined || error.type === null) {
+    return undefined;
+  }
+  return STREAM_ERROR_REASONS.get(error.type);
+}
+
 const AI_REQUEST_FAILED = new AppError(
   "internal_error",
   "Something went wrong on our side. Try again in a moment.",
 );
 
-// Timeouts, connection failures, 429, 529 and 5xx are Claude being unavailable (503); auth and
-// request errors are our bug (500, logged by the caller with the cause).
+// Timeouts, connection failures, 429, 529, 5xx and their mid-stream error events are Claude being
+// unavailable (503); auth and request errors are our bug (500, logged by the caller with the cause).
 export function toAiError(error: unknown): AppError {
   if (error instanceof AppError) {
     return error;
@@ -118,6 +140,12 @@ export function toAiError(error: unknown): AppError {
   }
   if (error instanceof Anthropic.InternalServerError) {
     return unavailable(error.status === 529 ? "overloaded" : "server", error);
+  }
+  if (isSdkApiError(error)) {
+    const reason = streamErrorReason(error);
+    if (reason !== undefined) {
+      return unavailable(reason, error);
+    }
   }
   return AI_REQUEST_FAILED;
 }

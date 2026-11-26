@@ -11,6 +11,7 @@ type MessageParam = Anthropic.Beta.Messages.BetaMessageParam;
 export const STUB_TRIGGERS = {
   timeout: "[[fail:timeout]]",
   overload: "[[fail:overload]]",
+  midStreamOverload: "[[fail:midstream-overload]]",
   refusal: "[[fail:refusal]]",
   invalid: "[[fail:invalid]]",
   largeUsage: "[[usage:large]]",
@@ -301,21 +302,52 @@ function failureFor(prompt: string): Error | null {
   return null;
 }
 
-function toReadable(
+// What the SDK throws for an SSE `error` event: a plain APIError with no status.
+function midStreamOverload(): Error {
+  return new Anthropic.APIError(
+    undefined,
+    { type: "error", error: { type: "overloaded_error", message: "Overloaded" } },
+    undefined,
+    new Headers(),
+    "overloaded_error",
+  );
+}
+
+function deliveredEvents(
   events: readonly RawEvent[],
-  failure: Error | null,
-): ReadableStream<Uint8Array> {
+  failsMidStream: boolean,
+): readonly RawEvent[] {
+  if (!failsMidStream) {
+    return events;
+  }
+  const firstText = events.findIndex(
+    (event) => event.type === "content_block_delta" && event.delta.type === "text_delta",
+  );
+  return events.slice(0, firstText + 1);
+}
+
+// Pull-based, so every event before a mid-stream failure reaches the reader before the error.
+function toReadable(events: readonly RawEvent[], prompt: string): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
+  const failure = failureFor(prompt);
+  const failsMidStream = prompt.includes(STUB_TRIGGERS.midStreamOverload);
+  const delivered = deliveredEvents(events, failsMidStream);
+  let next = 0;
   return new ReadableStream<Uint8Array>({
-    start(controller) {
+    pull(controller) {
       if (failure !== null) {
         controller.error(failure);
         return;
       }
-      for (const event of events) {
+      const event = delivered[next];
+      next += 1;
+      if (event !== undefined) {
         controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+      } else if (failsMidStream) {
+        controller.error(midStreamOverload());
+      } else {
+        controller.close();
       }
-      controller.close();
     },
   });
 }
@@ -333,10 +365,7 @@ export function createStubAiClient(model: AiModel): AiClient {
       const prompt = lastUserText(request);
       const id = `msg_stub_${options.kind}_${String(counter).padStart(6, "0")}`;
       const stream = BetaMessageStream.fromReadableStream(
-        toReadable(
-          eventsFor(model, id, prompt, replyText(request, options.kind, prompt)),
-          failureFor(prompt),
-        ),
+        toReadable(eventsFor(model, id, prompt, replyText(request, options.kind, prompt)), prompt),
       );
       options.signal?.addEventListener(
         "abort",

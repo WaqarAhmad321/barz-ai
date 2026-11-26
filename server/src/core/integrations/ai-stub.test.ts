@@ -52,4 +52,22 @@ describe("the AI stub", () => {
     );
     await expect(ask(`slow ${STUB_TRIGGERS.timeout}`)).rejects.toThrow();
   });
+
+  it("fails after the first text arrives with the error the SDK throws for an error event", async () => {
+    const client = createStubAiClient("claude-sonnet-5-5");
+    const stream = client.stream(
+      {
+        max_tokens: 1_000,
+        messages: [{ role: "user", content: `bars ${STUB_TRIGGERS.midStreamOverload}` }],
+      },
+      { kind: "chat" },
+    );
+    const received: string[] = [];
+    stream.on("text", (text) => received.push(text));
+    await expect(stream.finalMessage()).rejects.toMatchObject({
+      status: undefined,
+      type: "overloaded_error",
+    });
+    expect(received.length).toBeGreaterThan(0);
+  });
 });
