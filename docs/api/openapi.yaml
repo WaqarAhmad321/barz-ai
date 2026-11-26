@@ -2073,6 +2073,7 @@ components:
                     - history_trimmed
                     - rhyme_flagged
                     - budget_low
+                    - tool_input_truncated
                 detail:
                   type: string
                   maxLength: 300
@@ -2257,6 +2258,8 @@ components:
             - "null"
           items:
             type: string
+            maxLength: 300
+            description: One line of lyrics, NFC-normalised, stored as sent.
           maxItems: 16
         reject_reason:
           type:
@@ -2356,6 +2359,8 @@ components:
                 $ref: "#/components/schemas/DraftId"
               text:
                 type: string
+                maxLength: 300
+                description: One line of lyrics, NFC-normalised, stored as sent.
             required:
               - bar_id
               - text
@@ -2473,11 +2478,15 @@ components:
             - "null"
           items:
             type: string
+            maxLength: 300
+            description: One line of lyrics, NFC-normalised, stored as sent.
           maxItems: 16
         title:
           type:
             - string
             - "null"
+          minLength: 1
+          maxLength: 120
         concept:
           $ref: "#/components/schemas/Concept"
         structure:
@@ -2493,6 +2502,10 @@ components:
             type: string
             enum:
               - not_a_rhyme
+              - identical_rhyme
+              - suffix_only
+              - rare_word
+              - syllable_drift
               - flow_missed
               - mix_drift
               - script_mismatch
@@ -2546,9 +2559,11 @@ components:
                 $ref: "#/components/schemas/SectionType"
               label:
                 type: string
+                maxLength: 40
               bar_count:
                 type: integer
                 minimum: 0
+                maximum: 64
               energy_note:
                 type: string
                 maxLength: 200
@@ -2722,9 +2737,18 @@ components:
             properties:
               kind:
                 type: string
-                minLength: 1
-                maxLength: 32
-                description: For example `wordplay`.
+                enum:
+                  - rhyme
+                  - scheme
+                  - syllables
+                  - pace
+                  - flow
+                  - repetition
+                  - wordplay
+                  - imagery
+                  - clarity
+                  - consistency
+                  - other
               bar_ids:
                 type: array
                 items:
@@ -2732,6 +2756,7 @@ components:
                 maxItems: 16
               text:
                 type: string
+                minLength: 1
                 maxLength: 600
               child_suggestion_id:
                 allOf:
@@ -2971,6 +2996,8 @@ components:
       properties:
         text:
           type: string
+          minLength: 1
+          maxLength: 40
         lang:
           type: string
           enum:
@@ -2978,20 +3005,35 @@ components:
             - en
             - ur
             - mixed
+        dialect:
+          type:
+            - string
+            - "null"
+          enum:
+            - pa
+            - null
+          description: "`pa` for Punjabi, a dialect of Roman Urdu."
         kind:
           $ref: "#/components/schemas/RhymeKind"
         score:
           type: number
           minimum: 0
           maximum: 1
+        chain:
+          type: integer
+          minimum: 1
+          maximum: 4
+          description: Matching syllables from the end.
         syllables:
           type: integer
           minimum: 0
       required:
         - text
         - lang
+        - dialect
         - kind
         - score
+        - chain
         - syllables
     RhymeRequest:
       type: object

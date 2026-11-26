@@ -4,6 +4,11 @@ import {
   acceptRequest,
   chatSendRequest,
   chatStreamEvent,
+  direction,
+  feedbackReport,
+  rhymeCandidate,
+  rhymeRequest,
+  structurePlan,
   toolRunRequest,
 } from "../../src/contracts/ai.js";
 import { analyzeTakeJobPayload, ingestAudioJobPayload } from "../../src/contracts/analysis.js";
@@ -315,6 +320,51 @@ describe("ai", () => {
         options: { flow: { pattern: "triplet" } },
       }),
     ).toEqual(["options.flow"]);
+  });
+
+  it("applies the text rules to instructions, chat and rhyme queries", () => {
+    const target = { section_id: "sec_aaaa1", bar_ids: ["bar_aaaa5"] };
+    expect(
+      toolRunRequest.parse({ tool: "rewrite", target, options: { instruction: " cafe\u0301 " } })
+        .options.instruction,
+    ).toBe("caf\u00e9");
+    expect(
+      issuePaths(toolRunRequest, {
+        tool: "rewrite",
+        target,
+        options: { instruction: `ulta ${RLO}seedha` },
+      }),
+    ).toEqual(["options.instruction"]);
+    expect(chatSendRequest.safeParse({ text: "pehli line\ndoosri line" }).success).toBe(true);
+    expect(chatSendRequest.safeParse({ text: "ding\u0007" }).success).toBe(false);
+    expect(rhymeRequest.safeParse({ query: `jeet${ZWSP}` }).success).toBe(false);
+  });
+
+  it("bounds what Claude's output may hold", () => {
+    const plan = { type: "verse", label: "Verse 1", bar_count: 16, energy_note: "Builds up." };
+    expect(structurePlan.safeParse({ sections: [plan] }).success).toBe(true);
+    expect(structurePlan.safeParse({ sections: [{ ...plan, bar_count: 65 }] }).success).toBe(false);
+    expect(
+      structurePlan.safeParse({ sections: [{ ...plan, label: "x".repeat(41) }] }).success,
+    ).toBe(false);
+    expect(direction.shape.title.safeParse("x".repeat(121)).success).toBe(false);
+    expect(direction.shape.flags.parse(["suffix_only", "syllable_drift"])).toHaveLength(2);
+    expect(feedbackReport.shape.items.element.shape.kind.safeParse("vibes").success).toBe(false);
+    expect(feedbackReport.shape.items.element.shape.kind.parse("other")).toBe("other");
+  });
+
+  it("parses a rhyme candidate with its dialect and chain", () => {
+    const candidate = {
+      text: "kudi",
+      lang: "ru",
+      dialect: "pa",
+      kind: "perfect",
+      score: 0.97,
+      chain: 2,
+      syllables: 2,
+    };
+    expect(rhymeCandidate.safeParse(candidate).success).toBe(true);
+    expect(rhymeCandidate.safeParse({ ...candidate, chain: 5 }).success).toBe(false);
   });
 
   it("refuses whitespace-only chat and too many edited lines", () => {

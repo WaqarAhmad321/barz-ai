@@ -392,12 +392,12 @@ object \| object \| object \| object \| object \| object \| object
 | `index` | integer | yes | min 0 |
 | `label` | string | yes | max length 60 |
 | `lines` | array \| null | yes |  |
-| `title` | string \| null | yes |  |
+| `title` | string \| null | yes | min length 1; max length 120 |
 | `concept` | `Concept` | yes |  |
 | `structure` | `StructurePlan` | yes |  |
 | `explanation` | string | yes | max length 600 |
 | `checks` | `DirectionChecks` | yes |  |
-| `flags` | `"not_a_rhyme"` \| `"flow_missed"` \| `"mix_drift"` \| `"script_mismatch"`[] | yes |  |
+| `flags` | `"not_a_rhyme"` \| `"identical_rhyme"` \| `"suffix_only"` \| `"rare_word"` \| `"syllable_drift"` \| `"flow_missed"` \| `"mix_drift"` \| `"script_mismatch"`[] | yes |  |
 
 ### DirectionChecks
 
@@ -455,10 +455,12 @@ string
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `text` | string | yes |  |
+| `text` | string | yes | min length 1; max length 40 |
 | `lang` | `"ru"` \| `"en"` \| `"ur"` \| `"mixed"` | yes |  |
+| `dialect` | `"pa"` \| `null` | yes | `pa` for Punjabi, a dialect of Roman Urdu. |
 | `kind` | `RhymeKind` | yes |  |
 | `score` | number | yes | min 0; max 1 |
+| `chain` | integer | yes | Matching syllables from the end.; min 1; max 4 |
 | `syllables` | integer | yes | min 0 |
 
 ### RhymeKind

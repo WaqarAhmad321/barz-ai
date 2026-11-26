@@ -6,14 +6,18 @@ import { created, endpoint, eventStream, noContent, ok } from "./http.js";
 import {
   barText,
   draft,
+  DRAFT_BARS_PER_SECTION_MAX,
+  DRAFT_SECTIONS_MAX,
   draftId,
   revision,
+  sectionLabel,
   sectionType,
   songLanguage,
   songMood,
   songParams,
+  songTitle,
 } from "./songs.js";
-import { uniqueArray } from "./text.js";
+import { lineText, multiLineText, uniqueArray } from "./text.js";
 
 export const AI_TOOLS = [
   "rewrite",
@@ -51,10 +55,28 @@ export const RHYME_FILTERS = ["all", "perfect", "slant", "multi"] as const;
 export const SCRIPTS = ["latin", "urdu", "mixed", "none"] as const;
 export const DIRECTION_FLAGS = [
   "not_a_rhyme",
+  "identical_rhyme",
+  "suffix_only",
+  "rare_word",
+  "syllable_drift",
   "flow_missed",
   "mix_drift",
   "script_mismatch",
 ] as const;
+export const REPORT_ITEM_KINDS = [
+  "rhyme",
+  "scheme",
+  "syllables",
+  "pace",
+  "flow",
+  "repetition",
+  "wordplay",
+  "imagery",
+  "clarity",
+  "consistency",
+  "other",
+] as const;
+export const RHYME_DIALECTS = ["pa"] as const;
 export const TOOL_SCOPES = ["section", "song"] as const;
 
 export const MESSAGE_ROLES = ["user", "assistant"] as const;
@@ -71,6 +93,7 @@ export const NOTICE_CODES = [
   "history_trimmed",
   "rhyme_flagged",
   "budget_low",
+  "tool_input_truncated",
 ] as const;
 export const STREAM_ERROR_CODES = [
   "ai_refused",
@@ -101,15 +124,14 @@ const EXPLANATION_MAX = 600;
 const REPORT_SUMMARY_MAX = 1200;
 const REPORT_ITEMS_MAX = 20;
 const REPORT_ITEM_TEXT_MAX = 600;
-const REPORT_ITEM_KIND_MAX = 32;
 const STORED_DIRECTIONS_MAX = 8;
 const CONCEPT_FIELD_MAX = 400;
-const STRUCTURE_SECTIONS_MAX = 40;
 const STRUCTURE_NOTE_MAX = 200;
 export const RHYME_QUERY_MAX = 40;
 export const RHYME_COUNT_MIN = 5;
 export const RHYME_COUNT_MAX = 30;
 export const RHYME_COUNT_DEFAULT = 20;
+export const RHYME_CHAIN_MAX = 4;
 const DRAFTING_KIND_MAX = 32;
 const NOTICE_DETAIL_MAX = 300;
 const MODEL_NAME_MAX = 64;
@@ -176,7 +198,7 @@ export const toolOptions = z
       description: "1–4 (default 3); titles 3–8 (default 6).",
     }),
     bar_count: z.number().int().min(BAR_COUNT_MIN).max(BAR_COUNT_MAX).optional(),
-    instruction: z.string().trim().min(1).max(INSTRUCTION_MAX).optional(),
+    instruction: lineText({ min: 1, max: INSTRUCTION_MAX }).optional(),
   })
   .meta({ id: "ToolOptions" });
 export type ToolOptions = z.infer<typeof toolOptions>;
@@ -300,13 +322,15 @@ export const directionChecks = z
   })
   .meta({ id: "DirectionChecks" });
 
+const conceptField = multiLineText({ max: CONCEPT_FIELD_MAX });
+
 export const concept = z
   .object({
-    logline: z.string().max(CONCEPT_FIELD_MAX),
-    angle: z.string().max(CONCEPT_FIELD_MAX),
-    emotional_arc: z.string().max(CONCEPT_FIELD_MAX),
-    point_of_view: z.string().max(CONCEPT_FIELD_MAX),
-    imagery: z.string().max(CONCEPT_FIELD_MAX),
+    logline: conceptField,
+    angle: conceptField,
+    emotional_arc: conceptField,
+    point_of_view: conceptField,
+    imagery: conceptField,
   })
   .meta({ id: "Concept" });
 
@@ -316,24 +340,24 @@ export const structurePlan = z
       .array(
         z.object({
           type: sectionType,
-          label: z.string(),
-          bar_count: z.number().int().min(0),
-          energy_note: z.string().max(STRUCTURE_NOTE_MAX),
+          label: sectionLabel,
+          bar_count: z.number().int().min(0).max(DRAFT_BARS_PER_SECTION_MAX),
+          energy_note: lineText({ max: STRUCTURE_NOTE_MAX }),
         }),
       )
-      .max(STRUCTURE_SECTIONS_MAX),
+      .max(DRAFT_SECTIONS_MAX),
   })
   .meta({ id: "StructurePlan" });
 
 export const direction = z
   .object({
     index: z.number().int().min(0),
-    label: z.string().max(DIRECTION_LABEL_MAX),
-    lines: z.array(z.string()).max(TARGET_BARS_MAX).nullable(),
-    title: z.string().nullable(),
+    label: lineText({ max: DIRECTION_LABEL_MAX }),
+    lines: z.array(barText).max(TARGET_BARS_MAX).nullable(),
+    title: songTitle.nullable(),
     concept: concept.nullable(),
     structure: structurePlan.nullable(),
-    explanation: z.string().max(EXPLANATION_MAX),
+    explanation: multiLineText({ max: EXPLANATION_MAX }),
     checks: directionChecks.nullable(),
     flags: z.array(z.enum(DIRECTION_FLAGS)),
   })
@@ -343,7 +367,7 @@ export type Direction = z.infer<typeof direction>;
 export const suggestionOriginal = z
   .object({
     bars: z
-      .array(z.object({ bar_id: draftId, text: z.string() }))
+      .array(z.object({ bar_id: draftId, text: barText }))
       .max(TARGET_BARS_MAX)
       .nullable(),
     title: z.string().nullable(),
@@ -359,17 +383,13 @@ export const suggestionOriginal = z
 
 export const feedbackReport = z
   .object({
-    summary: z.string().max(REPORT_SUMMARY_MAX),
+    summary: multiLineText({ max: REPORT_SUMMARY_MAX }),
     items: z
       .array(
         z.object({
-          kind: z
-            .string()
-            .min(1)
-            .max(REPORT_ITEM_KIND_MAX)
-            .meta({ description: "For example `wordplay`." }),
+          kind: z.enum(REPORT_ITEM_KINDS),
           bar_ids: z.array(draftId).max(TARGET_BARS_MAX),
-          text: z.string().max(REPORT_ITEM_TEXT_MAX),
+          text: multiLineText({ min: 1, max: REPORT_ITEM_TEXT_MAX }),
           child_suggestion_id: objectId.nullable(),
         }),
       )
@@ -393,7 +413,7 @@ export const suggestion = z
     report: feedbackReport.nullable(),
     status: suggestionStatus,
     chosen_direction: z.number().int().min(0).nullable(),
-    final_lines: z.array(z.string()).max(TARGET_BARS_MAX).nullable(),
+    final_lines: z.array(barText).max(TARGET_BARS_MAX).nullable(),
     reject_reason: z.enum(REJECT_REASONS).nullable(),
     applied_revision: revision.nullable(),
     decided_at: timestamp.nullable(),
@@ -460,7 +480,7 @@ export type ChatMessagePage = z.infer<typeof chatMessagePage>;
 
 export const chatSendRequest = z
   .strictObject({
-    text: z.string().trim().min(1).max(CHAT_TEXT_MAX),
+    text: multiLineText({ min: 1, max: CHAT_TEXT_MAX }),
     selection: barSelection.optional(),
   })
   .meta({ id: "ChatSendRequest" });
@@ -535,7 +555,7 @@ export type ChatStreamEvent = z.infer<typeof chatStreamEvent>;
 
 export const rhymeRequest = z
   .strictObject({
-    query: z.string().trim().min(1).max(RHYME_QUERY_MAX),
+    query: lineText({ min: 1, max: RHYME_QUERY_MAX }),
     song_id: objectId.optional().meta({ description: "Uses the song's mood and language mix." }),
     filter: z.enum(RHYME_FILTERS).default("all"),
     languages: uniqueArray(songLanguage, { min: 1, max: 4 }).optional(),
@@ -546,10 +566,20 @@ export type RhymeRequest = z.infer<typeof rhymeRequest>;
 
 export const rhymeCandidate = z
   .object({
-    text: z.string(),
+    text: lineText({ min: 1, max: RHYME_QUERY_MAX }),
     lang: z.enum(["ru", "en", "ur", "mixed"]),
+    dialect: z
+      .enum(RHYME_DIALECTS)
+      .nullable()
+      .meta({ description: "`pa` for Punjabi, a dialect of Roman Urdu." }),
     kind: rhymeKind,
     score: z.number().min(0).max(1),
+    chain: z
+      .number()
+      .int()
+      .min(1)
+      .max(RHYME_CHAIN_MAX)
+      .meta({ description: "Matching syllables from the end." }),
     syllables: z.number().int().min(0),
   })
   .meta({ id: "RhymeCandidate" });
