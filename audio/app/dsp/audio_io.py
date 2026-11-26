@@ -4,8 +4,8 @@ from pathlib import Path
 from typing import Literal
 
 import numpy as np
-import soundfile
 import soxr
+from scipy.io import wavfile
 
 from app.core.audio_files import read_audio as read_samples
 from app.core.errors import ErrorCode, ServiceError
@@ -75,15 +75,12 @@ def conform(data: Audio, rate_hz: int, channels: Literal[1, 2]) -> Audio:
     return resample(shaped, rate_hz, SESSION_RATE_HZ)
 
 
-def _write(path: Path, data: Audio, rate_hz: int, subtype: str) -> None:
-    frames = np.ascontiguousarray(np.atleast_2d(data).T)
-    soundfile.write(path, frames, rate_hz, format="WAV", subtype=subtype)
-
-
-def write_wav24(path: Path, data: Audio, rate_hz: int) -> None:
-    _write(path, np.clip(data, -1.0, 1.0), rate_hz, "PCM_24")
-
-
 def write_wav_float(path: Path, data: Audio, rate_hz: int) -> None:
-    """32-bit float keeps samples above full scale, which integer formats clip silently."""
-    _write(path, data.astype(np.float32), rate_hz, "FLOAT")
+    """32-bit float keeps samples above full scale, which integer formats clip silently.
+
+    Written with scipy: libsndfile adds a timestamped PEAK chunk to float WAV files, which
+    would make identical renders differ byte for byte.
+    """
+    frames = np.ascontiguousarray(np.atleast_2d(data).T, dtype=np.float32)
+    with path.open("wb") as handle:
+        wavfile.write(handle, rate_hz, frames)

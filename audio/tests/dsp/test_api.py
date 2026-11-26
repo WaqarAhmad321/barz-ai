@@ -1,0 +1,361 @@
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+import soundfile
+from fastapi.testclient import TestClient
+
+from app.core.audio_files import write_flac
+from app.core.ffmpeg import probe
+from app.dsp.audio_io import read_audio, write_wav_float
+from app.dsp.hashing import settings_hash
+from app.dsp.meters import integrated_lufs, true_peak_dbtp
+from app.dsp.models import ChainPlan, Sends
+from app.dsp.resolve import master_plan, resolve_track
+from tests.dsp.mixing import beat_plan, mix_plan, track
+from tests.dsp.signals import SR, synthetic_beat, synthetic_vocal
+from tests.helpers import GOLDEN_DIR, new_key, write_golden
+
+TAKE_S = 12.0
+
+
+def _store_flac(storage_dir: Path, audio: np.ndarray, kind: str, label: str, rate: int = SR) -> str:
+    key = new_key(kind, "flac", label)
+    path = storage_dir / key
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_flac(np.atleast_2d(audio).T.astype(np.float32), rate, path, 24)
+    return key
+
+
+@pytest.fixture
+def take_key(storage_dir: Path) -> str:
+    return _store_flac(storage_dir, synthetic_vocal(TAKE_S, seed=3).audio * 0.5, "take", "dsp-take")
+
+
+@pytest.fixture
+def beat_key(storage_dir: Path) -> str:
+    return _store_flac(storage_dir, synthetic_beat(TAKE_S) * 0.7, "beat", "dsp-beat", 44100)
+
+
+def _plan() -> dict:
+    plan = resolve_track("trap", "main").chain
+    return json.loads(plan.model_dump_json())
+
+
+def _chain_body(take_key: str, label: str = "dsp-stem", **changes: object) -> dict:
+    body = {
+        "take_key": take_key,
+        "variant": "processed",
+        "range": None,
+        "plan": _plan(),
+        "output": {
+            "audio_key": new_key("render", "flac", f"{label}-audio"),
+            "peaks_key": new_key("peaks", "json", f"{label}-peaks"),
+        },
+    }
+    return body | changes
+
+
+def _shape(value: object) -> object:
+    if isinstance(value, dict):
+        return {key: _shape(item) for key, item in sorted(value.items())}
+    if isinstance(value, list):
+        return [_shape(value[0])] if value else []
+    if isinstance(value, bool) or value is None:
+        return type(value).__name__
+    return "number" if isinstance(value, int | float) else type(value).__name__
+
+
+def _nullable_equal(expected: object, actual: object) -> bool:
+    if expected == "NoneType" or actual == "NoneType":
+        return True
+    if isinstance(expected, dict) and isinstance(actual, dict):
+        return expected.keys() == actual.keys() and all(
+            _nullable_equal(expected[k], actual[k]) for k in expected
+        )
+    if isinstance(expected, list) and isinstance(actual, list):
+        return not expected or not actual or _nullable_equal(expected[0], actual[0])
+    return expected == actual
+
+
+def _golden(name: str, body: dict) -> None:
+    """The response keeps the committed golden file's shape; the file is then refreshed."""
+    path = GOLDEN_DIR / f"{name}.json"
+    if path.exists():
+        assert _nullable_equal(_shape(json.loads(path.read_text())), _shape(body))
+    write_golden(name, body)
+
+
+def _post(client: TestClient, path: str, body: dict, headers: dict[str, str]) -> dict:
+    response = client.post(path, json=body, headers=headers)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_version_lists_library_versions(client: TestClient, headers: dict[str, str]) -> None:
+    response = client.get("/v1/dsp/version", headers=headers)
+    assert response.status_code == 200
+    body = response.json()
+    assert {"dsp", "pedalboard", "noisereduce", "pyloudnorm", "numpy", "scipy", "soxr"} <= set(
+        body["components"]
+    )
+    assert body["components"]["pedalboard"] == "0.9.26"
+    assert "pedalboard=0.9.26" in body["dsp_version"]
+    _golden("dsp_version", body)
+
+
+@pytest.mark.parametrize(
+    "path", ["/v1/dsp/version", "/v1/dsp/chain", "/v1/dsp/mix", "/v1/dsp/master"]
+)
+def test_missing_or_wrong_token_is_401(client: TestClient, path: str) -> None:
+    method = client.get if path.endswith("version") else client.post
+    for token in (None, "x" * 40):
+        headers = {"X-Request-Id": "req-1"} | ({"X-Audio-Token": token} if token else {})
+        response = (
+            method(path, headers=headers)
+            if method == client.get
+            else method(path, headers=headers, json={})
+        )
+        assert response.status_code == 401
+        assert response.json()["code"] == "unauthorized"
+
+
+def test_chain_renders_a_stem(
+    client: TestClient, headers: dict[str, str], take_key: str, storage_dir: Path
+) -> None:
+    body = _chain_body(take_key)
+    result = _post(client, "/v1/dsp/chain", body, headers)
+    assert result["sample_rate"] == SR
+    assert result["channels"] == 1
+    assert result["duration_ms"] == pytest.approx(TAKE_S * 1000)
+    assert result["measurements"]["sample_peak_dbfs"] <= -1.0
+    assert result["input_gain_db"] != 0
+    assert result["stage_report"][0]["stage"] == "input"
+    stem, rate = read_audio(storage_dir / body["output"]["audio_key"])
+    assert rate == SR
+    assert stem.shape == (1, round(TAKE_S * SR))
+    peaks = json.loads((storage_dir / body["output"]["peaks_key"]).read_text())
+    assert peaks["peaks_per_second"] == 100
+    assert {item["key"] for item in result["outputs"]} == set(body["output"].values())
+    assert result["plan_hash"] == settings_hash({k: v for k, v in body.items() if k != "output"})
+    _golden("dsp_chain", result)
+
+
+def test_chain_range_and_bypass(
+    client: TestClient, headers: dict[str, str], take_key: str, storage_dir: Path
+) -> None:
+    ranged = _chain_body(take_key, "dsp-range", range={"start_ms": 3000, "end_ms": 9000})
+    result = _post(client, "/v1/dsp/chain", ranged, headers)
+    assert result["start_ms"] == 3000
+    assert result["duration_ms"] == 6000
+    bypass = _chain_body(take_key, "dsp-bypass", variant="bypass")
+    raw = _post(client, "/v1/dsp/chain", bypass, headers)
+    assert raw["stage_report"] == []
+    assert raw["measurements"]["integrated_lufs"] == pytest.approx(
+        raw["input_measurements"]["integrated_lufs"], abs=0.01
+    )
+
+
+def test_bad_body_and_bad_plan_are_rejected(
+    client: TestClient, headers: dict[str, str], take_key: str
+) -> None:
+    body = _chain_body(take_key)
+    body["plan"]["de_ess"]["depth_db"] = 40
+    response = client.post("/v1/dsp/chain", json=body, headers=headers)
+    assert response.status_code == 400
+    assert response.json()["code"] == "invalid_request"
+    assert any("de_ess" in field for field in response.json()["errors"])
+    extra = _chain_body(take_key) | {"surprise": True}
+    assert client.post("/v1/dsp/chain", json=extra, headers=headers).status_code == 400
+    short = _chain_body(take_key, range={"start_ms": 0, "end_ms": 4000})
+    assert client.post("/v1/dsp/chain", json=short, headers=headers).status_code == 400
+
+
+def test_range_outside_the_take_is_invalid_range(
+    client: TestClient, headers: dict[str, str], take_key: str
+) -> None:
+    body = _chain_body(take_key, range={"start_ms": 10_000, "end_ms": 20_000})
+    response = client.post("/v1/dsp/chain", json=body, headers=headers)
+    assert response.status_code == 422
+    assert response.json()["code"] == "invalid_range"
+
+
+def test_missing_input_and_traversal_keys(client: TestClient, headers: dict[str, str]) -> None:
+    missing = _chain_body(new_key("take", "flac", "nope"))
+    response = client.post("/v1/dsp/chain", json=missing, headers=headers)
+    assert response.status_code == 404
+    assert response.json()["code"] == "input_not_found"
+    for bad in ("../../etc/passwd", "take/ab/../../../../etc/passwd", "/abs/path.flac"):
+        response = client.post("/v1/dsp/chain", json=_chain_body(bad), headers=headers)
+        assert response.status_code == 400
+        assert response.json()["code"] == "invalid_storage_key"
+
+
+def test_webm_opus_input_is_rejected(
+    client: TestClient, headers: dict[str, str], storage_dir: Path
+) -> None:
+    key = new_key("take", "webm", "dsp-webm")
+    path = storage_dir / key
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"\x1a\x45\xdf\xa3" + bytes(200))
+    response = client.post("/v1/dsp/chain", json=_chain_body(key), headers=headers)
+    assert response.status_code == 415
+    assert response.json()["code"] == "unsupported_audio_format"
+    assert "WebM" in response.json()["detail"]
+
+
+def test_output_written_atomically(
+    client: TestClient, headers: dict[str, str], take_key: str, storage_dir: Path
+) -> None:
+    body = _chain_body(take_key, "dsp-atomic")
+    _post(client, "/v1/dsp/chain", body, headers)
+    leftovers = [p for p in storage_dir.rglob("*") if p.name.startswith(".tmp-")]
+    assert leftovers == []
+    failing = _chain_body(take_key, "dsp-atomic-fail", range={"start_ms": 10_000, "end_ms": 20_000})
+    client.post("/v1/dsp/chain", json=failing, headers=headers)
+    assert not (storage_dir / failing["output"]["audio_key"]).exists()
+    same = _chain_body(take_key, "dsp-same")
+    same["output"]["audio_key"] = take_key
+    assert client.post("/v1/dsp/chain", json=same, headers=headers).status_code == 400
+
+
+def _render_stem(client: TestClient, headers: dict[str, str], take_key: str, label: str) -> str:
+    body = _chain_body(take_key, label)
+    _post(client, "/v1/dsp/chain", body, headers)
+    return body["output"]["audio_key"]
+
+
+def _mix_body(
+    stem_key: str, beat_key: str, label: str, range_ms: tuple[int, int] | None = None
+) -> dict:
+    sends = Sends(reverb_db=-20.0, delay_db=-24.0)
+    plan = mix_plan(
+        [track(stem_key=stem_key, sends=sends, offset_ms=250.0)],
+        beat=beat_plan("presence", key=beat_key),
+        buses=None,
+        range_ms=range_ms,
+    )
+    output = {
+        "audio_key": new_key("render", "wav" if range_ms is None else "flac", f"{label}-audio"),
+        "listen_key": new_key("render", "flac", f"{label}-listen") if range_ms is None else None,
+        "peaks_key": new_key("peaks", "json", f"{label}-peaks"),
+    }
+    return {"plan": json.loads(plan.model_dump_json()), "output": output}
+
+
+def test_mix_full_and_range(
+    client: TestClient,
+    headers: dict[str, str],
+    take_key: str,
+    beat_key: str,
+    storage_dir: Path,
+) -> None:
+    stem_key = _render_stem(client, headers, take_key, "dsp-mix-stem")
+    full_body = _mix_body(stem_key, beat_key, "dsp-mix")
+    full = _post(client, "/v1/dsp/mix", full_body, headers)
+    work, rate = read_audio(storage_dir / full_body["output"]["audio_key"])
+    assert rate == SR
+    assert soundfile.info(storage_dir / full_body["output"]["audio_key"]).subtype == "FLOAT"
+    listen, _ = read_audio(storage_dir / full_body["output"]["listen_key"])
+    assert np.max(np.abs(listen)) <= 10 ** (-1 / 20) + 1e-6
+    assert full["playback_gain_db"] <= 0
+    assert full["beat_gain_db"] is not None
+    assert full["delay_synced"] is True
+    assert integrated_lufs(work, SR) == pytest.approx(
+        full["measurements"]["integrated_lufs"], abs=0.01
+    )
+    _golden("dsp_mix", full)
+    ranged_body = _mix_body(stem_key, beat_key, "dsp-mix-range", (4000, 10000))
+    ranged = _post(client, "/v1/dsp/mix", ranged_body, headers)
+    preview, _ = read_audio(storage_dir / ranged_body["output"]["audio_key"])
+    restored = preview / 10 ** (ranged["playback_gain_db"] / 20)
+    cut = work[:, 4 * SR : 10 * SR]
+    residual = np.max(np.abs(restored - cut)) / np.max(np.abs(cut))
+    assert 20 * np.log10(residual) <= -60
+
+
+def test_mix_without_listen_key_for_full_render_is_rejected(
+    client: TestClient, headers: dict[str, str], take_key: str, beat_key: str
+) -> None:
+    body = _mix_body(take_key, beat_key, "dsp-mix-bad")
+    body["output"]["listen_key"] = None
+    assert client.post("/v1/dsp/mix", json=body, headers=headers).status_code == 400
+
+
+def _store_mix(storage_dir: Path, audio: np.ndarray, label: str) -> str:
+    key = new_key("render", "wav", label)
+    path = storage_dir / key
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_wav_float(path, audio, SR)
+    return key
+
+
+def _master_body(mix_key: str, label: str, mp3: bool) -> dict:
+    return {
+        "mix_key": mix_key,
+        "plan": json.loads(master_plan("streaming").model_dump_json()),
+        "output": {
+            "wav_key": new_key("master", "wav", f"{label}-wav"),
+            "mp3_key": new_key("master", "mp3", f"{label}-mp3") if mp3 else None,
+            "peaks_key": new_key("peaks", "json", f"{label}-peaks"),
+        },
+    }
+
+
+def test_master_writes_wav_and_mp3(
+    client: TestClient, headers: dict[str, str], storage_dir: Path
+) -> None:
+    song = synthetic_beat(TAKE_S) * 0.3 + synthetic_vocal(TAKE_S, seed=4).audio * 0.2
+    body = _master_body(_store_mix(storage_dir, song, "dsp-master-mix"), "dsp-master", mp3=True)
+    result = _post(client, "/v1/dsp/master", body, headers)
+    assert result["sample_rate"] == 44100
+    assert result["master_result"]["target_reached"] is True
+    info = soundfile.info(storage_dir / body["output"]["wav_key"])
+    assert (info.samplerate, info.subtype) == (44100, "PCM_24")
+    wav, _ = read_audio(storage_dir / body["output"]["wav_key"])
+    assert integrated_lufs(wav, 44100) == pytest.approx(-14.0, abs=0.5)
+    assert true_peak_dbtp(wav) <= -1.0
+    assert result["mp3"]["true_peak_dbtp"] <= -0.1
+    probed = probe(storage_dir / body["output"]["mp3_key"])
+    assert probed.audio is not None
+    assert (probed.audio.codec, probed.audio.sample_rate, probed.audio.channels) == (
+        "mp3",
+        44100,
+        2,
+    )
+    _golden("dsp_master", result)
+
+
+def test_mp3_decoded_true_peak(
+    client: TestClient, headers: dict[str, str], storage_dir: Path
+) -> None:
+    song = synthetic_beat(TAKE_S) * 0.5
+    body = _master_body(_store_mix(storage_dir, song, "dsp-mp3-mix"), "dsp-mp3", mp3=True)
+    body["plan"]["ceiling_dbtp"] = -0.5
+    result = _post(client, "/v1/dsp/master", body, headers)
+    assert result["mp3"]["true_peak_dbtp"] <= -0.1
+
+
+def test_silent_mix_master_is_422(
+    client: TestClient, headers: dict[str, str], storage_dir: Path
+) -> None:
+    body = _master_body(
+        _store_mix(storage_dir, np.zeros((2, SR * 6)), "dsp-silent"), "dsp-silent", False
+    )
+    response = client.post("/v1/dsp/master", json=body, headers=headers)
+    assert response.status_code == 422
+    assert response.json()["code"] == "silent_input"
+    assert response.json()["detail"].startswith("The mix is silent")
+
+
+def test_settings_hash_golden() -> None:
+    plan = json.loads(ChainPlan.model_validate(_plan()).model_dump_json())
+    body = {"plan": plan, "hash": settings_hash(plan)}
+    reordered = json.loads(json.dumps(plan, sort_keys=True))
+    reordered["compressor"]["makeup_db"] += 1e-9
+    assert settings_hash(reordered) == body["hash"]
+    changed = json.loads(json.dumps(plan))
+    changed["de_ess"]["depth_db"] += 0.5
+    assert settings_hash(changed) != body["hash"]
+    _golden("dsp_settings_hash", body)

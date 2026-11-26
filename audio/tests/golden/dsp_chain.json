@@ -1,0 +1,209 @@
+{
+  "actions": [],
+  "channels": 1,
+  "dsp_version": "dsp=1.0.0;pedalboard=0.9.26;noisereduce=3.0.3;pyloudnorm=0.2.0;numpy=2.5.5;scipy=1.18.1;soxr=1.1.0;soundfile=0.14.0;libsndfile=1.2.2",
+  "duration_ms": 12000.0,
+  "input_gain_db": 7.633,
+  "input_measurements": {
+    "correlation": 1.0,
+    "integrated_lufs": -27.633,
+    "lra_lu": 5.047,
+    "noise_floor_dbfs": -68.065,
+    "plr_db": 13.689,
+    "sample_peak_dbfs": -13.975,
+    "short_term_max_lufs": -26.683,
+    "sibilance_ratio_db": -0.046,
+    "silent": false,
+    "true_peak_dbtp": -13.945
+  },
+  "measurements": {
+    "correlation": 1.0,
+    "integrated_lufs": -19.902,
+    "lra_lu": 3.957,
+    "noise_floor_dbfs": -55.712,
+    "plr_db": 14.875,
+    "sample_peak_dbfs": -5.056,
+    "short_term_max_lufs": -19.121,
+    "sibilance_ratio_db": -0.259,
+    "silent": false,
+    "true_peak_dbtp": -5.026
+  },
+  "outputs": [
+    {
+      "bytes": 1210752,
+      "key": "render/f7/f79d7034803506f3b65db18f151f80d5.flac",
+      "sha256": "57976462344ce6cae43e3b189c7d9938d7960448f9e87f0db33e383c6fe135b9"
+    },
+    {
+      "bytes": 7156,
+      "key": "peaks/23/2335ad204a434c2a0964a2a2514e69ca.json",
+      "sha256": "4ae8873bd3636a820952d060c80ff36c67deb1449319252d8032a8afeed83da1"
+    }
+  ],
+  "plan_hash": "e56ae4d17a416d313739fa4199562b455c173fe5fa42372cb5e7e2ce366a87d3",
+  "sample_rate": 48000,
+  "stage_report": [
+    {
+      "applied": true,
+      "gain_db": 7.63,
+      "mode": null,
+      "noise_floor_after_dbfs": null,
+      "noise_floor_before_dbfs": null,
+      "reduction_avg_db": null,
+      "reduction_max_db": null,
+      "stage": "input"
+    },
+    {
+      "applied": false,
+      "gain_db": null,
+      "mode": null,
+      "noise_floor_after_dbfs": null,
+      "noise_floor_before_dbfs": null,
+      "reduction_avg_db": null,
+      "reduction_max_db": null,
+      "stage": "hum"
+    },
+    {
+      "applied": true,
+      "gain_db": null,
+      "mode": "stationary",
+      "noise_floor_after_dbfs": -65.349,
+      "noise_floor_before_dbfs": -60.104,
+      "reduction_avg_db": null,
+      "reduction_max_db": null,
+      "stage": "denoise"
+    },
+    {
+      "applied": true,
+      "gain_db": null,
+      "mode": null,
+      "noise_floor_after_dbfs": null,
+      "noise_floor_before_dbfs": null,
+      "reduction_avg_db": null,
+      "reduction_max_db": null,
+      "stage": "high_pass"
+    },
+    {
+      "applied": true,
+      "gain_db": null,
+      "mode": null,
+      "noise_floor_after_dbfs": null,
+      "noise_floor_before_dbfs": null,
+      "reduction_avg_db": 0.39,
+      "reduction_max_db": 6.0,
+      "stage": "plosive"
+    },
+    {
+      "applied": false,
+      "gain_db": null,
+      "mode": null,
+      "noise_floor_after_dbfs": null,
+      "noise_floor_before_dbfs": null,
+      "reduction_avg_db": null,
+      "reduction_max_db": null,
+      "stage": "breath"
+    },
+    {
+      "applied": false,
+      "gain_db": null,
+      "mode": null,
+      "noise_floor_after_dbfs": null,
+      "noise_floor_before_dbfs": null,
+      "reduction_avg_db": null,
+      "reduction_max_db": null,
+      "stage": "gate"
+    },
+    {
+      "applied": false,
+      "gain_db": null,
+      "mode": null,
+      "noise_floor_after_dbfs": null,
+      "noise_floor_before_dbfs": null,
+      "reduction_avg_db": null,
+      "reduction_max_db": null,
+      "stage": "eq_corrective"
+    },
+    {
+      "applied": true,
+      "gain_db": 7.36,
+      "mode": null,
+      "noise_floor_after_dbfs": null,
+      "noise_floor_before_dbfs": null,
+      "reduction_avg_db": 5.24,
+      "reduction_max_db": 9.2,
+      "stage": "compressor"
+    },
+    {
+      "applied": true,
+      "gain_db": -18.0,
+      "mode": null,
+      "noise_floor_after_dbfs": null,
+      "noise_floor_before_dbfs": null,
+      "reduction_avg_db": null,
+      "reduction_max_db": null,
+      "stage": "parallel"
+    },
+    {
+      "applied": true,
+      "gain_db": null,
+      "mode": null,
+      "noise_floor_after_dbfs": null,
+      "noise_floor_before_dbfs": null,
+      "reduction_avg_db": null,
+      "reduction_max_db": null,
+      "stage": "eq_tone"
+    },
+    {
+      "applied": true,
+      "gain_db": null,
+      "mode": null,
+      "noise_floor_after_dbfs": null,
+      "noise_floor_before_dbfs": null,
+      "reduction_avg_db": 2.99,
+      "reduction_max_db": 10.0,
+      "stage": "de_ess"
+    },
+    {
+      "applied": false,
+      "gain_db": null,
+      "mode": null,
+      "noise_floor_after_dbfs": null,
+      "noise_floor_before_dbfs": null,
+      "reduction_avg_db": null,
+      "reduction_max_db": null,
+      "stage": "color"
+    },
+    {
+      "applied": true,
+      "gain_db": 6.0,
+      "mode": null,
+      "noise_floor_after_dbfs": null,
+      "noise_floor_before_dbfs": null,
+      "reduction_avg_db": null,
+      "reduction_max_db": null,
+      "stage": "saturation"
+    },
+    {
+      "applied": false,
+      "gain_db": null,
+      "mode": null,
+      "noise_floor_after_dbfs": null,
+      "noise_floor_before_dbfs": null,
+      "reduction_avg_db": null,
+      "reduction_max_db": null,
+      "stage": "double"
+    },
+    {
+      "applied": true,
+      "gain_db": -1.0,
+      "mode": null,
+      "noise_floor_after_dbfs": null,
+      "noise_floor_before_dbfs": null,
+      "reduction_avg_db": 0.0,
+      "reduction_max_db": 0.0,
+      "stage": "output"
+    }
+  ],
+  "start_ms": 0.0,
+  "variant": "processed"
+}
