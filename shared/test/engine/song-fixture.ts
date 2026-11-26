@@ -112,6 +112,36 @@ export function songOf(bars: number, perSection = 16): DraftInput {
   return { sections };
 }
 
+const WIDE_WORDS_PER_BAR = 8;
+
+/** A song whose bars are drawn without repeats from `words` in one fixed shuffled order: the n bars use n times eight distinct pack words, so no memo is reused across bars. */
+export function wideSongOf(words: readonly string[], bars: number, perSection = 16): DraftInput {
+  const pool = [...words];
+  if (pool.length < bars * WIDE_WORDS_PER_BAR) throw new Error("not enough distinct words");
+  let state = SEED;
+  for (let index = pool.length - 1; index > 0; index--) {
+    state = (state * LCG_MULTIPLIER + LCG_INCREMENT) % LCG_MODULUS;
+    const swap = state % (index + 1);
+    const here = pool[index];
+    const there = pool[swap];
+    if (here === undefined || there === undefined) continue;
+    pool[index] = there;
+    pool[swap] = here;
+  }
+  const texts = Array.from({ length: bars }, (_, bar) =>
+    pool.slice(bar * WIDE_WORDS_PER_BAR, (bar + 1) * WIDE_WORDS_PER_BAR).join(" "),
+  );
+  return {
+    sections: Array.from({ length: Math.ceil(bars / perSection) }, (_, section) => ({
+      id: `w${String(section)}`,
+      type: section % 2 === 0 ? "verse" : "hook",
+      bars: texts
+        .slice(section * perSection, (section + 1) * perSection)
+        .map((text, index) => ({ id: `w${String(section * perSection + index)}`, text })),
+    })),
+  };
+}
+
 export function p95(samples: readonly number[]): number {
   const sorted = [...samples].sort((a, b) => a - b);
   return sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * 0.95) - 1)] ?? 0;

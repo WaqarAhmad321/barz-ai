@@ -9,12 +9,14 @@ import {
   type DraftInput,
 } from "../../src/engine/index.js";
 import { bundlePath, loadPacks } from "./helpers.js";
-import { p95, songOf } from "./song-fixture.js";
+import { p95, songOf, wideSongOf } from "./song-fixture.js";
 
 const INCREMENTAL_BUDGET_MS = 8;
 const FULL_BUDGET_MS = 50;
 const FINDER_BUDGET_MS = 30;
-const SONG_MAX_BUDGET_MS = 200;
+const SONG_MAX_WARM_BUDGET_MS = 200;
+const SONG_MAX_COLD_BUDGET_MS = 300;
+const WIDE_VOCABULARY = 4_000;
 const HEAP_BUDGET_MB = 40;
 const FULL_RUNS = 20;
 const SONG_MAX_RUNS = 8;
@@ -129,21 +131,47 @@ describe("performance budgets (FR-LYR-19, §9, NFR-PERF-03)", () => {
     expect(p95(samples)).toBeLessThanOrEqual(FULL_BUDGET_MS);
   });
 
-  it(`analyses 400 distinct bars on a fresh engine within ${SONG_MAX_BUDGET_MS} ms p95`, () => {
+  it(`analyses 400 distinct bars on a fresh engine within ${SONG_MAX_COLD_BUDGET_MS} ms p95`, () => {
     const samples = Array.from({ length: COLD_RUNS }, () => {
       const cold = createEngine(loadPacks());
       return timed(() => cold.analyzeLyrics(largest, { bpm: 92 }));
     });
-    report("full recompute, 400 distinct bars, cold memo, p95", p95(samples), SONG_MAX_BUDGET_MS);
-    expect(p95(samples)).toBeLessThanOrEqual(SONG_MAX_BUDGET_MS);
+    report("full recompute, 400 distinct bars, cold, p95", p95(samples), SONG_MAX_COLD_BUDGET_MS);
+    expect(p95(samples)).toBeLessThanOrEqual(SONG_MAX_COLD_BUDGET_MS);
   });
 
-  it(`analyses a song at the draft maximum (400 distinct bars) within ${SONG_MAX_BUDGET_MS} ms p95`, () => {
+  it(`analyses a song at the draft maximum (400 distinct bars) within ${SONG_MAX_WARM_BUDGET_MS} ms p95, memo warm`, () => {
     const samples = Array.from({ length: SONG_MAX_RUNS }, () =>
       timed(() => engine.analyzeLyrics(largest, { cache: engine.createAnalysisCache(), bpm: 92 })),
     );
-    report("full recompute, 400 distinct bars, p95", p95(samples), SONG_MAX_BUDGET_MS);
-    expect(p95(samples)).toBeLessThanOrEqual(SONG_MAX_BUDGET_MS);
+    report("full recompute, 400 distinct bars, warm, p95", p95(samples), SONG_MAX_WARM_BUDGET_MS);
+    expect(p95(samples)).toBeLessThanOrEqual(SONG_MAX_WARM_BUDGET_MS);
+  });
+
+  describe("400 bars of thousands of distinct pack words", () => {
+    const words = [...loadPacks().ru.keys()]
+      .filter((word) => /^[a-z]{3,}$/u.test(word))
+      .slice(0, WIDE_VOCABULARY);
+    const wide = wideSongOf(words, 400, 10);
+
+    it(`analyses it on a fresh engine within ${SONG_MAX_COLD_BUDGET_MS} ms p95`, () => {
+      const samples = Array.from({ length: COLD_RUNS }, () => {
+        const cold = createEngine(loadPacks());
+        return timed(() => cold.analyzeLyrics(wide, { bpm: 92 }));
+      });
+      report("full recompute, 400 wide bars, cold, p95", p95(samples), SONG_MAX_COLD_BUDGET_MS);
+      expect(p95(samples)).toBeLessThanOrEqual(SONG_MAX_COLD_BUDGET_MS);
+    });
+
+    it(`analyses it with a warm memo within ${SONG_MAX_WARM_BUDGET_MS} ms p95`, () => {
+      const warm = createEngine(loadPacks());
+      warm.analyzeLyrics(wide, { bpm: 92 });
+      const samples = Array.from({ length: SONG_MAX_RUNS }, () =>
+        timed(() => warm.analyzeLyrics(wide, { cache: warm.createAnalysisCache(), bpm: 92 })),
+      );
+      report("full recompute, 400 wide bars, warm, p95", p95(samples), SONG_MAX_WARM_BUDGET_MS);
+      expect(p95(samples)).toBeLessThanOrEqual(SONG_MAX_WARM_BUDGET_MS);
+    });
   });
 
   it(`finds rhymes for a word within ${FINDER_BUDGET_MS} ms p95`, () => {

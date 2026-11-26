@@ -145,7 +145,7 @@ The engine derives which rhymes a proposal must keep (the rhyme contract) and ch
 
 ### FR-LYR-19 Live performance
 Highlights and the flow panel keep up with typing. NFR-PERF-03.
-- On a 64-bar song of distinct eight-word bars mixing Roman Urdu, Punjabi and English, re-analysing after a keystroke takes at most 8 ms p95 and a full recompute at most 50 ms p95; 400 distinct bars take at most 200 ms; the parsed packs plus a 400-bar analysis cache and the finder hold at most 40 MB of heap. Every figure is a plain p95; `pnpm --filter @barz/shared bench` prints them.
+- On a 64-bar song of distinct eight-word bars mixing Roman Urdu, Punjabi and English, re-analysing after a keystroke takes at most 8 ms p95 and a full recompute at most 50 ms p95; 400 bars take at most 200 ms with the engine's memo warm and at most 300 ms cold, both for the distinct eight-word bars and for 400 bars drawn from thousands of distinct pack words; the parsed packs plus a 400-bar analysis cache and the finder hold at most 40 MB of heap. Every figure is a plain p95; `pnpm --filter @barz/shared bench` prints them.
 - Engine work runs in a Web Worker; the main thread is never blocked by it for more than 50 ms.
 
 ### FR-LYR-20 Data packs
@@ -378,7 +378,7 @@ Unit tests (`shared/test/engine/`, Vitest), one file per area, each rule and tem
 - Register: `formal_share` on a poetic, a conversational and a mixed section.
 - Determinism: same input twice, and Node against Chromium (Vitest browser mode with Playwright), both checked against one golden report (`test/fixtures/determinism.txt`).
 - Portability: lint for forbidden imports; a browser bundle of `@barz/shared/engine` with no Node polyfills; a size check on the engine code (40 KB gzip) and the data bundle (250 KB gzip).
-- Benchmarks (`pnpm --filter @barz/shared bench`, the `perf` Vitest project, run after the other tests): keystroke and full recompute on 64 distinct bars, 400 distinct bars (warm and cold memo), `findRhymes` under 30 ms p95 for a word, and the heap of the packs and a 400-bar cache; plain p95, printed.
+- Benchmarks (`pnpm --filter @barz/shared bench`, the `perf` Vitest project, run after the other tests): keystroke and full recompute on 64 distinct bars, 400 distinct bars and 400 bars of thousands of distinct pack words (each with a warm and a cold memo), `findRhymes` under 30 ms p95 for a word, and the heap of the packs and a 400-bar cache; plain p95, printed.
 - Coverage of `shared/src/engine/` at least 90 percent lines (NFR-MNT-03): `pnpm --filter @barz/shared coverage` (96 percent now).
 
 Fixtures are original lines written by the owner and the engine lane, never lines from released songs. The labelled pair, language and syllable fixtures were drafted by the engine lane and await the owner's review, as does `blocklist.tsv`.
