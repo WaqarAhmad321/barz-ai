@@ -1,11 +1,16 @@
-import { phraseOf, pronounceIn, scoreIn, type EngineContext, type Phrase } from "./context.js";
+import { phraseOf, pronounceIn, verdictIn, type EngineContext, type Phrase } from "./context.js";
 import { detectLanguage, type TokenLang } from "./langid.js";
 import { lookupForm } from "./normalize.js";
-import type { Dialect, Pronunciation } from "./phones.js";
+import type { Dialect, Pronunciation, Vowel } from "./phones.js";
 import { isRhyme, type RhymeKind } from "./score.js";
 import { detectScript, type Script } from "./script.js";
 import { tokenize, type Token } from "./tokenize.js";
-import { BAR_TEXT_MAX, INTERNAL_OPEN_MIN_CHAIN } from "./weights.js";
+import {
+  BAR_TEXT_MAX,
+  INTERNAL_OPEN_MIN_CHAIN,
+  RHYME_NUCLEUS_FLOOR,
+  vowelSimilarity,
+} from "./weights.js";
 
 export interface AnalyzedToken extends Token {
   readonly lang: TokenLang;
@@ -116,6 +121,15 @@ export function tokenPhrase(token: AnalyzedToken): Phrase | null {
   return phraseOf([token.alternatives], wordIdentity(token));
 }
 
+/** The token's phrase, built once per analysed token. */
+export function tokenPhraseIn(context: EngineContext, token: AnalyzedToken): Phrase | null {
+  const known = context.tokenPhrases.get(token);
+  if (known !== undefined) return known;
+  const phrase = tokenPhrase(token);
+  context.tokenPhrases.set(token, phrase);
+  return phrase;
+}
+
 /** Analyses one bar on its own: tokens with language and sound, syllables, end word, a radif candidate and rhymes inside the bar. */
 export function analyzeBarIn(context: EngineContext, rawText: string): BarAnalysis {
   const truncated = rawText.length > BAR_TEXT_MAX;
@@ -200,22 +214,41 @@ export function pairBetween(
   right: AnalyzedToken | undefined,
 ): Omit<InternalPair, "a" | "b"> | null {
   if (left === undefined || right === undefined) return null;
-  const a = tokenPhrase(left);
-  const b = tokenPhrase(right);
+  const a = tokenPhraseIn(context, left);
+  const b = tokenPhraseIn(context, right);
   if (a === null || b === null) return null;
-  const result = scoreIn(context, a, b);
+  if (a.sides[0]?.identity !== b.sides[0]?.identity && !mayRhyme(a, b)) return null;
+  const result = verdictIn(context, a, b);
   if (result.kind === "identical") {
     return { kind: "identical", score: result.score, chain: result.chain, repetition: true };
   }
   if (!isRhyme(result)) return null;
-  if (result.chain < INTERNAL_OPEN_MIN_CHAIN && openFinal(a) && openFinal(b)) return null;
+  if (result.chain < INTERNAL_OPEN_MIN_CHAIN && openMultisyllable(a) && openMultisyllable(b))
+    return null;
   return { kind: result.kind, score: result.score, chain: result.chain, repetition: false };
 }
 
-function openFinal(phrase: Phrase): boolean {
+const DIPHTHONGS: ReadonlySet<Vowel> = new Set(["AY", "AW", "OY"]);
+
+/** False only when no reading's final vowels are close enough for slant or assonance, so the pair can be skipped unscored; a diphthong may be matched by a merged hiatus, so it is always scored. */
+function mayRhyme(a: Phrase, b: Phrase): boolean {
+  for (const left of a.sides) {
+    const x = left.syllables.at(-1)?.nucleus;
+    if (x === undefined || DIPHTHONGS.has(x)) return true;
+    for (const right of b.sides) {
+      const y = right.syllables.at(-1)?.nucleus;
+      if (y === undefined || DIPHTHONGS.has(y)) return true;
+      if (vowelSimilarity(x, y) >= RHYME_NUCLEUS_FLOOR) return true;
+    }
+  }
+  return false;
+}
+
+/** A word of two or more syllables ending on an open syllable (`mera`, `bana`): such endings are too common in Urdu to mark alone. One-syllable words (`fly`, `high`, `sky`) are exempt. */
+function openMultisyllable(phrase: Phrase): boolean {
   return phrase.sides.every((side) => {
     const last = side.syllables.at(-1);
-    if (last === undefined) return false;
+    if (last === undefined || side.syllables.length < 2) return false;
     return last.coda.length === 0 && !last.nasal;
   });
 }

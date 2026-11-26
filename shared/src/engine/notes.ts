@@ -1,6 +1,6 @@
 import type { AnalyzedToken } from "./bar.js";
 import type { Junction, Pace } from "./flow.js";
-import { NOTES_PER_SECTION } from "./weights.js";
+import { NOTES_PER_SECTION, NOTE_QUOTE_WORDS } from "./weights.js";
 
 export type NoteSeverity = "warn" | "tip" | "info" | "praise";
 
@@ -14,6 +14,7 @@ export type NoteKind =
   | "repeated_phrase"
   | "monorhyme"
   | "scheme"
+  | "scheme_break"
   | "multi"
   | "radif"
   | "estimated"
@@ -33,7 +34,6 @@ const SEVERITY_ORDER: Readonly<Record<NoteSeverity, number>> = {
   info: 2,
   praise: 3,
 };
-const QUOTE_WORDS = 5;
 
 export interface NoteBar {
   readonly number: number;
@@ -68,6 +68,15 @@ export interface NoteInput {
     readonly total: number;
   } | null;
   readonly scheme: { readonly letters: string; readonly pattern: string } | null;
+  readonly sectionNoun: string;
+  readonly breaks: readonly {
+    readonly pattern: "couplets" | "alternate" | "monorhyme";
+    readonly bar: number;
+    readonly end: string;
+    readonly partner: { readonly number: number; readonly end: string } | null;
+    readonly other: number | null;
+    readonly tail: string;
+  }[];
   readonly multis: readonly {
     readonly a: string;
     readonly b: string;
@@ -84,8 +93,8 @@ export interface NoteInput {
 
 function quote(text: string): string {
   const words = text.trim().split(/\s+/u);
-  const tail = words.slice(-QUOTE_WORDS).join(" ");
-  return words.length > QUOTE_WORDS ? `“…${tail}”` : `“${tail}”`;
+  const tail = words.slice(-NOTE_QUOTE_WORDS).join(" ");
+  return words.length > NOTE_QUOTE_WORDS ? `“…${tail}”` : `“${tail}”`;
 }
 
 function listBars(bars: readonly number[]): string {
@@ -196,6 +205,15 @@ export function writeNotes(input: NoteInput): Note[] {
       bars: [],
       text: `${capitalise(name)} rhymes ${input.scheme.letters}: ${PATTERN_TEXT[input.scheme.pattern] ?? input.scheme.pattern}.`,
     });
+  }
+  for (const broken of input.breaks) {
+    const partner = broken.partner;
+    const pairText = broken.other === null ? "" : ` or pair it with bar ${broken.other}`;
+    const text =
+      broken.pattern === "monorhyme"
+        ? `Bar ${broken.bar} ends on '${broken.end}', off the -${broken.tail} sound the rest of this ${input.sectionNoun} rides.${partner === null ? "" : ` Rhyme it with '${partner.end}' (bar ${partner.number}).`}`
+        : `Bar ${broken.bar} ends on '${broken.end}', which rhymes with nothing in this ${broken.pattern === "couplets" ? "couplet" : "alternating"} ${input.sectionNoun}${partner === null ? "." : `; bar ${partner.number} ends on '${partner.end}'. Rhyme it with '${partner.end}'${pairText}.`}`;
+    notes.push({ kind: "scheme_break", severity: "tip", bars: [broken.bar], text });
   }
   for (const multi of input.multis.slice(0, 2)) {
     notes.push({

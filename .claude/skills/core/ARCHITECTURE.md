@@ -27,10 +27,10 @@ flowchart LR
   M --> EM[error middleware: problem+json]
 ```
 
-1. Caddy terminates HTTPS on the one public origin `https://app.<domain>`, serves the client and proxies `/api/v1` to the server (there is no `api.<domain>`); `trust proxy` is set to the exact hop count so `req.ip` is the artist's IP. Caddy sends the CSP (`default-src 'self'`, no inline scripts, `frame-ancestors 'none'`), `Referrer-Policy: no-referrer` and `Permissions-Policy: microphone=(self)`, and its access log drops query strings.
+1. Caddy terminates HTTPS on the one public origin `https://app.<domain>`, serves the client and proxies `/api` to the server (there is no `api.<domain>`); `trust proxy` is set to the exact hop count so `req.ip` is the artist's IP. Caddy sends the CSP (`default-src 'self'`, no inline scripts, inline styles for Radix, `frame-ancestors 'none'`), HSTS, `Referrer-Policy: no-referrer` and `Permissions-Policy: microphone=(self)`; it never compresses or buffers the co-writer's event stream, and its access log drops query strings and keeps only the network part of client addresses.
 2. Each request gets an id (reused from `X-Request-Id` when it looks safe) and one log line without bodies, cookies or emails.
 3. A state-changing request without `Origin: APP_ORIGIN` is refused before its body is read. With the `SameSite=Lax` cookie and JSON-only bodies, this is the CSRF defence.
-4. Auth's `load_session` attaches the user if the cookie is valid. Public routers (health, auth) come next; everything else sits behind auth's `require_verified_user`.
+4. Auth's session loader (returned by its module factory) attaches the user if the cookie is valid. Public routers (health, auth, and the test-only audio-faults route when enabled) come next; everything else sits behind `requireVerifiedUser`.
 5. Controllers parse input with the shared Zod contracts and call services. Anything thrown ends in the error middleware, which answers problem+json with a stable `code`.
 
 ## How background work flows
@@ -47,7 +47,29 @@ flowchart LR
   UI[client] -->|GET /jobs/id| J
 ```
 
-A module enqueues a job (inside its MongoDB transaction when it passes `session`) and answers 202. Recurring system jobs (`cleanup_storage` daily at 03:00 Asia/Karachi, `render_sweep` hourly) are registered with `jobs.schedule`; a fixed dedupe key keeps one instance. The worker inside the server process claims due jobs one at a time with an atomic update that sets a lease. While the handler runs, the worker renews the lease every 20 seconds; if the process dies, the lease runs out and a sweep puts the job back in the queue. Failures retry with growing delays; permanent ones fail at once with a message the artist can read. Concurrency is capped per job type, per `concurrency_group` (the render jobs share the group `render`, capped by `MIX_RENDER_CONCURRENCY`, default 2), in total, and at 10 active jobs per artist per type. The 14 job types, their owners, concurrency, timeouts and attempts are in the spec (§6.3). Payloads never carry the owner; the handler reads `ctx.owner_id`.
+A module enqueues a job (inside its MongoDB transaction when it passes `session`) and answers 202. Recurring system jobs (`cleanup_storage` daily at 03:00 Asia/Karachi, `render_sweep` hourly) are registered with `jobs.schedule`; a fixed dedupe key keeps one instance. The worker inside the server process claims due jobs one at a time with an atomic update that sets a lease. While the handler runs, the worker renews the lease every 20 seconds; if the process dies, the lease runs out and a sweep puts the job back in the queue. Failures retry with growing delays; permanent ones fail at once with a message the artist can read. Concurrency is capped per job type, per `concurrency_group` (the render jobs share the group `render`, capped by `MIX_RENDER_CONCURRENCY`, default 2), in total, and at 10 active jobs per artist per type; clean-up jobs (`purge_song`, `delete_account`, `cleanup_storage`, `render_sweep`) skip that last cap so deleting never fails. The 14 job types, their owners, concurrency, timeouts and attempts are in the spec (§6.3). Payloads never carry the owner; the handler reads `ctx.owner_id`.
+
+## How modules plug in
+
+Each module has one factory that `createApp` calls once, auth first, with the core services: files, storage, jobs, email, the mailer, rate limits, the Claude and audio clients, transactions, the clock and the engine. The factory returns the module's router (auth also returns the session loader core mounts for every request), registers its job handlers, and may register startup work and a demo seeder. The exact calls are listed in [SKILL.md](SKILL.md).
+
+## How it is deployed
+
+```mermaid
+flowchart LR
+  B[Browser] -->|HTTPS app.domain| W[web: Caddy + built client]
+  W -->|/api| S[server]
+  M[migrate one-off] --> DB[(MongoDB replica set)]
+  S --> DB
+  S --> A[audio service]
+  S --- V[(storage volume)]
+  A --- V
+  K[backup nightly] --> DB
+  K --- V
+  K -->|rclone crypt| R[(off-site bucket)]
+```
+
+One Linux server runs `deploy/docker-compose.prod.yml`: the `web` image (Caddy with the built client and the Caddyfile), a one-off `migrate` run that must succeed before the server starts, the server, the audio service, MongoDB with access control (a `barz` user limited to its database, `backup` and `restore` role users for the backup service) and the `backup` service. Each secret reaches only the services that use it: the root password lives in its own env file that only MongoDB reads. CI builds the four images on every push to `main` and tags them with the commit, which `IMAGE_TAG` picks. Each night the backup dumps the database and syncs the storage volume through an rclone crypt remote (it refuses any other kind), then pings a heartbeat; a guarded `restore` service brings a dump back with the storage as it was at that run. Browser journeys run the same server and web images through `docker-compose.e2e.yml`. Steps, checks and rollback are in `docs/runbooks/deploy.md`.
 
 ## Data it keeps
 
@@ -86,11 +108,13 @@ Every edge is listed in [INTERLINKING.md](INTERLINKING.md). The important ones: 
 
 `GET /health` answers `{ status: "ok", version, ai_provider }`; `/health/ready` checks `database`, `storage`, `migrations`, `audio_service`, `mail` and `ai`.
 
-Journeys `J-CORE-01` to `J-CORE-15` run with Vitest and supertest against `createApp` and a real MongoDB replica set from mongodb-memory-server, with migrations applied first. Fakes stand in only at the edge: the mailer, Claude, the audio service and the clock. `docker-compose.e2e.yml` runs the stack from built images with `AI_PROVIDER=stub` and `MAIL_TRANSPORT=file` for the browser journeys; the seed script (`pnpm --filter @barz/server seed`) uses real services and refuses production. The shutdown journey starts the real server process and sends it SIGTERM. Unit tests cover config parsing, Range parsing, keys, backoff maths and email templates. See [FLOWS.md](FLOWS.md).
+Journeys `J-CORE-01` to `J-CORE-15` run with Vitest and supertest against `createApp` and a real MongoDB replica set from mongodb-memory-server, with migrations applied first. Fakes stand in only at the edge: the mailer, Claude, the audio service and the clock. The startup and shutdown journeys start the real server process: SIGTERM with a slow request and a running job in flight, a crash with a job held, and production refusing test-only settings. `docker-compose.e2e.yml` runs the built server and web images with `AI_PROVIDER=stub`, `MAIL_TRANSPORT=file` and audio fault injection for the browser journeys; `pnpm --filter @barz/server migrate:check` runs every migration up, down and up on a scratch database; the seed script (`pnpm --filter @barz/server seed`) runs the modules' seeders through real services and refuses production. Unit tests cover config parsing, Range parsing, keys, backoff maths, email templates and log redaction. See [FLOWS.md](FLOWS.md).
 
 ## Where the code lives
 
-- `server/src/config.ts`, `server/src/main.ts`, `server/src/app.ts`: config, startup and shutdown, wiring. `createApp(deps)` takes `config`, `logger`, `db`, `storage`, `mailer`, `ai`, `audio`, `clock` and `engine`; `main.ts` builds the engine with `createEngine(loadEngineData(files))`.
+- `server/src/config.ts`, `server/src/main.ts`, `server/src/app.ts`, `server/src/runtime.ts`: config, startup and shutdown, wiring. `createApp(deps)` takes `config`, `logger`, `db`, `storage`, `mailer`, `ai`, `audio`, `clock` and `engine`; `runtime.ts` builds the real ones for the server and the seed (the engine is a placeholder until the lyric engine lands, then `createEngine(loadEngineData(files))`).
+- `server/src/modules/index.ts`: the module factory types and the order they run in.
+- `server/src/migrate.ts`, `server/src/seed.ts`, `server/src/core/seed.ts`: the migration runner (`up`, `down`, `status`, `check`) and the demo seed.
 - `server/src/core/http/`: errors, problem mapping, Origin check, request ids, 404 and 405.
 - `server/src/core/db/`: connection, transactions, migration status.
 - `server/src/core/rate-limit/`: the MongoDB store and policies.
@@ -100,3 +124,4 @@ Journeys `J-CORE-01` to `J-CORE-15` run with Vitest and supertest against `creat
 - `server/src/core/integrations/`: Claude and audio-service clients (`AI_PROVIDER=anthropic` or `stub`; the stub answers by the prompt `kind` and is refused in production). Every audio call sends `X-Audio-Token`, `X-Request-Id`, `X-Job-Id` and `X-Deadline-Ms`.
 - `server/migrations/`: every index and schema change.
 - `server/test/support/`, `server/test/fakes/`: the harness and edge fakes.
+- `docker-compose.yml`, `docker-compose.e2e.yml`, `deploy/` (production compose, `web.Dockerfile`, `Caddyfile`, `mongo-init.js`, `backup.Dockerfile`, `backup.sh`, `restore.sh`, `backup-lib.sh`), `.github/workflows/ci.yml`.

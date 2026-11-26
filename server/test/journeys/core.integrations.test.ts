@@ -11,6 +11,7 @@ import {
 } from "../../src/core/integrations/audio-service.js";
 import { createLogger } from "../../src/core/logger.js";
 import { FakeClock } from "../fakes/clock.js";
+import { captureLogger } from "../support/fixtures.js";
 
 const TOKEN = "test-only-audio-token-0123456789abcdef";
 const PER_CALL_TIMEOUT_MS = 300;
@@ -134,5 +135,42 @@ describe("J-CORE-15 audio-service client", () => {
     expect(await client.health()).toBe("ok");
     replies.set("/v1/health", { status: 503, body: { code: "not_ready" } });
     expect(await client.health()).toBe("fail");
+  });
+
+  it("never logs the token, also when failures are logged with their causes", async () => {
+    const capture = captureLogger();
+    const address = stub.address();
+    const port = address !== null && typeof address === "object" ? address.port : 0;
+    const logged = createAudioClient({
+      audio: {
+        url: `http://127.0.0.1:${String(port)}`,
+        token: TOKEN,
+        timeoutMs: 1_000,
+        faultInjection: false,
+      },
+      clock,
+      logger: capture.logger,
+    });
+    const refused = createAudioClient({
+      audio: { url: "http://127.0.0.1:9", token: TOKEN, timeoutMs: 1_000, faultInjection: false },
+      clock,
+      logger: capture.logger,
+    });
+    replies.set("/v1/odd", { status: 200, body: { bpm: "fast" } });
+    replies.set("/v1/broken", { status: 500, body: { code: "internal_error", token: TOKEN } });
+    const failures = await Promise.all(
+      [
+        logged.request("/v1/odd", {}, tempo),
+        logged.request("/v1/broken", {}, tempo),
+        refused.request("/v1/any", {}, tempo),
+      ].map((call) => call.catch((caught: unknown) => caught)),
+    );
+    for (const err of failures) {
+      capture.logger.error({ err }, "audio call failed");
+    }
+
+    expect(capture.output()).toContain("/v1/odd");
+    expect(capture.output()).toContain("AudioUnavailableError");
+    expect(capture.output()).not.toContain(TOKEN);
   });
 });

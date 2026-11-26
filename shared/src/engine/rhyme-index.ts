@@ -7,12 +7,29 @@ export interface IndexedWord {
   readonly dialect?: Dialect;
   readonly syllables: readonly Syllable[];
   readonly rank: number;
+  readonly rare: boolean;
 }
 
-/** Words grouped by rhyme tail (`aa|r`), each bucket in frequency order; word-final `aa.ii`, `aa.o`, `o.ii` are also filed under the diphthong they sound like. */
+/** Words the finder may suggest, grouped by rhyme tail (`aa|r`), each bucket in frequency order; word-final `aa.ii`, `aa.o`, `o.ii` are also filed under the diphthong they sound like. */
 export interface RhymeIndex {
   readonly buckets: ReadonlyMap<string, readonly IndexedWord[]>;
+  readonly chains: ReadonlyMap<string, readonly IndexedWord[]>;
+  /** Chain buckets split by the last syllable's onset (`aa|ee|:G`): the words that can echo most of a multi (`bandagi` for `zindagi`). */
+  readonly echoes: ReadonlyMap<string, readonly IndexedWord[]>;
   readonly size: number;
+}
+
+/** The last two syllables' classes (`a|ee|`), the key that finds multisyllabic candidates without scanning a whole tail bucket. */
+export function chainClass(syllables: readonly Syllable[]): string | null {
+  const before = syllables.at(-2);
+  if (before === undefined) return null;
+  return `${vowelClassOf(before.nucleus)}|${tailClass(syllables)}`;
+}
+
+export function echoClass(syllables: readonly Syllable[]): string | null {
+  const chain = chainClass(syllables);
+  if (chain === null) return null;
+  return `${chain}:${syllables.at(-1)?.onset.join("") ?? ""}`;
 }
 
 const HIATUS_CLASS: readonly (readonly [string, string, string])[] = [
@@ -36,9 +53,15 @@ function hiatusClass(syllables: readonly Syllable[]): string | null {
 
 export function buildRhymeIndex(words: readonly IndexedWord[]): RhymeIndex {
   const buckets = new Map<string, IndexedWord[]>();
-  const add = (key: string, word: IndexedWord): void => {
-    const list = buckets.get(key);
-    if (list === undefined) buckets.set(key, [word]);
+  const chains = new Map<string, IndexedWord[]>();
+  const echoes = new Map<string, IndexedWord[]>();
+  const add = (
+    key: string,
+    word: IndexedWord,
+    into: Map<string, IndexedWord[]> = buckets,
+  ): void => {
+    const list = into.get(key);
+    if (list === undefined) into.set(key, [word]);
     else list.push(word);
   };
   for (const word of words) {
@@ -46,10 +69,17 @@ export function buildRhymeIndex(words: readonly IndexedWord[]): RhymeIndex {
     add(tailClass(word.syllables), word);
     const hiatus = hiatusClass(word.syllables);
     if (hiatus !== null) add(hiatus, word);
+    const chain = chainClass(word.syllables);
+    if (chain !== null) add(chain, word, chains);
+    const echo = echoClass(word.syllables);
+    if (echo !== null) add(echo, word, echoes);
   }
-  for (const list of buckets.values())
-    list.sort((a, b) => a.rank - b.rank || (a.text < b.text ? -1 : 1));
-  return { buckets, size: words.length };
+  const byRank = (a: IndexedWord, b: IndexedWord): number =>
+    a.rank - b.rank || (a.text < b.text ? -1 : 1);
+  for (const list of buckets.values()) list.sort(byRank);
+  for (const list of chains.values()) list.sort(byRank);
+  for (const list of echoes.values()) list.sort(byRank);
+  return { buckets, chains, echoes, size: words.length };
 }
 
 export function lastVowelClass(syllables: readonly Syllable[]): string {

@@ -12,9 +12,9 @@ import { pendingMigrations } from "../db/migrations.js";
 import { ServiceUnavailableError } from "../http/errors.js";
 import type { AiClient } from "../integrations/ai.js";
 import type { AudioClient } from "../integrations/audio-service.js";
-import type { Mailer } from "../integrations/mailer.js";
+import type { Mailer } from "../email/mailer.js";
 import type { Logger } from "../logger.js";
-import type { Storage } from "../storage.js";
+import type { Storage } from "../storage/storage.js";
 
 const BLOCKING_CHECKS: readonly ReadinessCheckName[] = ["database", "storage", "migrations"];
 
@@ -66,7 +66,7 @@ async function runChecks(deps: HealthDeps): Promise<ReadinessChecks> {
     migrations,
     audio_service,
     mail: deps.mailer.status,
-    ai: deps.ai.status,
+    ai: deps.ai.available ? "ok" : "unconfigured",
   };
 }
 

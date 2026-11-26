@@ -1,0 +1,50 @@
+import { Router } from "express";
+import type { CoreServices } from "../app.js";
+import type { SessionLoader } from "../core/http/session.js";
+import { createAiRouter } from "./ai/ai.routes.js";
+import { createAnalysisRouter } from "./analysis/analysis.routes.js";
+import { createAuthModule } from "./auth/auth.routes.js";
+import { createBeatsRouter } from "./beats/beats.routes.js";
+import { createDashboardRouter } from "./dashboard/dashboard.routes.js";
+import { createMixRouter } from "./mix/mix.routes.js";
+import { createProfileRouter } from "./profile/profile.routes.js";
+import { createRecordingsRouter } from "./recordings/recordings.routes.js";
+import { createSongsRouter } from "./songs/songs.routes.js";
+
+export type ModuleRouterFactory = (core: CoreServices) => Router;
+
+export interface AuthModule {
+  router: Router;
+  sessionLoader: SessionLoader;
+}
+
+export type AuthModuleFactory = (core: CoreServices) => AuthModule;
+
+export interface ModuleRouters {
+  auth: Router;
+  studio: Router;
+  sessionLoader: SessionLoader;
+}
+
+// Every studio router shares one root, so a bare router.use() runs on every studio request:
+// scope middleware per route or under a prefix only that module serves.
+const STUDIO_ROUTERS: readonly ModuleRouterFactory[] = [
+  createProfileRouter,
+  createSongsRouter,
+  createDashboardRouter,
+  createAiRouter,
+  createBeatsRouter,
+  createRecordingsRouter,
+  createAnalysisRouter,
+  createMixRouter,
+];
+
+// Auth first: the others build on its users, and seeders run in this order.
+export function createModuleRouters(core: CoreServices): ModuleRouters {
+  const auth = createAuthModule(core);
+  const studio = Router();
+  for (const create of STUDIO_ROUTERS) {
+    studio.use(create(core));
+  }
+  return { auth: auth.router, studio, sessionLoader: auth.sessionLoader };
+}

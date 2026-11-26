@@ -1,9 +1,18 @@
 import { englishLetterToSound } from "./en-g2p.js";
 import { fromArpabet, stressFirstSyllable, syllabifyEnglish } from "./english.js";
 import { decodeSyllables, type Syllable } from "./phones.js";
+import { tailClass } from "./families.js";
+import { lookupForm, normalizeWord } from "./normalize.js";
 import { buildRhymeIndex, type IndexedWord, type RhymeIndex } from "./rhyme-index.js";
 import { readRespelling, romanUrduRules } from "./ru-rules.js";
 import { sha256Hex } from "./sha256.js";
+import {
+  FRAGMENT_VOWEL_RUN,
+  ONSET_SECOND_LETTERS,
+  ONSET_S_CLUSTER_LETTERS,
+  RARE_FRAGMENT_LETTERS,
+  RARE_RANK,
+} from "./weights.js";
 
 export const PACK_FILES = [
   "en-pron.tsv",
@@ -12,6 +21,8 @@ export const PACK_FILES = [
   "ru-curated.tsv",
   "ru-shorthand.tsv",
   "stopwords.tsv",
+  "homographs.tsv",
+  "blocklist.tsv",
   "langid.json",
 ] as const;
 
@@ -42,6 +53,12 @@ export interface ShorthandEntry {
   readonly lang: "ru" | "en";
 }
 
+export interface Homograph {
+  readonly en: string;
+  readonly ru: string;
+  readonly always: boolean;
+}
+
 export interface LangModel {
   readonly floor: number;
   readonly en: ReadonlyMap<string, number>;
@@ -59,10 +76,14 @@ export interface EngineData {
   readonly manifestHash: string;
   readonly ru: ReadonlyMap<string, RuEntry>;
   readonly ruVariants: ReadonlyMap<string, string>;
+  readonly variantsOf: ReadonlyMap<string, readonly string[]>;
   readonly en: ReadonlyMap<string, EnEntry>;
   readonly shorthand: ReadonlyMap<string, ShorthandEntry>;
   readonly stopwords: { readonly ru: ReadonlySet<string>; readonly en: ReadonlySet<string> };
   readonly langid: LangModel | null;
+  readonly homographs: ReadonlyMap<string, Homograph>;
+  /** Every listed form of a slur or sexual insult (`blocklist.tsv`); the finder never suggests one. */
+  readonly blocked: ReadonlySet<string>;
   readonly sources: readonly SourceInfo[];
   readonly index: RhymeIndex;
 }
@@ -197,6 +218,21 @@ function parseEnglishCode(code: string): Syllable[] | null {
   return decodeSyllables(code);
 }
 
+type Interner = (syllables: readonly Syllable[]) => Syllable[];
+
+/** One shared object per distinct syllable, so the parsed packs hold a few thousand syllables instead of one per word. */
+function syllableInterner(): Interner {
+  const pool = new Map<string, Syllable>();
+  return (syllables) =>
+    syllables.map((syllable) => {
+      const key = `${syllable.onset.join(" ")}|${syllable.nucleus}|${syllable.coda.join(" ")}|${String(syllable.stress)}|${syllable.nasal ? "~" : ""}`;
+      const shared = pool.get(key);
+      if (shared !== undefined) return shared;
+      pool.set(key, syllable);
+      return syllable;
+    });
+}
+
 function parseArpabet(arpabet: string): Syllable[] | null {
   const phones = fromArpabet(arpabet);
   if (phones === null || phones.length === 0) return null;
@@ -228,6 +264,58 @@ function parseLangModel(text: string | undefined): LangModel | null {
   return { floor: parsed.floor, en: table(parsed.en), ru: table(parsed.ru) };
 }
 
+const VOWEL_LETTERS = "aeiou";
+
+/** A generated spelling no writer would choose: a run of four vowel letters (`gaeea`) or an opening consonant pair no onset allows (`kcha`). */
+function isFragmentSpelling(word: string): boolean {
+  let run = 0;
+  for (const letter of word) {
+    run = VOWEL_LETTERS.includes(letter) ? run + 1 : 0;
+    if (run >= FRAGMENT_VOWEL_RUN) return true;
+  }
+  const [first = "", second = ""] = word;
+  if (VOWEL_LETTERS.includes(first) || VOWEL_LETTERS.includes(second) || second === "")
+    return false;
+  if (first === "s") return !ONSET_S_CLUSTER_LETTERS.includes(second);
+  return !ONSET_SECOND_LETTERS.includes(second);
+}
+
+const ALLOW_LANG = "allow";
+
+/** Headwords the owner reviewed as innocent although one of their spelling variants is blocked. */
+function parseBlockAllowlist(text: string | undefined): Set<string> {
+  const allowed = new Set<string>();
+  for (const [headword, lang] of dataRows(text))
+    if (headword !== undefined && lang === ALLOW_LANG) allowed.add(headword);
+  return allowed;
+}
+
+const ENGLISH_PLURALS = ["s", "es"] as const;
+
+/** Each row's headword and listed forms; an English headword also blocks its plurals (`whores`, `bitches`, `pussies`). */
+function parseBlocklist(text: string | undefined): Set<string> {
+  const blocked = new Set<string>();
+  for (const [headword, lang, forms] of dataRows(text)) {
+    if (headword === undefined || headword.length === 0 || lang === ALLOW_LANG) continue;
+    const listed = [headword, ...splitList(forms)];
+    for (const form of listed) {
+      blocked.add(form);
+      if (lang !== "en") continue;
+      for (const plural of ENGLISH_PLURALS) blocked.add(`${form}${plural}`);
+      if (form.endsWith("y")) blocked.add(`${form.slice(0, -1)}ies`);
+    }
+  }
+  return blocked;
+}
+
+/** True when a word, after normalisation, is a listed form of a slur or sexual insult or a spelling variant of one. */
+export function isBlockedWord(word: string, data: EngineData): boolean {
+  const letters = lookupForm(normalizeWord(word.trim()));
+  if (data.blocked.has(letters)) return true;
+  const headword = data.ruVariants.get(letters);
+  return headword !== undefined && data.blocked.has(headword);
+}
+
 /** Parses the packs (the bundle text or a map of file name to text) after checking every file against the manifest. */
 export function loadEngineData(files: EngineDataFiles | string): EngineData {
   const map = typeof files === "string" ? splitBundle(files) : files;
@@ -245,11 +333,15 @@ export function loadEngineData(files: EngineDataFiles | string): EngineData {
     throw new EngineDataError("the manifest hash does not match its file list");
   }
 
+  const intern = syllableInterner();
+  const interned = (syllables: readonly Syllable[] | null): Syllable[] | null =>
+    syllables === null ? null : intern(syllables);
   const ru = new Map<string, RuEntry>();
   const ruVariants = new Map<string, string>();
   dataRows(map["ru-lexicon.tsv"]).forEach(([headword, phones, tags, variants], index) => {
     if (headword === undefined || headword.length === 0) return;
-    const syllables = phones === undefined || phones.length === 0 ? null : decodeSyllables(phones);
+    const syllables =
+      phones === undefined || phones.length === 0 ? null : interned(decodeSyllables(phones));
     ru.set(headword, {
       headword,
       syllables,
@@ -266,32 +358,49 @@ export function loadEngineData(files: EngineDataFiles | string): EngineData {
     const syllables =
       respelling === undefined || respelling.length === 0
         ? (existing?.syllables ?? null)
-        : readRespelling(respelling);
+        : interned(readRespelling(respelling));
     const rank = Math.min(existing?.rank ?? Number.POSITIVE_INFINITY, index + 1);
     const merged = new Set<RuTag>([...(existing?.tags ?? []), ...parseTags(tags)]);
-    ru.set(word, { headword: word, syllables, tags: merged, rank, source: "curated" });
+    let collapsedRank = rank;
     ruVariants.delete(word);
     for (const variant of splitList(variants)) {
       if (variant === word) continue;
-      if (ru.get(variant)?.source === "lexicon") ru.delete(variant);
+      const misspelt = ru.get(variant);
+      if (misspelt?.source === "lexicon") {
+        ru.delete(variant);
+        collapsedRank = Math.min(collapsedRank, misspelt.rank);
+        for (const [spelling, headword] of ruVariants)
+          if (headword === variant) ruVariants.set(spelling, word);
+      }
       ruVariants.set(variant, word);
     }
+    ru.set(word, {
+      headword: word,
+      syllables,
+      tags: merged,
+      rank: collapsedRank,
+      source: "curated",
+    });
   });
 
   const en = new Map<string, EnEntry>();
   dataRows(map["en-pron.tsv"]).forEach(([word, ...codes], index) => {
     if (word === undefined || word.length === 0) return;
     const written = codes.filter((code) => code.length > 0);
-    const prons =
+    const prons = (
       written.length === 0
         ? [syllabifyEnglish(stressFirstSyllable(englishLetterToSound(word.replace(/'/gu, ""))))]
-        : written.map(parseEnglishCode).filter((pron): pron is Syllable[] => pron !== null);
+        : written.map(parseEnglishCode).filter((pron): pron is Syllable[] => pron !== null)
+    ).map(intern);
     if (prons.length > 0 && (prons[0]?.length ?? 0) > 0)
       en.set(word, { word, prons, rank: index + 1, source: "cmudict" });
   });
   dataRows(map["en-overrides.tsv"]).forEach(([word, ...arpabets]) => {
     if (word === undefined || word.length === 0) return;
-    const prons = arpabets.map(parseArpabet).filter((pron): pron is Syllable[] => pron !== null);
+    const prons = arpabets
+      .map(parseArpabet)
+      .filter((pron): pron is Syllable[] => pron !== null)
+      .map(intern);
     if (prons.length === 0) return;
     const rank = en.get(word)?.rank ?? en.size + 1;
     en.set(word, { word, prons, rank, source: "override" });
@@ -311,20 +420,69 @@ export function loadEngineData(files: EngineDataFiles | string): EngineData {
     else stopRu.add(word);
   }
 
+  const blocked = parseBlocklist(map["blocklist.tsv"]);
+
+  const homographs = new Map<string, Homograph>();
+  for (const [word, en, ruMeaning, always] of dataRows(map["homographs.tsv"])) {
+    if (word === undefined || en === undefined || ruMeaning === undefined) continue;
+    homographs.set(word, { en, ru: ruMeaning, always: always === "always" });
+  }
+
+  const variantsOf = new Map<string, string[]>();
+  for (const [variant, headword] of ruVariants) {
+    const list = variantsOf.get(headword);
+    if (list === undefined) variantsOf.set(headword, [variant]);
+    else list.push(variant);
+  }
+
+  const allowed = parseBlockAllowlist(map["blocklist.tsv"]);
+  const hasBlockedVariant = (word: string): boolean =>
+    !allowed.has(word) && (variantsOf.get(word) ?? []).some((variant) => blocked.has(variant));
+
+  /** The finder's index leaves out function words, shorthand, vowelless and blocked words and words with a blocked spelling variant, fragments, and spellings whose written coda is not the one said (`aad` for آڑ, said with the flap). */
+  const suggestable = (word: string): boolean =>
+    /[aeiou]/u.test(word) &&
+    !stopRu.has(word) &&
+    !stopEn.has(word) &&
+    !shorthand.has(word) &&
+    !blocked.has(word) &&
+    !hasBlockedVariant(word);
   const words: IndexedWord[] = [];
   for (const entry of ru.values()) {
-    const syllables = entry.syllables ?? romanUrduRules(entry.headword).syllables;
-    const base = { text: entry.headword, lang: "ru" as const, syllables, rank: entry.rank };
+    if (!suggestable(entry.headword)) continue;
+    const generated = entry.source === "lexicon";
+    if (generated && isFragmentSpelling(entry.headword)) continue;
+    const written = romanUrduRules(entry.headword).syllables;
+    const syllables = entry.syllables ?? intern(written);
+    const spelledAsSaid = tailClass(written).split("|")[1] === tailClass(syllables).split("|")[1];
+    if (!spelledAsSaid) continue;
+    const base = {
+      text: entry.headword,
+      lang: "ru" as const,
+      syllables,
+      rank: entry.rank,
+      rare:
+        entry.rank > RARE_RANK ||
+        entry.tags.has("name") ||
+        (generated && entry.headword.length <= RARE_FRAGMENT_LETTERS),
+    };
     words.push(entry.tags.has("pa") ? { ...base, dialect: "pa" } : base);
   }
   for (const entry of en.values()) {
     const syllables = entry.prons[0];
-    if (syllables !== undefined && /^[a-z]+$/u.test(entry.word))
-      words.push({ text: entry.word, lang: "en", syllables, rank: entry.rank });
+    if (syllables !== undefined && /^[a-z]+$/u.test(entry.word) && suggestable(entry.word))
+      words.push({
+        text: entry.word,
+        lang: "en",
+        syllables,
+        rank: entry.rank,
+        rare: entry.rank > RARE_RANK,
+      });
   }
 
   return {
     index: buildRhymeIndex(words),
+    variantsOf,
     manifestHash: manifest.hash,
     ru,
     ruVariants,
@@ -332,6 +490,8 @@ export function loadEngineData(files: EngineDataFiles | string): EngineData {
     shorthand,
     stopwords: { ru: stopRu, en: stopEn },
     langid: parseLangModel(map["langid.json"]),
+    homographs,
+    blocked,
     sources: manifest.sources,
   };
 }

@@ -6,7 +6,7 @@ import {
   type BarAnalysis,
   type InternalPair,
 } from "./bar.js";
-import { makeContext, phraseOf, scoreIn, type EngineContext, type Phrase } from "./context.js";
+import { makeContext, phraseOf, verdictIn, type EngineContext, type Phrase } from "./context.js";
 import type { EngineData } from "./data.js";
 import {
   buildFamilies,
@@ -30,11 +30,13 @@ import { languageMixOf, type LanguageMix } from "./mix.js";
 import { writeNotes, type Note, type NoteBar } from "./notes.js";
 import type { Pronunciation, Syllable } from "./phones.js";
 import { readableTail } from "./readable.js";
+import { tailSpan } from "./spans.js";
 import { isRhyme } from "./score.js";
 import type { Script } from "./script.js";
-import { schemePattern, schemeLetter, type SchemePattern } from "./scheme.js";
+import { schemeBreaks, schemePattern, schemeLetter, type SchemePattern } from "./scheme.js";
 import { engineVersionFor } from "./version.js";
 import {
+  ANALYSIS_CACHE_LIMIT,
   DRAFT_BARS_MAX,
   DRAFT_TEXT_MAX,
   MONORHYME_MIN_BARS,
@@ -68,6 +70,8 @@ export interface AnalysisCache {
   readonly context: EngineContext;
   readonly bars: Map<string, BarAnalysis>;
   readonly neighbours: Map<string, readonly CrossPair[]>;
+  readonly ends: Map<string, Phrase | null>;
+  readonly sections: Map<string, { readonly signature: string; readonly result: SectionResult }>;
 }
 
 export interface AnalyzeOptions {
@@ -82,7 +86,9 @@ export interface RhymeMark {
   readonly token_index: number;
   readonly family_id: string;
   readonly role: MarkRole;
-  readonly slot: number;
+  readonly slot: number | null;
+  readonly tail_start: number;
+  readonly tail_end: number;
 }
 
 export interface BarEnd {
@@ -126,6 +132,7 @@ export interface SectionResult {
   readonly metrics: SectionMetrics;
   readonly pace: { readonly median_per_beat: number; readonly median_rate: number } | null;
   readonly notes: readonly Note[];
+  readonly formal_share: number;
 }
 
 export interface LyricsAnalysis {
@@ -135,7 +142,7 @@ export interface LyricsAnalysis {
   readonly needs_bpm: boolean;
   readonly sections: readonly SectionResult[];
   readonly families: readonly Family[];
-  readonly slots: Readonly<Record<string, number>>;
+  readonly slots: Readonly<Record<string, number | null>>;
   readonly language_mix: LanguageMix;
   readonly flags: readonly "input_truncated"[];
 }
@@ -160,14 +167,26 @@ const TYPE_NAMES: Readonly<Record<string, string>> = {
 };
 
 export function createAnalysisCache(data?: EngineData | null): AnalysisCache {
-  return { data: data ?? null, context: makeContext(data), bars: new Map(), neighbours: new Map() };
+  return createAnalysisCacheIn(makeContext(data));
+}
+
+/** A cache whose pronunciations and pair scores live in an engine's memo tables, so a new cache still skips work the engine has done. */
+export function createAnalysisCacheIn(context: EngineContext): AnalysisCache {
+  return {
+    data: context.data,
+    context,
+    bars: new Map(),
+    neighbours: new Map(),
+    ends: new Map(),
+    sections: new Map(),
+  };
 }
 
 function barIn(cache: AnalysisCache, text: string): BarAnalysis {
   const known = cache.bars.get(text);
   if (known !== undefined) return known;
   const analysis = analyzeBarIn(cache.context, text);
-  if (cache.bars.size > 4000) cache.bars.clear();
+  if (cache.bars.size > ANALYSIS_CACHE_LIMIT) cache.bars.clear();
   cache.bars.set(text, analysis);
   return analysis;
 }
@@ -224,20 +243,30 @@ function wordIndexes(analysis: BarAnalysis): number[] {
   );
 }
 
-/** FR-LYR-08: the longest run of up to three identical trailing words that this bar shares with another bar of its section, provided a word stands before it. */
+/** FR-LYR-08: the longest run of up to three trailing words, compared by headword (`hai`, `hy`, `he` for hai), that this bar shares with another bar of its section, provided a word stands before it. */
 function detectRadifs(bars: readonly WorkBar[]): void {
-  const trailing = bars.map((bar) =>
-    bar.words.map((index) => bar.analysis.tokens[index]?.norm ?? ""),
-  );
+  const tails = bars.map((bar) => {
+    const words = bar.words.map((index) => {
+      const token = bar.analysis.tokens[index];
+      return token === undefined ? "" : wordIdentity(token);
+    });
+    return Array.from({ length: RADIF_MAX_TOKENS + 1 }, (_, length) =>
+      length >= 1 && words.length > length ? words.slice(-length).join(" ") : null,
+    );
+  });
+  const counts = Array.from({ length: RADIF_MAX_TOKENS + 1 }, (_, length) => {
+    const count = new Map<string, number>();
+    for (const tail of tails) {
+      const key = tail[length];
+      if (key !== null && key !== undefined) count.set(key, (count.get(key) ?? 0) + 1);
+    }
+    return count;
+  });
   bars.forEach((bar, position) => {
-    const mine = trailing[position] ?? [];
-    for (let length = Math.min(RADIF_MAX_TOKENS, mine.length - 1); length >= 1; length--) {
-      const tail = mine.slice(-length).join(" ");
-      const sharing = trailing.filter((other, otherPosition) => {
-        if (otherPosition === position || other.length <= length) return false;
-        return other.slice(-length).join(" ") === tail;
-      }).length;
-      if (sharing + 1 >= RADIF_MIN_BARS) {
+    for (let length = RADIF_MAX_TOKENS; length >= 1; length--) {
+      const tail = tails[position]?.[length];
+      if (tail === null || tail === undefined) continue;
+      if ((counts[length]?.get(tail) ?? 0) >= RADIF_MIN_BARS) {
         bar.radifLength = length;
         return;
       }
@@ -245,7 +274,7 @@ function detectRadifs(bars: readonly WorkBar[]): void {
   });
 }
 
-function endPhraseOf(bar: WorkBar): void {
+function endPhraseOf(cache: AnalysisCache, bar: WorkBar): void {
   const remaining = bar.words.slice(0, bar.words.length - bar.radifLength);
   const endIndex = remaining.at(-1);
   if (endIndex === undefined) return;
@@ -261,7 +290,15 @@ function endPhraseOf(bar: WorkBar): void {
     parts.push(before.alternatives);
   }
   parts.push(endToken.alternatives);
+  const key = `${bar.analysis.text}\u0000${bar.radifLength}`;
+  const known = cache.ends.get(key);
+  if (known !== undefined) {
+    bar.endPhrase = known;
+    return;
+  }
   bar.endPhrase = phraseOf(parts, wordIdentity(endToken));
+  if (cache.ends.size > ANALYSIS_CACHE_LIMIT) cache.ends.clear();
+  cache.ends.set(key, bar.endPhrase);
 }
 
 const COMPATIBLE_CLASSES: ReadonlySet<string> = new Set([
@@ -277,13 +314,14 @@ const COMPATIBLE_CLASSES: ReadonlySet<string> = new Set([
   "aa|ow",
 ]);
 
-function compatible(a: readonly Syllable[], b: readonly Syllable[]): boolean {
-  const lastA = a.at(-1);
-  const lastB = b.at(-1);
-  if (lastA === undefined || lastB === undefined) return false;
-  const classA = vowelClassOf(lastA.nucleus);
-  const classB = vowelClassOf(lastB.nucleus);
-  return classA === classB || COMPATIBLE_CLASSES.has(`${classA}|${classB}`);
+function endClass(syllables: readonly Syllable[]): string | null {
+  const last = syllables.at(-1);
+  return last === undefined ? null : vowelClassOf(last.nucleus);
+}
+
+function compatibleClasses(a: string | null, b: string | null): boolean {
+  if (a === null || b === null) return false;
+  return a === b || COMPATIBLE_CLASSES.has(`${a}|${b}`);
 }
 
 function crossPairs(cache: AnalysisCache, left: WorkBar, right: WorkBar): readonly CrossPair[] {
@@ -304,18 +342,19 @@ function crossPairs(cache: AnalysisCache, left: WorkBar, right: WorkBar): readon
         pairs.push({ a, b, kind: pair.kind, chain: pair.chain });
     }
   }
-  if (cache.neighbours.size > 4000) cache.neighbours.clear();
+  if (cache.neighbours.size > ANALYSIS_CACHE_LIMIT) cache.neighbours.clear();
   cache.neighbours.set(key, pairs);
   return pairs;
 }
 
+function isAnalysis(value: SlotMap | LyricsAnalysis): value is LyricsAnalysis {
+  return typeof value.engine_version === "string";
+}
+
 function previousSlots(previous: AnalyzeOptions["previous"]): SlotMap {
   if (previous === null || previous === undefined) return {};
-  if ("slots" in previous && "families" in previous && typeof previous.slots === "object")
-    return previous.slots;
-  const out: Record<string, number> = {};
-  for (const [id, slot] of Object.entries(previous)) if (typeof slot === "number") out[id] = slot;
-  return out;
+  if (isAnalysis(previous)) return previous.slots;
+  return previous;
 }
 
 interface NodeInfo {
@@ -358,7 +397,7 @@ export function analyzeLyrics(
   );
   for (const bars of sections) {
     detectRadifs(bars);
-    for (const bar of bars) endPhraseOf(bar);
+    for (const bar of bars) endPhraseOf(cache, bar);
   }
   const all = sections.flat();
 
@@ -391,6 +430,14 @@ export function analyzeLyrics(
   >();
   const ends = all.filter((bar) => bar.endPhrase !== null && bar.endToken !== null);
   for (const bar of ends) nodeOf(bar.index, bar.endToken ?? 0, "end");
+  const classNames = ends.map((bar) => endClass(bar.endSyllables));
+  const distinctClasses = [...new Set(classNames)];
+  const classIds = classNames.map((name) => distinctClasses.indexOf(name));
+  const compatibleTable = distinctClasses.map((a) =>
+    distinctClasses.map((b) => compatibleClasses(a, b)),
+  );
+  const compatibleEnds = (i: number, j: number): boolean =>
+    compatibleTable[classIds[i] ?? -1]?.[classIds[j] ?? -1] === true;
   for (let i = 0; i < ends.length; i++) {
     const a = ends[i];
     if (a?.endPhrase === null || a === undefined) continue;
@@ -398,8 +445,8 @@ export function analyzeLyrics(
       const b = ends[j];
       if (b?.endPhrase === null || b === undefined) continue;
       const sameSection = a.sectionId === b.sectionId;
-      if (!sameSection && !compatible(a.endSyllables, b.endSyllables)) continue;
-      const result = scoreIn(cache.context, a.endPhrase, b.endPhrase);
+      if (!sameSection && !compatibleEnds(i, j)) continue;
+      const result = verdictIn(cache.context, a.endPhrase, b.endPhrase);
       const rhyme = isRhyme(result);
       const identical = result.kind === "identical";
       if (sameSection)
@@ -464,56 +511,78 @@ export function analyzeLyrics(
     edges,
     previousSlots(opts.previous),
   );
-  const slotOf = (id: string): number => slots[id] ?? 0;
+  const slotOf = (id: string): number | null => slots[id] ?? null;
 
   const marksByBar = new Map<number, RhymeMark[]>();
   nodes.forEach((node, id) => {
     const family = memberFamily.get(id);
     if (family === undefined) return;
     const list = marksByBar.get(node.bar) ?? [];
+    const bar = all[node.bar];
+    const token = bar?.analysis.tokens[node.token];
+    if (bar === undefined || token === undefined) return;
+    const span =
+      token.lang === "ur"
+        ? { start: 0, end: token.end - token.start }
+        : tailSpan(token.text, token.syllables, Math.min(node.chain, token.syllables));
     list.push({
       token_index: node.token,
       family_id: family,
       role: node.role,
       slot: slotOf(family),
+      tail_start: token.start + span.start,
+      tail_end: token.start + span.end,
     });
-    const bar = all[node.bar];
-    const token = bar?.analysis.tokens[node.token];
-    if (
-      node.role === "end" &&
-      bar !== undefined &&
-      token !== undefined &&
-      node.chain > token.syllables
-    ) {
+    if (node.role === "end" && node.chain > token.syllables) {
       const position = bar.words.indexOf(node.token);
-      const before = bar.words[position - 1];
-      if (before !== undefined)
-        list.push({ token_index: before, family_id: family, role: "multi", slot: slotOf(family) });
+      const beforeIndex = bar.words[position - 1];
+      const before = beforeIndex === undefined ? undefined : bar.analysis.tokens[beforeIndex];
+      if (beforeIndex !== undefined && before !== undefined) {
+        list.push({
+          token_index: beforeIndex,
+          family_id: family,
+          role: "multi",
+          slot: slotOf(family),
+          tail_start: before.start,
+          tail_end: before.end,
+        });
+      }
     }
     marksByBar.set(node.bar, list);
   });
+
+  const familyLetters = new Map(families.map((family) => [family.id, family.letter]));
+  let unrhymedLetters = families.length;
+  /** A bar's scheme letter is its end word's family letter, so the chip and the colour always agree; an end in no family repeats an identical earlier end's letter or takes the next letter after the families'. */
+  const endLetter = (
+    bar: WorkBar,
+    letterOf: ReadonlyMap<number, string>,
+    bars: readonly WorkBar[],
+  ): string => {
+    const node = nodeIndex.get(`${bar.index}:${bar.endToken ?? -1}`);
+    const family = node === undefined ? undefined : memberFamily.get(node);
+    const ofFamily = family === undefined ? undefined : familyLetters.get(family);
+    if (ofFamily !== undefined) return ofFamily;
+    for (const earlier of bars) {
+      if (earlier.index >= bar.index) break;
+      if (endPairs.get(`${earlier.index}:${bar.index}`)?.identical !== true) continue;
+      const shared = letterOf.get(earlier.index);
+      if (shared !== undefined) return shared;
+    }
+    return schemeLetter(unrhymedLetters++);
+  };
 
   const sectionResults: SectionResult[] = sections.map((bars, sectionPosition) => {
     const section = bounded.sections[sectionPosition];
     const name = names[sectionPosition] ?? "section";
     const letters: (string | null)[] = [];
     const letterOf = new Map<number, string>();
-    let next = 0;
     for (const bar of bars) {
       if (bar.endPhrase === null) {
         letters.push(null);
         continue;
       }
-      let letter: string | undefined;
-      for (const earlier of bars) {
-        if (earlier.index >= bar.index) break;
-        const pair = endPairs.get(`${earlier.index}:${bar.index}`);
-        if (pair !== undefined && (pair.rhyme || pair.identical)) {
-          letter = letterOf.get(earlier.index);
-          if (letter !== undefined) break;
-        }
-      }
-      letter ??= schemeLetter(next++);
+      const letter = endLetter(bar, letterOf, bars);
       letterOf.set(bar.index, letter);
       letters.push(letter);
     }
@@ -527,6 +596,30 @@ export function analyzeLyrics(
     });
     const counts = bars.map((bar) => bar.analysis.syllables.count);
     const metrics = sectionMetrics(counts, rhymed);
+    const signature = JSON.stringify([
+      section?.id,
+      section?.type,
+      name,
+      bpm,
+      letters,
+      rhymed,
+      bars.map((bar) => [
+        bar.input.id,
+        bar.index,
+        bar.analysis.text,
+        bar.radifLength,
+        bar.endToken,
+        (marksByBar.get(bar.index) ?? []).map(
+          (mark) =>
+            `${mark.token_index}:${mark.family_id}:${mark.role}:${String(mark.slot)}:${mark.tail_start}`,
+        ),
+        bar.endToken === null
+          ? null
+          : (memberFamily.get(nodeIndex.get(`${bar.index}:${bar.endToken}`) ?? -1) ?? null),
+      ]),
+    ]);
+    const reusable = cache.sections.get(section?.id ?? "");
+    if (reusable?.signature === signature) return reusable.result;
     const results: BarResult[] = bars.map((bar, position) => {
       const pace =
         bpm === null || bar.analysis.syllables.count === 0
@@ -607,6 +700,32 @@ export function analyzeLyrics(
           }
         : null,
       multis: multisOf(bars, endPairs),
+      sectionNoun: TYPE_NAMES[section?.type ?? ""] ?? "section",
+      breaks: schemeBreaks(letters).map((broken) => {
+        const endOf = (number: number): string => {
+          const bar = bars[number - 1];
+          return bar?.endToken === null || bar === undefined
+            ? ""
+            : (bar.analysis.tokens[bar.endToken]?.text ?? "");
+        };
+        const holder = broken.partner === null ? undefined : bars[broken.partner - 1];
+        const tailToken =
+          holder?.endToken === null || holder === undefined
+            ? undefined
+            : holder.analysis.tokens[holder.endToken];
+        return {
+          pattern: broken.pattern,
+          bar: broken.bar,
+          end: endOf(broken.bar),
+          partner:
+            broken.partner === null ? null : { number: broken.partner, end: endOf(broken.partner) },
+          other: broken.other,
+          tail:
+            tailToken?.pron === null || tailToken === undefined
+              ? ""
+              : readableTail(tailToken.pron.syllables, 1),
+        };
+      }),
       radifs: radifs.map((radif) => ({
         text: radif.text,
         bars: radif.bars,
@@ -620,7 +739,7 @@ export function analyzeLyrics(
       })),
     });
     const paces = results.flatMap((bar) => (bar.pace === null ? [] : [bar.pace]));
-    return {
+    const result: SectionResult = {
       id: section?.id ?? "",
       type: section?.type ?? "other",
       label: name,
@@ -636,7 +755,11 @@ export function analyzeLyrics(
               median_rate: medianOf(paces.map((pace) => pace.rate)),
             },
       notes,
+      formal_share: formalShare(bars, data ?? null),
     };
+    if (cache.sections.size > SECTIONS_MAX * 4) cache.sections.clear();
+    cache.sections.set(section?.id ?? "", { signature, result });
+    return result;
   });
 
   const truncated = bounded.truncated || all.some((bar) => bar.analysis.flags.length > 0);
@@ -664,18 +787,22 @@ function medianOf(values: readonly number[]): number {
 }
 
 function radifSummary(bars: readonly WorkBar[]): { text: string; bars: number[] }[] {
-  const groups = new Map<string, number[]>();
+  const groups = new Map<string, { text: string; bars: number[] }>();
   for (const bar of bars) {
     if (bar.radifLength === 0) continue;
-    const text = bar.words
-      .slice(bar.words.length - bar.radifLength)
-      .map((index) => bar.analysis.tokens[index]?.norm ?? "")
+    const tail = bar.words.slice(bar.words.length - bar.radifLength);
+    const key = tail
+      .map((index) => {
+        const token = bar.analysis.tokens[index];
+        return token === undefined ? "" : wordIdentity(token);
+      })
       .join(" ");
-    const list = groups.get(text) ?? [];
-    list.push(bar.number);
-    groups.set(text, list);
+    const text = tail.map((index) => bar.analysis.tokens[index]?.norm ?? "").join(" ");
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, { text, bars: [bar.number] });
+    else group.bars.push(bar.number);
   }
-  return [...groups.entries()].map(([text, numbers]) => ({ text, bars: numbers }));
+  return [...groups.values()];
 }
 
 function repeatedEnds(bars: readonly WorkBar[]): { word: string; bars: number[]; tail: string }[] {
@@ -700,7 +827,10 @@ function repeatedPhrases(bars: readonly WorkBar[]): { phrase: string; bars: numb
   const seen = new Map<string, Set<number>>();
   const counts = new Map<string, number>();
   for (const bar of bars) {
-    const words = bar.words.map((index) => bar.analysis.tokens[index]?.norm ?? "");
+    const words = bar.words.map((index) => {
+      const token = bar.analysis.tokens[index];
+      return token === undefined ? "" : wordIdentity(token);
+    });
     for (let start = 0; start + REPEATED_PHRASE_TOKENS <= words.length; start++) {
       const gram = words.slice(start, start + REPEATED_PHRASE_TOKENS).join(" ");
       counts.set(gram, (counts.get(gram) ?? 0) + 1);
@@ -775,4 +905,20 @@ function multisOf(
   return found
     .sort((x, y) => y.chain - x.chain || y.score - x.score || (x.bars[0] ?? 0) - (y.bars[0] ?? 0))
     .map(({ a, b, bars: numbers, chain, tail }) => ({ a, b, bars: numbers, chain, tail }));
+}
+
+/** Share of word tokens that are izafat compounds or lexicon `formal` words (Persianised register, FR-LYR-12). */
+function formalShare(bars: readonly WorkBar[], data: EngineData | null): number {
+  let words = 0;
+  let formal = 0;
+  for (const bar of bars) {
+    for (const token of bar.analysis.tokens) {
+      if (token.kind !== "word") continue;
+      words++;
+      const headword = token.pron?.headword;
+      const tagged = headword !== undefined && data?.ru.get(headword)?.tags.has("formal") === true;
+      if (token.izafat || tagged) formal++;
+    }
+  }
+  return words === 0 ? 0 : Math.round((formal / words) * 100) / 100;
 }

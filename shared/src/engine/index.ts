@@ -1,6 +1,7 @@
 import {
   analyzeLyrics as analyzeLyricsWith,
   createAnalysisCache as createCacheWith,
+  createAnalysisCacheIn,
   type AnalysisCache,
   type AnalyzeOptions,
   type DraftInput,
@@ -33,6 +34,7 @@ import type { RhymeScore } from "./score.js";
 import { detectScript, type Script } from "./script.js";
 import { tokenize, type Token } from "./tokenize.js";
 import { engineVersionFor } from "./version.js";
+import { wordplayCandidates as wordplayFor, type WordplayCandidate } from "./wordplay.js";
 
 export { ENGINE_VERSION } from "./version.js";
 export { RULES_VERSION } from "./weights.js";
@@ -99,6 +101,8 @@ export type {
   RhymeContract,
 } from "./contract.js";
 export type { LanguageMix } from "./mix.js";
+export type { WordplayCandidate } from "./wordplay.js";
+export type { Homograph } from "./data.js";
 
 export interface SyllableCount {
   readonly count: number;
@@ -134,6 +138,7 @@ export interface Engine {
     readonly lines: readonly string[];
   }): RhymeCheck;
   languageMix(analysisOrBars: LyricsAnalysis | readonly string[]): LanguageMix;
+  wordplayCandidates(analysis: LyricsAnalysis): WordplayCandidate[];
 }
 
 function syllablesIn(context: EngineContext, text: string): SyllableCount {
@@ -168,7 +173,7 @@ function scoreRhymeIn(
   if (left === null || right === null) {
     return { score: 0, kind: "none", chain: 0, final: 0, flags: [], explain: "nothing to compare" };
   }
-  return scoreIn(context, left, right);
+  return scoreIn(left, right);
 }
 
 function languageMixIn(
@@ -201,11 +206,16 @@ export function createEngine(data?: EngineData | null): Engine {
     scoreRhyme: (a, b) => scoreRhymeIn(context, a, b),
     findRhymes: (query, opts) => findRhymesIn(context, query, opts),
     analyzeBar: (text) => analyzeBarIn(context, text),
-    analyzeLyrics: (draft, opts) => analyzeLyricsWith(draft, loaded, opts),
-    createAnalysisCache: () => createCacheWith(loaded),
+    analyzeLyrics: (draft, opts) =>
+      analyzeLyricsWith(draft, loaded, {
+        ...opts,
+        cache: opts?.cache ?? createAnalysisCacheIn(context),
+      }),
+    createAnalysisCache: () => createAnalysisCacheIn(context),
     rhymeContract: (analysis, target) => rhymeContractIn(context, analysis, target),
     checkRhymes: (input) => checkRhymesIn(context, input),
     languageMix: (analysisOrBars) => languageMixIn(context, analysisOrBars),
+    wordplayCandidates: (analysis) => wordplayFor(analysis, loaded),
   };
 }
 
@@ -270,4 +280,11 @@ export function languageMix(
   data?: EngineData | null,
 ): LanguageMix {
   return languageMixIn(makeContext(data), analysisOrBars);
+}
+
+export function wordplayCandidates(
+  analysis: LyricsAnalysis,
+  data: EngineData | null | undefined,
+): WordplayCandidate[] {
+  return wordplayFor(analysis, data);
 }

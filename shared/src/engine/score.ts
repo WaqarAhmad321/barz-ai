@@ -156,6 +156,7 @@ interface Comparison {
   readonly nucleus: number;
   readonly chain: number;
   readonly preceding: number;
+  readonly codaSame: boolean;
   readonly flags: RhymeFlag[];
   readonly a: readonly Syllable[];
   readonly b: readonly Syllable[];
@@ -192,6 +193,7 @@ function compareSyllables(
     nucleusSimilarity(finalA, finalB) *
     (factor < 1 && finalA.nucleus === finalB.nucleus ? factor : 1);
   const coda = nasalVsCoda(finalA, finalB) ? CODA_NASAL_VS_N : codaSimilarity(finalA, finalB);
+  const codaSame = nasalVsCoda(finalA, finalB) || finalA.coda.join() === finalB.coda.join();
   const final = FINAL_NUCLEUS_WEIGHT * nucleus + FINAL_CODA_WEIGHT * coda;
   const sims = [final];
   let preceding = 0;
@@ -217,13 +219,13 @@ function compareSyllables(
     (langA === "en" && lastStressDistance(a) > chain) ||
     (langB === "en" && lastStressDistance(b) > chain);
   if (anchorMissed) flags.push("unstressed_only");
-  return { score, final, nucleus, chain, preceding, flags, a, b };
+  return { score, final, nucleus, chain, preceding, codaSame, flags, a, b };
 }
 
 function kindOf(comparison: Comparison): { kind: RhymeKind; flags: RhymeFlag[] } {
   const flags = [...comparison.flags];
   let kind: RhymeKind;
-  if (comparison.final >= PERFECT_THRESHOLD) kind = "perfect";
+  if (comparison.final >= PERFECT_THRESHOLD && comparison.codaSame) kind = "perfect";
   else if (comparison.final >= SLANT_THRESHOLD) kind = "slant";
   else if (comparison.nucleus >= ASSONANCE_NUCLEUS_THRESHOLD) kind = "assonance";
   else if (comparison.final >= WEAK_THRESHOLD) kind = "weak";
@@ -264,8 +266,17 @@ function explainFor(kind: RhymeKind, comparison: Comparison, flags: readonly Rhy
 }
 
 /** Scores two pronounced sides (§7.3); every alternative pair is tried and the strongest wins. */
-export function scoreSides(left: readonly SoundSide[], right: readonly SoundSide[]): RhymeScore {
-  let best: RhymeScore | null = null;
+export interface RankedPair {
+  readonly result: Omit<RhymeScore, "explain">;
+  readonly comparison: Comparison;
+}
+
+/** The strongest reading of every alternative pair, without its explanation; the finder ranks thousands of these. */
+export function rankSides(
+  left: readonly SoundSide[],
+  right: readonly SoundSide[],
+): RankedPair | null {
+  let best: RankedPair | null = null;
   for (const a of left) {
     for (const b of right) {
       const comparison = compareSyllables(a.syllables, b.syllables, a.lang, b.lang);
@@ -276,23 +287,44 @@ export function scoreSides(left: readonly SoundSide[], right: readonly SoundSide
         : kindOf(comparison);
       const flags =
         a.estimated || b.estimated ? [...decided.flags, "estimated" as const] : decided.flags;
-      const candidate: RhymeScore = {
+      const result = {
         score: round(comparison.score),
         kind: decided.kind,
         chain: comparison.chain,
         final: round(comparison.final),
         flags,
-        explain: explainFor(decided.kind, comparison, flags),
       };
-      if (best === null || better(candidate, best)) best = candidate;
+      if (best === null || better(result, best.result)) best = { result, comparison };
     }
   }
-  return (
-    best ?? { score: 0, kind: "none", chain: 0, final: 0, flags: [], explain: "nothing to compare" }
-  );
+  return best;
 }
 
-function better(candidate: RhymeScore, current: RhymeScore): boolean {
+export function explainRanked(ranked: RankedPair): string {
+  return explainFor(ranked.result.kind, ranked.comparison, ranked.result.flags);
+}
+
+export type RhymeVerdict = Omit<RhymeScore, "explain">;
+
+const NO_VERDICT: RhymeVerdict = { score: 0, kind: "none", chain: 0, final: 0, flags: [] };
+
+/** The strongest reading of two pronounced sides without its explanation, for the analysis passes that only need kind, score and chain. */
+export function verdictOf(left: readonly SoundSide[], right: readonly SoundSide[]): RhymeVerdict {
+  return rankSides(left, right)?.result ?? NO_VERDICT;
+}
+
+/** Scores two pronounced sides (§7.3); every alternative pair is tried and the strongest wins. */
+export function scoreSides(left: readonly SoundSide[], right: readonly SoundSide[]): RhymeScore {
+  const ranked = rankSides(left, right);
+  if (ranked === null)
+    return { score: 0, kind: "none", chain: 0, final: 0, flags: [], explain: "nothing to compare" };
+  return { ...ranked.result, explain: explainRanked(ranked) };
+}
+
+function better(
+  candidate: Omit<RhymeScore, "explain">,
+  current: Omit<RhymeScore, "explain">,
+): boolean {
   if (candidate.kind === "identical" || current.kind === "identical") {
     return candidate.kind === "identical" && current.kind !== "identical";
   }

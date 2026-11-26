@@ -13,8 +13,9 @@ Answers 200 while the API process is up, with the build id and the AI provider. 
 | Status | Body | Description |
 |---|---|---|
 | 200 | `HealthStatus` (`application/json`) | The API process is up. |
-| 405 | `Problem` (`application/problem+json`), `Allow` header | 405 `method_not_allowed`: any method other than GET or HEAD. |
-| 500 | `Problem` (`application/problem+json`) | 500 `internal_error`: an unexpected failure. The detail is generic; the log holds the cause under the `request_id`. |
+| 405 | object (`application/problem+json`), `Allow` header | 405 `method_not_allowed`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
 
 ## GET /api/v1/health/ready
 
@@ -25,11 +26,125 @@ Checks the database, storage, migrations and the audio service, and reports whet
 | Status | Body | Description |
 |---|---|---|
 | 200 | `ReadinessStatus` (`application/json`) | Ready, or degraded but still serving. |
-| 405 | `Problem` (`application/problem+json`), `Allow` header | 405 `method_not_allowed`: any method other than GET or HEAD. |
-| 500 | `Problem` (`application/problem+json`) | 500 `internal_error`: an unexpected failure. The detail is generic; the log holds the cause under the `request_id`. |
-| 503 | `NotReadyProblem` (`application/problem+json`) | 503 `not_ready`: the database, storage or migrations check failed (named in `detail` and `checks`), or the server is shutting down. |
+| 405 | object (`application/problem+json`), `Allow` header | 405 `method_not_allowed`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+| 503 | object (`application/problem+json`) | 503 `not_ready`. The database, storage or migrations check failed (named in `detail` and `checks`), or the server is shutting down. |
+
+## GET /api/v1/files/{file_id}
+
+`getFile`: Stream a file
+
+Streams the owner's file with byte ranges, so audio scrubbing and waveforms work. Another user's file is 404.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `file_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `download` | query | no | `"1"` | `1` serves the file as an attachment named by its `download_name`. |
+| `Range` | header | no | string | One byte range (`bytes=0-1023`, `bytes=-500`); several or malformed ranges get the whole file. |
+| `If-None-Match` | header | no | string |  |
+| `If-Range` | header | no | string |  |
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | string (binary) (`application/octet-stream`) | The whole file. `Content-Type` comes from the record; `ETag` is the quoted file id; `Accept-Ranges: bytes`; `Cache-Control: private, no-store`; `Content-Disposition: inline` (or `attachment` with `?download=1`). |
+| 206 | string (binary) (`application/octet-stream`) | The requested byte range with `Content-Range`. |
+| 304 | none | `If-None-Match` matched the file's ETag. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 416 | object (`application/problem+json`) | 416 `range_not_satisfiable`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## HEAD /api/v1/files/{file_id}
+
+`headFile`: File headers
+
+The headers of the matching GET, with no body.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `file_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `download` | query | no | `"1"` | `1` serves the file as an attachment named by its `download_name`. |
+| `Range` | header | no | string | One byte range (`bytes=0-1023`, `bytes=-500`); several or malformed ranges get the whole file. |
+| `If-None-Match` | header | no | string |  |
+| `If-Range` | header | no | string |  |
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | none | The whole file. `Content-Type` comes from the record; `ETag` is the quoted file id; `Accept-Ranges: bytes`; `Cache-Control: private, no-store`; `Content-Disposition: inline` (or `attachment` with `?download=1`). |
+| 206 | none | The requested byte range with `Content-Range`. |
+| 304 | none | `If-None-Match` matched the file's ETag. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 416 | object (`application/problem+json`) | 416 `range_not_satisfiable`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## GET /api/v1/jobs/{job_id}
+
+`getJob`: Job status
+
+The owner's job with progress, attempts, a safe error and the result. System jobs and other users' jobs are 404. `Cache-Control: no-store`.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `job_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `Job` (`application/json`) | The job. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/test/audio-faults
+
+`armAudioFaults`: Arm audio fault injection (test stacks only)
+
+Only with `AUDIO_FAULT_INJECTION=true` (never in production): the next `count` audio calls made for the signed-in user fail before reaching the service. Without the flag the route does not exist (404).
+
+Request body (required): `AudioFaultRequest` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 204 | none | Armed. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## DELETE /api/v1/test/audio-faults
+
+`clearAudioFaults`: Clear audio fault injection (test stacks only)
+
+| Status | Body | Description |
+|---|---|---|
+| 204 | none | Cleared. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
 
 ## Schemas
+
+### AudioFaultRequest
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `mode` | `"unavailable"` \| `"rejected"` | yes |  |
+| `count` | integer | yes | min 1; max 10 |
 
 ### HealthStatus
 
@@ -39,38 +154,46 @@ Checks the database, storage, migrations and the audio service, and reports whet
 | `version` | string | yes | The build id (APP_VERSION). |
 | `ai_provider` | `"anthropic"` \| `"stub"` | yes |  |
 
-### NotReadyProblem
+### Job
+
+A background job's status. The payload is never shown.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `type` | string | yes | `urn:barz:problem:<code>`. |
-| `title` | string | yes |  |
-| `status` | integer | yes | min 400; max 599 |
-| `detail` | string | yes | What happened and what to do next, safe to show. |
-| `code` | `"not_ready"` | yes |  |
-| `request_id` | string | yes | The request id, also in the X-Request-Id header and the log line. |
-| `errors` | object | no | Field path to messages on 400 validation_failed; form-level issues use `_root`. |
-| `checks` | object | no | Every check's state; absent when the server is shutting down. |
+| `id` | `ObjectId` | yes |  |
+| `type` | `JobType` | yes |  |
+| `status` | `JobStatus` | yes |  |
+| `progress` | integer | yes | min 0; max 100 |
+| `attempts` | integer | yes | min 0 |
+| `max_attempts` | integer | yes | min 1 |
+| `error` | `JobError` | yes |  |
+| `result` | object \| null | yes | Resource ids the job produced; never file paths. |
+| `created_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `updated_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `finished_at` | string \| null (date-time) | yes | An RFC 3339 timestamp in UTC. |
 
-### Problem
+### JobError
 
-RFC 9457 problem details. Some codes carry extra fields (revision_conflict carries `current`).
+A safe error the artist may see.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `type` | string | yes | `urn:barz:problem:<code>`. |
-| `title` | string | yes |  |
-| `status` | integer | yes | min 400; max 599 |
-| `detail` | string | yes | What happened and what to do next, safe to show. |
-| `code` | `ProblemCode` | yes |  |
-| `request_id` | string | yes | The request id, also in the X-Request-Id header and the log line. |
-| `errors` | object | no | Field path to messages on 400 validation_failed; form-level issues use `_root`. |
+| `code` | string | yes | max length 64 |
+| `message` | string | yes | max length 300 |
 
-### ProblemCode
+### JobStatus
 
-Stable machine-readable error code from the catalogue.
+`"queued"` \| `"running"` \| `"succeeded"` \| `"failed"` \| `"cancelled"`
 
-`"validation_failed"` \| `"invalid_json"` \| `"upload_missing"` \| `"unauthenticated"` \| `"email_not_verified"` \| `"origin_rejected"` \| `"not_found"` \| `"method_not_allowed"` \| `"payload_too_large"` \| `"file_too_large"` \| `"quota_exceeded"` \| `"unsupported_media_type"` \| `"unsupported_audio_format"` \| `"unsupported_image_format"` \| `"range_not_satisfiable"` \| `"rate_limited"` \| `"job_limit_reached"` \| `"internal_error"` \| `"ai_unavailable"` \| `"audio_service_unavailable"` \| `"not_ready"` \| `"token_invalid"` \| `"password_incorrect"` \| `"invalid_credentials"` \| `"email_already_verified"` \| `"image_too_small"` \| `"image_unreadable"` \| `"revision_conflict"` \| `"song_limit_reached"` \| `"draft_limit_reached"` \| `"version_limit_reached"` \| `"draft_target_changed"` \| `"version_in_use"` \| `"beat_not_found"` \| `"beat_unavailable"` \| `"custom_tag_limit"` \| `"duplicate_beat"` \| `"beat_in_use"` \| `"beat_not_ready"` \| `"no_candidates"` \| `"beat_fixed_for_recorded_take"` \| `"take_limit"` \| `"take_in_mix"` \| `"not_retryable"` \| `"idempotency_key_reused"` \| `"different_songs"` \| `"analysis_not_ready"` \| `"take_not_ready"` \| `"not_latest_message"` \| `"generation_in_progress"` \| `"target_not_found"` \| `"suggestion_resolved"` \| `"ai_refused"` \| `"ai_budget_exceeded"` \| `"ai_invalid_output"` \| `"ai_paused"` \| `"server_restarting"` \| `"invalid_range"` \| `"mix_exists"` \| `"nothing_to_mix"` \| `"take_not_in_song"` \| `"track_exists"` \| `"track_limit"` \| `"take_missing"` \| `"mix_too_long"` \| `"no_full_render"` \| `"render_not_ready"` \| `"revision_required"`
+### JobType
+
+`"send_email"` \| `"cleanup_storage"` \| `"delete_account"` \| `"purge_song"` \| `"ingest_audio"` \| `"analyze_beat"` \| `"analyze_take"` \| `"delivery_feedback"` \| `"ai_chat_summary"` \| `"render_chain"` \| `"render_mix"` \| `"render_master"` \| `"mix_feedback"` \| `"render_sweep"`
+
+### ObjectId
+
+A 24-character hexadecimal record id.
+
+string
 
 ### ReadinessCheckState
 

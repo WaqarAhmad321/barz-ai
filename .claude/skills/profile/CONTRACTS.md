@@ -4,4 +4,108 @@
 
 Operations tagged `profile` in `docs/api/openapi.yaml`. Errors are `application/problem+json` with a `code` from core's catalogue.
 
-No endpoints yet.
+## GET /api/v1/me/profile
+
+`getProfile`: Read my profile
+
+A new artist gets empty defaults and nothing is written.
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `Profile` (`application/json`) | The profile. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## PATCH /api/v1/me/profile
+
+`updateProfile`: Update my profile
+
+The response equals a following GET.
+
+Request body (required): `ProfilePatch` as `application/merge-patch+json`, `ProfilePatch` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `Profile` (`application/json`) | The saved profile. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## PUT /api/v1/me/avatar
+
+`uploadAvatar`: Upload or replace my picture
+
+Stores a 512 × 512 WebP with all metadata removed, upright and centre-cropped; the previous picture is deleted. 20 uploads an hour.
+
+Request body (required): `AvatarUpload` as `multipart/form-data`
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `Profile` (`application/json`) | The profile with the new `avatar_url`. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `upload_missing`, `image_too_small`, `image_unreadable`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 413 | object (`application/problem+json`) | 413 `file_too_large`, `quota_exceeded`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`, `unsupported_image_format`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## DELETE /api/v1/me/avatar
+
+`deleteAvatar`: Remove my picture
+
+| Status | Body | Description |
+|---|---|---|
+| 204 | none | The picture is removed (or there was none). |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## Schemas
+
+### AvatarUpload
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `file` | string (binary) | yes | JPEG, PNG or WebP, at most 5 MiB, at least 128 × 128 px. |
+
+### GenreId
+
+`"desi_hip_hop"` \| `"boom_bap"` \| `"trap"` \| `"drill"` \| `"old_school"` \| `"conscious"` \| `"lofi"` \| `"rnb"` \| `"pop_rap"` \| `"emo_rap"` \| `"grime"` \| `"punjabi_rap"` \| `"sufi_fusion"` \| `"experimental"`
+
+### Profile
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `artist_name` | string \| null | yes |  |
+| `bio` | string | yes |  |
+| `genres` | `GenreId`[] | yes |  |
+| `custom_genres` | string[] | yes |  |
+| `languages` | `SongLanguage`[] | yes | Ordered; the first is the primary. |
+| `custom_languages` | string[] | yes |  |
+| `avatar_url` | string \| null | yes | `/api/v1/files/{file_id}` or null. |
+| `updated_at` | string \| null (date-time) | yes | Null until the profile is first saved. |
+
+### ProfilePatch
+
+JSON Merge Patch. A list replaces the old one in full; `null` empties it. Totals: 8 genres and 6 languages, custom entries included.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `artist_name` | string | no | Once set it can change but not be cleared.; min length 1; max length 40 |
+| `bio` | string \| null | no | `null` empties it.; max length 500 |
+| `genres` | array \| null | no |  |
+| `custom_genres` | array \| null | no |  |
+| `languages` | array \| null | no |  |
+| `custom_languages` | array \| null | no |  |
+
+### SongLanguage
+
+`"roman_urdu"` \| `"english"` \| `"punjabi"` \| `"urdu"`

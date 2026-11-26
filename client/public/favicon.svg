@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="barz-mark-title">
+  <title id="barz-mark-title">BARZ</title>
+  <rect width="64" height="64" rx="14" fill="#0E0F12"/>
+  <g transform="translate(20.4 12) scale(0.4)">
+    <path fill="#EEF0F3" fill-rule="evenodd" d="M0 0H39A11 11 0 0 1 50 11V39.42A11 11 0 0 1 58 50V89A11 11 0 0 1 47 100H0Z M12 22H38V39H12Z M12 61H46V78H12Z"/>
+    <g fill="#F6BA00">
+      <rect x="12" y="22" width="26" height="17"/>
+      <rect x="12" y="61" width="34" height="17"/>
+    </g>
+  </g>
+</svg>

@@ -1,6 +1,7 @@
 import type { Consonant, Syllable, Vowel } from "./phones.js";
 import { readableTail } from "./readable.js";
-import { COLOUR_COUNT, PATTERN_COUNT, SLOT_COUNT } from "./weights.js";
+import { schemeLetter } from "./scheme.js";
+import { SLOT_COUNT } from "./weights.js";
 
 export type MemberRole = "end" | "internal";
 
@@ -16,14 +17,13 @@ export interface FamilyMember {
 export interface Family {
   readonly id: string;
   readonly label: string;
-  readonly slot: number;
-  readonly colour: number;
-  readonly pattern: number;
+  readonly letter: string;
+  readonly slot: number | null;
   readonly count: number;
   readonly members: readonly FamilyMember[];
 }
 
-export type SlotMap = Readonly<Record<string, number>>;
+export type SlotMap = Readonly<Record<string, number | null>>;
 
 const VOWEL_CLASS: Readonly<Record<Vowel, string>> = {
   A: "aa",
@@ -71,8 +71,6 @@ const CODA_CLASS: Readonly<Record<Consonant, string>> = {
   H: "",
 };
 
-const CODA_CLASS_ORDER = ["", "r", "n", "t", "l", "k", "m", "s", "p", "f", "ch", "y"];
-
 /** The canonical tail of a word: its last vowel class and last coda consonant class, e.g. `aa|r` for yaar, pyar and star. */
 export function tailClass(syllables: readonly Syllable[]): string {
   const last = syllables.at(-1);
@@ -119,39 +117,21 @@ export interface FamilyNode {
   readonly syllables: readonly Syllable[];
 }
 
+/** A family's home slot is its vowel class's colour, so `-aar` is gold and `-or` sky in every song. */
 function homeSlot(id: string): number {
-  const [vowelClass = "", codaWithSuffix = ""] = id.split("|");
-  const coda = codaWithSuffix.split("#")[0] ?? "";
-  const colourIndex = VOWEL_CLASS_ORDER.indexOf(vowelClass);
-  const colour = colourIndex < 0 ? 0 : colourIndex;
-  const codaIndex = CODA_CLASS_ORDER.indexOf(coda);
-  const pattern = (codaIndex < 0 ? 0 : codaIndex) % PATTERN_COUNT;
-  return pattern * COLOUR_COUNT + colour;
+  const vowelClass = id.split("|")[0] ?? "";
+  const index = VOWEL_CLASS_ORDER.indexOf(vowelClass);
+  return index < 0 ? 0 : index;
 }
 
-function colourOf(slot: number): number {
-  return slot % COLOUR_COUNT;
-}
-
-function nearestFree(home: number, used: ReadonlyMap<number, string>): number {
-  const usedColours = new Set([...used.keys()].map(colourOf));
-  const pattern = Math.floor(home / COLOUR_COUNT);
-  const homeColour = colourOf(home);
-  for (let distance = 0; distance < COLOUR_COUNT; distance++) {
-    for (const direction of distance === 0 ? [0] : [1, -1]) {
-      const colour =
-        (((homeColour + direction * distance) % COLOUR_COUNT) + COLOUR_COUNT) % COLOUR_COUNT;
-      const slot = pattern * COLOUR_COUNT + colour;
-      if (!usedColours.has(colour) && !used.has(slot)) return slot;
-    }
-  }
+function nearestFree(home: number, used: ReadonlySet<number>): number | null {
   for (let distance = 0; distance < SLOT_COUNT; distance++) {
     for (const direction of distance === 0 ? [0] : [1, -1]) {
-      const slot = (((home + direction * distance) % SLOT_COUNT) + SLOT_COUNT) % SLOT_COUNT;
-      if (!used.has(slot)) return slot;
+      const slot = home + direction * distance;
+      if (slot >= 0 && slot < SLOT_COUNT && !used.has(slot)) return slot;
     }
   }
-  return home;
+  return null;
 }
 
 /** Groups linked nodes into families, names each by its canonical tail and keeps colour slots stable across edits (FR-LYR-10, §7.5). */
@@ -159,7 +139,7 @@ export function buildFamilies(
   nodes: readonly FamilyNode[],
   edges: readonly (readonly [number, number])[],
   previous: SlotMap,
-): { families: Family[]; slots: Record<string, number>; memberFamily: Map<number, string> } {
+): { families: Family[]; slots: Record<string, number | null>; memberFamily: Map<number, string> } {
   const sets = new UnionFind(nodes.length);
   for (const [a, b] of edges) sets.union(a, b);
   const groups = new Map<number, number[]>();
@@ -191,25 +171,25 @@ export function buildFamilies(
     taken.add(id);
     return { id, group };
   });
-  const used = new Map<number, string>();
-  const slots: Record<string, number> = {};
+  const used = new Set<number>();
+  const slots: Record<string, number | null> = {};
   for (const { id } of named) {
     const kept = previous[id];
-    if (kept !== undefined && kept >= 0 && kept < SLOT_COUNT && !used.has(kept)) {
-      used.set(kept, id);
+    if (kept !== undefined && kept !== null && kept >= 0 && kept < SLOT_COUNT && !used.has(kept)) {
+      used.add(kept);
       slots[id] = kept;
     }
   }
   for (const { id } of named) {
     if (slots[id] !== undefined) continue;
     const slot = nearestFree(homeSlot(id), used);
-    used.set(slot, id);
+    if (slot !== null) used.add(slot);
     slots[id] = slot;
   }
   const memberFamily = new Map<number, string>();
-  const families: Family[] = named.map(({ id, group }) => {
+  const families: Family[] = named.map(({ id, group }, order) => {
     for (const index of group) memberFamily.set(index, id);
-    const slot = slots[id] ?? 0;
+    const slot = slots[id] ?? null;
     const members = group
       .map((index) => nodes[index]?.member)
       .filter((member): member is FamilyMember => member !== undefined);
@@ -219,9 +199,8 @@ export function buildFamilies(
     return {
       id,
       label: `-${tail} ×${members.length}`,
+      letter: schemeLetter(order),
       slot,
-      colour: colourOf(slot),
-      pattern: Math.floor(slot / COLOUR_COUNT),
       count: members.length,
       members,
     };

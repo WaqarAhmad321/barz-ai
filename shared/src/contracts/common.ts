@@ -27,11 +27,18 @@ export const cursor = z
   .regex(/^[A-Za-z0-9_-]+$/, "Must be a cursor returned by a previous page.")
   .meta({ description: "Opaque cursor from the previous page's next_cursor." });
 
-export const paginationQuery = z.object({
+export const paginationQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(PAGE_LIMIT_MAX).default(PAGE_LIMIT_DEFAULT),
   cursor: cursor.optional(),
 });
 export type PaginationQuery = z.infer<typeof paginationQuery>;
+
+export function rangeOrdered(
+  min: number | null | undefined,
+  max: number | null | undefined,
+): boolean {
+  return min === undefined || min === null || max === undefined || max === null || min <= max;
+}
 
 export function pageOf<Item extends z.ZodType>(item: Item) {
   return z.object({
@@ -187,3 +194,40 @@ export function methodNotAllowedResponse(allowedMethods: readonly string[]) {
     }),
   };
 }
+
+export const MIB = 1024 * 1024;
+
+export const FILE_KINDS = ["avatar", "beat", "take", "render", "analysis"] as const;
+export const fileKind = z.enum(FILE_KINDS).meta({ id: "FileKind" });
+export type FileKind = z.infer<typeof fileKind>;
+
+export const UPLOAD_KINDS = ["avatar", "beat", "take"] as const;
+export type UploadKind = (typeof UPLOAD_KINDS)[number];
+
+export interface UploadLimit {
+  max_bytes: number;
+  extensions: readonly string[];
+  unsupported_code: ProblemCodeWithStatus<415>;
+}
+
+// Keyed by the extension file-type detects: browser recordings sniff as webm or mp4 video.
+export const UPLOAD_LIMITS = {
+  avatar: {
+    max_bytes: 5 * MIB,
+    extensions: ["jpg", "png", "webp"],
+    unsupported_code: "unsupported_image_format",
+  },
+  beat: {
+    max_bytes: 120 * MIB,
+    extensions: ["wav", "aif", "flac", "mp3", "m4a", "aac", "ogg", "opus", "webm"],
+    unsupported_code: "unsupported_audio_format",
+  },
+  take: {
+    max_bytes: 100 * MIB,
+    extensions: ["wav", "aif", "flac", "mp3", "m4a", "mp4", "aac", "ogg", "opus", "webm"],
+    unsupported_code: "unsupported_audio_format",
+  },
+} as const satisfies Record<UploadKind, UploadLimit>;
+
+export const JOB_ERROR_CODE_MAX_LENGTH = 64;
+export const JOB_ERROR_MESSAGE_MAX_LENGTH = 300;

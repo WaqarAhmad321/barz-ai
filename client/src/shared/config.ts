@@ -8,8 +8,10 @@ const clientEnvSchema = z.object({
     .default(API_BASE_PATH),
 });
 
-const env = clientEnvSchema.parse(import.meta.env);
+const parsedEnv = clientEnvSchema.safeParse(import.meta.env);
+
+export const configProblem: z.ZodError | null = parsedEnv.success ? null : parsedEnv.error;
 
 export const clientConfig = {
-  apiBaseUrl: env.VITE_API_BASE_URL,
+  apiBaseUrl: parsedEnv.success ? parsedEnv.data.VITE_API_BASE_URL : API_BASE_PATH,
 } as const;

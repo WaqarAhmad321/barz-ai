@@ -2,24 +2,12 @@ import { createServer, type Server } from "node:http";
 import type { Connection } from "mongoose";
 import { createApp, type App } from "./app.js";
 import { loadConfigOrExit, type AppConfig } from "./config.js";
-import { systemClock } from "./core/clock.js";
-import { STARTUP_CONNECT_RETRY_MS, openDatabaseWithRetry } from "./core/db/connection.js";
-import { pendingMigrations } from "./core/db/migrations.js";
-import { lyricEngineNotWired } from "./core/engine.js";
-import { createAiClient } from "./core/integrations/ai.js";
-import { createAudioClient } from "./core/integrations/audio-service.js";
-import { createMailer } from "./core/integrations/mailer.js";
 import { createLogger, type Logger } from "./core/logger.js";
-import { createDiskStorage } from "./core/storage.js";
+import { openAppDeps } from "./runtime.js";
 
 const REQUEST_TIMEOUT_MS = 10 * 60 * 1_000;
 const HEADERS_TIMEOUT_MS = 60 * 1_000;
-const MIGRATE_COMMAND =
-  "pnpm --filter @barz/server migrate up (the image runs node dist/migrate.js up)";
-
-class StartupError extends Error {
-  override name = "StartupError";
-}
+const JOB_GRACE_SHARE = 0.6;
 
 function listen(server: Server, port: number, host: string): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -43,16 +31,6 @@ function closeServer(server: Server): Promise<void> {
   });
 }
 
-async function assertNoPendingMigrations(db: Connection): Promise<void> {
-  const pending = await pendingMigrations(db);
-  if (pending.length > 0) {
-    await db.close();
-    throw new StartupError(
-      `Migrations are pending: ${pending.join(", ")}. Run ${MIGRATE_COMMAND} before starting the server.`,
-    );
-  }
-}
-
 interface Running {
   app: App;
   server: Server;
@@ -60,34 +38,26 @@ interface Running {
 }
 
 async function start(config: AppConfig, logger: Logger): Promise<Running> {
-  const storage = createDiskStorage(config.storage.dir);
-  await storage.checkWritable().catch((error: unknown) => {
-    throw new StartupError("STORAGE_DIR must be an existing, writable folder.", { cause: error });
-  });
-  const db = await openDatabaseWithRetry(config.mongodb.uri, {
-    retryForMs: STARTUP_CONNECT_RETRY_MS,
-    onRetry: (attempt, error) => {
-      logger.warn({ attempt, err: error }, "MongoDB is not reachable yet; retrying");
-    },
-  });
-  await assertNoPendingMigrations(db);
-  const app = createApp({
-    config,
-    logger,
-    db,
-    storage,
-    mailer: createMailer(config.mail, logger),
-    ai: createAiClient(config.ai),
-    audio: createAudioClient({ audio: config.audio, clock: systemClock, logger }),
-    clock: systemClock,
-    engine: lyricEngineNotWired,
-  });
+  const deps = await openAppDeps(config, logger);
+  const { mailer } = deps;
+  if (config.mail.transport === "smtp" && mailer.status === "ok") {
+    mailer.verify().then(
+      () => {
+        logger.info("SMTP connection verified");
+      },
+      (error: unknown) => {
+        logger.warn({ err: error }, "SMTP verification failed; mail jobs will retry");
+      },
+    );
+  }
+  const app = createApp(deps);
+  await app.start();
   const server = createServer(
     { requestTimeout: REQUEST_TIMEOUT_MS, headersTimeout: HEADERS_TIMEOUT_MS },
     app.http,
   );
   await listen(server, config.http.port, config.http.host);
-  return { app, server, db };
+  return { app, server, db: deps.db };
 }
 
 const config = loadConfigOrExit();
@@ -124,7 +94,10 @@ function onSignal(signal: NodeJS.Signals): void {
     logger.error({ timeout_ms: config.shutdownTimeoutMs }, "shutdown timed out, exiting");
     process.exit(1);
   }, config.shutdownTimeoutMs).unref();
-  closeServer(server)
+  Promise.all([
+    closeServer(server),
+    app.stopJobs(Math.floor(config.shutdownTimeoutMs * JOB_GRACE_SHARE)),
+  ])
     .then(() => db.close())
     .then(
       () => {

@@ -6,14 +6,15 @@
  * - Role names (page, surface, ink, kashi, rec, rhyme-1...) are the same in both themes; components use them
  *   as utilities (bg-page, text-ink-soft, border-line, bg-rhyme-1) and never hard-code a palette value.
  * - Light is :root. Dark is :root[data-theme="dark"], or the device setting unless data-theme="light" is set.
+ *   data-theme="dark" or "light" on any element makes a themed island (previews, the sign-in panel).
  * - The brand accent (kashi blue) is --kashi and, as shadcn names it, --primary (bg-primary or bg-kashi).
  *   shadcn's --accent is only a hover surface (= raised), per app-ui.md, Mapping to shadcn/ui.
  * - Fonts are not loaded here. Each app loads Archivo and Noto Nastaliq Urdu itself (Fontsource or next/font)
  *   and may override --font-archivo / --font-nastaliq-family with its own variable.
- * - Photo areas on the landing site stay dark in both themes: put data-theme="dark" on that element.
  */
 
-:root {
+:root,
+[data-theme="light"] {
   --page: #f4f5f7;
   --surface: #ffffff;
   --raised: #eceef1;
@@ -53,7 +54,6 @@
   --elevation-float: 0 8px 20px -8px rgb(17 19 23 / 0.16);
   --elevation-overlay: 0 16px 40px -12px rgb(17 19 23 / 0.2);
 
-
   --duration-micro: 120ms;
   --duration-state: 180ms;
   --duration-enter: 240ms;
@@ -65,7 +65,7 @@
   color-scheme: light;
 }
 
-:root[data-theme="dark"] {
+[data-theme="dark"] {
   --page: #0e0f12;
   --surface: #16181c;
   --raised: #1f2227;
@@ -152,7 +152,8 @@
 }
 
 /* shadcn/ui variables, mapped onto our roles. */
-:root {
+:root,
+[data-theme] {
   --background: var(--page);
   --foreground: var(--ink);
   --card: var(--surface);

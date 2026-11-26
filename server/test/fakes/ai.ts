@@ -1,25 +1,31 @@
-import type { AiProvider } from "@barz/shared";
-import type { AiClient, AiTextRequest, AiTextResult } from "../../src/core/integrations/ai.js";
-import type { IntegrationStatus } from "../../src/core/integrations/availability.js";
+import type { AiModel } from "../../src/config.js";
+import {
+  AiUnavailableError,
+  type AiCallOptions,
+  type AiClient,
+  type AiRequest,
+  type AiStream,
+} from "../../src/core/integrations/ai.js";
+import { createStubAiClient } from "../../src/core/integrations/ai-stub.js";
 
+export interface AiCall {
+  request: AiRequest;
+  options: AiCallOptions;
+}
+
+// Builds on the AI_PROVIDER=stub client, so journeys and the e2e stack share one behaviour.
 export class FakeAiClient implements AiClient {
-  readonly provider: AiProvider = "stub";
-  status: IntegrationStatus = "ok";
-  readonly requests: AiTextRequest[] = [];
-  private readonly scripted: AiTextResult[] = [];
+  readonly provider = "stub";
+  readonly model: AiModel = "claude-sonnet-5-5";
+  available = true;
+  readonly calls: AiCall[] = [];
+  private readonly stub = createStubAiClient(this.model);
 
-  respondWith(...results: AiTextResult[]): void {
-    this.scripted.push(...results);
-  }
-
-  generateText(request: AiTextRequest): Promise<AiTextResult> {
-    this.requests.push(request);
-    const next = this.scripted.shift();
-    if (next === undefined) {
-      return Promise.reject(
-        new Error("FakeAiClient has no scripted response. Call respondWith() in the test first."),
-      );
+  stream(request: AiRequest, options: AiCallOptions): AiStream {
+    this.calls.push({ request, options });
+    if (!this.available) {
+      throw new AiUnavailableError("unconfigured");
     }
-    return Promise.resolve(next);
+    return this.stub.stream(request, options);
   }
 }

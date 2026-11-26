@@ -20,6 +20,14 @@ describe("health with MongoDB unreachable", () => {
     expect(healthStatus.parse(response.body).status).toBe("ok");
   });
 
+  it("lets requests through the general limiter without counting them", async () => {
+    for (let sent = 0; sent < 3; sent += 1) {
+      const response = await request(ctx.app).get("/api/v1/health");
+      expect(response.status).toBe(200);
+      expect(response.headers.ratelimit).toBeUndefined();
+    }
+  });
+
   it("answers readiness with 503 not_ready naming the database and no internal detail", async () => {
     const response = await request(ctx.app).get("/api/v1/health/ready").expect(503);
     expect(response.headers["content-type"]).toMatch(/^application\/problem\+json/);

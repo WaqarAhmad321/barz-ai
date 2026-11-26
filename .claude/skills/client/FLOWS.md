@@ -5,7 +5,7 @@ Each flow lists what the client does and calls, in order, and the test that prov
 ## Deep link while signed out
 
 1. Open `/songs/42/history?x=1` → guard loader: `GET /me` → 401 → `null`.
-2. `redirect('/sign-in?next=%2Fsongs%2F42%2Fhistory%3Fx%3D1')`.
+2. `redirectFrom` → `replace('/sign-in?next=%2Fsongs%2F42%2Fhistory%3Fx%3D1')` (a full load replaces the guarded entry, so Back reaches the page before).
 3. Sign in (`POST /auth/sessions`, auth) → `setQueryData(session)` → navigate to `next`.
 
 Test: E2E-UI-01.
@@ -40,7 +40,7 @@ Test: E2E-UI-05.
 
 ## Open redirect attempt
 
-1. `/sign-in?next=//evil.example` (or an absolute URL, or `/\evil.example`) → sign in → `safeNextPath` rejects → `/`.
+1. `/sign-in?next=//evil.example` (or an absolute URL, `/\evil.example`, a dot-segment form such as `/..//evil.example`, or an encoded backslash) → sign in, or already signed in → `safeNextPath` rejects → `/`.
 
 Test: E2E-UI-06.
 
@@ -57,9 +57,15 @@ Test: E2E-UI-07.
 
 Test: E2E-UI-08.
 
+## Session lost while in the shell
+
+1. The session query refetches and answers 401 → `null` → the shell clears the cache, toasts "Your session ended. Sign in again." and replaces the page with `/sign-in?next=<current>`.
+
+Test: E2E-UI-04.
+
 ## Server down and offline
 
-1. API unreachable → each view's inline error with Retry; background refetch failures toast.
+1. API unreachable → the guard's session probe retries twice, then the root error shows "Can't reach the studio right now." with Retry (reset queries and revalidate); each view's inline error with Retry; background refetch failures toast.
 2. Browser offline → `onlineManager` banner; online → "Back online" and paused work resumes.
 
 Tests: E2E-UI-09, E2E-UI-10.
@@ -80,7 +86,7 @@ Tests: E2E-UI-11, E2E-UI-12, E2E-UI-13.
 
 ## Landing hand-off
 
-1. The landing site links to `/sign-up?service=write|record|mix&bars=…&bpm=…`; the page keeps the valid values (at most 4 lines and 400 characters of `bars`, `bpm` 60–200) in `sessionStorage` (`barz:landing-intent`) and strips them with `history.replaceState`.
+1. The landing site links to `/sign-up?service=write|record|mix&bars=…&bpm=…`; the page keeps the valid values (at most 4 lines and 400 characters of `bars`, `bpm` 60–200) in `sessionStorage` (`barz:landing-intent`) and strips them by replacing the history entry (`redirectFrom`), so no entry holds the bars and Back returns to the landing site.
 2. Sign up, verify, onboard (profile Finish goes home, or here).
 3. The client creates the first song (`POST /songs` with `bpm_min = bpm_max = bpm`, one verse holding the bars) and opens the studio tab named by `service`.
 
@@ -88,7 +94,7 @@ Tests: E2E-UI-15 (the address shows `/sign-up` only; an out-of-range `bpm` is no
 
 ## Credits
 
-1. Signed out, open `/credits` (public): every data source from `shared/data/NOTICE.md` with its licence and link, and the CMUdict notice text.
+1. Signed out, open `/credits` (public): the notice from `shared/data/NOTICE.md` rendered as headings, lists and a table with one row per source (licence, link), and the CMUdict notice verbatim.
 
 Test: E2E-UI-14.
 

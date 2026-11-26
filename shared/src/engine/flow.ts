@@ -10,6 +10,7 @@ import {
   OUTLIER_MIN_SECTION_BARS,
   RATE_CROWDED,
   RATE_QUICK,
+  RELAXED_RATE,
 } from "./weights.js";
 
 export type Subdivision =
@@ -40,7 +41,6 @@ export interface SectionMetrics {
   readonly rhyme_density: number;
 }
 
-const RELAXED_RATE = 4;
 const FRICATIVES: ReadonlySet<Consonant> = new Set([
   "X",
   "GH",

@@ -1,12 +1,33 @@
-import type { BarResult, LyricsAnalysis, SectionResult } from "./analyze.js";
+import {
+  analyzeLyrics,
+  type BarResult,
+  type LyricsAnalysis,
+  type SectionResult,
+} from "./analyze.js";
+import { BEATS_PER_BAR } from "./weights.js";
+import { schemePattern, type SchemePattern } from "./scheme.js";
 import { analyzeBarIn, tokenPhrase, wordIdentity, type AnalyzedToken } from "./bar.js";
-import { makeContext, phraseFromText, scoreIn, type EngineContext } from "./context.js";
+import { makeContext, phraseFromText, verdictIn, type EngineContext } from "./context.js";
 import type { EngineData } from "./data.js";
 import { findRhymesIn, type RhymeCandidate } from "./finder.js";
 import { lookupForm } from "./normalize.js";
 import { isRhyme, type RhymeKind } from "./score.js";
 import { engineVersionFor } from "./version.js";
-import { SYLLABLE_DRIFT_MAX } from "./weights.js";
+import {
+  CONTRACT_CANDIDATES_PER_PARTNER,
+  CONTRACT_DEFAULT_RHYMED_SHARE,
+  CONTRACT_PARTNER_SOUNDS_MAX,
+  FLOW_TOLERANCE_PER_BEAT,
+  SYLLABLE_DRIFT_MAX,
+} from "./weights.js";
+
+export type TargetScheme = "AABB" | "ABAB" | "ABBA" | "monorhyme";
+
+/** A target flow from the co-writer's options (ai FR-AI-10): syllables per beat and a scheme to land. */
+export interface TargetFlow {
+  readonly syllables_per_beat?: number;
+  readonly scheme?: TargetScheme;
+}
 
 export type ContractTarget =
   | {
@@ -15,6 +36,7 @@ export type ContractTarget =
       readonly bar_ids: readonly string[];
       readonly keep_end_rhyme?: boolean;
       readonly keep_syllables?: boolean;
+      readonly flow?: TargetFlow;
     }
   | {
       readonly kind: "insert";
@@ -22,12 +44,14 @@ export type ContractTarget =
       readonly after_bar_id: string | null;
       readonly bar_count: number;
       readonly keep_syllables?: boolean;
+      readonly flow?: TargetFlow;
     }
   | {
       readonly kind: "new_section";
       readonly section_type: string;
       readonly bar_count: number;
       readonly min_rhymed_share?: number;
+      readonly flow?: TargetFlow;
     };
 
 export interface ContractPartner {
@@ -59,10 +83,22 @@ export interface RhymeContract {
     readonly partner: string;
     readonly words: readonly RhymeCandidate[];
   }[];
+  readonly flow: TargetFlow | null;
+  readonly section: {
+    readonly id: string;
+    readonly type: string;
+    readonly bars: readonly { readonly id: string; readonly text: string }[];
+  } | null;
 }
 
 export type CheckFlag =
-  "not_a_rhyme" | "identical_rhyme" | "suffix_only" | "rare_word" | "syllable_drift";
+  | "not_a_rhyme"
+  | "line_count"
+  | "identical_rhyme"
+  | "suffix_only"
+  | "rare_word"
+  | "syllable_drift"
+  | "flow_missed";
 
 export interface CheckPair {
   readonly with: { readonly bar_id?: string; readonly position?: number; readonly text: string };
@@ -85,12 +121,24 @@ export interface RhymeCheck {
   readonly lines: readonly CheckedLine[];
   readonly contract_met: boolean;
   readonly rhymed_share: number | null;
+  readonly flow_target: FlowCheck | null;
   readonly flags: readonly CheckFlag[];
 }
 
-const DEFAULT_SECTION_SHARE = 0.5;
-const CANDIDATES_PER_PARTNER = 15;
-const PARTNER_SOUNDS_MAX = 3;
+export interface FlowCheck {
+  readonly syllables_per_beat: number | null;
+  readonly measured: readonly number[];
+  readonly scheme: TargetScheme | null;
+  readonly letters: string;
+  readonly met: boolean;
+}
+
+const SCHEME_OF: Readonly<Record<TargetScheme, SchemePattern>> = {
+  AABB: "couplets",
+  ABAB: "alternate",
+  ABBA: "enclosed",
+  monorhyme: "monorhyme",
+};
 
 function partnerOf(bar: BarResult): ContractPartner | null {
   if (bar.end === null) return null;
@@ -206,9 +254,11 @@ export function rhymeContractIn(
         syllable_target: null,
       })),
       pairs_within: [],
-      min_rhymed_share: target.min_rhymed_share ?? DEFAULT_SECTION_SHARE,
+      min_rhymed_share: target.min_rhymed_share ?? CONTRACT_DEFAULT_RHYMED_SHARE,
       song_words: words,
       candidates: [],
+      flow: target.flow ?? null,
+      section: { id: "new", type: target.section_type, bars: [] },
     };
   }
   const section = analysis.sections.find((candidate) => candidate.id === target.section_id);
@@ -221,6 +271,8 @@ export function rhymeContractIn(
       min_rhymed_share: null,
       song_words: words,
       candidates: [],
+      flow: target.flow ?? null,
+      section: null,
     };
   }
   let lines: ContractLine[];
@@ -240,10 +292,10 @@ export function rhymeContractIn(
   }
   const sounds = [
     ...new Set(lines.flatMap((line) => line.partners.map((partner) => partner.text))),
-  ].slice(0, PARTNER_SOUNDS_MAX);
+  ].slice(0, CONTRACT_PARTNER_SOUNDS_MAX);
   const candidates = sounds.map((partner) => ({
     partner,
-    words: findRhymesIn(context, partner, { filter: "all", limit: CANDIDATES_PER_PARTNER })
+    words: findRhymesIn(context, partner, { filter: "all", limit: CONTRACT_CANDIDATES_PER_PARTNER })
       .candidates,
   }));
   return {
@@ -254,6 +306,80 @@ export function rhymeContractIn(
     min_rhymed_share: null,
     song_words: words,
     candidates,
+    flow: target.flow ?? null,
+    section: {
+      id: section.id,
+      type: section.type,
+      bars: section.bars.map((bar) => ({ id: bar.id, text: bar.text })),
+    },
+  };
+}
+
+function withProposal(
+  contract: RhymeContract,
+  lines: readonly string[],
+): { id: string; text: string }[] {
+  const bars = contract.section?.bars ?? [];
+  const proposed = lines.map((text, index) => ({ id: `proposal-${index}`, text }));
+  const target = contract.target;
+  if (target.kind === "new_section") return proposed;
+  if (target.kind === "insert") {
+    const cut =
+      target.after_bar_id === null
+        ? 0
+        : bars.findIndex((bar) => bar.id === target.after_bar_id) + 1;
+    return [...bars.slice(0, cut), ...proposed, ...bars.slice(cut)];
+  }
+  const selected = new Set(target.bar_ids);
+  const first = bars.findIndex((bar) => selected.has(bar.id));
+  const kept = bars.filter((bar) => !selected.has(bar.id));
+  const at = first < 0 ? kept.length : first;
+  return [...kept.slice(0, at), ...proposed, ...kept.slice(at)];
+}
+
+/** FR-LYR-18 with a target flow: each line's syllables per beat (one lyric bar to four beats) and the section's scheme with the proposal applied. */
+function flowCheck(
+  context: EngineContext,
+  contract: RhymeContract,
+  lines: readonly string[],
+  ends: readonly LineEnd[],
+): FlowCheck | null {
+  const flow = contract.flow;
+  if (flow === null || (flow.syllables_per_beat === undefined && flow.scheme === undefined))
+    return null;
+  const measured = ends.map((end) => Math.round((end.syllables / BEATS_PER_BAR) * 100) / 100);
+  const target = flow.syllables_per_beat ?? null;
+  const paceMet =
+    target === null ||
+    measured.every((perBeat) => Math.abs(perBeat - target) <= FLOW_TOLERANCE_PER_BEAT);
+  let letters = "";
+  let schemeMet = true;
+  if (flow.scheme !== undefined) {
+    const applied = analyzeLyrics(
+      {
+        sections: [
+          {
+            id: contract.section?.id ?? "proposal",
+            type: contract.section?.type ?? "verse",
+            bars: withProposal(contract, lines),
+          },
+        ],
+      },
+      context.data,
+    );
+    const section = applied.sections[0];
+    const ended = (section?.scheme.letters ?? []).filter(
+      (letter): letter is string => letter !== null,
+    );
+    letters = ended.join("");
+    schemeMet = schemePattern(ended) === SCHEME_OF[flow.scheme];
+  }
+  return {
+    syllables_per_beat: target,
+    measured,
+    scheme: flow.scheme ?? null,
+    letters,
+    met: paceMet && schemeMet,
   };
 }
 
@@ -294,7 +420,7 @@ function knownWord(token: AnalyzedToken, data: EngineData | null): boolean {
   );
 }
 
-/** Checks proposed lines against a contract (FR-LYR-18): every required pair with its score and kind, forced-rhyme flags, and whether the contract is met. */
+/** Checks proposed lines against a contract (FR-LYR-18): every required pair with its score and kind, forced-rhyme flags, and whether the contract is met. A proposal with no lines or another line count than the contract's never meets it. */
 export function checkRhymesIn(
   context: EngineContext,
   input: { readonly contract: RhymeContract; readonly lines: readonly string[] },
@@ -314,7 +440,7 @@ export function checkRhymesIn(
     for (const partner of requirement?.partners ?? []) {
       const partnerPhrase = phraseFromText(context, partner.text);
       if (endPhrase === null || partnerPhrase === null) continue;
-      const result = scoreIn(context, endPhrase, partnerPhrase);
+      const result = verdictIn(context, endPhrase, partnerPhrase);
       pairs.push({
         with: { bar_id: partner.bar_id, text: partner.text },
         score: result.score,
@@ -349,14 +475,18 @@ export function checkRhymesIn(
     };
   });
   for (const [a, b] of contract.pairs_within) {
-    const left = ends[a]?.token;
-    const right = ends[b]?.token;
-    if (left === null || right === null || left === undefined || right === undefined) continue;
-    const leftPhrase = tokenPhrase(left);
-    const rightPhrase = tokenPhrase(right);
-    if (leftPhrase === null || rightPhrase === null) continue;
-    const result = scoreIn(context, leftPhrase, rightPhrase);
+    const left = ends[a]?.token ?? null;
+    const right = ends[b]?.token ?? null;
+    const leftPhrase = left === null ? null : tokenPhrase(left);
+    const rightPhrase = right === null ? null : tokenPhrase(right);
     const line = checked[b];
+    if (left === null || right === null || leftPhrase === null || rightPhrase === null) {
+      met = false;
+      if (line !== undefined && !line.flags.includes("not_a_rhyme"))
+        checked[b] = { ...line, flags: [...line.flags, "not_a_rhyme"] };
+      continue;
+    }
+    const result = verdictIn(context, leftPhrase, rightPhrase);
     if (line === undefined) continue;
     const flags = new Set(line.flags);
     if (result.kind === "identical") flags.add("identical_rhyme");
@@ -386,18 +516,38 @@ export function checkRhymesIn(
         if (wordIdentity(end.token) === wordIdentity(other.token)) return false;
         const a = tokenPhrase(end.token);
         const b = tokenPhrase(other.token);
-        return a !== null && b !== null && isRhyme(scoreIn(context, a, b));
+        return a !== null && b !== null && isRhyme(verdictIn(context, a, b));
       }),
     ).length;
     share = ends.length === 0 ? 0 : Math.round((rhymed / ends.length) * 100) / 100;
     if (share < contract.min_rhymed_share) met = false;
   }
+  const flow = flowCheck(context, contract, input.lines, ends);
+  if (flow !== null) {
+    for (const [position, perBeat] of flow.measured.entries()) {
+      const target = contract.flow?.syllables_per_beat;
+      const line = checked[position];
+      if (
+        line === undefined ||
+        target === undefined ||
+        Math.abs(perBeat - target) <= FLOW_TOLERANCE_PER_BEAT
+      )
+        continue;
+      checked[position] = { ...line, flags: [...line.flags, "flow_missed"] };
+    }
+  }
   const all = new Set<CheckFlag>(checked.flatMap((line) => line.flags));
+  if (flow !== null && !flow.met) all.add("flow_missed");
+  if (input.lines.length === 0 || input.lines.length !== contract.lines.length) {
+    all.add("line_count");
+    met = false;
+  }
   return {
     engine_version: engineVersionFor(context.data),
     lines: checked,
     contract_met: met,
     rhymed_share: share,
+    flow_target: flow,
     flags: [...all],
   };
 }

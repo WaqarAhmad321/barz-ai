@@ -13,5 +13,5 @@
 - client foundation → lyric-tools: design tokens and the 12-colour colour-blind-safe palette with underline patterns from `client/src/shared/ui`.
 - client foundation → credits: the public `/credits` page lists the data licences from `shared/data/NOTICE.md`: CMUdict (BSD-2-Clause, its notice ships), FrequencyWords, Dakshina, RUWV-NSR, the UCI Roman Urdu Data Set and the Roman Urdu lexicon (CC BY-SA 4.0, attribution required).
 - shared contracts → engine: `DraftInput` mirrors the songs draft shape in `shared/src/contracts/songs.ts`; a type test fails if they drift.
-- landing → engine: the live demo imports `@barz/shared/engine` in a Next.js client component and loads its own copy of the data bundle from `landing/public/`; rules-only until it arrives.
+- landing → engine: the live demo imports `@barz/shared/engine` (rules-only through `createEngine()`, then `createEngine(loadEngineData(bundleText))` once `engine-data.<hash8>.txt` arrives) in a Next.js client component and loads its own copy of the data bundle from `landing/public/`; rules-only until it arrives.
 - Build-time only: `shared/data/build/` downloads the pinned sources listed in `manifest.json` (cmudict, FrequencyWords `en_50k`, Dakshina, RUWV-NSR, UCI Roman Urdu); nothing at runtime reaches the network.

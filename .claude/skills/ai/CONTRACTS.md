@@ -4,4 +4,608 @@
 
 Operations tagged `ai` in `docs/api/openapi.yaml`. Errors are `application/problem+json` with a `code` from core's catalogue.
 
-No endpoints yet.
+## GET /api/v1/songs/{song_id}/chat/messages
+
+`listChatMessages`: Conversation history, newest first
+
+Superseded replies are not listed.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `limit` | query | no | integer |  |
+| `cursor` | query | no | string | Opaque cursor from the previous page's next_cursor. |
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `ChatMessagePage` (`application/json`) | A page of messages. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/songs/{song_id}/chat/messages
+
+`sendChatMessage`: Send a message and stream the reply
+
+Errors found before the stream opens are normal problem responses; later ones are an `error` event.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+Request body (required): `ChatSendRequest` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `ChatStreamEvent` (`text/event-stream`) | The reply as Server-Sent Events. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `generation_in_progress`. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. The body limit for AI routes is 32 KB. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `ai_budget_exceeded`, `rate_limited`. `ai_budget_exceeded` carries `Retry-After` until 00:00 UTC. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+| 503 | object (`application/problem+json`), `Retry-After` header | 503 `ai_unavailable`, `ai_paused`. |
+
+## DELETE /api/v1/songs/{song_id}/chat/messages
+
+`clearChat`: Clear the conversation
+
+Removes the messages and their summary; suggestions stay in history.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+| Status | Body | Description |
+|---|---|---|
+| 204 | none | The conversation is cleared. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `generation_in_progress`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/songs/{song_id}/chat/retry
+
+`retryChatReply`: Regenerate the latest reply, streamed
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+Request body (required): `ChatRetryRequest` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `ChatStreamEvent` (`text/event-stream`) | The new reply as Server-Sent Events. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `not_latest_message`, `not_retryable`, `generation_in_progress`. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. The body limit for AI routes is 32 KB. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `ai_budget_exceeded`, `rate_limited`. `ai_budget_exceeded` carries `Retry-After` until 00:00 UTC. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+| 503 | object (`application/problem+json`), `Retry-After` header | 503 `ai_unavailable`, `ai_paused`. |
+
+## POST /api/v1/songs/{song_id}/chat/stop
+
+`stopChatReply`: Stop the running reply
+
+The stream ends with `done` (status `stopped`); with nothing running it changes nothing.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+| Status | Body | Description |
+|---|---|---|
+| 204 | none | Stopped, or nothing was running. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## GET /api/v1/songs/{song_id}/suggestions
+
+`listSuggestions`: List suggestions
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `limit` | query | no | integer |  |
+| `cursor` | query | no | string | Opaque cursor from the previous page's next_cursor. |
+| `status` | query | no | `SuggestionStatus` |  |
+| `kind` | query | no | `SuggestionKind` |  |
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `SuggestionPage` (`application/json`) | A page of suggestions, newest first. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/songs/{song_id}/suggestions
+
+`runTool`: Run a bar tool
+
+Reads the stored draft, so flush the autosave first. Creative tools return 1 to the requested number of directions.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+Request body (required): `ToolRunRequest` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 201 | `Suggestion` (`application/json`), `Location` header | The suggestion. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `target_not_found`. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. The body limit for AI routes is 32 KB. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 422 | object (`application/problem+json`) | 422 `ai_refused`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `ai_budget_exceeded`, `rate_limited`. `ai_budget_exceeded` carries `Retry-After` until 00:00 UTC. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+| 502 | object (`application/problem+json`) | 502 `ai_invalid_output`. |
+| 503 | object (`application/problem+json`), `Retry-After` header | 503 `ai_unavailable`, `ai_paused`. |
+
+## GET /api/v1/songs/{song_id}/suggestions/{suggestion_id}
+
+`getSuggestion`: One suggestion with its original and `is_stale`
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `suggestion_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `Suggestion` (`application/json`) | The suggestion. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/songs/{song_id}/suggestions/{suggestion_id}/accept
+
+`acceptSuggestion`: Accept a direction, optionally edited
+
+Applies the change through songs in one transaction, after an `ai_accept` version of the draft.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `suggestion_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+Request body (required): `AcceptRequest` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `AcceptResult` (`application/json`) | The decided suggestion and the new draft. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `revision_conflict`, `draft_target_changed`, `draft_limit_reached`, `suggestion_resolved`. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/songs/{song_id}/suggestions/{suggestion_id}/reject
+
+`rejectSuggestion`: Reject a suggestion
+
+Rejecting a rejected suggestion answers 200.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `suggestion_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+Request body: `RejectRequest` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `Suggestion` (`application/json`) | The rejected suggestion. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `suggestion_resolved`. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/ai/rhymes
+
+`findAiRhymes`: Phrase rhymes for a word or phrase
+
+Request body (required): `RhymeRequest` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `RhymeResult` (`application/json`) | Engine-verified candidates. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. `not_found`: `song_id` isn't the artist's. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. The body limit for AI routes is 32 KB. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 422 | object (`application/problem+json`) | 422 `ai_refused`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `ai_budget_exceeded`, `rate_limited`. `ai_budget_exceeded` carries `Retry-After` until 00:00 UTC. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+| 502 | object (`application/problem+json`) | 502 `ai_invalid_output`. |
+| 503 | object (`application/problem+json`), `Retry-After` header | 503 `ai_unavailable`, `ai_paused`. |
+
+## GET /api/v1/ai/usage
+
+`getAiUsage`: Today's budget and pause state
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `AiUsage` (`application/json`) | The artist's AI budget. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## Schemas
+
+### AcceptRequest
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `direction_index` | integer | yes | min 0; max 7 |
+| `edited_lines` | string[] | no |  |
+| `expected_revision` | integer | yes | min 0 |
+
+### AcceptResult
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `suggestion` | `Suggestion` | yes |  |
+| `draft` | `Draft` | yes |  |
+| `revision` | integer | yes | min 0 |
+
+### AiTool
+
+`"rewrite"` \| `"punchline"` \| `"metaphor"` \| `"continue"` \| `"hook"` \| `"chorus"` \| `"bridge"` \| `"titles"` \| `"concept"` \| `"structure"` \| `"feedback"` \| `"flow_feedback"`
+
+### AiUsage
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `available` | boolean | yes |  |
+| `provider` | `"anthropic"` \| `"stub"` | yes |  |
+| `used_pct` | number | yes | min 0; max 100 |
+| `resets_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `paused` | boolean | yes |  |
+
+### Bar
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `DraftId` | yes |  |
+| `text` | string | yes | One line of lyrics, NFC-normalised, stored as sent; line breaks, control, direction and invisible characters are refused.; max length 300 |
+
+### BarSelection
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `section_id` | `DraftId` | yes |  |
+| `bar_ids` | `DraftId`[] | yes |  |
+
+### BudgetState
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `used_pct` | number | yes | min 0; max 100 |
+| `resets_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+
+### ChatMessage
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `ObjectId` | yes |  |
+| `role` | `"user"` \| `"assistant"` | yes |  |
+| `text` | string | yes | max length 16000 |
+| `status` | `"complete"` \| `"streaming"` \| `"stopped"` \| `"failed"` \| `"refused"` \| `"interrupted"` | yes |  |
+| `reply_to` | `ObjectId` & string \| null | yes |  |
+| `selection` | `BarSelection` | yes |  |
+| `suggestion_ids` | `ObjectId`[] | yes |  |
+| `model` | string \| null | yes | max length 64 |
+| `error_code` | string \| null | yes |  |
+| `created_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+
+### ChatMessagePage
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `items` | `ChatMessage`[] | yes |  |
+| `next_cursor` | string \| null | yes | Opaque cursor from the previous page's next_cursor.; min length 1; max length 512; pattern `^[A-Za-z0-9_-]+$` |
+
+### ChatRetryRequest
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `message_id` | `ObjectId` | yes |  |
+
+### ChatSendRequest
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `text` | string | yes | min length 1; max length 4000 |
+| `selection` | `BarSelection` | no |  |
+
+### ChatStreamError
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `type` | string | yes | `urn:barz:problem:<code>`. |
+| `title` | string | yes |  |
+| `status` | integer | yes | min 400; max 599 |
+| `detail` | string | yes | What happened and what to do next, safe to show. |
+| `code` | `"ai_refused"` \| `"ai_unavailable"` \| `"ai_invalid_output"` \| `"ai_budget_exceeded"` \| `"ai_paused"` \| `"server_restarting"` \| `"not_found"` \| `"internal_error"` | yes |  |
+| `request_id` | string | yes | The request id, also in the X-Request-Id header and the log line. |
+| `errors` | object | no | Field path to messages on 400 validation_failed; form-level issues use `_root`. |
+| `assistant_message` | `ChatMessage` & object \| null | yes |  |
+
+### ChatStreamEvent
+
+One SSE frame (`event:` name, `id:`, JSON `data:`). Order: `start`, any `delta`/`drafting`/`suggestion`/`notice`, then one `done` or `error`. A `: ping` comment every 15 s.
+
+object \| object \| object \| object \| object \| object \| object
+
+### Concept
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `logline` | string | yes | max length 400 |
+| `angle` | string | yes | max length 400 |
+| `emotional_arc` | string | yes | max length 400 |
+| `point_of_view` | string | yes | max length 400 |
+| `imagery` | string | yes | max length 400 |
+
+### Direction
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `index` | integer | yes | min 0 |
+| `label` | string | yes | max length 60 |
+| `lines` | array \| null | yes |  |
+| `title` | string \| null | yes | min length 1; max length 120 |
+| `concept` | `Concept` | yes |  |
+| `structure` | `StructurePlan` | yes |  |
+| `explanation` | string | yes | max length 600 |
+| `checks` | `DirectionChecks` | yes |  |
+| `flags` | `"not_a_rhyme"` \| `"identical_rhyme"` \| `"suffix_only"` \| `"rare_word"` \| `"syllable_drift"` \| `"flow_missed"` \| `"mix_drift"` \| `"script_mismatch"`[] | yes |  |
+
+### DirectionChecks
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `contract_met` | boolean | yes |  |
+| `rhyme_pairs` | `RhymePair`[] | yes |  |
+| `syllables` | object[] | yes |  |
+| `language_mix` | `LanguageMixMeasure` | yes |  |
+| `script` | `"latin"` \| `"urdu"` \| `"mixed"` \| `"none"` | yes |  |
+| `flow_target` | object \| null | yes |  |
+
+### Draft
+
+At most 40 sections, 64 bars a section, 400 bars and 60000 characters in total; ids unique across sections and bars.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `sections` | `Section`[] | yes |  |
+
+### DraftId
+
+A section or bar id, stable across edits and moves.
+
+string
+
+### FeedbackReport
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `summary` | string | yes | max length 1200 |
+| `items` | object[] | yes |  |
+
+### LanguageMixMeasure
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `en_pct` | number | yes | min 0; max 100 |
+| `ru_pct` | number | yes | min 0; max 100 |
+| `ur_pct` | number | yes | min 0; max 100 |
+
+### ObjectId
+
+A 24-character hexadecimal record id.
+
+string
+
+### RejectRequest
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `reason` | `"not_my_style"` \| `"forced_rhyme"` \| `"meaning_changed"` \| `"other"` | no |  |
+
+### RhymeCandidate
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `text` | string | yes | min length 1; max length 40 |
+| `lang` | `"ru"` \| `"en"` \| `"ur"` \| `"mixed"` | yes |  |
+| `dialect` | `"pa"` \| `null` | yes | `pa` for Punjabi, a dialect of Roman Urdu. |
+| `kind` | `RhymeKind` | yes |  |
+| `score` | number | yes | min 0; max 1 |
+| `chain` | integer | yes | Matching syllables from the end.; min 1; max 4 |
+| `syllables` | integer | yes | min 0 |
+
+### RhymeKind
+
+`"identical"` \| `"perfect"` \| `"slant"` \| `"assonance"` \| `"weak"` \| `"none"`
+
+### RhymePair
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `line_index` | integer | yes | min 0 |
+| `word` | string | yes |  |
+| `partner_word` | string | yes |  |
+| `partner_bar_id` | `DraftId` & string \| null | yes |  |
+| `partner_line_index` | integer \| null | yes | min 0 |
+| `kind` | `RhymeKind` | yes |  |
+| `score` | number | yes | min 0; max 1 |
+
+### RhymeRequest
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `query` | string | yes | min length 1; max length 40 |
+| `song_id` | string | no | Uses the song's mood and language mix.; pattern `^[0-9a-fA-F]{24}$` |
+| `filter` | `"all"` \| `"perfect"` \| `"slant"` \| `"multi"` | no |  |
+| `languages` | `SongLanguage`[] | no |  |
+| `count` | integer | no | min 5; max 30 |
+
+### RhymeResult
+
+Engine-verified, best first; nothing below slant.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `items` | `RhymeCandidate`[] | yes |  |
+
+### Section
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `DraftId` | yes |  |
+| `type` | `SectionType` | yes |  |
+| `label` | string | yes | Blank shows as the type and its number ("Verse 2").; max length 40 |
+| `bars` | `Bar`[] | yes |  |
+
+### SectionType
+
+`"intro"` \| `"verse"` \| `"pre_hook"` \| `"hook"` \| `"chorus"` \| `"bridge"` \| `"outro"` \| `"other"`
+
+### SongLanguage
+
+`"roman_urdu"` \| `"english"` \| `"punjabi"` \| `"urdu"`
+
+### StructurePlan
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `sections` | object[] | yes |  |
+
+### Suggestion
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `ObjectId` | yes |  |
+| `song_id` | `ObjectId` | yes |  |
+| `kind` | `SuggestionKind` | yes |  |
+| `source` | `"tool"` \| `"chat"` \| `"feedback"` | yes |  |
+| `chat_message_id` | `ObjectId` & string \| null | yes |  |
+| `parent_id` | `ObjectId` & string \| null | yes |  |
+| `target` | `ToolTarget` | yes |  |
+| `original` | `SuggestionOriginal` | yes |  |
+| `base_revision` | integer | yes | min 0 |
+| `options` | `ToolOptions` | yes |  |
+| `directions` | `Direction`[] | yes |  |
+| `report` | `FeedbackReport` | yes |  |
+| `status` | `SuggestionStatus` | yes |  |
+| `chosen_direction` | integer \| null | yes | min 0 |
+| `final_lines` | array \| null | yes |  |
+| `reject_reason` | `"not_my_style"` \| `"forced_rhyme"` \| `"meaning_changed"` \| `"other"` \| `null` | yes |  |
+| `applied_revision` | integer \| null | yes | min 0 |
+| `decided_at` | string \| null (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `is_stale` | boolean | yes | The target's text changed since the suggestion was made. |
+| `model` | string | yes | max length 64 |
+| `engine_version` | string | yes |  |
+| `created_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `updated_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+
+### SuggestionKind
+
+`"rewrite"` \| `"punchline"` \| `"metaphor"` \| `"continue"` \| `"hook"` \| `"chorus"` \| `"bridge"` \| `"titles"` \| `"concept"` \| `"structure"` \| `"feedback"` \| `"flow_feedback"` \| `"chat"`
+
+### SuggestionOriginal
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `bars` | array \| null | yes |  |
+| `title` | string \| null | yes |  |
+| `brief` | object \| null | yes |  |
+
+### SuggestionPage
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `items` | `Suggestion`[] | yes |  |
+| `next_cursor` | string \| null | yes | Opaque cursor from the previous page's next_cursor.; min length 1; max length 512; pattern `^[A-Za-z0-9_-]+$` |
+
+### SuggestionStatus
+
+`"pending"` \| `"accepted"` \| `"edited"` \| `"rejected"` \| `"info"`
+
+### TargetFlow
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `pattern` | `"double_time"` \| `"half_time"` \| `"triplet"` | no |  |
+| `syllables_per_beat` | number | no | min 1; max 6 |
+| `scheme` | `"AABB"` \| `"ABAB"` \| `"ABBA"` \| `"monorhyme"` | no |  |
+
+### ToolOptions
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `mood` | `"introspective"` \| `"aggressive"` \| `"emotional"` \| `"storytelling"` \| `"experimental"` \| `"hype"` \| `"romantic"` \| `"dark"` \| `"motivational"` \| `"chill"` \| `"playful"` \| `"melancholic"` | no | Defaults to the brief's first mood. |
+| `language_mix` | `"match"` \| `"more_urdu"` \| `"more_english"` | no |  |
+| `keep_end_rhyme` | boolean | no |  |
+| `keep_syllables` | boolean | no |  |
+| `flow` | `TargetFlow` | no |  |
+| `directions` | integer | no | 1–4 (default 3); titles 3–8 (default 6).; min 1; max 8 |
+| `bar_count` | integer | no | min 2; max 16 |
+| `instruction` | string | no | min length 1; max length 300 |
+
+### ToolRunRequest
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `tool` | `AiTool` | yes |  |
+| `target` | `ToolTarget` | yes |  |
+| `options` | `ToolOptions` | no |  |
+| `avoid_suggestion_id` | `ObjectId` | no |  |
+
+### ToolTarget
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `section_id` | `DraftId` | no |  |
+| `bar_ids` | `DraftId`[] | no | Contiguous bars of one section. |
+| `insert_after_bar_id` | `DraftId` | no |  |
+| `scope` | `"section"` \| `"song"` | no |  |

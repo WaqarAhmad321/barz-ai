@@ -42,9 +42,13 @@ const HOMOGLYPHS: ReadonlyMap<string, string> = new Map([
 ]);
 
 export const NORMALISED_APOSTROPHE = "'";
+/** ASCII needs no Unicode normalisation, only lower case and the apostrophe. */
+const ASCII_END = 0x80;
 
 /** Normalises one code point of the original text: NFKC, lower case without locale, apostrophes straightened, Latin diacritics and invisible marks dropped, homoglyphs folded. */
 export function normalizeCodePoint(char: string): string {
+  if (char.length === 1 && char.charCodeAt(0) < ASCII_END)
+    return APOSTROPHES.has(char) ? NORMALISED_APOSTROPHE : char.toLowerCase();
   if (char === GRAPHEME_JOINER || ZERO_WIDTH_OR_BIDI.test(char)) return "";
   if (APOSTROPHES.has(char)) return NORMALISED_APOSTROPHE;
   let out = "";

@@ -7,11 +7,16 @@ import {
   LANG_HOMOGRAPH_CUE_LOG,
   LANG_OOV_LOG,
   LANG_OTHER_KNOWN_LOG,
+  LANG_PUNJABI_PAIR_SHARE,
+  LANG_PUNJABI_PAIR_WORDS,
   LANG_PUNJABI_SHARE,
   LANG_SWITCH_LOG,
   LANG_TRIGRAM_FLOOR,
   LANG_ZIPF_NORMALISER,
   LANG_ZIPF_OFFSET,
+  LANG_EN_PATTERNS as EN_PATTERNS,
+  LANG_RU_PATTERNS as RU_PATTERNS,
+  LANG_RULES_ONLY_BASE as RULES_ONLY_BASE,
 } from "./weights.js";
 
 export type TokenLang = "ru" | "en" | "ur" | "none";
@@ -109,6 +114,7 @@ export const HOMOGRAPHS: ReadonlySet<string> = new Set([
   "jab",
   "sun",
   "he",
+  "hay",
   "me",
   "the",
   "do",
@@ -210,35 +216,38 @@ export const PUNJABI_MARKERS: ReadonlySet<string> = new Set([
   "kende",
   "dasso",
   "dass",
+  "ae",
+  "si",
+  "hun",
+  "jado",
+  "jadon",
+  "kise",
+  "chahida",
+  "chahidi",
+  "saadi",
+  "saade",
+  "tuhadi",
+  "tuhade",
+  "kehnde",
+  "kehnda",
+  "painda",
+  "kalla",
+  "kalli",
+  "da",
+  "dian",
+  "diyan",
+  "nu",
+  "ton",
+  "ithon",
+  "kithon",
+  "kinna",
+  "kinni",
+  "assan",
+  "sadde",
+  "saddi",
 ]);
 
-const RU_PATTERNS: readonly (readonly [RegExp, number])[] = [
-  [/aa/u, 2.5],
-  [/(kh|gh|bh|dh|jh|chh|rh)/u, 1.5],
-  [/(ain|ein|aan|oon|iyan|iye|ayi)$/u, 1.5],
-  [/[^aeiou]a$/u, 1.2],
-  [/[^aeiouy]i$/u, 1],
-  [/q[^u]|q$/u, 1.5],
-  [/^[^aeiou]+$/u, 1],
-  [/(ii|uu)/u, 1],
-];
-
-const EN_PATTERNS: readonly (readonly [RegExp, number])[] = [
-  [/(ing|tion|ght|ould|ness|ment)$/u, 2.5],
-  [/ck|wh|ph[aeiou]|x/u, 1.5],
-  [/'/u, 1.5],
-  [/(ea|ou|ow|oa|ie)/u, 0.8],
-  [/[^aeiou]y$/u, 1],
-  [/[^aeiou]e$/u, 0.6],
-  [/c[^h]/u, 1],
-  [/(ed|er|ly|es)$/u, 0.8],
-  [/^(str|spr|scr|st|sp|sk|sl|sm|sn|tr|dr|gr|br|cr|fr|pr|pl|cl|bl|fl|gl)/u, 1.5],
-  [/(nd|nt|ft|ld|lk|rk|ys|ff|ss|ll)$/u, 1.2],
-  [/(ay|oa|ee[^n])/u, 0.6],
-];
-
 const CLAUSE_PUNCT = new Set([",", ".", ";", "!", "?", ":", "-", "—", "–", "|", "/"]);
-const RULES_ONLY_BASE = -4;
 
 function zipf(rank: number): number {
   return -Math.log(rank + LANG_ZIPF_OFFSET) - LANG_ZIPF_NORMALISER;
@@ -316,8 +325,8 @@ function emission(word: string, data: EngineData | null | undefined): Emission {
 
 function homographCue(word: string, index: number, words: readonly Token[]): Emission {
   if (word !== "main") return { ru: 0, en: 0 };
-  const window = words.slice(index + 1, index + 7).map((token) => lookupForm(token.norm));
-  if (window.some((candidate) => MAIN_RU_CUES.has(candidate)))
+  const following = words.slice(index + 1, index + 7).map((token) => lookupForm(token.norm));
+  if (following.some((candidate) => MAIN_RU_CUES.has(candidate)))
     return { ru: LANG_HOMOGRAPH_CUE_LOG, en: 0 };
   return { ru: 0, en: 0 };
 }
@@ -441,7 +450,11 @@ export function detectLanguage(
       ? { lang, dialect: "pa", confidence: round3(confidence) }
       : { lang, confidence: round3(confidence) };
   });
-  if (punjabi > 0 && punjabi / ruPositions.length >= LANG_PUNJABI_SHARE) {
+  const share = ruPositions.length === 0 ? 0 : punjabi / ruPositions.length;
+  if (
+    (punjabi > 0 && share >= LANG_PUNJABI_SHARE) ||
+    (punjabi >= LANG_PUNJABI_PAIR_WORDS && share >= LANG_PUNJABI_PAIR_SHARE)
+  ) {
     for (const index of ruPositions) {
       const label = labels[index];
       if (label !== undefined) labels[index] = { ...label, dialect: "pa" };
