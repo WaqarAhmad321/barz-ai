@@ -96,9 +96,9 @@ def detector_level_db(
     """Detector level per frame; `detected` is the key's detector band when already filtered."""
     if detected is None:
         detected = band_component(key, settings.detector_band, rate_hz)
-    detector_db = power_db(
-        envelope(frame_power(detected, FRAME_SAMPLES), settings.detector, rate_hz)
-    )
+    detector_power = frame_power(detected, FRAME_SAMPLES)
+    del detected
+    detector_db = power_db(envelope(detector_power, settings.detector, rate_hz))
     if settings.reference is None:
         return detector_db, detector_db > settings.floor_db
     reference = band_component(key, settings.reference_band, rate_hz)
@@ -112,15 +112,18 @@ def dynamic_band(
     rate_hz: int,
     settings: DynamicBandSettings,
     key: Audio | None = None,
+    out: Audio | None = None,
 ) -> DynamicBandResult:
     """x is (channels, samples); key is a mono sidechain of the same length (default: x's mix).
+    `out` receives the result when given (it may be x itself, for a working buffer).
 
     Frames start at sample 0 of x, so callers pass windows that begin on the render grid.
     """
     data = np.atleast_2d(x)
     sidechain = data if key is None else key
     band = None
-    if key is None and settings.detector_band == settings.band and not settings.band.wideband:
+    shares_band = settings.detector_band == settings.band and not settings.band.wideband
+    if key is None and shares_band and settings.reference_band.wideband:
         band = band_component(data, settings.band, rate_hz)
     level_db, active = detector_level_db(sidechain, settings, rate_hz, band)
     reduction = gain_reduction_db(
@@ -133,7 +136,9 @@ def dynamic_band(
         band = data if settings.band == WIDEBAND else band_component(data, settings.band, rate_hz)
     lookahead = settings.lookahead_ms * rate_hz / MS_PER_SECOND
     centres = np.arange(reduction.size) * FRAME_SAMPLES + (FRAME_SAMPLES - 1) / 2.0
-    out = np.empty(data.shape, dtype=storage_dtype(data))
+    if out is None:
+        out = np.empty(data.shape, dtype=storage_dtype(data)) if band is data else band
+    out = np.atleast_2d(out)
     for start in range(0, data.shape[-1], GAIN_BLOCK_SAMPLES):
         stop = min(start + GAIN_BLOCK_SAMPLES, data.shape[-1])
         positions = np.arange(start, stop) + lookahead
@@ -166,5 +171,7 @@ def compressor_settings(
     )
 
 
-def linked_compress(x: Audio, rate_hz: int, settings: DynamicBandSettings) -> DynamicBandResult:
-    return dynamic_band(x, rate_hz, settings, key=linked_key(x))
+def linked_compress(
+    x: Audio, rate_hz: int, settings: DynamicBandSettings, out: Audio | None = None
+) -> DynamicBandResult:
+    return dynamic_band(x, rate_hz, settings, key=linked_key(x), out=out)

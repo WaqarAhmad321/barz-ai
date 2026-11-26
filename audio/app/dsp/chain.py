@@ -121,10 +121,16 @@ def prepare_take(take: Audio, plan: ChainPlan) -> TakeContext:
     return TakeContext(gain_db, signal, find_quiet_frames(signal, SESSION_RATE_HZ))
 
 
+def reduction_power(x: Audio) -> Audio:
+    return frame_power(x, REDUCTION_FRAME_SAMPLES)
+
+
 def measured_reduction(before: Audio, after: Audio) -> tuple[float, float]:
     """Average and maximum level drop over active frames, measured from the audio itself."""
-    power_before = frame_power(before, REDUCTION_FRAME_SAMPLES)
-    power_after = frame_power(after, REDUCTION_FRAME_SAMPLES)
+    return reduction_between(reduction_power(before), reduction_power(after))
+
+
+def reduction_between(power_before: Audio, power_after: Audio) -> tuple[float, float]:
     level = power_db(power_before)
     if power_before.size == 0 or not np.any(power_before > 0):
         return 0.0, 0.0
@@ -187,7 +193,7 @@ def _dynamics(x: Audio, plan: ChainPlan, report: _Report) -> Audio:
         stage.leveler_attack_ms,
         stage.leveler_release_ms,
     )
-    compressed = run_plugins(run_plugins(x, SESSION_RATE_HZ, [peak]), SESSION_RATE_HZ, [leveler])
+    compressed = run_plugins(x, SESSION_RATE_HZ, [peak, leveler])
     average, maximum = measured_reduction(x, compressed)
     report.add(
         StageReport(
@@ -198,7 +204,8 @@ def _dynamics(x: Audio, plan: ChainPlan, report: _Report) -> Audio:
             reduction_max_db=_round(maximum),
         )
     )
-    return run_plugins(compressed, SESSION_RATE_HZ, [Gain(stage.makeup_db)])
+    compressed *= db_to_gain(stage.makeup_db)
+    return compressed
 
 
 def _parallel(x: Audio, plan: ChainPlan) -> Audio:

@@ -1,7 +1,7 @@
 import numpy as np
 from numpy.typing import NDArray
 
-from app.dsp.filters import Audio, butter_sos, db_to_gain, oversampled_residual, sosfilt_flushed
+from app.dsp.filters import Audio, butter_sos, db_to_gain, oversampled_residual, sosfilt_in_place
 
 DC_BLOCK_HZ = 10.0
 DC_BLOCK_ORDER = 1
@@ -24,7 +24,7 @@ def saturate(x: Audio, rate_hz: int, drive_db: float, bias: float, mix: float) -
         return x
     drive = db_to_gain(drive_db)
     added = oversampled_residual(x, lambda up: shape(up, drive, bias))
-    added = sosfilt_flushed(butter_sos(DC_BLOCK_ORDER, DC_BLOCK_HZ, rate_hz, "highpass"), added)
+    added = sosfilt_in_place(butter_sos(DC_BLOCK_ORDER, DC_BLOCK_HZ, rate_hz, "highpass"), added)
     added *= mix
     added += x
     return added

@@ -1,22 +1,28 @@
 """Render-time targets from spec §9 on a 3-minute song; run with `uv run pytest -q -m perf`."""
 
+import json
 import time
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
 
 import numpy as np
 import pytest
+from fastapi.testclient import TestClient
 
 from app.dsp.audio_io import resample
 from app.dsp.chain import render_chain
+from app.dsp.hashing import settings_hash
 from app.dsp.master import master
 from app.dsp.mix import MixInputs, render_mix
-from app.dsp.models import ChainPlan
+from app.dsp.models import ChainPlan, MixPlan, MixStaging, RenderRange
 from app.dsp.range import full_window, range_window
 from app.dsp.resolve import master_plan, resolve_track
 from app.dsp.timeline import ms_to_samples
 from tests.dsp.mixing import beat_plan, mix_plan, track
+from tests.dsp.perf.test_memory import probe, six_stem_plan
 from tests.dsp.signals import SR, synthetic_beat, synthetic_vocal
+from tests.helpers import new_key
 
 pytestmark = pytest.mark.perf
 SONG_S = 180.0
@@ -122,3 +128,43 @@ def test_silence_has_no_denormal_slowdown(stem_seconds: float, plan: ChainPlan) 
     _, elapsed = _timed(lambda: render_chain(silence, plan, full_window(silence.size)))
     print(f"3-minute near-silent stem: {elapsed:.2f} s (baseline {stem_seconds:.2f} s)")
     assert elapsed <= SILENCE_FACTOR * stem_seconds
+
+
+PREVIEW_SONG_S = 210.0
+PREVIEW_RANGE_MS = (60_000, 80_000)
+PREVIEW_MEMORY_MIB = 768
+
+
+def test_mix_preview_with_stored_staging(
+    client: TestClient, headers: dict[str, str], storage_dir: Path
+) -> None:
+    """A 20 s preview of a 3.5-minute 6-track mix that reuses the full mix's staging, timed
+    and measured as one call in a fresh process."""
+    (storage_dir / "models").mkdir(exist_ok=True)
+    tile = synthetic_vocal(30.0, seed=21, lead_silence_s=0.3).audio * 0.5
+    plan = six_stem_plan(storage_dir, tile, PREVIEW_SONG_S, "preview")
+
+    def body(mix: MixPlan, label: str, listen: bool) -> dict:
+        data = json.loads(mix.model_dump_json())
+        return {
+            "plan": data,
+            "plan_hash": settings_hash(data),
+            "output": {
+                "audio_key": new_key("render", "wav" if listen else "flac", f"{label}-audio"),
+                "listen_key": new_key("render", "flac", f"{label}-listen") if listen else None,
+                "peaks_key": new_key("render", "json", f"{label}-peaks"),
+            },
+        }
+
+    response = client.post("/v1/dsp/mix", json=body(plan, "preview-full", True), headers=headers)
+    assert response.status_code == 200, response.text
+    staging = MixStaging.model_validate(response.json()["staging"])
+    preview = plan.model_copy(
+        update={
+            "range": RenderRange(start_ms=PREVIEW_RANGE_MS[0], end_ms=PREVIEW_RANGE_MS[1]),
+            "staging": staging,
+        }
+    )
+    result = probe(storage_dir, "/v1/dsp/mix", body(preview, "preview", False), "20 s preview")
+    assert result["seconds"] <= PREVIEW_TARGET_S
+    assert result["peak_mib"] <= PREVIEW_MEMORY_MIB

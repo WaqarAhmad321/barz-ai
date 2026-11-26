@@ -5,6 +5,7 @@ only the render window, one bus at a time (main key, then the beat, the vocal bu
 reverb send, the delay send), so a 10-minute mix never holds every stem or every bus at once.
 """
 
+import itertools
 import math
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
@@ -12,9 +13,9 @@ from typing import Protocol
 
 import numpy as np
 from numpy.typing import NDArray
-from pedalboard import Delay, Plugin, Reverb
+from pedalboard import Delay, Pedalboard, Plugin, Reverb
 
-from app.dsp.chain import measured_reduction
+from app.dsp.chain import reduction_between, reduction_power
 from app.dsp.dynamic_band import (
     Ballistics,
     DynamicBandSettings,
@@ -25,13 +26,13 @@ from app.dsp.dynamic_band import (
 from app.dsp.errors import DspError, DspErrorCode
 from app.dsp.filters import (
     NYQUIST_FRACTION_LIMIT,
+    PEDALBOARD_MIN_SAMPLES,
     WIDEBAND,
     Audio,
     Band,
+    SosStream,
     butter_sos,
     db_to_gain,
-    run_plugins,
-    sosfilt_flushed,
 )
 from app.dsp.meters import (
     ABSOLUTE_GATE_LUFS,
@@ -330,9 +331,9 @@ def _beat_staging(
     block, hop, _ = block_grid(SESSION_RATE_HZ, LUFS_BLOCK_S, LUFS_HOP_S)
     linear = db_to_gain(gain)
     ringing = np.zeros((audio.shape[0], min(block, length - audio.shape[-1])))
-    chunks = [*(chunk * linear for chunk in array_chunks(audio)), ringing]
+    chunks = itertools.chain((chunk * linear for chunk in array_chunks(audio)), [ringing])
     count = complete_block_count(length, block, hop)
-    power = chunk_block_power(iter(chunks), SESSION_RATE_HZ, LUFS_BLOCK_S, LUFS_HOP_S, count)
+    power = chunk_block_power(chunks, SESSION_RATE_HZ, LUFS_BLOCK_S, LUFS_HOP_S, count)
     return gain, loudness_of(power)
 
 
@@ -521,8 +522,9 @@ def _glue(
     settings = compressor_settings(
         threshold, GLUE_RATIO, GLUE_ATTACK_MS, GLUE_RELEASE_MS, GLUE_MAX_REDUCTION_DB
     )
-    glued = linked_compress(vocal, SESSION_RATE_HZ, settings).audio
-    average, maximum = measured_reduction(vocal, glued)
+    before = reduction_power(vocal)
+    linked_compress(vocal, SESSION_RATE_HZ, settings, out=vocal)
+    average, maximum = reduction_between(before, reduction_power(vocal))
     report.append(
         StageReport(
             stage="vocal_glue",
@@ -532,18 +534,55 @@ def _glue(
             reduction_max_db=_round(maximum),
         )
     )
-    return glued
+    return vocal
 
 
-def _filter_return(x: Audio, tone_hz: float) -> Audio:
-    """High-pass at 300 Hz then low-pass at tone_hz, as one cascade in a single pass."""
+def _return_sos(tone_hz: float) -> Audio:
+    """High-pass at 300 Hz then low-pass at tone_hz, as one cascade."""
     sections = [butter_sos(RETURN_FILTER_ORDER, RETURN_HIGHPASS_HZ, SESSION_RATE_HZ, "highpass")]
     if tone_hz < NYQUIST_FRACTION_LIMIT * SESSION_RATE_HZ:
         sections.append(butter_sos(RETURN_FILTER_ORDER, tone_hz, SESSION_RATE_HZ, "lowpass"))
-    return sosfilt_flushed(np.vstack(sections), x)
+    return np.vstack(sections)
 
 
-def _reverb_return(send: Audio, plan: MixPlan) -> Audio:
+def _chunk_bounds(start: int, stop: int) -> list[tuple[int, int]]:
+    """CHUNK_SAMPLES pieces of [start, stop); a short tail joins the piece before it, so
+    pedalboard never sees a buffer it could read transposed."""
+    edges = list(range(start, stop, CHUNK_SAMPLES))
+    if len(edges) > 1 and stop - edges[-1] < PEDALBOARD_MIN_SAMPLES:
+        edges.pop()
+    return list(zip(edges, [*edges[1:], stop], strict=True))
+
+
+Sink = Callable[[int, int, Audio], None]
+
+
+def _stream_return(
+    feeds: list[_Feed],
+    window: RenderWindow,
+    send: Send,
+    plugins: list[Plugin],
+    tone_hz: float,
+    sink: Sink,
+) -> bool:
+    """Builds a send chunk by chunk, runs it through the plugins (pedalboard state carried with
+    reset=False, which matches one whole-buffer call exactly) and the return filter, and hands
+    each chunk to sink at its window offset. Returns whether the send held any signal."""
+    board = Pedalboard(plugins)
+    board.reset()
+    tone = SosStream(_return_sos(tone_hz), 2)
+    heard = False
+    for start, stop in _chunk_bounds(window.window_start, window.window_end):
+        chunk = _sum_bus(feeds, start, stop, send)
+        heard = heard or bool(np.any(chunk))
+        wet = board.process(chunk, SESSION_RATE_HZ, reset=False)
+        sink(start - window.window_start, stop - window.window_start, tone(wet))
+    return heard
+
+
+def _add_reverb_return(
+    total: Audio, feeds: list[_Feed], window: RenderWindow, plan: MixPlan
+) -> bool:
     reverb = plan.buses.reverb
     plugins: list[Plugin] = []
     if reverb.predelay_ms > 0:
@@ -553,41 +592,45 @@ def _reverb_return(send: Audio, plan: MixPlan) -> Audio:
             room_size=reverb.size, damping=reverb.damping, wet_level=1.0, dry_level=0.0, width=1.0
         )
     )
-    return _filter_return(run_plugins(send, SESSION_RATE_HZ, plugins), reverb.tone_hz)
+
+    def add(first: int, last: int, chunk: Audio) -> None:
+        total[:, first:last] += chunk
+
+    return _stream_return(feeds, window, _reverb_send, plugins, reverb.tone_hz, add)
 
 
 def _delay_return(
-    send: Audio,
+    feeds: list[_Feed],
+    window: RenderWindow,
     key: Audio | None,
     plan: MixPlan,
     vocal_active_db: float | None,
-    report: list[StageReport],
-) -> Audio:
+) -> tuple[Audio, StageReport] | None:
     delay = plan.buses.delay
     time_s, _ = delay_time_s(delay)
-    echoes = _filter_return(
-        run_plugins(send, SESSION_RATE_HZ, [Delay(time_s, delay.feedback, 1.0)]), delay.tone_hz
-    )
+    echoes = np.zeros((2, window.window_length), dtype=np.float32)
+
+    def store(first: int, last: int, chunk: Audio) -> None:
+        echoes[:, first:last] = chunk
+
+    plugins: list[Plugin] = [Delay(time_s, delay.feedback, 1.0)]
+    if not _stream_return(feeds, window, _delay_send, plugins, delay.tone_hz, store):
+        return None
     if delay.wide:
         shift = ms_to_samples(WIDE_DELAY_MS)
         echoes[1, shift:] = echoes[1, :-shift]
         echoes[1, :shift] = 0.0
+    entry = StageReport(stage="delay", applied=True, gain_db=_round(time_s * 1000.0))
     if key is None or vocal_active_db is None:
-        report.append(StageReport(stage="delay", applied=True, gain_db=_round(time_s * 1000.0)))
-        return echoes
-    ducked = dynamic_band(
-        echoes, SESSION_RATE_HZ, echo_duck_settings(delay.duck, vocal_active_db), key=key
+        return echoes, entry
+    settings = echo_duck_settings(delay.duck, vocal_active_db)
+    ducked = dynamic_band(echoes, SESSION_RATE_HZ, settings, key=key, out=echoes)
+    return echoes, entry.model_copy(
+        update={
+            "reduction_avg_db": _round(ducked.mean_reduction_db),
+            "reduction_max_db": _round(ducked.max_reduction_db),
+        }
     )
-    report.append(
-        StageReport(
-            stage="delay",
-            applied=True,
-            gain_db=_round(time_s * 1000.0),
-            reduction_avg_db=_round(ducked.mean_reduction_db),
-            reduction_max_db=_round(ducked.max_reduction_db),
-        )
-    )
-    return ducked.audio
 
 
 def _beat(
@@ -601,6 +644,7 @@ def _beat(
     beat = np.zeros((2, window.window_length), dtype=np.float32)
     available = max(0, min(window.window_end, source.length) - window.window_start)
     beat[:, :available] = source.read(window.window_start, window.window_start + available)
+    source.release()
     beat *= db_to_gain(beat_gain_db)
     duck = plan.beat.duck
     if main_key is None or duck.mode == "off" or duck.depth_db <= 0 or main_active_db is None:
@@ -715,17 +759,18 @@ def render_mix(plan: MixPlan, inputs: MixInputs) -> MixResult:
         echo_key = vocal.mean(axis=0) if delay_on and plan.buses.delay.duck > 0 else None
         total += _glue(vocal, plan, levels.vocal_active_db, report)
         del vocal
-        if reverb_on:
-            send = _sum_bus(feeds, start, stop, _reverb_send)
-            if np.any(send):
-                total += _reverb_return(send, plan)
-                report.append(StageReport(stage="reverb", applied=True))
-            del send
+        delay_entry = None
         if delay_on:
-            send = _sum_bus(feeds, start, stop, _delay_send)
-            if np.any(send):
-                total += _delay_return(send, echo_key, plan, levels.vocal_active_db, report)
-            del send
+            delayed = _delay_return(feeds, window, echo_key, plan, levels.vocal_active_db)
+            if delayed is not None:
+                total += delayed[0]
+                delay_entry = delayed[1]
+            del delayed
+        del echo_key
+        if reverb_on and _add_reverb_return(total, feeds, window, plan):
+            report.append(StageReport(stage="reverb", applied=True))
+        if delay_entry is not None:
+            report.append(delay_entry)
     if beat_entry is not None:
         report.append(beat_entry)
     time_s, synced = delay_time_s(plan.buses.delay)

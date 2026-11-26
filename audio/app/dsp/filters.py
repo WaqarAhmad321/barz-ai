@@ -78,6 +78,25 @@ def sosfilt_flushed(sos: Audio, x: Audio) -> Audio:
     return out
 
 
+def sosfilt_in_place(sos: Audio, x: Audio) -> Audio:
+    """sosfilt_flushed writing back into x, for working arrays nobody else holds."""
+    _filter_forward(sos, x, x, _zero_state(sos, x))
+    return x
+
+
+class SosStream:
+    """Causal SOS filtering of consecutive blocks, carrying (and flushing) the state."""
+
+    def __init__(self, sos: Audio, channels: int) -> None:
+        self._sos = sos
+        self._state = np.zeros((sos.shape[0], channels, 2))
+
+    def __call__(self, block: Audio) -> Audio:
+        filtered, state = signal.sosfilt(self._sos, block, axis=-1, zi=self._state)
+        self._state = _flush_state(state)
+        return flush_denormals(filtered)
+
+
 def zero_phase(sos: Audio, x: Audio) -> Audio:
     """Forward then backward filtering with 4096 zeros of padding at both ends, as one output
     array: the leading pad is silent through a filter at rest and only the trailing pad's
@@ -153,7 +172,9 @@ def run_plugins(x: Audio, rate_hz: int, plugins: Sequence[Plugin]) -> Audio:
         buffer = np.zeros((data.shape[0], max(length, PEDALBOARD_MIN_SAMPLES)), dtype=np.float32)
         buffer[:, :length] = data
     processed = Pedalboard(list(plugins))(buffer, rate_hz, reset=True)
+    del buffer
     out = np.ascontiguousarray(processed[:, :length], dtype=storage_dtype(data))
+    del processed
     return out.reshape(x.shape) if x.ndim == 1 and out.shape[0] == 1 else out
 
 
