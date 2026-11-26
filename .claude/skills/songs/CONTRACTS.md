@@ -335,7 +335,7 @@ Song created, status changes, versions, decided suggestions, takes and ready mix
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `id` | `DraftId` | yes |  |
-| `text` | string | yes | One line of lyrics, NFC-normalised, stored as sent.; max length 300 |
+| `text` | string | yes | One line of lyrics, NFC-normalised, stored as sent; line breaks, control, direction and invisible characters are refused.; max length 300 |
 
 ### Brief
 

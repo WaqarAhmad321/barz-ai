@@ -1180,7 +1180,7 @@ components:
         text:
           type: string
           maxLength: 300
-          description: One line of lyrics, NFC-normalised, stored as sent.
+          description: One line of lyrics, NFC-normalised, stored as sent; line breaks, control, direction and invisible characters are refused.
       required:
         - id
         - text
@@ -2259,7 +2259,7 @@ components:
           items:
             type: string
             maxLength: 300
-            description: One line of lyrics, NFC-normalised, stored as sent.
+            description: One line of lyrics, NFC-normalised, stored as sent; line breaks, control, direction and invisible characters are refused.
           maxItems: 16
         reject_reason:
           type:
@@ -2360,7 +2360,7 @@ components:
               text:
                 type: string
                 maxLength: 300
-                description: One line of lyrics, NFC-normalised, stored as sent.
+                description: One line of lyrics, NFC-normalised, stored as sent; line breaks, control, direction and invisible characters are refused.
             required:
               - bar_id
               - text
@@ -2479,7 +2479,7 @@ components:
           items:
             type: string
             maxLength: 300
-            description: One line of lyrics, NFC-normalised, stored as sent.
+            description: One line of lyrics, NFC-normalised, stored as sent; line breaks, control, direction and invisible characters are refused.
           maxItems: 16
         title:
           type:
@@ -2959,7 +2959,7 @@ components:
           items:
             type: string
             maxLength: 300
-            description: One line of lyrics, NFC-normalised, stored as sent.
+            description: One line of lyrics, NFC-normalised, stored as sent; line breaks, control, direction and invisible characters are refused.
           minItems: 1
           maxItems: 16
         expected_revision:
@@ -4882,9 +4882,7 @@ components:
             take_tempo:
               $ref: "#/components/schemas/TakeTempo"
             alignment:
-              type:
-                - object
-                - "null"
+              type: object
               properties:
                 method:
                   type: string
@@ -4976,7 +4974,7 @@ components:
                 - skipped_bar_refs
                 - repeated
                 - unplaced
-              description: Null when the take has no alignment run.
+              description: A skipped alignment (no lyrics, ad-lib, model error) has method `onset_fallback` and its `failure_reason`.
             timing_unit:
               type: string
               enum:

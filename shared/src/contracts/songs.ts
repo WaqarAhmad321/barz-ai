@@ -110,7 +110,8 @@ export const draftId = z
   .meta({ id: "DraftId", description: "A section or bar id, stable across edits and moves." });
 
 export const barText = singleLineVerbatim({ max: BAR_TEXT_MAX }).meta({
-  description: "One line of lyrics, NFC-normalised, stored as sent.",
+  description:
+    "One line of lyrics, NFC-normalised, stored as sent; line breaks, control, direction and invisible characters are refused.",
 });
 
 export const bar = z.strictObject({ id: draftId, text: barText }).meta({ id: "Bar" });

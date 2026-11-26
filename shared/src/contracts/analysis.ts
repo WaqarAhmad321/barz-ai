@@ -131,6 +131,8 @@ const PICKUP_BEATS_MAX = 3;
 const BEAT_SECTIONS_MAX = 40;
 const KEY_NAME_MAX = 16;
 const SPECTRUM_BANDS = 31;
+const MAINS_50_HZ = 50;
+const MAINS_60_HZ = 60;
 const EVENTS_MAX = 1000;
 const QUALITY_NOTES_MAX = 10;
 const QUALITY_NOTE_MAX = 200;
@@ -280,7 +282,7 @@ export const takeQuality = z
       note: z.string().max(QUALITY_NOTE_MAX).nullable(),
     }),
     hum: z.object({
-      freq_hz: z.union([z.literal(50), z.literal(60)]).nullable(),
+      freq_hz: z.union([z.literal(MAINS_50_HZ), z.literal(MAINS_60_HZ)]).nullable(),
       level_dbfs: z.number().nullable(),
       prominence_db: z.number(),
       status: qualityStatus,
@@ -502,9 +504,10 @@ export const takeAnalysis = z
     bleed: beatBleed.nullable(),
     bleed_skipped_reason: z.literal("no_beat").nullable(),
     take_tempo: takeTempo.nullable(),
-    alignment: alignment
-      .nullable()
-      .meta({ description: "Null when the take has no alignment run." }),
+    alignment: alignment.meta({
+      description:
+        "A skipped alignment (no lyrics, ad-lib, model error) has method `onset_fallback` and its `failure_reason`.",
+    }),
     timing_unit: z.enum(["bars", "measures"]),
     grid_source: z.enum(GRID_SOURCES).nullable(),
     timing_skipped_reason: z.literal("no_beat").nullable(),
