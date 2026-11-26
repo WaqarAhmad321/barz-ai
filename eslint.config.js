@@ -166,6 +166,11 @@ export default defineConfig(
     },
   },
   {
+    // Mongoose types schema path options as a class, and object literals are how schemas are written.
+    files: ["server/src/**/*.model.ts"],
+    rules: { "@typescript-eslint/no-unsafe-class-instance-assignment": "off" },
+  },
+  {
     files: ["server/migrations/**/*.ts"],
     rules: {
       "no-restricted-imports": [

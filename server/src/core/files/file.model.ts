@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unsafe-class-instance-assignment -- Mongoose types schema path options as a class, and object literals are how its schemas are written. */
 import { Schema, type Connection } from "mongoose";
 import { FILE_KINDS } from "@barz/shared";
 
