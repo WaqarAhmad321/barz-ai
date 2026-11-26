@@ -246,13 +246,13 @@ Each lives in the feature that owns it; shared primitives (knob, meter, waveform
 - Title type, editable in place. Bar count in Label type. Drag handle on hover; the menu holds rename, change type (intro, hook, verse, pre-hook, chorus, bridge, outro), move, duplicate, delete (with undo toast).
 - A section can collapse to its header.
 
-**Waveform** (wavesurfer.js)
+**Waveform** (`shared/audio/peaks-waveform.tsx`: canvas, drawn from the server's peaks file, cursor on the shared transport's clock)
 
 - Drawn as bars (bar width 2, gap 1, radius 1): the brand's bars, and readable at small heights.
 - Unplayed `ink-faint`, played `ink`, cursor 2px `ink`, selected region `selection`.
 - Heights: 40px (thumbnail), 64px (timeline lane), 120px (take detail).
 - States: loading (shimmer at the final height), ready, error ("Couldn't load audio. Retry"), processing (shimmer plus the job label).
-- Click or drag to seek; the waveform is a `role="slider"` with arrow keys moving one beat (or 1s without a BPM).
+- Click or drag to seek; the waveform is a `role="slider"` with arrow keys moving one beat (or 1s without a BPM). Where it takes a selection (a loop region), dragging selects, Shift with an arrow, Page or Home/End key extends the selection from the playhead (the edge farther from the playhead moves), and Esc clears it; the slider's value text names the selected range.
 
 **Timeline**
 
@@ -392,26 +392,33 @@ Every data view handles loading (skeletons at final size), empty, error and succ
 ### App shell
 
 ```
-desktop
-┌──────────────────────────────────────────────────────────────────────────────┐
-│ ▪B  Songs   Beats                         ⌕ Search songs        [New song] ◯ │ 56px top bar
-├──────────────────────────────────────────────────────────────────────────────┤
-│                            page content (max 1200)                           │
-└──────────────────────────────────────────────────────────────────────────────┘
+desktop (≥ 1024px)                         tablet (768 to 1023px) and inside a song
+┌────────────┬─────────────────────────┐   ┌────┬──────────────────────────────┐
+│ BARZ       │                         │   │ ▪B │                              │
+│[+ New song]│  page content (max 1200)│   │ [+]│  page content, or the studio │
+│ ⌂ Studio   │                         │   │ ⌂  │  frame with its own bar      │
+│ ∿ Beats    │                         │   │ ∿  │                              │
+│            │                         │   │    │                              │
+│ ◯ Raat Ka… │                         │   │ ⇥  │  ⇥ expand/collapse toggle    │
+└────────────┴─────────────────────────┘   │ ◯  │                              │
+  232px rail, expanded                      └────┴──────────────────────────────┘
+                                              64px rail, compact
 
-phone
+phone (< 768px)
 ┌──────────────────────────┐
-│ ▪B  Songs          ⌕   ◯ │ 52px
+│ BARZ                   ◯ │ 52px top bar
 ├──────────────────────────┤
 │        content           │
 ├──────────────────────────┤
-│  Songs    Beats    Me    │ 56px bottom nav (outside the studio)
+│ Studio Beats  (+)  Profile│ 56px bottom nav (outside a song)
 └──────────────────────────┘
 ```
 
-- The avatar menu holds Profile, Settings, Theme (System, Light, Dark), Credits (`/credits`), Log out.
-- "New song" is the accent action on the dashboard only; on other pages it moves into the menu.
-- Inside the studio the shell's top bar is replaced by the studio bar.
+- Wide screens have a left rail (`app/shell/nav-rail.tsx`, landmark "Main"): the wordmark (home), New song (outlined button), Studio and Beats, and at the bottom the avatar menu. On desktop outside a song it is expanded (232px) and shows labels; on tablets and inside a song it is compact (64px, icons with tooltips) and widens over the content on hover or keyboard focus, and a toggle above the avatar pins it open or closed.
+- The current page is marked with `aria-current="page"` and a 3px `ink` bar at the rail's left edge.
+- Phones have a 52px top bar (wordmark, avatar menu) and a 56px bottom nav: Studio, Beats, New song in the centre, Profile. Inside a song the studio's own bar and bottom tabs replace both; the bottom bars pad for the home indicator below their fixed height (`env(safe-area-inset-bottom)`).
+- The avatar menu holds Profile, Settings, Theme (System, Light, Dark), Credits (`/credits`), Sign out. Its trigger is named "<artist name>, account menu": the name is visible in the expanded rail, and the initials are decorative.
+- New song in the rail or bottom nav goes to the studio home and opens the New song dialog there.
 
 ### Sign in, sign up, verify, password reset
 

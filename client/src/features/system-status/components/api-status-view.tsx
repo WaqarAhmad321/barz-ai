@@ -13,13 +13,13 @@ export function ApiStatusView({ state, onRetry }: { state: ApiStatusState; onRet
         <CardDescription>Whether the studio can reach the BARZ AI API.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col items-start gap-3" aria-live="polite">
-        {state.kind === "checking" && <Badge variant="secondary">Checking the API…</Badge>}
-        {state.kind === "up" && <Badge>API is healthy</Badge>}
+        {state.kind === "checking" && <Badge variant="neutral">Checking the API…</Badge>}
+        {state.kind === "up" && <Badge variant="success">API is healthy</Badge>}
         {state.kind === "down" && (
           <>
-            <Badge variant="destructive">API is unreachable</Badge>
+            <Badge variant="danger">API is unreachable</Badge>
             <p className="text-sm text-muted-foreground">{state.detail}</p>
-            <Button variant="outline" size="sm" disabled={state.retrying} onClick={onRetry}>
+            <Button variant="secondary" size="dense" disabled={state.retrying} onClick={onRetry}>
               {state.retrying ? "Retrying…" : "Retry"}
             </Button>
           </>
