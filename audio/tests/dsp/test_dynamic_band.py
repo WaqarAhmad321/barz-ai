@@ -3,11 +3,18 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from app.dsp.chain import DE_ESS_DETECTOR, DE_ESS_REFERENCE, PLOSIVE_DETECTOR
+from app.dsp.chain import DE_ESS_DETECTOR, DE_ESS_REFERENCE, PLOSIVE_DETECTOR, render_chain
 from app.dsp.dynamic_band import DynamicBandSettings, dynamic_band
 from app.dsp.filters import Band
-from app.dsp.resolve import BASE_DE_ESS_DEPTH_DB, BASE_DE_ESS_RATIO, BASE_DE_ESS_THRESHOLD_DB
-from tests.dsp.signals import SR, band_level_db, rms_db, synthetic_vocal, voiced
+from app.dsp.range import full_window
+from app.dsp.resolve import (
+    BASE_DE_ESS_DEPTH_DB,
+    BASE_DE_ESS_RATIO,
+    BASE_DE_ESS_THRESHOLD_DB,
+    apply_settings,
+    resolve_track,
+)
+from tests.dsp.signals import SR, band_level_db, faded, rms_db, synthetic_vocal, voiced
 
 DE_ESS_BAND = Band(5000.0, 10000.0)
 DEFAULT_DE_ESS = DynamicBandSettings(
@@ -73,3 +80,14 @@ def test_reduction_never_exceeds_depth(depth: float) -> None:
     vocal = synthetic_vocal(6.0, seed=9, sibilant_dbfs=-12.0).audio
     result = dynamic_band(vocal, SR, replace(DEFAULT_DE_ESS, depth_db=depth, ratio=10.0))
     assert result.max_reduction_db <= depth + 1e-9
+
+
+@pytest.mark.parametrize("f0_hz", [85.0, 95.0, 110.0])
+def test_plosive_control_keeps_the_fundamental_of_deep_voices(f0_hz: float) -> None:
+    vowel = faded(voiced(f0_hz, 4.0, -20.0))
+    trap = apply_settings(resolve_track("trap", "main").chain, {"plosive": {"depth_db": 10.0}})
+    off = apply_settings(trap, {"plosive": {"enabled": False}})
+    with_plosive = render_chain(vowel, trap, full_window(vowel.size)).audio
+    without = render_chain(vowel, off, full_window(vowel.size)).audio
+    change = band_level_db(with_plosive, 20, 160) - band_level_db(without, 20, 160)
+    assert abs(change) <= 0.3

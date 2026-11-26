@@ -57,12 +57,14 @@ REDUCTION_FLOOR_DB = -70.0
 REPORT_DECIMALS = 2
 
 PLOSIVE_BAND = Band(high_hz=160.0)
+PLOSIVE_REFERENCE_BAND = Band(200.0, 2000.0)
 PLOSIVE_DETECTOR = DynamicBandSettings(
     band=PLOSIVE_BAND,
     detector_band=PLOSIVE_BAND,
     detector=Ballistics(attack_ms=0.5, release_ms=80.0),
     reference=Ballistics(attack_ms=5.0, release_ms=120.0),
-    threshold_db=-9.0,
+    reference_band=PLOSIVE_REFERENCE_BAND,
+    threshold_db=4.0,
     ratio=20.0,
     depth_db=0.0,
 )

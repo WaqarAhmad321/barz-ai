@@ -1,6 +1,7 @@
 """Split-band dynamics: one band of a signal is turned down while a detector exceeds a threshold.
 
-Drives the de-esser and plosive control (relative detector on the signal itself), beat ducking
+Drives the de-esser and plosive control (relative detector on the signal itself, against the full
+band or a reference band), beat ducking
 (the beat's presence band keyed by the main vocal) and ducked echoes (the delay return keyed by
 the vocal bus). y = x + (g - 1) * band, so g = 1 returns the input exactly.
 """
@@ -32,6 +33,7 @@ class DynamicBandSettings:
     ratio: float
     depth_db: float
     reference: Ballistics | None = None
+    reference_band: Band = WIDEBAND
     knee_db: float = 3.0
     lookahead_ms: float = 2.0
     floor_db: float = -80.0
@@ -98,7 +100,8 @@ def detector_level_db(
     )
     if settings.reference is None:
         return detector_db, detector_db > settings.floor_db
-    reference_power = envelope(frame_power(key, FRAME_SAMPLES), settings.reference, rate_hz)
+    reference = band_component(key, settings.reference_band, rate_hz)
+    reference_power = envelope(frame_power(reference, FRAME_SAMPLES), settings.reference, rate_hz)
     reference_db = power_db(reference_power)
     return detector_db - reference_db, reference_db > settings.floor_db
 
