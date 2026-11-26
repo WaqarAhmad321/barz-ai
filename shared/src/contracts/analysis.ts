@@ -288,6 +288,7 @@ export const takeQuality = z
       status: qualityStatus,
     }),
     plosives: z.object({
+      count: z.number().int().min(0),
       per_minute: nonNegative,
       events: z.array(z.object({ time_ms: ms, low_band_peak_db: z.number() })).max(EVENTS_MAX),
       status: qualityStatus,
@@ -295,6 +296,7 @@ export const takeQuality = z
     sibilance: z.object({
       ratio_p95_db: z.number().nullable(),
       peak_hz: nonNegative.nullable(),
+      count: z.number().int().min(0),
       per_minute: nonNegative,
       events: z.array(z.object({ ...timedEvent, ratio_db: z.number() })).max(EVENTS_MAX),
       status: qualityStatus,

@@ -7,7 +7,7 @@
   "mean_confidence": 0.951,
   "method": "ctc",
   "model": null,
-  "params_hash": "c9a6a828a29afd6c4caf0287e4352439a672ed21d5ab2062876f536e844d1634",
+  "params_hash": "82a8bd2879c6fa56df494cc83a962b50baa1375519d9555bd7be580c64bc301d",
   "performed_bars": [
     {
       "bar_ref": "bar-1",

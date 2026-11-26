@@ -55,6 +55,30 @@ function keysOf(schema: z.ZodObject): string[] {
   return Object.keys(schema.shape).sort();
 }
 
+function unwrap(schema: unknown): unknown {
+  if (schema instanceof z.ZodNullable || schema instanceof z.ZodOptional) {
+    return unwrap(schema.unwrap());
+  }
+  return schema;
+}
+
+function expectSameKeys(path: string, schema: z.ZodObject, golden: Golden): void {
+  expect(keysOf(schema), path).toEqual(Object.keys(golden).sort());
+  for (const [key, field] of Object.entries(schema.shape)) {
+    const inner = unwrap(field);
+    const value = golden[key];
+    if (inner instanceof z.ZodObject && value !== null && typeof value === "object") {
+      expectSameKeys(`${path}.${key}`, inner, record(value));
+    }
+    if (inner instanceof z.ZodArray && Array.isArray(value) && value.length > 0) {
+      const element = unwrap(inner.element);
+      if (element instanceof z.ZodObject) {
+        expectSameKeys(`${path}.${key}[]`, element, record(value[0]));
+      }
+    }
+  }
+}
+
 const signal = withDraftRefs(signalGolden);
 const align = withDraftRefs(alignGolden);
 const delivery = withDraftRefs(deliveryGolden);
@@ -125,7 +149,7 @@ describe("analysis results parse as the audio service returns them", () => {
       ["words[]", wordTiming, firstItem(delivery.words)],
     ];
     for (const [name, schema, golden] of pairs) {
-      expect(keysOf(schema), name).toEqual(Object.keys(golden).sort());
+      expectSameKeys(name, schema, golden);
     }
     expect(Object.keys(align)).toEqual(expect.arrayContaining(keysOf(alignment)));
   });

@@ -296,6 +296,7 @@
     "noise_floor_dbfs": -70.13,
     "notes": [],
     "plosives": {
+      "count": 0,
       "events": [],
       "per_minute": 0.0,
       "status": "ok"
@@ -303,6 +304,7 @@
     "room_decay_db_per_s": null,
     "sample_peak_dbfs": -10.44,
     "sibilance": {
+      "count": 0,
       "events": [],
       "peak_hz": 6000.0,
       "per_minute": 0.0,
