@@ -729,9 +729,31 @@ export const loudnessMeasurements = z
   })
   .meta({ id: "LoudnessMeasurements" });
 
+export const stageReport = z
+  .object({
+    stage: z.string(),
+    applied: z.boolean(),
+    mode: z.string().nullable(),
+    gain_db: z.number().nullable(),
+    reduction_avg_db: z.number().nullable(),
+    reduction_max_db: z.number().nullable(),
+    noise_floor_before_dbfs: z.number().nullable(),
+    noise_floor_after_dbfs: z.number().nullable(),
+  })
+  .meta({ id: "StageReport" });
+
+export const stemMeasurements = loudnessMeasurements
+  .extend({
+    noise_floor_dbfs: z.number().nullable(),
+    sibilance_ratio_db: z.number().nullable(),
+  })
+  .meta({ id: "StemMeasurements" });
+
 export const masterResult = z
   .object({
     target_lufs: z.number(),
+    ceiling_dbtp: z.number(),
+    true_peak_dbtp: peakLevel,
     achieved_lufs: z.number().nullable(),
     target_reached: z.boolean(),
     gain_db: z.number(),
@@ -771,14 +793,12 @@ export const render = z
     channels: z.number().int().min(1).nullable(),
     duration_ms: z.number().int().min(0).nullable(),
     playback_gain_db: z.number().nullable(),
-    measurements: loudnessMeasurements.nullable(),
-    input_measurements: loudnessMeasurements
-      .extend({
-        noise_floor_dbfs: z.number().nullable(),
-        sibilance_ratio_db: z.number().nullable(),
-      })
-      .nullable(),
-    stage_report: z.record(z.string(), z.record(z.string(), z.number())).nullable(),
+    measurements: z
+      .union([stemMeasurements, loudnessMeasurements])
+      .nullable()
+      .meta({ description: "A stem's output also carries its noise floor and sibilance ratio." }),
+    input_measurements: stemMeasurements.nullable(),
+    stage_report: z.array(stageReport).nullable(),
     master_result: masterResult.nullable(),
     dsp_version: z.string(),
     keep: z.boolean(),
