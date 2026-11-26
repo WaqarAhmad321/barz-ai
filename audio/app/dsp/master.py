@@ -5,7 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
-from pedalboard import BrickwallLimiter, HighShelfFilter, LowShelfFilter
+from pedalboard import BrickwallLimiter, Gain, HighShelfFilter, LowShelfFilter
 
 from app.dsp.chain import measured_reduction
 from app.dsp.dynamic_band import compressor_settings, linked_compress
@@ -131,7 +131,7 @@ def limit(x: Audio, gain_db: float, ceiling_db: float, rate_hz: int, true_peak: 
         lookahead_ms=LIMITER_LOOKAHEAD_MS,
         true_peak=true_peak,
     )
-    return run_plugins(x * db_to_gain(gain_db), rate_hz, [limiter])
+    return run_plugins(x, rate_hz, [Gain(gain_db), limiter])
 
 
 @dataclass(frozen=True)
