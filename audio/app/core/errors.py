@@ -1,4 +1,3 @@
-import logging
 from enum import StrEnum
 from http import HTTPStatus
 
@@ -9,7 +8,6 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 PROBLEM_JSON = "application/problem+json"
 BUSY_RETRY_AFTER_SECONDS = 5
-logger = logging.getLogger(__name__)
 
 
 class ErrorCode(StrEnum):
@@ -118,13 +116,13 @@ def _validation_exception_handler(_: Request, exc: Exception) -> JSONResponse:
     )
 
 
-def _unhandled_exception_handler(_: Request, exc: Exception) -> JSONResponse:
-    logger.error("unhandled exception", exc_info=exc)
-    return problem_response(500, ErrorCode.INTERNAL_ERROR, "Internal server error.")
+def internal_error_response() -> JSONResponse:
+    return problem_response(
+        500, ErrorCode.INTERNAL_ERROR, "Internal error in the audio service; see its log."
+    )
 
 
 def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(ServiceError, _service_error_handler)
     app.add_exception_handler(StarletteHTTPException, _http_exception_handler)
     app.add_exception_handler(RequestValidationError, _validation_exception_handler)
-    app.add_exception_handler(Exception, _unhandled_exception_handler)

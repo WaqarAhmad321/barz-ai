@@ -10,7 +10,7 @@ from app.core.auth import PROTECTED
 from app.core.errors import register_exception_handlers
 from app.core.health import meta_router, public_router
 from app.core.limiter import HeavyCallLimiter
-from app.core.logging import AccessLogMiddleware, configure_logging
+from app.core.logging import configure_logging
 from app.core.models import ModelProvider
 from app.core.request_context import RequestContextMiddleware
 from app.core.settings import Settings
@@ -45,7 +45,6 @@ def create_app(settings: Settings | None = None, load_models: ModelLoader | None
     app.state.storage = Storage(resolved.storage_dir)
     app.state.limiter = HeavyCallLimiter()
     app.state.versions = dict(SERVICE_VERSIONS)
-    app.add_middleware(AccessLogMiddleware)
     app.add_middleware(RequestContextMiddleware)
     register_exception_handlers(app)
 

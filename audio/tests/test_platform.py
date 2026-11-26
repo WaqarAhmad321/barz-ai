@@ -15,8 +15,9 @@ from pydantic import ValidationError
 from app.core.auth import PROTECTED
 from app.core.context import Context
 from app.core.errors import ServiceError
-from app.core.logging import ACCESS_LOGGER_NAME, JsonFormatter
+from app.core.logging import JsonFormatter
 from app.core.models import ModelInfo
+from app.core.request_context import ACCESS_LOGGER_NAME
 from app.core.settings import Settings
 from app.core.storage import Storage
 from app.main import create_app
@@ -53,6 +54,10 @@ def _with_heavy_route(app: FastAPI) -> FastAPI:
     def heavy(ctx: Context) -> dict[str, str]:
         with ctx.heavy(), ctx.step("work"):
             return {"status": "done"}
+
+    @router.post("/crash")
+    def crash() -> dict[str, str]:
+        raise RuntimeError("boom at /srv/secret/path")
 
     app.include_router(router)
     return app
@@ -180,6 +185,31 @@ def test_request_id_is_echoed_and_logged(heavy_client: TestClient, headers: dict
     assert line["status"] == 200
     assert "work" in line["steps_ms"]
     assert TEST_TOKEN not in stream.getvalue()
+
+
+def test_crash_is_500_problem_with_request_id_logged(
+    heavy_client: TestClient, headers: dict[str, str]
+) -> None:
+    stream = io.StringIO()
+    handler = logging.StreamHandler(stream)
+    handler.setFormatter(JsonFormatter())
+    root = logging.getLogger()
+    root.addHandler(handler)
+    try:
+        response = heavy_client.post("/v1/test/crash", headers=headers)
+    finally:
+        root.removeHandler(handler)
+    assert response.status_code == 500
+    assert response.headers["x-request-id"] == REQUEST_ID
+    assert response.json()["code"] == "internal_error"
+    assert "/srv/secret" not in response.text
+    lines = [json.loads(line) for line in stream.getvalue().strip().splitlines()]
+    crash_line = next(line for line in lines if line["event"] == "unhandled exception")
+    access_line = next(line for line in lines if line["event"] == "request")
+    assert crash_line["request_id"] == REQUEST_ID
+    assert "RuntimeError" in crash_line["exception"]
+    assert access_line["request_id"] == REQUEST_ID
+    assert access_line["status"] == 500
 
 
 def test_second_heavy_call_on_a_busy_worker_is_503(
