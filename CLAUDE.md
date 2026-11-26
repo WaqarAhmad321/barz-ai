@@ -8,7 +8,7 @@ Owner: Waqar Ahmad. It is his semester project and a portfolio piece: everything
 
 | Folder | What | Stack |
 |---|---|---|
-| `client/` | The studio web app | React 19, Vite, TypeScript, TanStack Query, Tailwind v4, shadcn/ui, wavesurfer.js |
+| `client/` | The studio web app | React 19, Vite, TypeScript, TanStack Query, Tailwind v4, shadcn/ui, Web Audio (one shared transport, canvas waveforms) |
 | `server/` | The API (`/api/v1`) and background job worker | Express 5, TypeScript, Mongoose, Zod, pino |
 | `shared/` | `@barz/shared`: API contracts (Zod), the lyric engine, constants | TypeScript |
 | `audio/` | Internal audio service: analysis and DSP (enhance, mix, master) | Python 3.12, FastAPI, librosa, pedalboard, pyloudnorm |
