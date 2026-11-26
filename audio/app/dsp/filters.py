@@ -127,14 +127,21 @@ def oversample_fir() -> Audio:
     return taps
 
 
-def upsample(x: Audio) -> Audio:
-    up: Audio = signal.resample_poly(x, OVERSAMPLE_FACTOR, 1, axis=-1, window=oversample_fir())
+def upsample(x: Audio) -> NDArray[np.float32]:
+    """4x up in float32: the oversampled path feeds float32-precision stages anyway."""
+    taps = oversample_fir().astype(np.float32)
+    up: NDArray[np.float32] = signal.resample_poly(
+        np.asarray(x, dtype=np.float32), OVERSAMPLE_FACTOR, 1, axis=-1, window=taps
+    )
     return up
 
 
-def downsample(x: Audio) -> Audio:
-    down: Audio = signal.resample_poly(x, 1, OVERSAMPLE_FACTOR, axis=-1, window=oversample_fir())
-    return down
+def downsample(x: NDArray[np.floating]) -> Audio:
+    taps = oversample_fir().astype(np.float32)
+    down = signal.resample_poly(
+        np.asarray(x, dtype=np.float32), 1, OVERSAMPLE_FACTOR, axis=-1, window=taps
+    )
+    return np.asarray(down, dtype=np.float64)
 
 
 def db_to_gain(db: float) -> float:

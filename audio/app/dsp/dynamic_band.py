@@ -88,8 +88,11 @@ def detector_level_db(
     key: Audio,
     settings: DynamicBandSettings,
     rate_hz: int,
+    detected: Audio | None = None,
 ) -> tuple[Audio, NDArray[np.bool_]]:
-    detected = band_component(key, settings.detector_band, rate_hz)
+    """Detector level per frame; `detected` is the key's detector band when already filtered."""
+    if detected is None:
+        detected = band_component(key, settings.detector_band, rate_hz)
     detector_db = power_db(
         envelope(frame_power(detected, FRAME_SAMPLES), settings.detector, rate_hz)
     )
@@ -112,7 +115,12 @@ def dynamic_band(
     """
     data = np.atleast_2d(x)
     sidechain = data.mean(axis=0) if key is None else key
-    level_db, active = detector_level_db(sidechain, settings, rate_hz)
+    band = None
+    if key is None and settings.detector_band == settings.band and not settings.band.wideband:
+        band = band_component(data, settings.band, rate_hz)
+    level_db, active = detector_level_db(
+        sidechain, settings, rate_hz, None if band is None else band.mean(axis=0)
+    )
     reduction = gain_reduction_db(
         level_db - settings.threshold_db, settings.ratio, settings.knee_db, settings.depth_db
     )
@@ -123,6 +131,7 @@ def dynamic_band(
     centres = np.arange(reduction.size) * FRAME_SAMPLES + (FRAME_SAMPLES - 1) / 2.0
     positions = np.arange(data.shape[-1]) + lookahead
     gain = 10.0 ** (-np.interp(positions, centres, reduction) / 20.0)
-    band = data if settings.band == WIDEBAND else band_component(data, settings.band, rate_hz)
+    if band is None:
+        band = data if settings.band == WIDEBAND else band_component(data, settings.band, rate_hz)
     out = data + (gain - 1.0) * band
     return DynamicBandResult(out.reshape(x.shape), reduction, active)
