@@ -134,6 +134,36 @@ describe("schemes (FR-LYR-11)", () => {
     );
     expect(section(result).scheme.letters).toEqual(["A", null, "A", "B"]);
   });
+
+  it("gives every end the letter of its colour family, a suffix-only pair included (dil ki roshni)", () => {
+    const result = engine.analyzeLyrics(
+      draft(["شہر کی روشنی", "dil ki roshni", "teri hi kami", "ab hai zindagi"]),
+    );
+    const letterOf = new Map(result.families.map((family) => [family.id, family.letter]));
+    const bars = section(result).bars;
+    for (const bar of bars) {
+      const family = bar.end?.family_id;
+      if (family !== null && family !== undefined) expect(bar.letter).toBe(letterOf.get(family));
+    }
+    expect(section(result).scheme.letters).toEqual(["A", "A", "A", "A"]);
+  });
+
+  it("keeps a family's letter across sections and gives unrhymed ends letters after the families'", () => {
+    const result = engine.analyzeLyrics(
+      draft(
+        ["Sheher ki raat", "Dil ki baat", "Mera yaar", "Sab ka pyaar"],
+        ["Teri jeet", "Mera geet", "Apni raat", "Khamosh sitaare"],
+      ),
+    );
+    const first = section(result, 0).scheme.letters;
+    const second = section(result, 1).scheme.letters;
+    expect(first).toEqual(["A", "A", "B", "B"]);
+    expect(second[2]).toBe("A");
+    expect(second[0]).toBe(second[1]);
+    expect(second[0]).not.toBe("A");
+    expect(second[3]).not.toBe(second[0]);
+    expect(result.families.map((family) => family.letter)).not.toContain(second[3]);
+  });
 });
 
 describe("flow metrics, pace and delivery (FR-LYR-12, FR-LYR-13)", () => {

@@ -547,27 +547,34 @@ export function analyzeLyrics(
     marksByBar.set(node.bar, list);
   });
 
+  const familyLetters = new Map(families.map((family) => [family.id, family.letter]));
+  let unrhymedLetters = families.length;
+  /** A bar's scheme letter is its end word's family letter, so the chip and the colour always agree; an end in no family repeats an identical earlier end's letter or takes the next letter after the families'. */
+  const endLetter = (bar: WorkBar, letterOf: ReadonlyMap<number, string>, bars: readonly WorkBar[]): string => {
+    const node = nodeIndex.get(`${bar.index}:${bar.endToken ?? -1}`);
+    const family = node === undefined ? undefined : memberFamily.get(node);
+    const ofFamily = family === undefined ? undefined : familyLetters.get(family);
+    if (ofFamily !== undefined) return ofFamily;
+    for (const earlier of bars) {
+      if (earlier.index >= bar.index) break;
+      if (endPairs.get(`${earlier.index}:${bar.index}`)?.identical !== true) continue;
+      const shared = letterOf.get(earlier.index);
+      if (shared !== undefined) return shared;
+    }
+    return schemeLetter(unrhymedLetters++);
+  };
+
   const sectionResults: SectionResult[] = sections.map((bars, sectionPosition) => {
     const section = bounded.sections[sectionPosition];
     const name = names[sectionPosition] ?? "section";
     const letters: (string | null)[] = [];
     const letterOf = new Map<number, string>();
-    let next = 0;
     for (const bar of bars) {
       if (bar.endPhrase === null) {
         letters.push(null);
         continue;
       }
-      let letter: string | undefined;
-      for (const earlier of bars) {
-        if (earlier.index >= bar.index) break;
-        const pair = endPairs.get(`${earlier.index}:${bar.index}`);
-        if (pair !== undefined && (pair.rhyme || pair.identical)) {
-          letter = letterOf.get(earlier.index);
-          if (letter !== undefined) break;
-        }
-      }
-      letter ??= schemeLetter(next++);
+      const letter = endLetter(bar, letterOf, bars);
       letterOf.set(bar.index, letter);
       letters.push(letter);
     }
