@@ -1,0 +1,107 @@
+import numpy as np
+import pytest
+
+from app.dsp.audio_io import resample
+from app.dsp.chain import render_chain
+from app.dsp.errors import DspError
+from app.dsp.master import MAX_SEARCH_PASSES, limit, master
+from app.dsp.meters import integrated_lufs, true_peak_dbtp
+from app.dsp.mix import MixInputs, render_mix
+from app.dsp.range import full_window
+from app.dsp.resolve import master_plan, resolve_track
+from tests.dsp.mixing import mix_plan, track
+from tests.dsp.signals import SR, synthetic_beat, synthetic_vocal
+
+OUTPUT_RATE = 44100
+
+
+def _pipeline_song(bass: bool, vocal_over_beat_lu: float, beat_limiting_db: float) -> np.ndarray:
+    """The real pipeline: a Trap-chain stem mixed over a beat delivered loud, at 44.1 kHz."""
+    raw_beat = synthetic_beat(30.0, bpm=90.0)
+    if bass:
+        t = np.arange(raw_beat.shape[-1]) / SR
+        sub = 0.4 * np.sin(2 * np.pi * 55 * t) * (0.7 + 0.3 * np.sin(2 * np.pi * 1.5 * t))
+        raw_beat = raw_beat + np.vstack([sub, sub])
+    beat_gain = beat_limiting_db - (true_peak_dbtp(raw_beat) or 0.0)
+    beat = limit(raw_beat, beat_gain, -1.0, SR, true_peak=False)
+    take = synthetic_vocal(30.0, seed=12, lead_silence_s=0.3, pops=False).audio
+    stem = render_chain(take, resolve_track("trap", "main").chain, full_window(take.size)).audio
+    plan = mix_plan([track(level_offset_lu=vocal_over_beat_lu)])
+    mixed = render_mix(plan, MixInputs({"main1": stem}, beat))
+    return resample(mixed.audio, SR, OUTPUT_RATE)
+
+
+@pytest.fixture(scope="module")
+def vocal_forward_song() -> np.ndarray:
+    return _pipeline_song(bass=False, vocal_over_beat_lu=1.0, beat_limiting_db=10.0)
+
+
+@pytest.fixture(scope="module")
+def dense_song() -> np.ndarray:
+    """Beat-led, 808-heavy material of the kind Loud and Club masters are made from."""
+    return _pipeline_song(bass=True, vocal_over_beat_lu=-6.0, beat_limiting_db=10.0)
+
+
+def _check_target(song: np.ndarray, target: str) -> None:
+    plan = master_plan(target)  # type: ignore[arg-type]
+    rendered = master(song, plan, OUTPUT_RATE)
+    loudness = integrated_lufs(rendered.audio, OUTPUT_RATE)
+    assert loudness == pytest.approx(plan.target_lufs, abs=0.5)
+    assert true_peak_dbtp(rendered.audio) <= plan.ceiling_dbtp
+    assert rendered.result.target_reached
+    assert rendered.result.passes <= MAX_SEARCH_PASSES + 3
+    assert rendered.result.achieved_lufs == pytest.approx(loudness, abs=0.01)
+
+
+@pytest.mark.parametrize("target", ["streaming", "apple"])
+def test_true_peak_under_ceiling(vocal_forward_song: np.ndarray, target: str) -> None:
+    _check_target(vocal_forward_song, target)
+
+
+@pytest.mark.parametrize("target", ["loud", "club"])
+def test_loud_targets_reach_loudness_under_minus_2_dbtp(
+    dense_song: np.ndarray, target: str
+) -> None:
+    _check_target(dense_song, target)
+
+
+def test_loud_targets_use_minus_2_dbtp_and_the_clipper(dense_song: np.ndarray) -> None:
+    rendered = master(dense_song, master_plan("club"), OUTPUT_RATE)
+    assert master_plan("club").ceiling_dbtp == -2.0
+    assert rendered.result.clipper_db > 0
+    assert 0 < rendered.result.clipper_db <= 2.0 + 1e-6
+
+
+def test_unreachable_target_is_reported_with_finite_numbers() -> None:
+    clicks = np.zeros((2, OUTPUT_RATE * 20))
+    clicks[:, ::OUTPUT_RATE] = 0.9
+    clicks += np.random.default_rng(3).standard_normal(clicks.shape) * 1e-3
+    plan = master_plan("custom").model_copy(
+        update={"target_lufs": -7.0, "ceiling_dbtp": -1.0, "clipper": "off"}
+    )
+    rendered = master(clicks, plan, OUTPUT_RATE)
+    result = rendered.result
+    assert result.target_reached is False
+    assert result.achieved_lufs is not None
+    assert np.isfinite(result.achieved_lufs)
+    assert result.achieved_lufs < -7.5
+    assert result.limiter_peak_reduction_db == pytest.approx(8.0, abs=0.6)
+    assert np.all(np.isfinite(rendered.audio))
+    assert true_peak_dbtp(rendered.audio) <= -1.0
+
+
+def test_silent_mix_fails_clearly() -> None:
+    with pytest.raises(DspError) as raised:
+        master(np.zeros((2, OUTPUT_RATE * 5)), master_plan(), OUTPUT_RATE)
+    assert raised.value.code == "silent_input"
+    assert "silent" in raised.value.detail
+
+
+def test_mono_bass_and_width() -> None:
+    rng = np.random.default_rng(8)
+    left = rng.standard_normal(OUTPUT_RATE * 10) * 0.05
+    right = rng.standard_normal(OUTPUT_RATE * 10) * 0.05
+    stereo = np.vstack([left, right])
+    narrow = master_plan().model_copy(update={"width": -100.0, "glue": 0.0})
+    rendered = master(stereo, narrow, OUTPUT_RATE)
+    assert np.corrcoef(rendered.audio[0], rendered.audio[1])[0, 1] > 0.999
