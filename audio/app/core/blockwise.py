@@ -57,3 +57,14 @@ def window_sums(values: Iterable[np.ndarray], starts: np.ndarray, length: int) -
     sums = np.empty(points.size, dtype=np.float64)
     sums[order] = prefix_sums_at(values, points[order])
     return sums[starts.size :] - sums[: starts.size]
+
+
+def column_mean_squares(samples: np.ndarray) -> np.ndarray:
+    """`np.mean(samples.astype(np.float64) ** 2, axis=0)` for (frames, channels) input, block
+    by block: each block's rows are reduced onto the running totals in row order, the order in
+    which numpy reduces the outer axis, so the means are bit-identical."""
+    totals = np.zeros(samples.shape[1], dtype=np.float64)
+    for block in blocks(samples):
+        rows = np.concatenate([totals[None, :], block.astype(np.float64) ** 2])
+        totals = np.add.reduce(rows, axis=0)
+    return totals / samples.shape[0]

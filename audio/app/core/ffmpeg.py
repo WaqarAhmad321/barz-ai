@@ -80,7 +80,9 @@ def _log_stderr(event: str, stderr: bytes, returncode: int) -> None:
     )
 
 
-def _run(args: list[str], *, timeout_s: float, stdin: bytes | None = None) -> tuple[int, bytes]:
+def _run(
+    args: list[str], *, timeout_s: float, stdin: bytes | memoryview | None = None
+) -> tuple[int, bytes]:
     try:
         result = subprocess.run(  # noqa: S603
             args,
@@ -319,6 +321,6 @@ def encode_from_float(
         container,
         _input_url(output),
     ]
-    returncode, _ = _run(args, timeout_s=timeout_s, stdin=frames.tobytes())
+    returncode, _ = _run(args, timeout_s=timeout_s, stdin=memoryview(frames).cast("B"))
     if returncode != 0:
         raise ServiceError(ErrorCode.INTERNAL_ERROR, "Encoding an output copy failed.")

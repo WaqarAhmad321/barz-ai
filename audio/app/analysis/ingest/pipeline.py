@@ -14,6 +14,7 @@ from app.analysis.measure import amp_to_db, clip_runs, frame_rms
 from app.analysis.models import OutputFile, SubjectKind
 from app.analysis.version import ANALYZER_VERSION
 from app.core.audio_files import peaks_document, write_flac_output, write_json_output
+from app.core.blockwise import column_mean_squares
 from app.core.context import CallContext
 from app.core.errors import ErrorCode, ServiceError
 from app.core.ffmpeg import AudioStream, decode_to_float, encode_from_float, probe
@@ -58,8 +59,7 @@ def _check_output_keys(request: IngestRequest) -> None:
 
 
 def _channel_rms_db(samples: np.ndarray) -> np.ndarray:
-    rms = np.sqrt(np.mean(samples.astype(np.float64) ** 2, axis=0))
-    return amp_to_db(rms)
+    return amp_to_db(np.sqrt(column_mean_squares(samples)))
 
 
 def apply_channel_rule(samples: np.ndarray, subject: SubjectKind) -> ChannelResult:

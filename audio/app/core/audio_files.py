@@ -9,6 +9,7 @@ from app.core.storage import Storage, WrittenFile, sha256_file
 
 PEAKS_PER_SECOND = 100
 PEAK_DECIMALS = 3
+PEAK_BLOCK_WINDOWS = 4096
 DITHER_SEED = 20261126
 INT16_FULL_SCALE = 32768
 INT24_FULL_SCALE = 8388608
@@ -82,14 +83,20 @@ def write_flac(samples: np.ndarray, sample_rate: int, path: Path, bit_depth: int
 
 
 def compute_peaks(samples: np.ndarray, sample_rate: int) -> list[float]:
-    """Max absolute value per 10 ms window across channels, rounded to 3 decimals."""
-    magnitude = np.abs(samples).max(axis=1) if samples.ndim == 2 else np.abs(samples)
+    """Max absolute value per 10 ms window across channels, rounded to 3 decimals; computed a
+    block of whole windows at a time."""
+    data = samples if samples.ndim == 2 else samples[:, None]
     window = sample_rate // PEAKS_PER_SECOND
-    count = -(-magnitude.size // window)
-    padded = np.zeros(count * window, dtype=np.float32)
-    padded[: magnitude.size] = magnitude
-    peaks = np.minimum(padded.reshape(count, window).max(axis=1), 1.0)
-    return [round(float(value), PEAK_DECIMALS) for value in peaks]
+    peaks = np.empty(-(-data.shape[0] // window), dtype=np.float32)
+    step = window * PEAK_BLOCK_WINDOWS
+    for start in range(0, data.shape[0], step):
+        magnitude = np.abs(data[start : start + step]).max(axis=1)
+        count = -(-magnitude.size // window)
+        padded = np.zeros(count * window, dtype=np.float32)
+        padded[: magnitude.size] = magnitude
+        first = start // window
+        peaks[first : first + count] = padded.reshape(count, window).max(axis=1)
+    return [round(float(value), PEAK_DECIMALS) for value in np.minimum(peaks, 1.0)]
 
 
 def peaks_document(samples: np.ndarray, sample_rate: int) -> dict[str, object]:
