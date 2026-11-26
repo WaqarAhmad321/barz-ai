@@ -37,6 +37,7 @@ STREAM_MIME = "audio/mp4"
 PEAKS_MIME = "application/json"
 PROBE_TIMEOUT_CAP_S = 30.0
 CODEC_TIMEOUT_CAP_S = 180.0
+DECODE_BEYOND_LIMIT_S = 1.0
 
 
 @dataclass(frozen=True)
@@ -135,24 +136,30 @@ def run_ingest(request: IngestRequest, ctx: CallContext) -> IngestResponse:
     if probed.audio is None:
         raise ServiceError(ErrorCode.NO_AUDIO_STREAM, "The file has no audio stream.")
     stream = probed.audio
+    low, high = DURATION_LIMITS_S[request.subject]
     with ctx.step("decode"):
-        decoded = decode_to_float(source, probed, timeout_s=ctx.timeout_s(CODEC_TIMEOUT_CAP_S))
+        decoded = decode_to_float(
+            source,
+            probed,
+            max_seconds=high + DECODE_BEYOND_LIMIT_S,
+            timeout_s=ctx.timeout_s(CODEC_TIMEOUT_CAP_S),
+        )
     if decoded.shape[0] == 0:
         raise ServiceError(ErrorCode.AUDIO_UNREADABLE, "The audio stream decoded to no samples.")
     seconds = decoded.shape[0] / stream.sample_rate
-    low, high = DURATION_LIMITS_S[request.subject]
     if not low <= seconds <= high:
+        measured = f"longer than {high / 60:g} min" if seconds > high else f"{seconds:.1f} s"
         raise ServiceError(
             ErrorCode.DURATION_OUT_OF_RANGE,
             f"A {request.subject} must last {low:g} s to {high / 60:g} min; this one is "
-            f"{seconds:.1f} s.",
+            f"{measured}.",
         )
     warnings: list[IngestWarning] = []
     with ctx.step("channels"):
         channel_result = apply_channel_rule(decoded, request.subject)
         if channel_result.dropped_silent_channel:
             warnings.append("silent_channel_dropped")
-        if clip_runs(decoded):
+        if clip_runs(decoded)[0].size:
             warnings.append("clipped_source")
         if stream.sample_rate < LOW_SAMPLE_RATE_HZ:
             warnings.append("low_sample_rate")

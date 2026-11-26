@@ -3,6 +3,7 @@ import numpy as np
 CLIP_LEVEL = 0.999
 CLIP_MIN_RUN = 3
 SILENT_DB = -120.0
+CLIP_CHUNK_FRAMES = 1 << 20
 
 
 def amp_to_db(value: np.ndarray | float, floor_db: float = SILENT_DB) -> np.ndarray:
@@ -27,15 +28,22 @@ def frame_rms(x: np.ndarray, frame: int, hop: int | None = None) -> np.ndarray:
     return np.sqrt((squared[starts + frame] - squared[starts]) / frame)
 
 
-def clip_runs(samples: np.ndarray) -> list[tuple[int, int]]:
-    """(start, length) of runs of 3 or more samples at |x| >= 0.999, on any channel."""
-    data = samples if samples.ndim == 1 else np.abs(samples).max(axis=1)
-    hot = np.abs(data) >= CLIP_LEVEL
+def _clip_mask(samples: np.ndarray) -> np.ndarray:
+    hot = np.empty(samples.shape[0], dtype=bool)
+    for start in range(0, samples.shape[0], CLIP_CHUNK_FRAMES):
+        chunk = np.abs(samples[start : start + CLIP_CHUNK_FRAMES]) >= CLIP_LEVEL
+        hot[start : start + chunk.shape[0]] = chunk if chunk.ndim == 1 else chunk.any(axis=1)
+    return hot
+
+
+def clip_runs(samples: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Starts and lengths (samples) of runs of 3 or more samples at |x| >= 0.999, on any
+    channel; computed in chunks so a long multichannel input costs one byte a frame."""
+    hot = _clip_mask(samples)
     if not hot.any():
-        return []
-    edges = np.diff(np.concatenate([[0], hot.astype(np.int8), [0]]))
+        return np.empty(0, dtype=np.int64), np.empty(0, dtype=np.int64)
+    edges = np.diff(hot.view(np.int8), prepend=np.int8(0), append=np.int8(0))
     starts = np.flatnonzero(edges == 1)
-    ends = np.flatnonzero(edges == -1)
-    return [
-        (int(s), int(e - s)) for s, e in zip(starts, ends, strict=True) if e - s >= CLIP_MIN_RUN
-    ]
+    lengths = np.flatnonzero(edges == -1) - starts
+    long_enough = lengths >= CLIP_MIN_RUN
+    return starts[long_enough], lengths[long_enough]
