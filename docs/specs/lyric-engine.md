@@ -81,7 +81,7 @@ Rhyming words across the song are grouped into families, each with a stable colo
 - A family keeps its slot for as long as it exists anywhere in the song: inserting, editing or deleting other bars never moves it; a slot frees only when its family disappears.
 - Given the artist inserts a new bar at the top, then every existing family keeps its colour.
 - An eleventh simultaneous family gets `slot: null` and is shown by its letter alone.
-- Every family has a letter (A, B, C…) in the order families first appear in the song and a text label such as `-aar ×4`; every mark carries `tail_start` and `tail_end`, the characters of the rhyming part to underline.
+- Every family has a letter (A, B, C…) in the order families first appear in the song and a text label such as `-aar ×4`; every mark carries `tail_start` and `tail_end`, character offsets into the bar text (start included, end excluded) of the rhyming part to underline. The part starts at the vowel of the rhyming syllable, so `khwaab` marks `aab` and `yaar` marks `aar`.
 
 ### FR-LYR-11 Rhyme scheme per section
 Each section gets scheme letters per bar and a pattern name. PRD §4.3.
@@ -228,7 +228,7 @@ The engine owns no collections. It owns these files in `shared/data/`:
 | File | What | Source and licence | Gzip budget in the bundle |
 |---|---|---|---|
 | `en-pron.tsv` | 15,750 English words in frequency order (the line number is the rank): word, up to two pronunciations in our one-character phone codes with stress, none where letter-to-sound already gives the CMU reading | CMU Pronouncing Dictionary (BSD-2-Clause), ranked and filtered by the FrequencyWords `en_50k` list (CC BY-SA 4.0) | 110 KB (108.5 KB now) |
-| `en-overrides.tsv` | Hand-written: rap and Pakistani-English words CMU lacks or mispronounces for our users (`skrrt`, `finna`, `desi`, `bro`, `lyf`, `u`, `ur`) | Ours | 10 KB together with the next three |
+| `en-overrides.tsv` | Hand-written: rap and Pakistani-English words CMU lacks or mispronounces for our users (`skrrt`, `finna`, `desi`, `bro`, `lyf`, `u`, `ur`) | Ours | 21 KB together with the five files below that say "(with overrides)" (20.6 KB now: curated 12.3, homographs 3.8, shorthand 2.0, blocklist 1.0, overrides 0.9, stopwords 0.6) |
 | `ru-lexicon.tsv` | 11,750 Roman Urdu and Punjabi headwords in informal-frequency order: spelling, phones where they differ from the rules, tags (`pa`, `slang`, `formal`, `name`, `en_loan`), and only those attested variant spellings the rules do not already turn into the headword's sound key | Generated from the Dakshina Urdu and Punjabi romanization lexicons (CC BY-SA 4.0), RUWV-NSR variant groups (CC BY 4.0), UCI Roman Urdu Data Set frequencies (CC BY 4.0) and our curated lists; the file as a whole is CC BY-SA 4.0 | 100 KB (99.9 KB now) |
 | `ru-curated.tsv` | Hand-written rap vocabulary, Punjabi words and spelling variants, with phone overrides where rules misread (1,923 rows; target about 2,000) | Ours, reviewed by the owner | (with overrides) |
 | `ru-shorthand.tsv` | Hand-written shorthand and chat spellings mapped to a word and its language (`bht`, `nhi`, `mjhe`, `he` and `hay` for hai, `mei` for mein, `plz`; 345 rows, target about 400) | Ours | (with overrides) |

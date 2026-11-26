@@ -99,7 +99,7 @@ What the check found:
 
 How marks look:
 
-- The rhyming part of the word (not the whole word: "kh**waab**", "**yaar**") gets a 3px underline in the family colour, 4px below the baseline, plus a tint behind it: 16% of the colour over `surface` in light, 22% in dark. The text stays `ink` (ink on every tint measures ≥ 9.4:1).
+- The rhyming part of the word (not the whole word, and it starts at the vowel: "khw**aab**", "y**aar**") gets a 3px underline in the family colour, 4px below the baseline, plus a tint behind it: 16% of the colour over `surface` in light, 22% in dark. The text stays `ink` (ink on every tint measures ≥ 9.4:1).
 - Every family also has a letter (A, B, C…) in the order the families first appear in the song. The scheme column at the end of each bar shows its end word's family letter on that family's tint chip, so the chip and the marks always agree, and hovering or focusing any mark shows "Rhyme B · 4 bars". An end that rhymes with nothing gets a letter after the families' and no tint.
 - When more than five families are visible in one section, every mark shows its letter as a small superscript. Settings → Appearance → "Always show rhyme letters" turns this on everywhere.
 - Internal rhymes use the same colour with a dotted underline; end rhymes are solid. Multisyllabic rhymes underline the whole span.
