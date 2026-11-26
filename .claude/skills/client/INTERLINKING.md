@@ -17,7 +17,7 @@
 - `audio/` `TransportProvider`, `useTransport`, `useTransportState`, `useTransportFrame`, `PeaksWaveform`, `peaksDocument`, `TimelineRuler`, `Playhead`, musical time → beats, recordings, analysis, mix.
 - `ui/` `Knob`, `LevelMeter` (+ `holdPeak`), `AbToggle`, `EmptyState`, `ErrorState`, `LoadingBlock`, `notifySuccess`/`notifyError` → every feature.
 - `studio/studio-frame.tsx` `StudioFrame` (title, status, saveState, beat, leftPanel, rightPanel, transport slots) → songs' studio layout in `features/studio/routes/studio-layout.tsx`.
-- `shell/intents.ts` `readsNewSongIntent(location.state)` → dashboard opens its New song dialog when the shell's New song sends the artist home.
+- `shell/intents.ts` `readsNewSongIntent(location.state)` → dashboard opens its New song dialog when the shell's New song sends the artist home, then clears that location state with `navigate(".", { replace: true, state: null })`, so Back, a reload or closing the dialog never reopens it.
 - `preferences/preferences.ts` `lyricSizePreference`, `rhymeLettersPreference` → songs editor and lyric-tools.
 - `session/sign-out.ts` `registerBeforeSignOut(task)` → the studio registers `flushDraft`; `handleSignedIn(queryClient, user)` → auth after sign-in.
 - `session/` `sessionQuery`, `useSession()` → dashboard greeting, profile avatar in the shell, auth pages after sign-in. Its schema is local until `shared/src/contracts/auth.ts` exports the `/me` response.

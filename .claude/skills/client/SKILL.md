@@ -36,7 +36,7 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 - No MediaRecorder: in-app capture is an AudioWorklet writing WAV.
 - Sign-out and user switch remove `barz:draft:*` copies of the other or signed-out user and call `queryClient.clear()`.
 - Shortcuts register through `useShortcut` (`shared/shortcuts/shortcuts-context.ts`); keys without Ctrl/Cmd/Alt ignore text fields, `contenteditable`, dialogs and `isComposing`, and obey the per-device toggle; Space and Enter leave focused buttons alone.
-- One Web Audio transport per studio (`shared/audio/`): `TransportProvider`, `useTransport`, `useTransportFrame`; sources start on one context time and others schedule on `contextTimeAt`. Waveforms draw server peaks on canvas; no wavesurfer.js.
+- One Web Audio transport per studio (`shared/audio/`): `TransportProvider` (disposes the transport on unmount), `useTransport`, `useTransportFrame`; sources start on one context time and others schedule on `contextTimeAt`. Waveforms draw server peaks on canvas; no wavesurfer.js.
 - The shell's New song navigates to `/` with `newSongLocationState` (`shared/shell/intents.ts`); the dashboard opens its dialog when `readsNewSongIntent(location.state)`.
 - Appearance keys: `barz:theme`, `barz:shortcuts` (`on`/`off`), `barz:lyric-size` (`s`/`m`/`l`, applied as `html[data-lyric-size]`), `barz:rhyme-letters` (`always`/`auto`); `/credits` is public and built from `shared/data/NOTICE.md` through `virtual:barz-data-notice` (the production build fails without it), parsed by `parseNoticeMarkdown` into blocks that `NoticeDocument` renders as elements, never as raw HTML.
 - Every device-storage read and write is wrapped in `try`/`catch`.
@@ -71,7 +71,7 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 
 ```bash
 pnpm --filter @barz/client test               # unit: http errors, guard decisions, keys, theme, boundaries
-pnpm --filter @barz/client lint               # jsx-a11y and import boundaries
+pnpm lint                                     # eslint (jsx-a11y, import boundaries) and prettier
 pnpm --filter @barz/client build              # vite build, then the gzip budgets from the manifest
 pnpm e2e --grep "E2E-UI"                        # browser journeys E2E-UI-01 … 15 on the running stack
 pnpm check                                    # everything, before done

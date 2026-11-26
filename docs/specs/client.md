@@ -70,7 +70,7 @@ Out of scope: each feature's own screens (their specs), the visual design system
 **FR-UI-05 API layer.** All HTTP goes through one axios instance and typed helpers; every response is parsed by its contract.
 - `shared/api/http.ts` exports one axios instance: `baseURL` from config, `withCredentials: true`, `timeout` 20 s (uploads pass `timeout: 0` with `onUploadProgress` and an `AbortSignal`), `Accept: application/json`.
 - Fetchers call `request(schema, config)`, which parses `response.data` with the contract's Zod schema and returns the typed value; components never import axios or build URLs.
-- Every failure becomes an `ApiError` with `kind` (`http`, `network`, `timeout`, `contract`, `cancelled`), `status`, `code`, `title`, `detail`, `field_errors` (from the problem's `errors`), `retry_after_seconds` (from `Retry-After`) and `problem` (the parsed problem, so a feature can read its extensions, such as `current` on `revision_conflict`). The problem body is parsed with `problemSchema` from `shared/src/contracts/common.ts`.
+- Every failure becomes an `ApiError` with `kind` (`http`, `network`, `timeout`, `contract`, `cancelled`), `status`, `code`, `title`, `detail`, `fieldErrors` (from the problem's `errors`), `retryAfterSeconds` (from `Retry-After`) and `problem`. `ApiError` is a client-side class, so its own fields are camelCase; the wire fields it reads stay snake_case (`errors`, `request_id`) and `problem` keeps them as sent (the parsed problem, so a feature can read its extensions, such as `current` on `revision_conflict`). The problem body is parsed with `problemSchema` from `shared/src/contracts/common.ts`.
 - A response that fails its schema is a `contract` error: logged to the console in development, shown to the artist as "Something went wrong on our side".
 - Query functions pass TanStack's `signal` to axios, so leaving a page cancels its requests.
 - Streaming (the co-writer's Server-Sent Events) uses `shared/api/stream.ts`: `fetch` with `credentials: "include"`, an event parser, the same `ApiError` for non-2xx answers and the same 401 handling. It is the one exception to "only axios", because axios cannot stream in browsers.
@@ -119,7 +119,7 @@ Out of scope: each feature's own screens (their specs), the visual design system
 
 **FR-UI-13 Forms.** Every form behaves the same way.
 - react-hook-form with `zodResolver` on the shared contract schema and complete `defaultValues`; submit wired as `onSubmit={(event) => void form.handleSubmit(submit)(event)}`, and `submit` calls `mutate`.
-- Server `field_errors` map onto inputs through `shared/forms/apply-field-errors.ts` (`setError` per field; unknown fields become a form-level message); the first invalid field takes focus.
+- Server field errors (`ApiError.fieldErrors`, from the problem's `errors`) map onto inputs through `shared/forms/apply-field-errors.ts` (`setError` per field; unknown fields become a form-level message); the first invalid field takes focus.
 - The submit button is disabled and shows progress while pending, so a double press sends once.
 - Every input has a label; errors are text linked with `aria-describedby`; required fields are marked in text, not only by colour.
 
@@ -210,7 +210,7 @@ No jobs. External code is limited to the stack in `CLAUDE.md` plus sonner, react
 ## 8. Security and limits
 
 - Auth is the HttpOnly session cookie only; JavaScript never sees a token (ADR 0003).
-- User content is rendered as text; `dangerouslySetInnerHTML` is a lint error.
+- User content is rendered as text, and no component uses `dangerouslySetInnerHTML` (the credits render the data notice as elements). Lint makes it an error once the shared ESLint config carries a rule against it.
 - External links use `rel="noopener noreferrer"`.
 - The app runs under core's CSP (core §8: `script-src 'self'` with no inline scripts, `style-src 'self' 'unsafe-inline'` because Radix positions popovers with inline `style` attributes, `connect-src 'self'`, `media-src 'self' blob:`, `worker-src 'self'`); the theme script is the file `/theme-init.js`, and the lyric engine worker, the recorder's AudioWorklet and its WAV encoder load from the app's own origin.
 - Tokens from email links are removed from the URL on arrival (FR-UI-03).
@@ -237,7 +237,7 @@ Browser journeys (`e2e/tests/e2e-ui-NN-<slug>.spec.ts`, Playwright against the r
 
 Unit tests (Vitest, jsdom): landing-intent parsing and bounds; `toApiError` for problem, network, timeout, cancelled and contract cases; 401 single-flight; `safeNextPath`; guard decision function for every account state; retry predicate; key factories include every input; `apply-field-errors`; theme-init logic; error boundary fallback with a throwing child; chunk-reload marker; shortcut matcher with `isComposing`.
 
-Build checks: `pnpm check` runs the type check, lint (with the import boundaries) and unit tests; `pnpm build` checks the bundle budgets.
+Build checks: `pnpm check` runs the type check, lint (jsx-a11y and the import boundaries, and no `dangerouslySetInnerHTML` once that rule is in the shared config) and unit tests; `pnpm build` checks the bundle budgets and fails without `shared/data/NOTICE.md`.
 
 ## 10. Open questions
 
