@@ -187,7 +187,7 @@ export const beatListQuery = z
     tags: commaList(customTag, TAG_FILTER_MAX)
       .optional()
       .meta({ description: "Custom tags, normalised like stored ones; any of." }),
-    q: z.string().trim().min(1).max(BEAT_SEARCH_MAX).optional(),
+    q: lineText({ min: 1, max: BEAT_SEARCH_MAX }).optional(),
     status: commaList(z.enum(["processing", "ready", "failed"]), BEAT_STATUS_FILTER_MAX).optional(),
     archived: queryBoolean.default(false),
     duration_min_ms: queryDuration.optional(),

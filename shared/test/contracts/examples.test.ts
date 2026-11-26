@@ -225,6 +225,7 @@ describe("beats", () => {
       issuePaths(beatListQuery, { duration_min_ms: "60000", duration_max_ms: "30000" }),
     ).toEqual(["duration_min_ms"]);
     expect(issuePaths(beatListQuery, { duration_max_ms: "600001" })).toEqual(["duration_max_ms"]);
+    expect(beatListQuery.parse({ q: " cafe\u0301 " }).q).toBe("caf\u00e9");
   });
 });
 
