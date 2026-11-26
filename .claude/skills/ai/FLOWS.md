@@ -31,6 +31,9 @@ Each flow lists API calls in the order the client makes them, with the journey t
 ## Forced rhyme repaired — J-AI-09
 1. `POST /songs/{song_id}/suggestions` (`rewrite`, keep end rhyme); the server's repair round runs inside the same request; the response's directions carry passing checks or `not_a_rhyme` flags.
 
+## Target flow — J-AI-24
+1. `POST /songs/{song_id}/suggestions` (`rewrite` with `options.flow`, for example `pattern: "double_time"`); the prompt states the target, the engine's `flow_target` check runs, one repair round follows a miss, and a direction still off carries `flow_missed`. A `syllables_per_beat` of 7 → 400.
+
 ## Conflict on accept — J-AI-11, E2E-08 step 5
 1. Another tab edits the target bar (songs autosave).
 2. `POST …/{suggestion_id}/accept` with the old revision → 409 `revision_conflict`; after loading the latest draft and accepting again → 409 `draft_target_changed` if the bar text changed; a change past the draft bounds → 409 `draft_limit_reached`.
@@ -40,6 +43,7 @@ Each flow lists API calls in the order the client makes them, with the journey t
 1. `POST /songs/{song_id}/suggestions` for each of `rewrite`, `punchline`, `metaphor`, `continue`, `hook`, `chorus`, `bridge`, `titles`, `concept`, `structure`, `feedback`, `flow_feedback`.
 2. Accept `titles`, `concept`, `structure`, `continue`, `chorus` → title, brief, sections and bars change as spec §7.5 says.
 3. `GET /songs/{song_id}/suggestions?kind=feedback` → `info` report; its child suggestions accept like rewrites.
+4. A `feedback` run on bars holding words such as `chain` or `sun` returns `wordplay` notes on those bars with child rewrites; a note on a word absent from the draft is dropped (J-AI-25).
 
 ## Rhyme phrases — J-AI-17, E2E-01 step 10
 1. The finder shows local engine results first.
@@ -49,7 +53,7 @@ Each flow lists API calls in the order the client makes them, with the journey t
 1. Any AI call over the cap → 429 `ai_budget_exceeded` with `Retry-After`; `GET /ai/usage` shows the reset time.
 2. Monthly ceiling → 503 `ai_paused` on every AI route.
 3. Over the rate limit → 429 `rate_limited`.
-4. Claude slow or down → 503 `ai_unavailable` before the stream, or `error` event during it; refusal → 422 or `error` `ai_refused`; restart → `error` `server_restarting`.
+4. Claude slow or down → 503 `ai_unavailable` before the stream, or `error` event during it; refusal → 422 or `error` `ai_refused`; output failing its schema twice → 502 `ai_invalid_output`; restart → `error` `server_restarting`.
 
 ## Clear conversation — J-AI-23
 1. `DELETE /songs/{song_id}/chat/messages` → 204; `GET /songs/{song_id}/suggestions` still lists the suggestions.

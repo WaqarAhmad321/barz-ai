@@ -24,7 +24,7 @@ flowchart TD
 ```
 
 Walk-through:
-1. `client/src/app/router.tsx` holds the whole route map; every page is a lazy chunk.
+1. `client/src/app/router.tsx` holds the whole route map; every page is a lazy chunk. The studio has the tabs `write`, `record`, `mix`, `history`; Record adds child routes `record/new`, `record/takes/:takeId`, `record/takes/:takeId/analysis`, `record/ab` and `record/compare`. `/credits` (public) lists the data licences from `shared/data/NOTICE.md`; settings has `/settings/account`, `/settings/sessions` and `/settings/appearance` (theme, single-key shortcuts, lyric text size, always show rhyme letters).
 2. Layout routes carry guards. Their loaders read the session (`GET /me`) from the query cache, fetching it once, and redirect by account state. Guest-only pages send signed-in artists home.
 3. While the page's code downloads, its loader starts fetching the page's main data, so both arrive together.
 4. The page reads data with `useQuery` and the same query options, and draws loading, empty, error and success itself.
@@ -40,11 +40,11 @@ TanStack Query is the only place server data lives. Each feature has a key facto
 
 ## The studio contract
 
-Inside a song, several features share one screen. The songs studio shell provides a `StudioContext` (the song, the live draft, the selection, `flushDraft`, `adoptServerDraft`, `insertIntoBar`, panel control) and renders slots (co-writer pane, flow pane, per-bar highlights, bar tools, beat picker) that the router fills with lazy components from their features. Record and Mix are child routes reading the same context. So no feature imports another, and each still loads only when used.
+Inside a song, several features share one screen. The songs studio shell provides a `StudioContext` (the song, the live draft, the selection, `flushDraft`, `adoptServerDraft`, `insertIntoBar`, `openPanel`) and renders slots (co-writer pane, flow pane, per-bar highlights, bar tools, beat picker) that the router fills with lazy components from their features. Record and Mix are child routes reading the same context. Panel intents: `openPanel("cowriter", { tool_request?: { tool, target } })` opens the co-writer and runs that tool (the flow pane's "Ask the co-writer about this flow" sends `flow_feedback` on the section); `openPanel("flow", { tab?: "flow" | "rhymes", query? })` opens the flow pane, which hosts the Rhymes tab. So no feature imports another, and each still loads only when used.
 
 ## Data
 
-No server data. Device storage holds the theme, the shortcuts toggle, the studio panel state and unsaved lyric copies; the table is in `docs/specs/client.md` §5.
+No server data. Device storage holds the theme, the shortcuts toggle, `barz:lyric-size`, `barz:rhyme-letters`, the studio panel state and unsaved lyric copies; `sessionStorage` `barz:landing-intent` holds the landing hand-off; the table is in `docs/specs/client.md` §5.
 
 ## Connections
 
@@ -59,6 +59,8 @@ No server data. Device storage holds the theme, the shortcuts toggle, the studio
 - Guards run in route loaders using the cached session, not in components, so there is no flash of a page the artist cannot see.
 - Toasts are for background problems and actions; first-load errors are drawn where the data would be.
 - The theme is set by a tiny script file before the first paint, which avoids a flash and keeps the CSP free of inline scripts.
+- shadcn's `--primary` maps to our `accent`; shadcn's own `--accent` is only a hover surface (`raised`).
+- `/sign-up` reads the landing hand-off (`service`, `bars`, `bpm`), keeps the valid values in `sessionStorage` (`barz:landing-intent`) and removes them from the address with `history.replaceState`; after onboarding the client creates the first song from them and opens the studio tab named by `service`.
 - A crash in a studio tab or panel is contained there; the editor and its autosave keep running.
 - After a deploy, a stale chunk triggers one reload instead of a blank screen.
 
@@ -68,11 +70,13 @@ No server data. Device storage holds the theme, the shortcuts toggle, the studio
 - Supported browsers: Chrome and Edge 120+, Firefox 125+, Safari and iOS 17+; older ones get a clear notice.
 - Budgets: 150 KB gzip JavaScript for the sign-in route, 250 KB for any route chunk.
 - No tokens in JavaScript, no raw HTML from user content, no third-party scripts.
+- The app runs under the CSP `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'` and `Permissions-Policy: microphone=(self)`; one origin `https://app.<domain>` serves the client and `/api/v1`.
+- In-app capture is an AudioWorklet writing 24-bit PCM WAV; the client never uses MediaRecorder.
 
 ## How it is tested
 
 - Unit tests (Vitest, jsdom) for the pure parts: error normalisation, the 401 single-flight, `safeNextPath`, the guard decision, key factories, field-error mapping, theme init, boundaries, the shortcut matcher.
-- Browser journeys `J-UI-01` to `J-UI-13` (Playwright on the running stack): guards, redirects, session end, sign-out cleanup, open redirect, not found, theme, server down, offline, keyboard and axe, phone layout, the shortcuts toggle. Order and steps: [FLOWS.md](FLOWS.md).
+- Browser journeys `E2E-UI-01` to `E2E-UI-15` (Playwright on the running stack): guards, redirects, session end, sign-out cleanup, open redirect, not found, theme, server down, offline, keyboard and axe, phone layout, the shortcuts toggle, credits, landing intent (the full hand-off is E2E-18). Order and steps: [FLOWS.md](FLOWS.md).
 - `pnpm check` adds lint (a11y and import boundaries) and `size-limit`.
 
 ## Where the code lives

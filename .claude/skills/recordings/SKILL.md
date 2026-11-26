@@ -18,10 +18,11 @@ Records and keeps the artist's takes so each one sits on the beat where it was p
 - Capture runs in an `AudioWorklet` that reports the context frame of its first sample; `beat_anchor_ms` comes from frame numbers only.
 - `offset_ms = beat_anchor_ms − latency_ms + nudge_ms`, computed only by `recordings.take_offset_ms`; it is never stored.
 - `latency_ms` and `latency_source` are written once at creation and never recomputed.
-- In-app takes upload as 24-bit PCM mono WAV with an `Idempotency-Key`; replays return the same take.
+- In-app takes upload as 24-bit PCM mono WAV with an `Idempotency-Key`; replays return the same take. Uploaded files (WAV, AIFF, FLAC, MP3, M4A, MP4, AAC, OGG, Opus, WebM, at most 100 MiB) are sniffed by magic bytes: wrong bytes 415 `unsupported_audio_format`, full quota 413 `quota_exceeded`.
 - Timed playback decodes the FLAC sync copies through the shared transport; AAC stream copies are previews only.
 - `getUserMedia` asks for echo cancellation, noise suppression and auto gain off; `getSettings()` is stored, and any setting left on is shown to the artist.
-- A take pins its lyrics through `songs.snapshot_version(user_id, song_id, "take")`; `lyric_scope` indexes refer to that pinned version.
+- A take pins its lyrics through `songs.snapshot_version(user_id, song_id, "take")`, and a re-pin calls `songs.pin_version`; `lyric_scope` indexes refer to that pinned version.
+- Create calls `beats.mark_beat_used`. Delete asks `mix.count_mixes_using_take` first (409 `take_in_mix`), then calls `mix.remove_take_from_mix(user_id, take_id)`.
 - One best take per song and role, set in a transaction and backed by a partial unique index.
 - After any create, delete or role change, `songs.set_song_milestones` gets the current `has_main_take`.
 - Device labels are never sent to the server; only `input_kind`.

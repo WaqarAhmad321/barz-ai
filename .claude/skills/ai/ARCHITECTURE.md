@@ -35,7 +35,7 @@ sequenceDiagram
 4. **Stream.** Text streams to the client as `delta` events. When the model offers lines for the song it calls `propose_lyrics`; the server maps the refs to real ids, checks the rhymes with the engine, stores a pending suggestion and sends a `suggestion` event, then tells the model what happened so it can carry on.
 5. **Finish.** The reply is saved, the reservation is replaced by the real cost, and if the conversation has grown long a summary job is queued. Stop, client disconnect, refusal, timeout and server restart each end the stream with a clear terminal event.
 
-**Bar tools** follow the same gate and context, but ask for structured output: several directions, each with a label and lines. The engine's rhyme contract goes into the prompt in words ("B10 must rhyme with 'jeet'"), with candidate rhyme words in both languages; the answer is validated, checked, repaired once if a rhyme is forced, and stored as one suggestion.
+**Bar tools** follow the same gate and context, but ask for structured output: several directions, each with a label and lines. The engine's rhyme contract goes into the prompt in words ("B10 must rhyme with 'jeet'"), with candidate rhyme words in both languages; the answer is validated, checked, repaired once if a rhyme is forced or a target flow (`flow`: `double_time`, `half_time` or `triplet`, syllables per beat, scheme) is missed, and stored as one suggestion. `feedback` reports can carry `wordplay` notes built from the engine's `wordplayCandidates` on the artist's own bars. The context carries the engine's register estimate so directions keep the draft's register.
 
 **Accept** runs in one MongoDB transaction: `songs.apply_suggestion` with the client's revision (songs refuses a stale revision, changed bars or a draft past its bounds, and keeps an `ai_accept` version of the draft before the change), then the suggestion's status.
 
@@ -59,13 +59,13 @@ Edges, one per line, are in [INTERLINKING.md](INTERLINKING.md). In short: songs,
 ## Rules and limits
 
 - First streamed text within 1.5 s p50, 3 s p95 on Sonnet; Claude down or slow answers 503 `ai_unavailable` within 30 s.
-- One streaming reply per song; per-user rate limits on chat, tools and rhymes; daily budget 1.00 USD by default; a monthly app ceiling pauses all AI.
+- One streaming reply per song; per-user rate limits on chat, tools and rhymes; daily budget 1.00 USD by default; `AI_MONTHLY_BUDGET_USD` (default 100) is the app-wide ceiling and pauses all AI with 503 `ai_paused`; `AI_PROVIDER=stub` answers by the request's prompt kind (refused in production).
 - Message 4,000 characters; instruction 300; up to 16 bars per tool; up to four directions (eight titles).
 - Sent to Anthropic: only the song's material and the artist's chosen name, languages and genres. Never email, account ids, files or other songs.
 
 ## How it is tested
 
-HTTP journeys `J-AI-01` to `J-AI-23` on the fake AI with a real MongoDB replica set ([FLOWS.md](FLOWS.md)); unit tests for prompt builders, context, schemas, cost and reservations, SSE encoding and error mapping; browser journeys E2E-07 and E2E-08 on the stub provider; and the live evaluation (`pnpm ai:eval`), which scores Roman Urdu quality with the engine, an Opus judge and two human reviewers and decides the model ([ai-eval.md](../../../docs/verification/ai-eval.md)).
+HTTP journeys `J-AI-01` to `J-AI-25` on the fake AI with a real MongoDB replica set ([FLOWS.md](FLOWS.md)); unit tests for prompt builders, context, schemas, cost and reservations, SSE encoding and error mapping; browser journeys E2E-07 and E2E-08 on the stub provider (`AI_PROVIDER=stub`); and the live evaluation (`pnpm ai:eval`), which scores Roman Urdu quality with the engine, an Opus judge (40 cases; criteria include register R and wordplay W) and two human reviewers and decides the model ([ai-eval.md](../../../docs/verification/ai-eval.md)).
 
 ## Where the code lives
 

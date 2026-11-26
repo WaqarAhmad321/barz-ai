@@ -27,7 +27,7 @@ flowchart LR
   M --> EM[error middleware: problem+json]
 ```
 
-1. Caddy terminates HTTPS and forwards to the server; `trust proxy` is set to the exact hop count so `req.ip` is the artist's IP.
+1. Caddy terminates HTTPS on the one public origin `https://app.<domain>`, serves the client and proxies `/api/v1` to the server (there is no `api.<domain>`); `trust proxy` is set to the exact hop count so `req.ip` is the artist's IP. Caddy sends the CSP (`default-src 'self'`, no inline scripts, `frame-ancestors 'none'`), `Referrer-Policy: no-referrer` and `Permissions-Policy: microphone=(self)`, and its access log drops query strings.
 2. Each request gets an id (reused from `X-Request-Id` when it looks safe) and one log line without bodies, cookies or emails.
 3. A state-changing request without `Origin: APP_ORIGIN` is refused before its body is read. With the `SameSite=Lax` cookie and JSON-only bodies, this is the CSRF defence.
 4. Auth's `load_session` attaches the user if the cookie is valid. Public routers (health, auth) come next; everything else sits behind auth's `require_verified_user`.
@@ -47,14 +47,14 @@ flowchart LR
   UI[client] -->|GET /jobs/id| J
 ```
 
-A module enqueues a job and answers 202. The worker inside the server process claims due jobs one at a time with an atomic update that sets a lease. While the handler runs, the worker renews the lease every 20 seconds; if the process dies, the lease runs out and a sweep puts the job back in the queue. Failures retry with growing delays; permanent ones fail at once with a message the artist can read. Concurrency is capped per job type, in total, and at 10 active jobs per artist per type.
+A module enqueues a job (inside its MongoDB transaction when it passes `session`) and answers 202. Recurring system jobs (`cleanup_storage` daily at 03:00 Asia/Karachi, `render_sweep` hourly) are registered with `jobs.schedule`; a fixed dedupe key keeps one instance. The worker inside the server process claims due jobs one at a time with an atomic update that sets a lease. While the handler runs, the worker renews the lease every 20 seconds; if the process dies, the lease runs out and a sweep puts the job back in the queue. Failures retry with growing delays; permanent ones fail at once with a message the artist can read. Concurrency is capped per job type, per `concurrency_group` (the render jobs share the group `render`, capped by `MIX_RENDER_CONCURRENCY`, default 2), in total, and at 10 active jobs per artist per type. The 14 job types, their owners, concurrency, timeouts and attempts are in the spec (§6.3). Payloads never carry the owner; the handler reads `ctx.owner_id`.
 
 ## Data it keeps
 
-- `files`: one record per stored file (owner, kind, type, size, hash, key). The bytes live on the shared volume under random keys.
+- `files`: one record per stored file (owner, kind `avatar | beat | take | render | analysis`, type, size, hash, key). A beat's or take's derived copies keep kind `beat` or `take`; a render's audio, listen copy and peaks are kind `render`; analysis data files are kind `analysis`. The bytes live on the shared volume under random keys.
 - `jobs`: the queue and its history, expiring by TTL after 7 or 30 days.
 - `rate_limits`: counters per policy and key, expiring by TTL.
-- migrate-mongo's `changelog` and `changelog_lock`.
+- migrate-mongo's `changelog` (the run lock is off, `lockTtl: 0`).
 
 The exact fields are generated in [SCHEMA.md](SCHEMA.md); [the spec](../../../docs/specs/core.md) lists bounds, indexes, the config table and the error codes.
 
@@ -74,7 +74,9 @@ Every edge is listed in [INTERLINKING.md](INTERLINKING.md). The important ones: 
 
 ## Rules and limits
 
-- JSON bodies up to 256 KiB; uploads up to 5 MiB (avatar), 100 MiB (take), 120 MiB (beat), checked by magic bytes.
+- JSON bodies up to 256 KiB; uploads up to 5 MiB (avatar), 100 MiB (take), 120 MiB (beat), checked by magic bytes. Beats accept `wav, aif, flac, mp3, m4a, aac, ogg, opus, webm`; takes the same plus `mp4`; AIFF counts for both. Bytes outside the list answer 415 `unsupported_audio_format` (`unsupported_image_format` for avatars); `unsupported_media_type` is only a wrong request Content-Type.
+- Storage quota overruns answer 413 `quota_exceeded` for beats, recordings and renders; every rate limit answers 429 `rate_limited`.
+- Files leave through `GET /files/{file_id}`; `files.send_file(req, res, owner_id, file_id, { attachment_name? })` streams with Range, ETag and HEAD, and with `attachment_name` answers `Content-Disposition: attachment` (RFC 6266 `filename*`).
 - 2 GiB storage per artist by default (`STORAGE_QUOTA_BYTES`).
 - General rate limit 600 requests per minute per artist, 300 per anonymous IP.
 - Jobs: 60-second lease, backoff from 15 seconds up to 10 minutes, per-type timeouts and attempts in the spec.
@@ -82,17 +84,19 @@ Every edge is listed in [INTERLINKING.md](INTERLINKING.md). The important ones: 
 
 ## How it is tested
 
-Journeys `J-CORE-01` to `J-CORE-15` run with Vitest and supertest against `createApp` and a real MongoDB replica set from mongodb-memory-server, with migrations applied first. Fakes stand in only at the edge: the mailer, Claude, the audio service and the clock. The shutdown journey starts the real server process and sends it SIGTERM. Unit tests cover config parsing, Range parsing, keys, backoff maths and email templates. See [FLOWS.md](FLOWS.md).
+`GET /health` answers `{ status: "ok", version, ai_provider }`; `/health/ready` checks `database`, `storage`, `migrations`, `audio_service`, `mail` and `ai`.
+
+Journeys `J-CORE-01` to `J-CORE-15` run with Vitest and supertest against `createApp` and a real MongoDB replica set from mongodb-memory-server, with migrations applied first. Fakes stand in only at the edge: the mailer, Claude, the audio service and the clock. `docker-compose.e2e.yml` runs the stack from built images with `AI_PROVIDER=stub` and `MAIL_TRANSPORT=file` for the browser journeys; the seed script (`pnpm --filter @barz/server seed`) uses real services and refuses production. The shutdown journey starts the real server process and sends it SIGTERM. Unit tests cover config parsing, Range parsing, keys, backoff maths and email templates. See [FLOWS.md](FLOWS.md).
 
 ## Where the code lives
 
-- `server/src/config.ts`, `server/src/main.ts`, `server/src/app.ts`: config, startup and shutdown, wiring.
+- `server/src/config.ts`, `server/src/main.ts`, `server/src/app.ts`: config, startup and shutdown, wiring. `createApp(deps)` takes `config`, `logger`, `db`, `storage`, `mailer`, `ai`, `audio`, `clock` and `engine`; `main.ts` builds the engine with `createEngine(loadEngineData(files))`.
 - `server/src/core/http/`: errors, problem mapping, Origin check, request ids, 404 and 405.
 - `server/src/core/db/`: connection, transactions, migration status.
 - `server/src/core/rate-limit/`: the MongoDB store and policies.
 - `server/src/core/storage/`, `server/src/core/files/`: storage driver, uploads, quota, streaming, cleanup.
 - `server/src/core/jobs/`: queue, worker, registry, status endpoint, maintenance.
 - `server/src/core/email/`: mailer, transports, templates.
-- `server/src/core/integrations/`: Claude and audio-service clients.
+- `server/src/core/integrations/`: Claude and audio-service clients (`AI_PROVIDER=anthropic` or `stub`; the stub answers by the prompt `kind` and is refused in production). Every audio call sends `X-Audio-Token`, `X-Request-Id`, `X-Job-Id` and `X-Deadline-Ms`.
 - `server/migrations/`: every index and schema change.
 - `server/test/support/`, `server/test/fakes/`: the harness and edge fakes.

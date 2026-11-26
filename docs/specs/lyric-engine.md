@@ -4,7 +4,7 @@
 
 The lyric engine turns lyrics into sound. It reads a bar written in Roman Urdu, English, Punjabi in Roman script or a mix of them, works out how each word is pronounced, and from that finds rhymes by sound, counts syllables, labels rhyme schemes, measures flow and writes plain-language notes. It is our own deterministic TypeScript code in `shared/src/engine/` with data packs in `shared/data/` ([ADR-0008](../decisions/0008-own-phonetic-lyric-engine.md)): the browser runs it live as the artist types, and the server runs the same code on the same data to verify every rhyme the AI proposes. The client feature `client/src/features/lyric-tools/` shows its output: rhyme highlights, the rhyme finder and the flow panel.
 
-PRD sections: §4.1A (multilingual writing), §4.1C (rhyme finder), §4.1E (highlight rhyme patterns and inconsistencies), §4.3 (flow and structure analyzer), §7 (Roman Urdu variations, no forced rhymes). NFR-PERF-03, NFR-PERF-08, NFR-PERF-10, NFR-A11Y-05, NFR-A11Y-07, NFR-MNT-03.
+PRD sections: §4.1A (multilingual writing), §4.1C (rhyme finder), §4.1D (wordplay openings), §4.1E (highlight rhyme patterns and inconsistencies), §4.3 (flow and structure analyzer), §7 (Roman Urdu variations, no forced rhymes). NFR-PERF-03, NFR-PERF-08, NFR-PERF-10, NFR-A11Y-05, NFR-A11Y-07, NFR-MNT-03.
 
 Out of scope: audio (the analysis module times real takes), writing lyrics (the AI module), converting Urdu script to Roman script, tone in Punjabi, and stress-accurate Urdu prosody (`arooz`). Urdu-script lines get lighter handling ([ADR-0005](../decisions/0005-roman-urdu-and-english-first.md)).
 
@@ -71,6 +71,7 @@ Rhymes inside a bar and between a bar and its neighbours are found and marked. P
 - Given `"Har roz naya hustle, har roz naya masla"`, then `naya`/`naya` is marked repetition, not rhyme.
 - Given `"Seene mein aag, jeene ki aas"`, then `seene`/`jeene` is an internal rhyme.
 - Function words (`ka, ki, ke, hai, the, and, to`) are ignored as internal rhymes unless they end the bar.
+- These examples, plus a cross-language pair (`"Street pe beat, jeet ki heat"`: `street`/`beat`/`jeet`/`heat`) and a Punjabi one (`"Kudi di gall, sohni di chaal"`: `gall`/`chaal` slant), are the named unit test area `internal-rhymes.test.ts`.
 
 ### FR-LYR-10 Rhyme families and colours
 Rhyming words across the song are grouped into families, each with a stable colour and pattern. PRD §4.1E, NFR-A11Y-05.
@@ -89,6 +90,7 @@ Per bar and section the engine reports syllables, spread, rhyme density and, whe
 - Syllables per bar, section median, standard deviation and coefficient of variation are reported.
 - An outlier is a bar whose count differs from its section median by at least `max(4, 0.3 × median)`, in sections of four bars or more.
 - Rhyme density is rhymed syllables over all syllables in the section.
+- Each section reports `formal_share`: the share of word tokens with an izafat link or a lexicon `formal` tag (Persianised vocabulary such as `khwahish`, `aasmaan`, `junoon`). The co-writer uses it to keep the draft's register (ai FR-AI-16); `formal_share` ≥ 0.15 reads as poetic.
 - Given a BPM, each bar gets its pace: syllables per beat (syllables over 4, one lyric bar to one 4/4 bar), shown with the subdivision it implies (about 2 is eighth notes, 3 triplets, 4 sixteenths), and its rate in syllables per second (pace × BPM / 60).
 - Without a BPM, pace and rate are absent and the panel says "Pick a beat to see pace".
 
@@ -110,12 +112,15 @@ The flow panel shows notes written from the metrics, in plain English with the a
 - At most eight notes per section, ordered by severity, then bar.
 - Given verse 1 averages 12 syllables and bar 7 has 19, then a note reads like "Bar 7 runs 19 syllables while verse 1 sits around 12. Trim a few words, or plan a quick double-time run here."
 - Notes are deterministic templates filled with real values; no note is shown without data behind it.
+- Scheme breaks are inconsistencies the panel names: given a section of at least four bars whose scheme matches `couplets`, `alternate` or `monorhyme` on all but one or two bars, then each bar whose end breaks that pattern gets a `tip` note ("Bar 6 ends on 'raat', which rhymes with nothing in this couplet verse; bar 5 ends on 'dil'. Rhyme it with 'dil' or pair it with bar 7"). A `free` section gets no scheme-break note, since it has no pattern to break.
 
 ### FR-LYR-16 Rhyme finder
 The artist types a word or phrase and gets rhymes by sound across Roman Urdu, Punjabi and English, ranked and filtered. PRD §4.1C.
 - Filters: all, perfect, slant (includes assonance), multi (chain of two or more syllables); languages: Urdu and Punjabi, English; syllable count: any, 1, 2, 3, 4+.
 - Given `jeet`, then `street`, `beat`, `meet`, `geet`, `seat` rank above words with a different vowel.
-- The query word and its own spelling variants never appear as results.
+- Given the Punjabi query `kudi`, then Punjabi and Roman Urdu candidates (`mudi`, `judi`, `bahut badi`) and English ones (`moody`, `goody`) appear, each with its language chip, the Punjabi ones tagged `pa`.
+- Forced rhymes never show: candidates whose kind against the query is `weak`, `identical` or flagged `suffix_only` are left out of every filter, and the query word and its own spelling variants never appear as results.
+- Rare words rank down: among candidates with the same kind, ranking is score first, then frequency rank, and a candidate outside both packs' top 20,000 (or tagged `name`) loses 0.05 of score for ranking and carries a `rare` chip.
 - Choosing a result inserts it only when the artist acts (click or Enter); nothing changes on hover.
 
 ### FR-LYR-17 AI phrase expansion
@@ -128,6 +133,7 @@ The engine derives which rhymes a proposal must keep (the rhyme contract) and ch
 - Given a rewrite of bar B10 whose scheme partner is B9 ending `jeet`, then the contract requires the new end to score at least slant against `jeet`.
 - Given a proposed line ending `deal` against `dil`, then the check reports the pair score and kind; a pair below the contract's threshold is flagged `not_a_rhyme`.
 - Flags also include `identical_rhyme`, `suffix_only`, `rare_word` (end word unknown to both packs and absent from the song) and `syllable_drift` (more than two syllables off the original bar when the contract asks to keep syllables).
+- Given a contract with a target flow (ai FR-AI-10: `syllables_per_beat`, from a `pattern`, and `scheme`), then `checkRhymes` also measures each proposed line's syllables per beat at the song's BPM and the section's scheme letters with the proposal applied, and flags `flow_missed` when a line is more than 0.5 a beat off the target or the letters differ from the target scheme.
 
 ### FR-LYR-19 Live performance
 Highlights and the flow panel keep up with typing. NFR-PERF-03.
@@ -156,6 +162,12 @@ The browser and the server produce identical results for the same input.
 - `ENGINE_VERSION` combines the rules version and the data manifest hash; the server reports it with every rhyme check, and the client shows a refresh prompt if its loaded version differs.
 - A cross-environment test runs the fixture suite under Node and under a browser worker and compares outputs byte for byte.
 
+### FR-LYR-24 Wordplay candidates
+The engine finds words in the artist's own bars that carry a second meaning in another of their languages, so the co-writer can point out wordplay openings. PRD §4.1D ("identify opportunities for wordplay").
+- Given bars holding `chain`, `sun`, `door` and `main`, when `wordplayCandidates(analysis, data)` runs, then it returns each with its bar id, token offsets and both meanings (`chain`: English chain / Urdu "peace"; `sun`: English sun / Urdu "listen"; `door`: English door / Urdu "far"; `main`: English main / Urdu "I"), from the `homographs.tsv` pack.
+- A candidate is returned only when both readings fit the word's detected language context (FR-LYR-03 gives a confidence below 0.9 for the chosen language, or the word is listed as `always`), so `main` in `"main theek hoon"` alone is not offered as a play on "main road".
+- Words not in the list are never returned; the output is deterministic for the same draft.
+
 ## 3. Screens and interactions
 
 Lyric tools render through the studio slots in `client/src/shared/studio/slots.ts`: `BarDecor` (the highlights on each bar) and `FlowPane` (one side pane with Flow and Rhymes tabs). The router's `StudioSlotsProvider` wires them; `useStudio().openPanel("flow")` opens the pane. Lyric-tools never imports the studio, cowriter or any other feature. Key bindings are defaults registered through `shared/shortcuts` (`useShortcut`); the registry checks them for browser, OS and screen-reader clashes (NFR-A11Y-02).
@@ -164,7 +176,7 @@ Lyric tools render through the studio slots in `client/src/shared/studio/slots.t
 
 **Rhyme finder (the Rhymes tab of `FlowPane`).** Opens with `Mod+Alt+R` on the word at the caret, or from a word card. Input prefilled; filter tabs (All, Perfect, Slant, Multi); language toggles; syllable selector. Results are grouped (Perfect, Slant, Multisyllabic, AI phrases), each row showing the word, language chip, syllables, kind and a hover reason ("matches -eet"). `↑`/`↓` move, `Enter` inserts at the caret, `Esc` closes. "More with AI" (`Mod+Enter`) calls `/ai/rhymes`; the AI group shows a spinner, then verified phrases, or its own error line ("AI phrases unavailable: today's AI budget is used up, resets 05:00") while local results stay. Empty: "No rhymes by sound for 'xyz'. Try the word's stem or switch filters."
 
-**Flow panel (the Flow tab of `FlowPane`).** `Mod+Alt+F`. Per section: scheme letters beside each bar, the pattern name, a syllables-per-bar bar chart with a table alternative for screen readers, spread, rhyme density, pace (syllables per beat and per second) when the song has a beat with a BPM, and the notes list. Clicking a note focuses its bar. "Ask the co-writer about this flow" runs the AI flow-feedback tool on the section. States: no bars ("Write a few bars to see the flow"), packs loading (rules-only results with a note), Urdu-script bars (chip), error never (the engine is local and cannot fail on valid text; a thrown error is a bug and is reported to the console and the error boundary).
+**Flow panel (the Flow tab of `FlowPane`).** `Mod+Alt+F`, or `useStudio().openPanel("flow", { tab: "flow" })`; `openPanel("flow", { tab: "rhymes", query })` opens the Rhymes tab on a word. Per section: scheme letters beside each bar, the pattern name, a syllables-per-bar bar chart with a table alternative for screen readers, spread, rhyme density, pace (syllables per beat and per second) when the song has a beat with a BPM, and the notes list. Clicking a note focuses its bar. "Ask the co-writer about this flow" calls `openPanel("cowriter", { tool_request: { tool: "flow_feedback", target: { section_id } } })`, which opens the co-writer and runs the tool on the section. States: no bars ("Write a few bars to see the flow"), packs loading (rules-only results with a note), Urdu-script bars (chip), error never (the engine is local and cannot fail on valid text; a thrown error is a bug and is reported to the console and the error boundary).
 
 ## 4. API
 
@@ -189,6 +201,7 @@ Public functions (`shared/src/engine/index.ts`). All are pure: no I/O, no clock,
 | `rhymeContract(analysis, target)` | The rhymes a proposal for `target` (bars to replace, insert point, new section) must keep, with candidate words |
 | `checkRhymes(input, data?)` | Per line: end word, pairs with scores, flags; per proposal: `contract_met` |
 | `languageMix(analysisOrBars)` | `{ en_pct, ru_pct, ur_pct }` over word tokens |
+| `wordplayCandidates(analysis, data)` | Words in the bars with a second meaning across languages: bar id, offsets, word, meanings (FR-LYR-24) |
 | `ENGINE_VERSION` | Rules semver plus the first 8 hex characters of the data manifest hash |
 
 `Pronunciation`, the format `pronounce` returns and every token in `analyzeBar` carries (the analysis module uses it for lyric alignment):
@@ -212,6 +225,7 @@ The engine owns no collections. It owns these files in `shared/data/`:
 | `ru-curated.tsv` | Hand-written rap vocabulary, Punjabi words and spelling variants, with phone overrides where rules misread (about 2,000 rows) | Ours, reviewed by the owner | (with overrides) |
 | `ru-shorthand.tsv` | Hand-written shorthand and chat spellings mapped to headwords (`bht`, `nhi`, `kch`, `mjhe`, `yr`, `k`, `v`, `h`) (about 400 rows) | Ours | (with overrides) |
 | `stopwords.tsv` | Function words in both languages, ignored as internal rhymes | Ours | (with overrides) |
+| `homographs.tsv` | Hand-written cross-language homographs and near-homophones with both meanings (`chain`, `sun`, `door`, `main`, `bat`/`baat`, `jab`, `par`; about 300 rows), with an `always` flag | Ours, reviewed by the owner | (with overrides) |
 | `langid.json` | Character trigram log-probabilities for English and Roman Urdu, plus closed-class priors | Trained at build time from the two packs | 20 KB |
 | `dist/engine-data.<hash>.txt` | All of the above in one file with section markers, the only file browsers, the server and the landing demo load | Generated | 250 KB total |
 | `manifest.json` | Engine data version, sha256 of each file, source URLs and versions | Generated | — |
@@ -228,8 +242,8 @@ No background jobs and no runtime network calls. The build script reaches five s
 Runtime integrations:
 - **Browser.** `client/src/features/lyric-tools/engine.worker.ts` fetches the bundle (a Vite hashed asset URL) after first paint, builds the rhyme index and answers analysis, finder and score requests. Requests are coalesced per bar: the latest edit wins.
 - **Landing.** The landing site's live demo imports `@barz/shared/engine` in a Next.js client component, starts on rules alone and fetches its own copy of the bundle (copied into `landing/public/` at build) after first paint, so NFR-PERF-10 holds.
-- **Server.** Core reads the bundle file at startup and passes `createEngine(loadEngineData(files))` into `createApp(deps)` as `engine`. The ai module uses it to build rhyme contracts and check proposals; the analysis module uses it for expected syllables per bar.
-- **Licences.** The CMU notice must travel with the data (BSD-2-Clause, clause 2): `en-pron.tsv` carries it in its header and `NOTICE.md`. CC BY-SA 4.0 requires attribution and that our adapted lexicon stays CC BY-SA 4.0: the client's credits page lists CMUdict, Dakshina, RUWV-NSR, the UCI Roman Urdu Data Set and FrequencyWords with their licences and links. The engine code is our own and is not an adaptation of the data.
+- **Server.** Core's `main.ts` reads the bundle file at startup and passes `createEngine(loadEngineData(files))` into `createApp(deps)` as `deps.engine`. The ai module uses it to build rhyme contracts and check proposals; the analysis module uses it for expected syllables per bar.
+- **Licences.** The CMU notice must travel with the data (BSD-2-Clause, clause 2): `en-pron.tsv` carries it in its header and `NOTICE.md`. CC BY-SA 4.0 requires attribution and that our adapted lexicon stays CC BY-SA 4.0: the client's public credits page (`/credits`, client FR-UI-20) lists CMUdict (with its BSD notice), Dakshina, RUWV-NSR, the UCI Roman Urdu Data Set, FrequencyWords and our Roman Urdu lexicon (CC BY-SA 4.0, with attribution to its sources) with their licences and links, from `NOTICE.md`. The engine code is our own and is not an adaptation of the data.
 
 ## 7. Rules and edge cases
 
@@ -343,12 +357,15 @@ Unit tests (`shared/test/engine/`, Vitest), one file per area, each rule and tem
 - Every row R1 to R30, Punjabi spellings, shorthand map.
 - ARPAbet mapping, overrides, NRL fallback.
 - Syllables: fixture `shared/test/fixtures/syllables.tsv` (FR-LYR-06 thresholds).
-- Language detection: fixture `lang-id.tsv` (FR-LYR-03 threshold).
-- Scoring: fixture `rhyme-pairs.tsv` (FR-LYR-07 precision and recall), each kind, suffix-only, English stress anchor, diphthong-hiatus rule.
+- Language detection: fixture `lang-id.tsv` (FR-LYR-03 threshold), at least 15 percent of its tokens Punjabi (`pa`), with the 95 percent accuracy holding on the Punjabi share alone.
+- Scoring: fixture `rhyme-pairs.tsv` (FR-LYR-07 precision and recall), at least 15 percent of its pairs with a Punjabi word, each kind, suffix-only, English stress anchor, diphthong-hiatus rule.
 - Variant agreement: fixture `variant-pairs.sample.tsv` (FR-LYR-04 thresholds).
-- Radif, schemes, families, colour stability, metrics, hard-to-deliver, repetition, notes (golden outputs).
+- Radif, schemes, families, colour stability, metrics, hard-to-deliver, repetition, notes (golden outputs, including a couplet verse with one orphan end and an alternate verse with one broken pair, each yielding its scheme-break note, and a `free` section with none).
 - Urdu-script mapping.
-- Rhyme contracts and checks: each flag.
+- Rhyme contracts and checks: each flag, including `flow_missed` for a pace and a scheme target.
+- Internal rhymes: `internal-rhymes.test.ts`, the FR-LYR-09 examples (repetition, `seene`/`jeene`, function words, the cross-language and Punjabi pairs).
+- Wordplay candidates: each `homographs.tsv` row on a bar in each of its languages, the context rule for `main`, words outside the list.
+- Register: `formal_share` on a poetic, a conversational and a mixed section.
 - Determinism: same input twice, and Node against a browser worker (Vitest browser mode), byte-identical.
 - Portability: lint for forbidden imports; a browser bundle of `@barz/shared/engine` with no Node polyfills; a size check on the engine code (40 KB gzip) and the data bundle (250 KB gzip).
 - Benchmarks (`vitest bench`): the 64-bar fixture for NFR-PERF-03, the songs-maximum fixture under 200 ms, `findRhymes` under 30 ms p95 for a word.
@@ -360,8 +377,9 @@ Engine journeys (`shared/test/journeys/`, Vitest with the real packs, in client 
 - **J-LYR-01 Live write.** Load packs; analyse an 8-bar verse; type a bar character by character through the incremental path; families, scheme and notes match a full recompute after every keystroke.
 - **J-LYR-02 Variants rhyme as one.** Bars ending `pyar`, `pyaar`, `piyar`, `yaar` form one family with one colour; inserting a bar above, adding a new family and deleting another keep every surviving family's slot.
 - **J-LYR-03 Cross-language multi.** `street pe` / `jeet pe` and `bhai` / `high` are recognised; the radif `pe` is reported.
-- **J-LYR-04 Rhyme finder.** Query `jeet`, then `zindagi`, then a phrase; ranking, filters, language toggles and syllable filter behave as FR-LYR-16 says; the query's own variants are absent.
-- **J-LYR-05 Flow panel.** A section with an outlier, a bar of 4.5 syllables a beat (crowded at 118 BPM, not at 92) and a hard junction yields the matching notes; without a BPM the pace note is absent and the panel asks for a beat.
+- **J-LYR-04 Rhyme finder.** Query `jeet`, then `zindagi`, then the Punjabi `kudi`, then a phrase; ranking, filters, language toggles and syllable filter behave as FR-LYR-16 says; Punjabi candidates carry `pa`; no `weak`, `identical` or `suffix_only` candidate appears under any filter (`karna` never offers `dekhna`); a rare word ranks below a common one of the same kind and shows `rare`; the query's own variants are absent.
+- **J-LYR-05 Flow panel.** A section with an outlier, a bar of 4.5 syllables a beat (crowded at 118 BPM, not at 92) and a hard junction yields the matching notes; a couplet verse with one orphan end yields the scheme-break note on that bar; without a BPM the pace note is absent and the panel asks for a beat.
+- **J-LYR-09 Wordplay and register.** A verse holding `chain` and `sun` gives both as wordplay candidates with their meanings; `main theek hoon` alone gives none; a poetic section reports `formal_share` ≥ 0.15 and a conversational one below it.
 - **J-LYR-06 Urdu script.** A mixed section with one Urdu-script bar: end tail and estimated syllables present, internal analysis absent, lighter-analysis flag set.
 - **J-LYR-07 Proposal check.** A rewrite contract for a bar with partner `jeet`; proposals ending `street`, `deal`, `jeet` produce pass, `not_a_rhyme` and `identical_rhyme`.
 - **J-LYR-08 Rules-only fallback.** Without packs every function still answers; with packs the same text scores at least as well on the pair fixture.

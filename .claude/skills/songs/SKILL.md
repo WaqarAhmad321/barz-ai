@@ -7,8 +7,7 @@ paths:
   - "client/src/features/studio/**"
   - "shared/src/contracts/songs.ts"
   - "server/test/journeys/songs.*.test.ts"
-  - "e2e/**/songs*.spec.ts"
-  - "e2e/**/studio*.spec.ts"
+  - "e2e/tests/e2e-song-*.spec.ts"
 ---
 
 # Songs
@@ -27,6 +26,8 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 - Every read refuses `deleted_at` songs, including `get_song_for_owner`, so other modules see 404 the moment a song is deleted.
 - Text is NFC-normalised on client and server before saving, hashing or comparing.
 - Script direction is derived per bar from `detectScript`, never stored.
+- `apply_suggestion` accepts `replace_bars`, `insert_bars`, `insert_sections` (empty `bars` allowed), `set_title` and `update_brief`; the revision is checked for every kind, the draft revision bumps only when the draft changes.
+- Beat links: unknown or foreign beat 404 `beat_not_found`, archived or not-ready 409 `beat_unavailable`; `count_songs_by_beat` and `clear_beat_references` serve beats; `mark_beat_used` runs on link.
 - `progress`, `next_step` and `milestones` are server-owned; PATCH cannot set them; only `compute_progress` and `set_song_milestones` change them.
 
 ## Settled decisions

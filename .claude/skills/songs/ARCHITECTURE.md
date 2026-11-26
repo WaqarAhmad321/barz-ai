@@ -49,12 +49,13 @@ Walk-through:
 
 ## Connections
 
-- **ai** accepts a suggestion through `apply_suggestion`, inside ai's own transaction, so the draft change, its version and the suggestion's status land together.
-- **recordings** pins the lyrics a take was sung against with `snapshot_version(take)` and reports takes through `set_song_milestones`.
-- **mix** reports mixes and masters through `set_song_milestones`.
-- **beats** owns the beat a song points at; songs checks ownership and readiness on link, and beats asks songs how many songs use a beat before it lets the beat be deleted.
-- **History** reads suggestions, takes and renders from ai, recordings and mix and merges them with versions and status changes.
-- **Delete** runs a purge job that calls mix, recordings and ai to remove their data for the song.
+- **ai** accepts a suggestion through `apply_suggestion`, inside ai's own transaction, so the draft change, its version and the suggestion's status land together. The change is `replace_bars`, `insert_bars`, `insert_sections` (a section's `bars` may be empty, so `structure` appends empty sections), `set_title` or `update_brief { theme?, story?, notes_append? }`; the revision is checked for every kind and the draft revision is bumped only when the draft changes.
+- **recordings** pins the lyrics a take was sung against with `snapshot_version(take)` and reports takes through `set_song_milestones({ has_main_take })`.
+- **mix** reports mixes and masters through `set_song_milestones({ has_mix, has_master })`. Status runs `idea → writing → recording → mixing → finished`.
+- **beats** owns the beat a song points at; songs checks ownership and readiness on link (404 `beat_not_found` for an unknown or foreign beat, 409 `beat_unavailable` for an archived or not-ready one) and calls beats `mark_beat_used`. Beats asks songs `count_songs_by_beat`; a beat used only by songs can be deleted, and beats then calls `clear_beat_references` to unlink it.
+- **History** reads suggestions (`list_suggestions_for_song`), takes (`list_takes_for_song`) and renders (`list_renders_for_song`) from ai, recordings and mix through one contract, `(user_id, song_id, { before: { at, id } | null, limit })`, and merges them with versions and status changes.
+- **Delete** runs the `purge_song` job (concurrency 2, 2 minutes, 5 attempts) that calls `mix.delete_all_for_song`, `recordings.delete_all_for_song` and `ai.delete_all_for_song`.
+- **Export:** the song menu's "Download lyrics (.txt)" builds the text file in the browser from the draft; no server call.
 - **Client:** the studio shell provides the studio context and slots (`docs/specs/client.md` FR-UI-12) that co-writer, lyric tools, recordings, mix and the beat picker plug into.
 
 ## Key decisions
