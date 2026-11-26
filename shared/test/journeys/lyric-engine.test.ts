@@ -228,3 +228,25 @@ describe("J-LYR-08 rules-only fallback", () => {
     expect(accuracy(engine)).toBeGreaterThanOrEqual(accuracy(rules));
   });
 });
+
+describe("J-LYR-09 wordplay and register", () => {
+  it("offers chain and sun with their meanings, none for 'main theek hoon', and reads the register", () => {
+    const verse = engine.analyzeLyrics(
+      draft(["Gale mein sone ki chain, dil mein nahi chain", "Sun meri baat, sun le zara"]),
+    );
+    const found = engine.wordplayCandidates(verse);
+    expect(found.find((candidate) => candidate.word === "chain")?.meanings.ru).toBe(
+      "peace, calm (chain)",
+    );
+    expect(found.find((candidate) => candidate.word === "Sun")?.meanings.ru).toBe("listen (sun)");
+    expect(engine.wordplayCandidates(engine.analyzeLyrics(draft(["main theek hoon"])))).toEqual([]);
+    const poetic = engine.analyzeLyrics(
+      draft(["Dil-e-nadaan ki khwahish aasmaan tak", "Junoon-e-ishq mein sukoon ki talaash"]),
+    );
+    const plain = engine.analyzeLyrics(
+      draft(["Bhai kal milte hain chai pe", "Phone utha, kidhar hai tu"]),
+    );
+    expect(poetic.sections[0]?.formal_share).toBeGreaterThanOrEqual(0.15);
+    expect(plain.sections[0]?.formal_share).toBeLessThan(0.15);
+  });
+});

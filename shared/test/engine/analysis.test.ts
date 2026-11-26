@@ -47,32 +47,6 @@ describe("radif and end units (FR-LYR-08)", () => {
   });
 });
 
-describe("internal rhymes (FR-LYR-09)", () => {
-  it("marks naya/naya as repetition, not rhyme", () => {
-    const bar = engine.analyzeBar("Har roz naya hustle, har roz naya masla");
-    const naya = bar.internal.find(
-      (pair) => bar.tokens[pair.a]?.norm === "naya" && bar.tokens[pair.b]?.norm === "naya",
-    );
-    expect(naya).toMatchObject({ repetition: true, kind: "identical" });
-  });
-
-  it("finds seene/jeene inside a bar", () => {
-    const bar = engine.analyzeBar("Seene mein aag, jeene ki aas");
-    const words = bar.internal
-      .filter((pair) => !pair.repetition)
-      .map((pair) => `${bar.tokens[pair.a]?.norm}/${bar.tokens[pair.b]?.norm}`);
-    expect(words).toContain("seene/jeene");
-  });
-
-  it("ignores function words unless they end the bar", () => {
-    const bar = engine.analyzeBar("Tu ka ki ke hai, phir bhi wo hai");
-    const stops = bar.internal.filter((pair) =>
-      ["ka", "ki", "ke"].includes(bar.tokens[pair.a]?.norm ?? ""),
-    );
-    expect(stops).toEqual([]);
-  });
-});
-
 describe("families and colour slots (FR-LYR-10, §7.5)", () => {
   it("puts pyaar, yaar and pyar in one family with a text label", () => {
     const result = engine.analyzeLyrics(

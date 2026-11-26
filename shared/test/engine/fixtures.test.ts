@@ -37,6 +37,8 @@ describe("labelled fixtures with the real packs (§9)", () => {
   it("FR-LYR-03: at least 95% token accuracy on the 150-bar language fixture", () => {
     let hit = 0;
     let total = 0;
+    let punjabiHit = 0;
+    let punjabiTotal = 0;
     const misses: string[] = [];
     for (const [bar = "", labels = ""] of fixtureRows("lang-id.tsv")) {
       const expected = labels.split(" ");
@@ -51,13 +53,17 @@ describe("labelled fixtures with the real packs (§9)", () => {
         const got = label?.dialect === "pa" ? "pa" : (label?.lang ?? "none");
         const want = expected[position] ?? "";
         total++;
+        if (want === "pa") punjabiTotal++;
         const correct =
           got === want || (want === "pa" && got === "ru") || (want === "ru" && got === "pa");
         if (correct) hit++;
+        if (correct && want === "pa") punjabiHit++;
         else misses.push(`${token.norm}:${got}/${want}`);
       });
     }
     expect(total).toBeGreaterThanOrEqual(2000);
+    expect(share(punjabiTotal, total)).toBeGreaterThanOrEqual(0.15);
+    expect(share(punjabiHit, punjabiTotal), "Punjabi share").toBeGreaterThanOrEqual(0.95);
     expect(share(hit, total), misses.slice(0, 60).join(" ")).toBeGreaterThanOrEqual(0.95);
   });
 
