@@ -63,9 +63,9 @@ export function registerSendEmail(jobs: JobQueue, mailer: Mailer): void {
 
 export function createEmailService(jobs: JobQueue): EmailService {
   return {
-    queueEmail(template, to, data, ownerId, options = {}) {
+    async queueEmail(template, to, data, ownerId, options = {}) {
       const message = parseMailMessage(template, data);
-      return jobs.enqueue(
+      return await jobs.enqueue(
         "send_email",
         { template: message.template, to, data: message.data },
         ownerId,

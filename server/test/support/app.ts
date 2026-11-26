@@ -7,6 +7,7 @@ import mongoose, { Types, type Connection } from "mongoose";
 import { inject } from "vitest";
 import { createApp, type AppHooks, type CoreServices } from "../../src/app.js";
 import { parseConfig, type AppConfig } from "../../src/config.js";
+import type { Clock } from "../../src/core/clock.js";
 import { openDatabase } from "../../src/core/db/connection.js";
 import { migrateUp } from "../../src/core/db/migrations.js";
 import type { Mailer } from "../../src/core/email/mailer.js";
@@ -73,7 +74,7 @@ export interface TestApp {
 export interface TestAppOptions {
   logger?: Logger;
   env?: Record<string, string>;
-  mailer?: Mailer;
+  mailer?: (config: AppConfig, clock: Clock) => Mailer;
   hooks?: Omit<AppHooks, "sessionLoader">;
 }
 
@@ -114,7 +115,7 @@ export async function buildTestApp(options: TestAppOptions = {}): Promise<TestAp
       logger: options.logger ?? createLogger(config.logLevel),
       db,
       storage: createDiskStorage(storageDir),
-      mailer: options.mailer ?? fakes.mailer,
+      mailer: options.mailer?.(config, fakes.clock) ?? fakes.mailer,
       ai: fakes.ai,
       audio: fakes.audio,
       clock: fakes.clock,
