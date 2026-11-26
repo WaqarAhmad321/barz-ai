@@ -167,8 +167,8 @@ All under `/api/v1`. Shapes are in `shared/src/contracts/common.ts`.
 |---|---|---|---|---|---|
 | GET | `/health` | Liveness and version | anyone | 200 | — |
 | GET | `/health/ready` | Readiness with dependency checks (`ok`, `fail` or `unconfigured` each, no error text) | anyone | 200 | 503 `not_ready` |
-| GET, HEAD | `/files/{file_id}` | Stream the owner's file, Range and ETag aware | user | 200, 206, 304 | 401 `unauthenticated`, 404 `not_found`, 416 `range_not_satisfiable`, 429 `rate_limited` |
-| GET | `/jobs/{job_id}` | Job status for the owner | user | 200 | 401 `unauthenticated`, 404 `not_found`, 429 `rate_limited` |
+| GET, HEAD | `/files/{file_id}` | Stream the owner's file, Range and ETag aware | verified | 200, 206, 304 | 401 `unauthenticated`, 404 `not_found`, 416 `range_not_satisfiable`, 429 `rate_limited` |
+| GET | `/jobs/{job_id}` | Job status for the owner | verified | 200 | 401 `unauthenticated`, 404 `not_found`, 429 `rate_limited` |
 | POST, DELETE | `/test/audio-faults` | Arm or clear audio fault injection for the signed-in user (only with `AUDIO_FAULT_INJECTION=true`, never in production) | user | 204 | 400 `validation_failed`, 401 `unauthenticated`, 404 `not_found` (flag off) |
 
 File responses carry `Content-Type` from the record, `Accept-Ranges: bytes`, `ETag: "<file_id>"` (stored files never change; also used for `If-Range`), `Cache-Control: private, no-store` (no copy of private audio stays on a shared computer), `X-Content-Type-Options: nosniff` and `Content-Disposition: inline`; `?download=1` switches to `attachment` with the record's `download_name` (RFC 6266 `filename*`). Job responses carry `Cache-Control: no-store`.
@@ -272,7 +272,7 @@ Contract for every module:
 - Claim: one `findOneAndUpdate` on `{ status: "queued", type: { $in: types_with_capacity }, run_at: { $lte: now } }` sorted by `run_at`, setting `status: "running"`, a new `lease_token`, `worker_id`, `locked_until = now + lease` and `$inc attempts`.
 - Lease 60 s, heartbeat every 20 s filtered on `{ _id, lease_token, status: "running" }`; a failed heartbeat or `cancel_requested` aborts `ctx.signal`. Completion writes filter on the lease token too.
 - Backoff: `min(10 min, 15 s × 2^(attempt−1))`, times a random factor 0.8–1.2.
-- Per-user cap: 10 active (queued or running) jobs per type per user; system jobs are exempt.
+- Per-user cap: 10 active (queued or running) jobs per type per user; system jobs and clean-up jobs (`purge_song`, `delete_account`, `cleanup_storage`, `render_sweep`) are exempt, so deleting never answers 429.
 
 | Type | Owner module (handler) | Enqueued by | Concurrency | Timeout | Max attempts | Schedule |
 |---|---|---|---|---|---|---|
@@ -291,7 +291,7 @@ Contract for every module:
 | `mix_feedback` | mix (calls `ai.mix_advice`) | mix | 2 | 2 min | 2 | — |
 | `render_sweep` | mix | `jobs.schedule` | 1 | 10 min | 3 | hourly |
 
-Each row matches its owning spec, which explains the numbers; a change to a row changes that spec and this table together. `JobType` in `shared/src/contracts/common.ts` lists every type, and the registry in code is checked against it at startup.
+Each row matches its owning spec, which explains the numbers; a change to a row changes that spec and this table together. `JOB_TYPES` in `shared/src/contracts/core.ts` lists every type, and the registry in code is checked against it at startup.
 
 ### 6.4 Email
 
