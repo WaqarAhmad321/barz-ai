@@ -17,7 +17,10 @@ import { APP_ORIGIN, testDatabaseUri, testEnv, uniqueDatabaseName } from "../sup
 import { freePort, startServerProcess, type ServerProcess } from "../support/server-process.js";
 
 const STARTUP_TIMEOUT_MS = 20_000;
-const SHUTDOWN_TIMEOUT_MS = 4_000;
+const SHUTDOWN_TIMEOUT_MS = 10_000;
+// main.ts gives running jobs 60% of the shutdown timeout before it releases them.
+const JOB_GRACE_MS = 6_000;
+const SHUTDOWN_STEP_TIMEOUT_MS = 5_000;
 const TRICKLE_CHUNKS = 6;
 const TRICKLE_INTERVAL_MS = 250;
 const JOURNEY_TIMEOUT_MS = 60_000;
@@ -27,11 +30,13 @@ let storageDir: string;
 let silentSmtp: Server;
 let smtpPort: number;
 const smtpSockets: Socket[] = [];
+const SMTP_GREETING = "220 smtp.barz.test ESMTP\r\n";
 
 beforeAll(async () => {
   storageDir = await mkdtemp(join(tmpdir(), "barz-storage-"));
   silentSmtp = createServer((socket) => {
     smtpSockets.push(socket);
+    socket.write(SMTP_GREETING);
   });
   silentSmtp.listen(0, "127.0.0.1");
   await once(silentSmtp, "listening");
@@ -199,8 +204,9 @@ describe("J-CORE-13 graceful shutdown (real process)", () => {
 
       const signalledAt = Date.now();
       server.signal("SIGTERM");
-      await server.waitForOutput("shutting down", 2_000);
-      await waitFor(() => refusesConnections(port), 2_000);
+      const exitedAt = server.exited.then(() => Date.now());
+      await server.waitForOutput("shutting down", SHUTDOWN_STEP_TIMEOUT_MS);
+      await waitFor(() => refusesConnections(port), SHUTDOWN_STEP_TIMEOUT_MS);
 
       readiness.socket.write("Connection: close\r\n\r\n");
       const notReady = await readiness.response;
@@ -209,10 +215,19 @@ describe("J-CORE-13 graceful shutdown (real process)", () => {
 
       await trickle(slow.socket, body);
       expect(statusOf(await slow.response)).toBe(401);
+      const answeredAt = Date.now();
 
       expect(await server.exited).toBe(0);
-      expect(Date.now() - signalledAt).toBeLessThan(SHUTDOWN_TIMEOUT_MS + 1_000);
-      expect(server.output()).toContain("shutdown complete");
+      const stoppedAfterMs = (await exitedAt) - signalledAt;
+      expect(stoppedAfterMs).toBeGreaterThanOrEqual(JOB_GRACE_MS);
+      expect(stoppedAfterMs).toBeLessThan(SHUTDOWN_TIMEOUT_MS);
+      expect(await exitedAt).toBeGreaterThanOrEqual(answeredAt);
+      const output = server.output();
+      const shuttingDownAt = output.indexOf("shutting down");
+      const releasedAt = output.indexOf('"outcome":"released"');
+      expect(shuttingDownAt).toBeGreaterThan(-1);
+      expect(releasedAt).toBeGreaterThan(shuttingDownAt);
+      expect(output.indexOf("shutdown complete")).toBeGreaterThan(releasedAt);
       expect(await jobOf(stack)).toMatchObject({
         status: "queued",
         attempts: 0,
