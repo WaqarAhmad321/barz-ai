@@ -12,6 +12,7 @@ export const PACK_FILES = [
   "ru-curated.tsv",
   "ru-shorthand.tsv",
   "stopwords.tsv",
+  "homographs.tsv",
   "langid.json",
 ] as const;
 
@@ -42,6 +43,12 @@ export interface ShorthandEntry {
   readonly lang: "ru" | "en";
 }
 
+export interface Homograph {
+  readonly en: string;
+  readonly ru: string;
+  readonly always: boolean;
+}
+
 export interface LangModel {
   readonly floor: number;
   readonly en: ReadonlyMap<string, number>;
@@ -64,6 +71,7 @@ export interface EngineData {
   readonly shorthand: ReadonlyMap<string, ShorthandEntry>;
   readonly stopwords: { readonly ru: ReadonlySet<string>; readonly en: ReadonlySet<string> };
   readonly langid: LangModel | null;
+  readonly homographs: ReadonlyMap<string, Homograph>;
   readonly sources: readonly SourceInfo[];
   readonly index: RhymeIndex;
 }
@@ -312,16 +320,28 @@ export function loadEngineData(files: EngineDataFiles | string): EngineData {
     else stopRu.add(word);
   }
 
+  const homographs = new Map<string, Homograph>();
+  for (const [word, en, ruMeaning, always] of dataRows(map["homographs.tsv"])) {
+    if (word === undefined || en === undefined || ruMeaning === undefined) continue;
+    homographs.set(word, { en, ru: ruMeaning, always: always === "always" });
+  }
+
   const words: IndexedWord[] = [];
   for (const entry of ru.values()) {
     const syllables = entry.syllables ?? romanUrduRules(entry.headword).syllables;
-    const base = { text: entry.headword, lang: "ru" as const, syllables, rank: entry.rank };
+    const base = {
+      text: entry.headword,
+      lang: "ru" as const,
+      syllables,
+      rank: entry.rank,
+      name: entry.tags.has("name"),
+    };
     words.push(entry.tags.has("pa") ? { ...base, dialect: "pa" } : base);
   }
   for (const entry of en.values()) {
     const syllables = entry.prons[0];
     if (syllables !== undefined && /^[a-z]+$/u.test(entry.word))
-      words.push({ text: entry.word, lang: "en", syllables, rank: entry.rank });
+      words.push({ text: entry.word, lang: "en", syllables, rank: entry.rank, name: false });
   }
 
   const variantsOf = new Map<string, string[]>();
@@ -341,6 +361,7 @@ export function loadEngineData(files: EngineDataFiles | string): EngineData {
     shorthand,
     stopwords: { ru: stopRu, en: stopEn },
     langid: parseLangModel(map["langid.json"]),
+    homographs,
     sources: manifest.sources,
   };
 }

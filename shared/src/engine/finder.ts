@@ -35,6 +35,7 @@ export interface RhymeCandidate {
   readonly chain: number;
   readonly syllables: number;
   readonly rank: number;
+  readonly rare: boolean;
   readonly reason: string;
 }
 
@@ -74,6 +75,33 @@ const CODA_NEIGHBOURS: Readonly<Record<string, readonly string[]>> = {
 };
 const NEIGHBOUR_BUCKET_CAP = 400;
 const EXACT_BUCKET_CAP = 1500;
+/** Words past this frequency rank in both packs, and names, are rare: they rank a little lower and carry a chip. */
+const RARE_RANK = 20_000;
+const RARE_PENALTY = 0.05;
+/** Up to a third of the results are kept for multisyllabic rhymes, so the finder's Multi group is never crowded out by one-syllable matches that score higher. */
+const MULTI_SHARE_DIVISOR = 3;
+/** Slurs and the crudest sexual words stay pronounceable and scorable but are never offered as suggestions. */
+const NEVER_SUGGESTED: ReadonlySet<string> = new Set([
+  "nigger",
+  "nigga",
+  "niggas",
+  "faggot",
+  "fag",
+  "retard",
+  "retarded",
+  "chink",
+  "spic",
+  "kike",
+  "tranny",
+  "paki",
+  "pussy",
+  "cunt",
+  "whore",
+  "slut",
+  "rape",
+  "raped",
+  "rapist",
+]);
 const CONFUSABLE_ONSETS: ReadonlySet<string> = new Set([
   "Z|JH",
   "JH|Z",
@@ -196,6 +224,8 @@ export function findRhymesIn(
   for (const word of pool.values()) {
     if (!matchesSyllables(word.syllables.length, wantedSyllables)) continue;
     if (data.stopwords.ru.has(word.text) || data.stopwords.en.has(word.text)) continue;
+    if (data.shorthand.has(word.text) || !/[aeiou]/u.test(word.text)) continue;
+    if (NEVER_SUGGESTED.has(word.text)) continue;
     if (phrase.sides.some((side) => isRespelling(side.syllables, word.syllables))) continue;
     const ranked = rankSides(phrase.sides, [
       { syllables: word.syllables, lang: word.lang, identity: word.text, estimated: false },
@@ -210,28 +240,46 @@ export function findRhymesIn(
       chain: ranked.result.chain,
       syllables: word.syllables.length,
       rank: word.rank,
+      rare: word.rank > RARE_RANK || word.name,
     };
     scored.push({
       candidate: word.dialect === undefined ? candidate : { ...candidate, dialect: word.dialect },
       ranked,
     });
   }
+  const rankingScore = (candidate: Omit<RhymeCandidate, "reason">): number =>
+    candidate.score - (candidate.rare ? RARE_PENALTY : 0);
   scored.sort(
     ({ candidate: a }, { candidate: b }) =>
       KIND_RANK[b.kind] - KIND_RANK[a.kind] ||
-      b.chain - a.chain ||
-      b.score - a.score ||
+      rankingScore(b) - rankingScore(a) ||
       a.rank - b.rank ||
       (a.text < b.text ? -1 : a.text > b.text ? 1 : 0),
   );
+  const unique: typeof scored = [];
   const seen = new Set<string>();
-  const candidates: RhymeCandidate[] = [];
-  for (const { candidate, ranked } of scored) {
-    if (seen.has(candidate.text)) continue;
-    seen.add(candidate.text);
-    candidates.push({ ...candidate, reason: explainRanked(ranked) });
-    if (candidates.length >= limit) break;
+  for (const entry of scored) {
+    if (seen.has(entry.candidate.text)) continue;
+    seen.add(entry.candidate.text);
+    unique.push(entry);
   }
+  const multiSlots = Math.floor(limit / MULTI_SHARE_DIVISOR);
+  const chosen = new Set<(typeof unique)[number]>();
+  for (const lang of languages) {
+    const quota = Math.ceil(multiSlots / languages.size);
+    for (const entry of unique
+      .filter(({ candidate }) => candidate.chain >= 2 && candidate.lang === lang)
+      .slice(0, quota)) {
+      chosen.add(entry);
+    }
+  }
+  for (const entry of unique) {
+    if (chosen.size >= limit) break;
+    chosen.add(entry);
+  }
+  const candidates: RhymeCandidate[] = unique
+    .filter((entry) => chosen.has(entry))
+    .map(({ candidate, ranked }) => ({ ...candidate, reason: explainRanked(ranked) }));
   return { query: trimmed, key, candidates, reason: null };
 }
 

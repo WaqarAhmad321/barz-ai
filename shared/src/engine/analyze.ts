@@ -32,7 +32,7 @@ import type { Pronunciation, Syllable } from "./phones.js";
 import { readableTail } from "./readable.js";
 import { isRhyme } from "./score.js";
 import type { Script } from "./script.js";
-import { schemePattern, schemeLetter, type SchemePattern } from "./scheme.js";
+import { schemeBreaks, schemePattern, schemeLetter, type SchemePattern } from "./scheme.js";
 import { engineVersionFor } from "./version.js";
 import {
   DRAFT_BARS_MAX,
@@ -128,6 +128,7 @@ export interface SectionResult {
   readonly metrics: SectionMetrics;
   readonly pace: { readonly median_per_beat: number; readonly median_rate: number } | null;
   readonly notes: readonly Note[];
+  readonly formal_share: number;
 }
 
 export interface LyricsAnalysis {
@@ -647,6 +648,32 @@ export function analyzeLyrics(
           }
         : null,
       multis: multisOf(bars, endPairs),
+      sectionNoun: TYPE_NAMES[section?.type ?? ""] ?? "section",
+      breaks: schemeBreaks(letters).map((broken) => {
+        const endOf = (number: number): string => {
+          const bar = bars[number - 1];
+          return bar?.endToken === null || bar === undefined
+            ? ""
+            : (bar.analysis.tokens[bar.endToken]?.text ?? "");
+        };
+        const holder = broken.partner === null ? undefined : bars[broken.partner - 1];
+        const tailToken =
+          holder?.endToken === null || holder === undefined
+            ? undefined
+            : holder.analysis.tokens[holder.endToken];
+        return {
+          pattern: broken.pattern,
+          bar: broken.bar,
+          end: endOf(broken.bar),
+          partner:
+            broken.partner === null ? null : { number: broken.partner, end: endOf(broken.partner) },
+          other: broken.other,
+          tail:
+            tailToken?.pron === null || tailToken === undefined
+              ? ""
+              : readableTail(tailToken.pron.syllables, 1),
+        };
+      }),
       radifs: radifs.map((radif) => ({
         text: radif.text,
         bars: radif.bars,
@@ -676,6 +703,7 @@ export function analyzeLyrics(
               median_rate: medianOf(paces.map((pace) => pace.rate)),
             },
       notes,
+      formal_share: formalShare(bars, data ?? null),
     };
     if (cache.sections.size > SECTIONS_MAX * 4) cache.sections.clear();
     cache.sections.set(section?.id ?? "", { signature, result });
@@ -818,4 +846,20 @@ function multisOf(
   return found
     .sort((x, y) => y.chain - x.chain || y.score - x.score || (x.bars[0] ?? 0) - (y.bars[0] ?? 0))
     .map(({ a, b, bars: numbers, chain, tail }) => ({ a, b, bars: numbers, chain, tail }));
+}
+
+/** Share of word tokens that are izafat compounds or lexicon `formal` words (Persianised register, FR-LYR-12). */
+function formalShare(bars: readonly WorkBar[], data: EngineData | null): number {
+  let words = 0;
+  let formal = 0;
+  for (const bar of bars) {
+    for (const token of bar.analysis.tokens) {
+      if (token.kind !== "word") continue;
+      words++;
+      const headword = token.pron?.headword;
+      const tagged = headword !== undefined && data?.ru.get(headword)?.tags.has("formal") === true;
+      if (token.izafat || tagged) formal++;
+    }
+  }
+  return words === 0 ? 0 : Math.round((formal / words) * 100) / 100;
 }

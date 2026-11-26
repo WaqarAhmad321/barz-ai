@@ -35,7 +35,7 @@ export interface LexiconInput {
   readonly sentences: ReadonlyMap<string, number>;
   readonly ruwvGroups: readonly { readonly forms: readonly string[]; readonly common: string }[];
   readonly curated: ReadonlySet<string>;
-  readonly english: ReadonlyMap<string, readonly Consonant[]>;
+  readonly english: ReadonlySet<string>;
 }
 
 interface Entry {
@@ -99,25 +99,6 @@ export function scriptInformed(roman: string, native: string): Syllable[] {
 }
 
 const MIN_ANNOTATORS = 2;
-const LOAN_MIN_LETTERS = 4;
-const SKELETON: Readonly<Partial<Record<Consonant, string>>> = {
-  P: "p", B: "p", T: "t", D: "t", TH: "t", DH: "t", K: "k", G: "k", X: "k", GH: "k", F: "f",
-  S: "s", Z: "s", SH: "s", ZH: "s", CH: "c", JH: "c", M: "m", N: "n", NG: "n", L: "l", R: "r",
-};
-
-function skeleton(consonants: readonly Consonant[]): string {
-  return consonants.map((phone) => SKELETON[phone] ?? "").join("");
-}
-
-/** An English word written in Urdu script (روڈ, سٹریٹ, ہائی): its romanization is an English pack word and the script's consonants match the English ones. */
-function isLoan(roman: string, native: string, input: LexiconInput): boolean {
-  const english = input.english.get(roman);
-  if (english === undefined) return false;
-  const script = urduScriptSyllables(native).flatMap((syllable) => [...syllable.onset, ...syllable.coda]);
-  const englishSkeleton = skeleton(english);
-  if (englishSkeleton.length === 0 && roman.length < LOAN_MIN_LETTERS) return false;
-  return skeleton(script) === englishSkeleton;
-}
 
 /** A romanization people really write: seen in informal text, or given by at least two Dakshina annotators. */
 function used(spelling: string, entry: Entry, input: LexiconInput): boolean {
@@ -170,7 +151,7 @@ export function buildLexicon(input: LexiconInput): { rows: LexiconRow[]; pairs: 
       }
     }
     if (informal === 0 && sentences < MIN_SENTENCE_EVIDENCE) continue;
-    if (taken(entry.canonical) || isLoan(entry.canonical, entry.native, input)) continue;
+    if (!claimable(entry.canonical)) continue;
     const syllables = scriptInformed(entry.canonical, entry.native);
     const building: Building = {
       headword: entry.canonical,
@@ -194,7 +175,7 @@ export function buildLexicon(input: LexiconInput): { rows: LexiconRow[]; pairs: 
     const owner = members.map((form) => (headwords.has(form) ? form : claimed.get(form))).find((form) => form !== undefined);
     const informal = members.reduce((sum, form) => sum + (input.informal.get(form) ?? 0), 0);
     if (owner === undefined) {
-      if (taken(common) || !ROMAN.test(common) || informal === 0) continue;
+      if (!claimable(common) || !ROMAN.test(common) || informal === 0) continue;
       const syllables = romanUrduRules(common).syllables;
       const building: Building = { headword: common, syllables, tags: [], variants: [], score: informal * INFORMAL_WEIGHT, attested: 0 };
       headwords.set(common, building);

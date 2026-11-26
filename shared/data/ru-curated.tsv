@@ -584,7 +584,7 @@ kahti	kaih.tee		kehti
 kehte			kahte
 kehne			kahne
 kaho			
-kahani	ka.haa.nee		kahaani
+kahani	ka.haa.nee	formal	kahaani
 kahaniyan	ka.haa.ni.yaa~		kahaniyaan
 pehchaan			pehchan
 dhyan	dhyaan		dhiyan,dhyaan
@@ -725,7 +725,7 @@ aahista			ahista
 achanak	a.chaa.nak		achaanak
 fauran			foran,fouran
 asal			asl
-haqiqat	ha.kee.kat		haqeeqat,hakikat
+haqiqat	ha.kee.kat	formal	haqeeqat,hakikat
 teen			
 char	chaar		chaar
 paanch			panch
@@ -838,7 +838,7 @@ makhan			makkhan
 saag			
 makki			
 paratha	pa.raa.thaa		parontha,paronta
-sharab	sha.raab		sharaab
+sharab	sha.raab	formal	sharaab
 kapre			kapde,kapray
 joota			juta
 topi			
@@ -891,7 +891,7 @@ haddi
 nabz			nabaz
 jism			
 badan			
-rooh			ruh
+rooh		formal	ruh
 zaban	za.baan		zubaan,zuban,zabaan
 zehan			zehen,zehn
 dimag	di.maag		dimagh,dimaag
@@ -930,17 +930,17 @@ kaanta			kanta
 kaante			kante
 gulaab			gulab
 baagh			bagh,baag
-bahaar			
-khizaan			khizan
+bahaar		formal	
+khizaan		formal	khizan
 pahaar			pahar,pahad
 jangal			
-darya			dariya
-samundar			samandar
-kinara	ki.naa.raa		kinaara
-sahil	saa.hil		saahil
+darya		formal	dariya
+samundar		formal	samandar
+kinara	ki.naa.raa	formal	kinaara
+sahil	saa.hil	formal	saahil
 kashti			kishti
 lehar			lehr,lahar
-toofaan			toofan,tufan,tufaan
+toofaan		formal	toofan,tufan,tufaan
 jazeera			jazira
 shehar			sheher,shehr,shahar
 gaon			gaaon
@@ -988,7 +988,7 @@ vilayat	vi.laa.yat		wilayat
 desi			
 sarhad	sar.had		
 duniya	dun.yaa		dunya,dunia
-asman	aas.maan		aasmaan,asmaan,aasman
+asman	aas.maan	formal	aasmaan,asmaan,aasman
 zameen			zamin
 tara	taa.raa		taara
 sitara	si.taa.raa		sitaara
@@ -1000,7 +1000,7 @@ roshni
 andhera			
 andhere			andheray
 savera			sawera
-noor			nur
+noor		formal	nur
 roshan			
 chamak			
 janwar	jaan.var		jaanwar
@@ -1092,7 +1092,7 @@ gham			gam
 dukh			
 sukh			
 dard			
-dua			duaa
+dua		formal	duaa
 duaen	du.aa.e~		duain
 rab			rabb
 khuda			
@@ -1100,22 +1100,22 @@ jannat			janat
 farishta			
 shaitaan			shaitan,shetan
 eman	ee.maan		imaan,iman
-sajda			
+sajda		formal	
 barkat			
 bhoot			bhut
 pari			
 jinn			
 pyaar			pyar,piyar
-ishq			ishk
-mohabbat	mu.hab.bat		muhabbat,mohobbat,mohabat
+ishq		formal	ishk
+mohabbat	mu.hab.bat	formal	muhabbat,mohobbat,mohabat
 zindagi			zindgi,zindagee
-khwab			khuwab,khawab,khwaab,khaab
-khwahish			khuwahish,khawahish
+khwab		formal	khuwab,khawab,khwaab,khaab
+khwahish		formal	khuwahish,khawahish
 sapna			
 sapne			sapnay
 rasta	raas.taa		raasta
 rastay	raas.te		raaste,raste
-manzil			
+manzil		formal	
 zakhm			zakham
 zakhmi			
 khoon			khun
@@ -1124,17 +1124,17 @@ dhuaan	dhu.aa~		dhuan,dhuwan
 nasha			
 nashe			nashay
 izzat			izat
-gairat			ghairat
+gairat		formal	ghairat
 ghairatmand			gairatmand
 bharosa			bhrosa
 kismat			qismat
-naseeb			nasib
-muqaddar			mukaddar,muqadar
-taqdeer			takdeer,taqdir
+naseeb		formal	nasib
+muqaddar		formal	mukaddar,muqadar
+taqdeer		formal	takdeer,taqdir
 lakeer			lakir
 lakeerein			lakeeren
-junoon			junun
-sukoon			sukun
+junoon		formal	junun
+sukoon		formal	sukun
 taqat	taa.kat		taaqat,takat
 himmat			
 hosla	haus.laa		hausla
@@ -1142,7 +1142,7 @@ shor
 zor			
 awaz	aa.vaaz		awaaz,aawaz,avaaz
 kalaam			
-kalam			qalam
+kalam		formal	qalam
 shair	shaa.ir		shayar,shaayar,shaair
 shayari	shaa.i.ree		shairi,shaayari
 paisa			pesa
@@ -1153,37 +1153,37 @@ gaari			gari,gaadi,gadi
 gaddi			
 armaan			arman
 hasrat			
-tamanna			tamana
-aarzoo			arzoo,arzu
+tamanna		formal	tamana
+aarzoo		formal	arzoo,arzu
 jazba			
-jazbaat			jazbat
-ehsaas			ehsas,ahsaas
+jazbaat		formal	jazbat
+ehsaas		formal	ehsas,ahsaas
 ehsaan			ehsan
 yaqeen			yakeen,yaqin
 shak			
 sabar			sabr
-intezaar			intizar,intezar
-safar			
-musafir	mu.saa.fir		musaafir
+intezaar		formal	intizar,intezar
+safar		formal	
+musafir	mu.saa.fir	formal	musaafir
 raahi			
 raah			rah
 dhun			
 sur			
 taal			tal
-saaz			saz
+saaz		formal	saz
 geet			git
-tarana	ta.raa.naa		taraana
+tarana	ta.raa.naa	formal	taraana
 qawwali	kav.vaa.lee		qawali
 sangeet			sangit
-ghazal			gazal
-nazm			nazam
-mehfil			mahfil
+ghazal		formal	gazal
+nazm		formal	nazam
+mehfil		formal	mahfil
 mushaira	mu.shaa.i.raa		mushaera
 qafiya	kaa.fi.yaa		kafiya
 radeef			radif
-daastaan			dastaan,dastan
+daastaan		formal	dastaan,dastan
 kissa			qissa
-afsana	af.saa.naa		afsaana
+afsana	af.saa.naa	formal	afsaana
 kirdar	kir.daar		kirdaar
 tamasha	ta.maa.shaa		tamaasha
 nazara	na.zaa.raa		nazaara
@@ -1255,7 +1255,7 @@ beshumar	be.shu.maar		beshumaar
 hazaaron			hazaron
 lakhon	laa.kho~		laakhon
 khamosh	khaa.mosh		khaamosh
-khamoshi	khaa.mo.shee		khaamoshi
+khamoshi	khaa.mo.shee	formal	khaamoshi
 sannata	san.naa.taa		sannaata,sanata
 cheekh			chikh
 goonj			gunj
@@ -1274,7 +1274,7 @@ urooj			uruj,uroj
 zawaal			zawal
 wajood			wujood,vajood
 hasti			
-zameer			zamir
+zameer		formal	zamir
 gaddar	ghad.daar		ghaddar,ghaddaar
 munafiq	mu.naa.fik		munafik
 kameena			kamina
@@ -1293,7 +1293,7 @@ dhanda
 takkar			takar
 dhakka			
 aafat			afat
-qayamat	ka.yaa.mat		qiyamat,kayamat
+qayamat	ka.yaa.mat	formal	qiyamat,kayamat
 dahshat			dehshat
 wehshat			vehshat,wahshat
 wehshi			vehshi
@@ -1316,21 +1316,21 @@ kehkashan		formal	kahkashan
 mehtaab		formal	mehtab
 aftaab		formal	aftab
 chiraagh			chiraag,chirag
-shama			shamma
-parwana	par.vaa.naa		parwaana
-chaman			
+shama		formal	shamma
+parwana	par.vaa.naa	formal	parwaana
+chaman		formal	
 gulshan		formal	
 sitam		formal	
 zulam			zulm
 jafa		formal	jafaa
-wafa			vafa
-bewafa			bewafaa
+wafa		formal	vafa
+bewafa		formal	bewafaa
 bewafai	be.va.faa.ee		bewafaai
-wafadaar			wafadar
+wafadaar		formal	wafadar
 dhoka			dhokha
 dhokebaaz			dhokebaz
 judai	ju.daa.ee		judaai
-tanhai	tan.haa.ee		tanhaai
+tanhai	tan.haa.ee	formal	tanhaai
 tanha			tanhaa
 akela			
 akele			akelay
@@ -1346,24 +1346,24 @@ ghair			gair
 paraya	pa.raa.yaa		paraaya
 begaana			begana
 ajnabi			
-mehboob			mehbub,mahboob
+mehboob		formal	mehbub,mahboob
 mehbooba			mehbuba
 sanam			
-dilbar			
+dilbar		formal	
 jaaneman			janeman
 jaanam			
 janam			
 humsafar			hamsafar
-aashiq			ashiq,aashik,ashik
+aashiq		formal	ashiq,aashik,ashik
 deewangi			diwangi
 pagalpan	paa.gal.pan		
 majnu			majnoon
-nazar			nazr
+nazar		formal	nazr
 nazren			nazrein,nazarein
-nigaah			nigah
+nigaah		formal	nigah
 nigaahen			nigahen,nigahein
 palkein			palken
-zulf			
+zulf		formal	
 zulfein			zulfen
 husn			husan
 jamaal			
@@ -1381,7 +1381,7 @@ tameez			tamiz
 adab			
 lihaaz			lihaz
 khuddaar			khuddar
-khuddari	khud.daa.ree		khuddaari
+khuddari	khud.daa.ree	formal	khuddaari
 ana		formal	
 khudi		formal	
 garoor			ghuroor,guroor
@@ -1402,7 +1402,7 @@ taaj			taj
 takht			
 shahenshah	shai.han.shaah		shehanshah,shahanshah
 jalaal			
-jigar			
+jigar		formal	
 jigra		slang	
 dum			dam
 jaandaar			jandar
@@ -1450,10 +1450,10 @@ sikka			sika
 jawan	ja.vaan		jawaan
 nojawan	nau.ja.vaan		naujawaan,naujawan
 buzurg			bazurg
-saaqi			saqi
-jaam			
-paimana	pai.maa.naa		paimaana,pemana
-maikhana	mai.khaa.naa		maikhaana,mekhana
+saaqi		formal	saqi
+jaam		formal	
+paimana	pai.maa.naa	formal	paimaana,pemana
+maikhana	mai.khaa.naa	formal	maikhaana,mekhana
 sutta		slang	
 charas			
 zehar			zeher,zahar,zehr
@@ -1461,7 +1461,7 @@ zehreela			zehrila
 dhaar			
 lehja			lahja
 sehar		formal	sahar
-ruswai	rus.vaa.ee		ruswaai,rusvai
+ruswai	rus.vaa.ee	formal	ruswaai,rusvai
 gehrai	gaih.raa.ee		gehraai
 safai	sa.faa.ee		safaai
 mithai	mi.thaa.ee		mithaai
@@ -1779,3 +1779,33 @@ saima		name
 sadia	saa.di.yaa	name	saadia
 uzma		name	
 mahnoor	mah.noor	name	
+ashk		formal	
+hijr		formal	
+visaal		formal	
+qurbat		formal	
+ruswa		formal	
+khayal		formal	
+zindagani		formal	
+shab		formal	
+chashm		formal	
+rukhsaar		formal	
+firaq		formal	
+aaghosh		formal	
+qalb		formal	
+ibaadat		formal	
+kainaat		formal	
+mahtaab		formal	
+naghma		formal	
+sukhan		formal	
+deedaar		formal	
+khumaar		formal	
+ummeed		formal	
+raahguzar		formal	
+shikwa		formal	
+gila		formal	
+jaanaan		formal	
+mehrbaan		formal	
+rehmat		formal	
+maashooq		formal	
+mudi			muri
+judi			juri

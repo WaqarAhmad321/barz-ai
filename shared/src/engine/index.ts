@@ -33,6 +33,7 @@ import type { RhymeScore } from "./score.js";
 import { detectScript, type Script } from "./script.js";
 import { tokenize, type Token } from "./tokenize.js";
 import { engineVersionFor } from "./version.js";
+import { wordplayCandidates as wordplayFor, type WordplayCandidate } from "./wordplay.js";
 
 export { ENGINE_VERSION } from "./version.js";
 export { RULES_VERSION } from "./weights.js";
@@ -99,6 +100,8 @@ export type {
   RhymeContract,
 } from "./contract.js";
 export type { LanguageMix } from "./mix.js";
+export type { WordplayCandidate } from "./wordplay.js";
+export type { Homograph } from "./data.js";
 
 export interface SyllableCount {
   readonly count: number;
@@ -134,6 +137,7 @@ export interface Engine {
     readonly lines: readonly string[];
   }): RhymeCheck;
   languageMix(analysisOrBars: LyricsAnalysis | readonly string[]): LanguageMix;
+  wordplayCandidates(analysis: LyricsAnalysis): WordplayCandidate[];
 }
 
 function syllablesIn(context: EngineContext, text: string): SyllableCount {
@@ -206,6 +210,7 @@ export function createEngine(data?: EngineData | null): Engine {
     rhymeContract: (analysis, target) => rhymeContractIn(context, analysis, target),
     checkRhymes: (input) => checkRhymesIn(context, input),
     languageMix: (analysisOrBars) => languageMixIn(context, analysisOrBars),
+    wordplayCandidates: (analysis) => wordplayFor(analysis, loaded),
   };
 }
 
@@ -270,4 +275,11 @@ export function languageMix(
   data?: EngineData | null,
 ): LanguageMix {
   return languageMixIn(makeContext(data), analysisOrBars);
+}
+
+export function wordplayCandidates(
+  analysis: LyricsAnalysis,
+  data: EngineData | null | undefined,
+): WordplayCandidate[] {
+  return wordplayFor(analysis, data);
 }

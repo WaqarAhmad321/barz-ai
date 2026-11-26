@@ -3,9 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { MANIFEST_FILE, PACK_FILES, joinBundle, manifestHashOf } from "../../src/engine/data.js";
-import { fromArpabet } from "../../src/engine/english.js";
 import { loadEngineData, pronounce, scoreRhyme } from "../../src/engine/index.js";
-import { isConsonant } from "../../src/engine/phones.js";
 import { ENGLISH_WORDS_MAX, buildEnglishPack, parseCmudict, parseFrequencies } from "./english-pack.js";
 import { checkLicence, fetchDakshinaMembers, fetchPinned, sha256Of, unzipSingle } from "./fetch.js";
 import { TRIGRAM_FLOOR, trainTrigrams, type WeightedWord } from "./langid-model.js";
@@ -177,12 +175,7 @@ async function main(): Promise<void> {
       common: (row[5] ?? "").trim().toLowerCase(),
     })),
     curated,
-    english: new Map(
-      english.map((entry) => {
-        const phones = fromArpabet(cmu.get(entry.word)?.[0] ?? "") ?? [];
-        return [entry.word, phones.flatMap(({ phone }) => (isConsonant(phone) ? [phone] : []))] as const;
-      }),
-    ),
+    english: new Set(english.map((entry) => entry.word)),
   });
 
   const files: Record<string, string> = {};
@@ -217,12 +210,10 @@ async function main(): Promise<void> {
       2,
     ),
   );
-  for (const name of ["en-overrides.tsv", "ru-curated.tsv", "ru-shorthand.tsv", "stopwords.tsv"]) {
+  for (const name of ["en-overrides.tsv", "ru-curated.tsv", "ru-shorthand.tsv", "stopwords.tsv", "homographs.tsv"]) {
     files[name] = withTrailingNewline(readFileSync(join(DATA_DIR, name), "utf8"));
   }
-  for (const name of ["en-pron.tsv", "ru-lexicon.tsv", "langid.json", "en-overrides.tsv", "ru-curated.tsv", "ru-shorthand.tsv", "stopwords.tsv"]) {
-    writeFileSync(join(DATA_DIR, name), files[name] ?? "");
-  }
+  for (const name of PACK_FILES) writeFileSync(join(DATA_DIR, name), files[name] ?? "");
 
   const hashes: Record<string, string> = {};
   const manifestFiles: Record<string, { sha256: string; bytes: number }> = {};

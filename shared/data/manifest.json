@@ -11,12 +11,12 @@
       "bytes": 1783
     },
     "ru-lexicon.tsv": {
-      "sha256": "93a136d2a81d430667e197f685a266ca832ed2d1ca3d1fcfbb7625321927ad4c",
-      "bytes": 227986
+      "sha256": "cd6f231699b322dc2ead8db06ff80e16fa49153513b7c53a6e7336d414bb00ac",
+      "bytes": 225681
     },
     "ru-curated.tsv": {
-      "sha256": "8c40ab8b1f71af1aee3aa670c796d202da1f047df12a78a81ef6a4a4fdcb7cc8",
-      "bytes": 27283
+      "sha256": "8b7ecd6628cea8875107f76d3ae606da95d049ccadf660aa8ea4da52274dd9e3",
+      "bytes": 28146
     },
     "ru-shorthand.tsv": {
       "sha256": "436bc0f80ef26e873daaa51e662a29e7572f3da279f9ee230d065ae2fe0cc303",
@@ -26,9 +26,13 @@
       "sha256": "4bce4475c1c64a2547a281e082f557f7a5792e5558d4555e2e89812e14bfb0c0",
       "bytes": 1270
     },
+    "homographs.tsv": {
+      "sha256": "512be362c312caa1ddbfecf4bf50027b7f22119971766ddce80cf65648c4c75e",
+      "bytes": 3733
+    },
     "langid.json": {
-      "sha256": "41c2ff08d686d6c4e8273894dc512321b0b9f83c61e7c68636a7bffe7004df0a",
-      "bytes": 31026
+      "sha256": "348ed36148211ee94a0c07307d3a8422ab212ee8a523ca3eecd877e4d09fc499",
+      "bytes": 31023
     }
   },
   "sources": [
@@ -83,5 +87,5 @@
       "attribution": "Zareen Sharf, Roman Urdu Data Set, UCI Machine Learning Repository, 2018."
     }
   ],
-  "hash": "fde12975af54f79947d14584d9f18178c7605fb9b3aa39ab1aa2b505817d1e7b"
+  "hash": "ee2b4ce17cdf42db8a457229aa8d071fd9052365c9cc0d01ce55a559e45195dc"
 }
