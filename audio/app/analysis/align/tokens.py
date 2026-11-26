@@ -71,12 +71,16 @@ def is_vowel(code: str) -> bool:
     return normalise_code(code)[0] in VOWELS
 
 
-def token_ids(code: str, vocabulary: dict[str, int]) -> list[int]:
+def accepted_tokens(code: str) -> tuple[str, ...]:
+    """Every IPA token a code may be realised as; a nasal-marked vowel also accepts its
+    nasalised token, so hearing the nasal vowel for AA~ is the expected sound."""
     bare, nasal = normalise_code(code)
     tokens = PHONE_TOKENS.get(bare, ())
-    if nasal:
-        tokens = tokens + NASAL_TOKENS.get(bare, ())
-    return [vocabulary[t] for t in tokens if t in vocabulary]
+    return tokens + NASAL_TOKENS.get(bare, ()) if nasal else tokens
+
+
+def token_ids(code: str, vocabulary: dict[str, int]) -> list[int]:
+    return [vocabulary[t] for t in accepted_tokens(code) if t in vocabulary]
 
 
 def class_scores(log_posteriors: np.ndarray, classes: list[list[int]]) -> np.ndarray:

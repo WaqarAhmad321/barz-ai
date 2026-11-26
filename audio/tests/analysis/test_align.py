@@ -130,6 +130,17 @@ def test_unknown_phones_become_wildcards(
     assert statuses == ["aligned", "wildcard", "aligned"]
 
 
+def test_nasal_vowel_heard_as_its_nasal_token_is_expected(
+    settings: Settings, headers: dict[str, str], storage_dir: Path, tmp_path: Path
+) -> None:
+    timeline = [(1.0, "m"), (1.06, "ɑ̃"), (1.12, "n")]
+    bars = _bars([("verse", [["M", "AA~", "N"]])])
+    result = _align(settings, headers, storage_dir, tmp_path, timeline, bars)
+    vowel = result["performed_bars"][0]["words"][0]["phones"][1]
+    assert vowel["heard_ipa"] == "ɑ̃"
+    assert "ɑ̃" in vowel["expected_ipa"]
+
+
 def test_aligner_not_loaded_is_503(
     settings: Settings, headers: dict[str, str], storage_dir: Path, tmp_path: Path
 ) -> None:

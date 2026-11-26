@@ -16,7 +16,7 @@ from app.analysis.align.schemas import (
     UnplacedWord,
     WordOut,
 )
-from app.analysis.align.tokens import PHONE_TOKENS, class_scores, normalise_code, token_ids
+from app.analysis.align.tokens import accepted_tokens, class_scores, token_ids
 from app.analysis.runtime import ALIGNER_NAME, AnalysisModels
 from app.analysis.version import ANALYZER_VERSION, params_hash
 from app.core.audio_files import read_mono
@@ -308,7 +308,7 @@ def _performed_bars(
 
 
 def _ipa(code: str) -> list[str]:
-    return list(PHONE_TOKENS.get(normalise_code(code)[0], ()))
+    return list(accepted_tokens(code))
 
 
 def _ms(frames: np.ndarray, edge: int) -> float | None:

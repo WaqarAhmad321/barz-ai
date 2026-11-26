@@ -6,7 +6,7 @@ from collections.abc import Callable
 import numpy as np
 
 from app.analysis.align.emissions import SAMPLES_PER_FRAME, Window, frame_count
-from app.analysis.align.tokens import PHONE_TOKENS
+from app.analysis.align.tokens import NASAL_TOKENS, PHONE_TOKENS
 
 BLANK = "<pad>"
 PEAK_LOG_PROB = -0.05
@@ -14,7 +14,8 @@ FLOOR_LOG_PROB = -12.0
 
 
 def vocabulary() -> dict[str, int]:
-    tokens = sorted({token for options in PHONE_TOKENS.values() for token in options})
+    tables = (*PHONE_TOKENS.values(), *NASAL_TOKENS.values())
+    tokens = sorted({token for options in tables for token in options})
     return {BLANK: 0, **{token: index + 1 for index, token in enumerate(tokens)}}
 
 
