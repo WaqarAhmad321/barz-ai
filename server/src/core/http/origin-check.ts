@@ -3,18 +3,17 @@ import { ForbiddenError } from "./errors.js";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
-export function requireAllowedOrigin(allowedOrigins: readonly string[]): RequestHandler {
-  const allowed = new Set(allowedOrigins);
+export function requireAppOrigin(appOrigin: string): RequestHandler {
   return (req, _res, next) => {
-    const origin = req.get("origin");
-    if (SAFE_METHODS.has(req.method) || (origin !== undefined && allowed.has(origin))) {
+    if (SAFE_METHODS.has(req.method) || req.get("origin") === appOrigin) {
       next();
       return;
     }
     next(
-      new ForbiddenError("This request must come from the BARZ AI app.", {
-        code: "origin_not_allowed",
-      }),
+      new ForbiddenError(
+        "origin_rejected",
+        "This request must come from the BARZ AI studio. Reload the studio and try again.",
+      ),
     );
   };
 }

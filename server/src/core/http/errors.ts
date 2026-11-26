@@ -1,39 +1,54 @@
-import { STATUS_CODES } from "node:http";
-import type { ErrorRequestHandler, RequestHandler } from "express";
-import { ZodError, type core } from "zod";
-import { PROBLEM_CONTENT_TYPE, type ProblemDetails } from "@barz/shared";
+import type { ZodError, core } from "zod";
+import {
+  PROBLEM_STATUS,
+  ROOT_FIELD_ERROR_KEY,
+  type ProblemCode,
+  type ProblemCodeWithStatus,
+} from "@barz/shared";
 
-interface ProblemOptions {
-  code?: string;
+export type ProblemExtensions = Readonly<Record<string, unknown>>;
+
+export interface AppErrorOptions {
+  headers?: Readonly<Record<string, string>>;
+  extensions?: ProblemExtensions;
   cause?: unknown;
 }
 
 export class AppError extends Error {
+  readonly code: ProblemCode;
   readonly status: number;
-  readonly code: string | undefined;
   readonly headers: Readonly<Record<string, string>>;
+  readonly extensions: ProblemExtensions;
 
-  constructor(
-    status: number,
-    detail: string,
-    options: ProblemOptions & { headers?: Record<string, string> } = {},
-  ) {
+  constructor(code: ProblemCode, detail: string, options: AppErrorOptions = {}) {
     super(detail, { cause: options.cause });
     this.name = new.target.name;
-    this.status = status;
-    this.code = options.code;
+    this.code = code;
+    this.status = PROBLEM_STATUS[code];
     this.headers = options.headers ?? {};
+    this.extensions = options.extensions ?? {};
   }
 }
 
+export type FieldErrors = Readonly<Record<string, readonly string[]>>;
+
+export function fieldErrorsFromIssues(issues: readonly core.$ZodIssue[]): Record<string, string[]> {
+  const fieldErrors: Record<string, string[]> = {};
+  for (const issue of issues) {
+    const field = issue.path.length === 0 ? ROOT_FIELD_ERROR_KEY : issue.path.map(String).join(".");
+    (fieldErrors[field] ??= []).push(issue.message);
+  }
+  return fieldErrors;
+}
+
 export class ValidationError extends AppError {
-  readonly fieldErrors: Readonly<Record<string, string[]>>;
+  readonly fieldErrors: FieldErrors;
 
   constructor(
-    fieldErrors: Record<string, string[]>,
-    detail = "The request has invalid fields. Fix them and try again.",
+    fieldErrors: FieldErrors,
+    detail = "Some fields need fixing. Check them and try again.",
   ) {
-    super(400, detail, { code: "validation_failed" });
+    super("validation_failed", detail, { extensions: { errors: fieldErrors } });
     this.fieldErrors = fieldErrors;
   }
 
@@ -42,165 +57,71 @@ export class ValidationError extends AppError {
   }
 }
 
-export class UnauthorizedError extends AppError {
-  constructor(detail = "Sign in to continue.", options: ProblemOptions = {}) {
-    super(401, detail, { code: "unauthenticated", ...options });
+export class UnauthenticatedError extends AppError {
+  constructor(detail = "Sign in to continue.") {
+    super("unauthenticated", detail);
   }
 }
 
 export class ForbiddenError extends AppError {
-  constructor(detail: string, options: ProblemOptions = {}) {
-    super(403, detail, options);
+  constructor(code: ProblemCodeWithStatus<403>, detail: string, options: AppErrorOptions = {}) {
+    super(code, detail, options);
   }
 }
 
 export class NotFoundError extends AppError {
-  constructor(detail = "The requested resource was not found.", options: ProblemOptions = {}) {
-    super(404, detail, options);
+  constructor(
+    detail = "That isn't in your studio. It may have been deleted.",
+    code: ProblemCodeWithStatus<404> = "not_found",
+  ) {
+    super(code, detail);
   }
 }
 
 export class MethodNotAllowedError extends AppError {
   constructor(allowedMethods: readonly string[]) {
-    super(405, `This endpoint accepts ${allowedMethods.join(", ")} only.`, {
-      code: "method_not_allowed",
+    super("method_not_allowed", `This path accepts ${allowedMethods.join(" and ")} only.`, {
       headers: { Allow: allowedMethods.join(", ") },
     });
   }
 }
 
 export class ConflictError extends AppError {
-  constructor(detail: string, options: ProblemOptions = {}) {
-    super(409, detail, options);
+  constructor(code: ProblemCodeWithStatus<409>, detail: string, options: AppErrorOptions = {}) {
+    super(code, detail, options);
   }
 }
 
 export class PayloadTooLargeError extends AppError {
-  constructor(detail: string, options: ProblemOptions = {}) {
-    super(413, detail, { code: "payload_too_large", ...options });
+  constructor(code: ProblemCodeWithStatus<413>, detail: string, options: AppErrorOptions = {}) {
+    super(code, detail, options);
+  }
+}
+
+export class UnsupportedMediaTypeError extends AppError {
+  constructor(
+    detail: string,
+    code: ProblemCodeWithStatus<415> = "unsupported_media_type",
+    options: AppErrorOptions = {},
+  ) {
+    super(code, detail, options);
   }
 }
 
 export class RateLimitedError extends AppError {
   constructor(
     retryAfterSeconds: number,
-    detail = "Too many requests. Wait a moment and try again.",
+    detail = "Too many tries. Wait a moment and try again.",
+    code: ProblemCodeWithStatus<429> = "rate_limited",
   ) {
-    super(429, detail, {
-      code: "rate_limited",
+    super(code, detail, {
       headers: { "Retry-After": String(Math.max(1, Math.ceil(retryAfterSeconds))) },
     });
   }
 }
 
 export class ServiceUnavailableError extends AppError {
-  constructor(detail: string, options: ProblemOptions = {}) {
-    super(503, detail, { code: "service_unavailable", ...options });
+  constructor(code: ProblemCodeWithStatus<503>, detail: string, options: AppErrorOptions = {}) {
+    super(code, detail, options);
   }
 }
-
-const ROOT_FIELD = "root";
-
-export function fieldErrorsFromIssues(issues: readonly core.$ZodIssue[]): Record<string, string[]> {
-  const fieldErrors: Record<string, string[]> = {};
-  for (const issue of issues) {
-    const field = issue.path.length === 0 ? ROOT_FIELD : issue.path.map(String).join(".");
-    (fieldErrors[field] ??= []).push(issue.message);
-  }
-  return fieldErrors;
-}
-
-interface ExposedHttpError {
-  status: number;
-  type?: unknown;
-}
-
-function isExposedClientError(error: unknown): error is ExposedHttpError {
-  return (
-    error instanceof Error &&
-    "status" in error &&
-    typeof error.status === "number" &&
-    error.status >= 400 &&
-    error.status < 500 &&
-    "expose" in error &&
-    error.expose === true
-  );
-}
-
-const BODY_PARSER_PROBLEMS: Readonly<Record<string, Pick<ProblemDetails, "detail" | "code">>> = {
-  "entity.parse.failed": { detail: "The request body is not valid JSON.", code: "invalid_json" },
-  "entity.too.large": { detail: "The request body is too large.", code: "payload_too_large" },
-  "charset.unsupported": { detail: "Send the request body as UTF-8 JSON." },
-  "encoding.unsupported": { detail: "Send the request body without content encoding." },
-};
-
-interface Problem {
-  status: number;
-  headers: Readonly<Record<string, string>>;
-  body: ProblemDetails;
-}
-
-function problem(
-  status: number,
-  detail: string,
-  extra: Partial<ProblemDetails> = {},
-): ProblemDetails {
-  return {
-    type: "about:blank",
-    title: STATUS_CODES[status] ?? "Error",
-    status,
-    detail,
-    ...extra,
-  };
-}
-
-export function toProblem(error: unknown): Problem {
-  if (error instanceof ZodError) {
-    return toProblem(ValidationError.fromZodError(error));
-  }
-  if (error instanceof AppError) {
-    const code = error.code === undefined ? {} : { code: error.code };
-    const extensions =
-      error instanceof ValidationError ? { ...code, errors: { ...error.fieldErrors } } : code;
-    return {
-      status: error.status,
-      headers: error.headers,
-      body: problem(error.status, error.message, extensions),
-    };
-  }
-  if (isExposedClientError(error)) {
-    const known = typeof error.type === "string" ? BODY_PARSER_PROBLEMS[error.type] : undefined;
-    return {
-      status: error.status,
-      headers: {},
-      body: { ...problem(error.status, "The request could not be processed."), ...known },
-    };
-  }
-  return {
-    status: 500,
-    headers: {},
-    body: problem(500, "Something went wrong on our side. Try again in a moment."),
-  };
-}
-
-export const notFoundHandler: RequestHandler = (_req, _res, next) => {
-  next(new NotFoundError("No endpoint matches this method and path."));
-};
-
-export function methodNotAllowed(allowedMethods: readonly string[]): RequestHandler {
-  return (_req, _res, next) => {
-    next(new MethodNotAllowedError(allowedMethods));
-  };
-}
-
-export const errorHandler: ErrorRequestHandler = (error: unknown, req, res, next) => {
-  if (res.headersSent) {
-    next(error);
-    return;
-  }
-  const { status, headers, body } = toProblem(error);
-  if (status >= 500) {
-    req.log.error({ err: error }, "request failed");
-  }
-  res.status(status).set(headers).type(PROBLEM_CONTENT_TYPE).json(body);
-};
