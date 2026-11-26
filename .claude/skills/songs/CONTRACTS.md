@@ -305,6 +305,29 @@ Request body (required): `RestoreRequest` as `application/json`
 | 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
 | 500 | object (`application/problem+json`) | 500 `internal_error`. |
 
+## GET /api/v1/songs/{song_id}/history
+
+`getSongHistory`: The song's creative history, newest first
+
+Song created, status changes, versions, decided suggestions, takes and ready mixes and masters. Following cursors returns every event once; if any source fails the request fails.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `limit` | query | no | integer |  |
+| `cursor` | query | no | string | Opaque cursor from the previous page's next_cursor. |
+| `types` | query | no | string | Comma-separated event types, any of. |
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `HistoryPage` (`application/json`) | A page of events. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
 ## Schemas
 
 ### Bar
@@ -408,6 +431,19 @@ string
 | `section_count` | integer | yes | min 0 |
 | `bar_count` | integer | yes | Non-empty bars.; min 0 |
 | `word_count` | integer | yes | min 0 |
+
+### HistoryEvent
+
+One creative event, ordered by `(at, id)` descending.
+
+object \| object \| object \| object \| object \| object
+
+### HistoryPage
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `items` | `HistoryEvent`[] | yes |  |
+| `next_cursor` | string \| null | yes | Opaque cursor from the previous page's next_cursor.; min length 1; max length 512; pattern `^[A-Za-z0-9_-]+$` |
 
 ### KeyMode
 
@@ -587,6 +623,18 @@ JSON Merge Patch; `title` can't be cleared.
 | `activity_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
 | `created_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
 | `updated_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+
+### SuggestionKind
+
+`"rewrite"` \| `"punchline"` \| `"metaphor"` \| `"continue"` \| `"hook"` \| `"chorus"` \| `"bridge"` \| `"titles"` \| `"concept"` \| `"structure"` \| `"feedback"` \| `"flow_feedback"` \| `"chat"`
+
+### TakeRole
+
+`"main"` \| `"double"` \| `"adlib"`
+
+### TakeStatus
+
+`"processing"` \| `"ready"` \| `"failed"`
 
 ### Version
 

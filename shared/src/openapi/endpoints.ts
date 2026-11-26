@@ -4,21 +4,25 @@ import { analysisEndpoints } from "../contracts/analysis.js";
 import { authEndpoints } from "../contracts/auth.js";
 import { beatsEndpoints } from "../contracts/beats.js";
 import { coreEndpoints } from "../contracts/core.js";
+import { dashboardEndpoints } from "../contracts/dashboard.js";
 import { healthEndpoints } from "../contracts/health.js";
 import { mixEndpoints } from "../contracts/mix.js";
 import { profileEndpoints } from "../contracts/profile.js";
 import { recordingsEndpoints } from "../contracts/recordings.js";
+import { songHistoryEndpoints } from "../contracts/song-history.js";
 import { songsEndpoints } from "../contracts/songs.js";
 
 export const apiEndpoints: readonly RouteConfig[] = [
   ...healthEndpoints,
   ...coreEndpoints,
   ...authEndpoints,
-  ...songsEndpoints,
   ...profileEndpoints,
+  ...songsEndpoints,
+  ...songHistoryEndpoints,
+  ...dashboardEndpoints,
+  ...aiEndpoints,
   ...beatsEndpoints,
   ...recordingsEndpoints,
   ...analysisEndpoints,
-  ...aiEndpoints,
   ...mixEndpoints,
 ];
