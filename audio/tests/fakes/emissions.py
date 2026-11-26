@@ -32,6 +32,10 @@ class PlantedPhonemeModel:
     def blank_id(self) -> int:
         return 0
 
+    @property
+    def onset_lead_s(self) -> float:
+        return 0.0
+
     def log_posteriors(
         self, audio_16k: np.ndarray, include: Callable[[Window], bool] | None = None
     ) -> np.ndarray:

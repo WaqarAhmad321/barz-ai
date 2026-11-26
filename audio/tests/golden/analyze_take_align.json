@@ -7,7 +7,7 @@
   "mean_confidence": 0.951,
   "method": "ctc",
   "model": null,
-  "params_hash": "82a8bd2879c6fa56df494cc83a962b50baa1375519d9555bd7be580c64bc301d",
+  "params_hash": "4f306302df4edb801ec40763c6c37e907f83d74fae8581bbb6f0d58d2e1fcdd0",
   "performed_bars": [
     {
       "bar_ref": "bar-1",
@@ -35,7 +35,8 @@
                 "\u025b",
                 "\u025b\u02d0",
                 "\u00e6",
-                "e"
+                "e",
+                "\u025b\u0279"
               ],
               "heard_ipa": "\u025b"
             },
@@ -62,7 +63,8 @@
               "expected_ipa": [
                 "t",
                 "\u0288",
-                "t\u032a"
+                "t\u032a",
+                "\u027e"
               ],
               "heard_ipa": "t"
             },
@@ -101,7 +103,8 @@
                 "a",
                 "\u0251",
                 "\u0251\u02d0",
-                "\u0251:"
+                "\u0251:",
+                "\u0251\u02d0\u0279"
               ],
               "heard_ipa": "a\u02d0"
             },
@@ -112,7 +115,14 @@
                 "\u0279",
                 "r",
                 "\u027e",
-                "\u027d"
+                "\u027d",
+                "\u025a",
+                "\u025c\u02d0",
+                "\u0251\u02d0\u0279",
+                "\u0254\u02d0\u0279",
+                "\u025b\u0279",
+                "\u026a\u0279",
+                "\u028a\u0279"
               ],
               "heard_ipa": "\u0279"
             }
@@ -130,7 +140,8 @@
               "confidence": 0.951,
               "expected_ipa": [
                 "d",
-                "\u0256"
+                "\u0256",
+                "\u027e"
               ],
               "heard_ipa": "d"
             },
@@ -139,7 +150,9 @@
               "confidence": 0.951,
               "expected_ipa": [
                 "\u026a",
-                "i"
+                "i",
+                "\u1d7b",
+                "\u026a\u0279"
               ],
               "heard_ipa": "\u026a"
             },
@@ -147,7 +160,8 @@
               "code": "L",
               "confidence": 0.951,
               "expected_ipa": [
-                "l"
+                "l",
+                "\u0259l"
               ],
               "heard_ipa": "l"
             }

@@ -14,6 +14,7 @@ WINDOW_S = 20.0
 CONTEXT_S = 1.0
 NORMALISE_EPSILON = 1e-7
 BLANK_TOKEN = "<pad>"  # noqa: S105
+CTC_ONSET_LEAD_S = 0.03
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,11 @@ class EmissionModel(Protocol):
 
     @property
     def blank_id(self) -> int: ...
+
+    @property
+    def onset_lead_s(self) -> float:
+        """How far a word's first emitting frame lags its acoustic onset."""
+        ...
 
     def log_posteriors(
         self, audio_16k: np.ndarray, include: Callable[[Window], bool] | None = None
@@ -107,6 +113,12 @@ class Wav2Vec2PhonemeModel:
     @property
     def blank_id(self) -> int:
         return self._blank_id
+
+    @property
+    def onset_lead_s(self) -> float:
+        """CTC emits a phone's spike after it begins; measured against Montreal Forced Aligner
+        word starts on LibriSpeech dev-clean (tests/analysis/test_real_alignment.py)."""
+        return CTC_ONSET_LEAD_S
 
     def run_window(self, audio: np.ndarray) -> np.ndarray:
         centred = audio - audio.mean()

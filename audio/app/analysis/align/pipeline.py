@@ -6,7 +6,13 @@ import numpy as np
 import soxr
 
 from app.analysis.align import trellis
-from app.analysis.align.emissions import ALIGN_SAMPLE_RATE, FRAME_S, Window
+from app.analysis.align.emissions import (
+    ALIGN_SAMPLE_RATE,
+    CTC_ONSET_LEAD_S,
+    FRAME_S,
+    EmissionModel,
+    Window,
+)
 from app.analysis.align.schemas import (
     AlignModel,
     AlignWord,
@@ -31,7 +37,7 @@ logger = logging.getLogger(__name__)
 
 CONFIDENT_WORD = 0.35
 MIN_COVERAGE = 0.6
-ACCEPT_MARGIN_PER_FRAME = 0.25
+ACCEPT_MARGIN_PER_FRAME = 0.0
 VAD_MARGIN_S = 0.5
 ENERGETIC_RMS = 10 ** (-50 / 20)
 MS = 1000.0
@@ -125,6 +131,7 @@ def _hash() -> str:
             "min_unsung_word_cost": trellis.MIN_UNSUNG_WORD_COST,
             "min_coverage": MIN_COVERAGE,
             "accept_margin": ACCEPT_MARGIN_PER_FRAME,
+            "ctc_onset_lead_s": CTC_ONSET_LEAD_S,
         },
     )
 
@@ -212,9 +219,8 @@ def run_take_align(
         path = trellis.viterbi(graph, scores, blank, wild, len(bars))
     speech_frames = int(np.sum(log_posteriors.argmax(axis=1) != models.aligner.blank_id))
     margin = (path.score - trellis.baseline_score(blank, wild)) / max(speech_frames, 1)
-    inverse = {index: token for token, index in vocabulary.items()}
     performed = _performed_bars(
-        request, graph, path.states, scores, log_posteriors, codes, inverse, models.aligner.blank_id
+        request, graph, path.states, scores, log_posteriors, codes, models.aligner
     )
     best_confidence: dict[tuple[int, int], float] = {}
     for bar_index, bar_out in performed:
@@ -263,9 +269,10 @@ def _performed_bars(
     scores: np.ndarray,
     log_posteriors: np.ndarray,
     codes: list[list[Pronunciations]],
-    inverse: dict[int, str],
-    blank_id: int,
+    aligner: EmissionModel,
 ) -> list[tuple[int, PerformedBar]]:
+    inverse = {index: token for token, index in aligner.vocabulary.items()}
+    lead_s = aligner.onset_lead_s
     kind = np.array(graph.kind)
     cls = np.array(graph.cls)
     word_of = np.array(graph.word)
@@ -283,7 +290,7 @@ def _performed_bars(
                 words.append(
                     WordOut(
                         index=w,
-                        start_ms=_ms(in_word, 0),
+                        start_ms=_ms(in_word, 0, lead_s),
                         end_ms=_ms(in_word, 1),
                         confidence=0.0,
                         status="wildcard",
@@ -317,7 +324,7 @@ def _performed_bars(
                     )
                     continue
                 mean = log_posteriors[at].mean(axis=0)
-                mean[blank_id] = -np.inf
+                mean[aligner.blank_id] = -np.inf
                 phones.append(
                     PhoneOut(
                         code=code,
@@ -329,7 +336,7 @@ def _performed_bars(
             words.append(
                 WordOut(
                     index=w,
-                    start_ms=_ms(in_word, 0),
+                    start_ms=_ms(in_word, 0, lead_s),
                     end_ms=_ms(in_word, 1),
                     confidence=round(confidence, 3),
                     status="aligned" if confidence >= CONFIDENT_WORD else "low_confidence",
@@ -356,8 +363,8 @@ def _ipa(code: str) -> list[str]:
     return list(accepted_tokens(code))
 
 
-def _ms(frames: np.ndarray, edge: int) -> float | None:
+def _ms(frames: np.ndarray, edge: int, lead_s: float = 0.0) -> float | None:
     if frames.size == 0:
         return None
     frame = frames[0] if edge == 0 else frames[-1] + 1
-    return round(float(frame) * FRAME_S * MS, 1)
+    return round(max(0.0, float(frame) * FRAME_S - lead_s) * MS, 1)

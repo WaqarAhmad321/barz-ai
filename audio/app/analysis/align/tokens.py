@@ -1,14 +1,16 @@
 """One table from the lyric engine's phone codes (lyric-engine spec 7.2) to the IPA tokens of
 facebook/wav2vec2-xlsr-53-espeak-cv-ft. Each code accepts every token a speaker of Roman
-Urdu or English might realise it as; the trellis scores a phone by its best accepted token."""
+Urdu or English might realise it as; the trellis scores a phone by its best accepted token.
+espeak writes some sequences as one token (rhotic ɚ and ɔːɹ, syllabic əl, the flap ɾ), so
+each code of such a sequence accepts that token."""
 
 import numpy as np
 
 PHONE_TOKENS: dict[str, tuple[str, ...]] = {
     "P": ("p",),
     "B": ("b",),
-    "T": ("t", "ʈ", "t̪"),
-    "D": ("d", "ɖ"),
+    "T": ("t", "ʈ", "t̪", "ɾ"),
+    "D": ("d", "ɖ", "ɾ"),
     "K": ("k", "q"),
     "G": ("ɡ",),
     "X": ("x",),
@@ -24,22 +26,22 @@ PHONE_TOKENS: dict[str, tuple[str, ...]] = {
     "M": ("m",),
     "N": ("n",),
     "NG": ("ŋ",),
-    "L": ("l",),
-    "R": ("ɹ", "r", "ɾ", "ɽ"),
+    "L": ("l", "əl"),
+    "R": ("ɹ", "r", "ɾ", "ɽ", "ɚ", "ɜː", "ɑːɹ", "ɔːɹ", "ɛɹ", "ɪɹ", "ʊɹ"),
     "Y": ("j",),
     "H": ("h",),
     "TH": ("θ", "t̪"),
     "DH": ("ð", "d"),
-    "I": ("ɪ", "i"),
+    "I": ("ɪ", "i", "ᵻ", "ɪɹ"),
     "II": ("iː", "i:", "i"),
-    "U": ("ʊ", "u"),
+    "U": ("ʊ", "u", "ʊɹ"),
     "UU": ("uː", "u:", "u"),
     "E": ("eː", "e:", "e", "eɪ"),
-    "AE": ("ɛ", "ɛː", "æ", "e"),
-    "A": ("ə", "ʌ", "ɐ"),
-    "AA": ("aː", "a", "ɑ", "ɑː", "ɑ:"),
+    "AE": ("ɛ", "ɛː", "æ", "e", "ɛɹ"),
+    "A": ("ə", "ʌ", "ɐ", "ɚ", "ɜː", "əl"),
+    "AA": ("aː", "a", "ɑ", "ɑː", "ɑ:", "ɑːɹ"),
     "O": ("oː", "o:", "o", "oʊ", "əʊ"),
-    "AU": ("ɔː", "ɔ", "ɑ"),
+    "AU": ("ɔː", "ɔ", "ɑ", "oː", "ɔːɹ"),
     "AY": ("aɪ",),
     "AW": ("aʊ",),
     "OY": ("ɔɪ",),
