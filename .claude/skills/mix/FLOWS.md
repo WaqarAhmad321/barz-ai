@@ -30,7 +30,7 @@ Journeys in the order the client calls the API. Every journey also runs as anony
 ## Full mix and feedback (J-MIX-08, J-MIX-14)
 
 1. `POST .../renders { kind: "mix", range: null }` → 202; polling shows `stage` stems ("2 of 5"), then mix, with `progress`.
-2. On ready, `mix_feedback` is queued; `GET .../mix` shows `feedback.status` generating, then ready.
+2. On ready, a `mix_feedback` job (owned by mix, handler calls `ai.mix_advice`) is queued; `GET .../mix` shows `feedback.status` generating, then ready.
 3. Apply a suggestion: the PATCH it names, then a preview.
 4. Refresh the notes: `POST /api/v1/songs/{song_id}/mix/feedback` → 202.
 
@@ -42,20 +42,22 @@ Journeys in the order the client calls the API. Every journey also runs as anony
 4. Export dialog: `POST .../renders { kind: "master", format: "mp3_320" }` when MP3 is chosen → poll (stage encode).
 5. `GET /api/v1/renders/{render_id}/download` → 200, or 206 with Range (409 `render_not_ready` before ready).
 
-## History and restore (J-MIX-12)
+## History and restore (J-MIX-12, J-MIX-16)
 
-1. `GET /api/v1/songs/{song_id}/mix/renders?kind=master` → newest first, with a cursor.
+1. `GET /api/v1/songs/{song_id}/mix/renders?kind=master` → newest first, with a cursor. Songs' history reads `list_renders_for_song(user_id, song_id, { before, limit })` (ready full mixes and masters by `finished_at`); the dashboard reads `list_recent_renders_for_user`; beats and recordings guard deletes with `count_mixes_using_beat` and `count_mixes_using_take`.
 2. Keep: `PATCH /api/v1/renders/{render_id} { keep: true }`. Delete: `DELETE /api/v1/renders/{render_id}` → 204.
 3. Restore: `POST /api/v1/songs/{song_id}/mix/restore { render_id }` with `If-Match` → 200, revision + 1.
 
 ## Failure, limits and cleanup (J-MIX-09, J-MIX-10, J-MIX-13, J-MIX-15)
 
-1. Audio service down: polling shows `failed` with `render_failed` and a plain detail; Retry repeats the same `POST .../renders` and re-queues the same render.
-2. Too many requests: 429 `render_rate_limited` with rate-limit headers; the client backs off until the reset.
+1. Audio service down: the render job retries (15 min timeout, 3 attempts with core's backoff, group `render`), then polling shows `failed` with `render_failed` and a plain detail; Retry repeats the same `POST .../renders` and re-queues the same render.
+2. Too many requests: 429 `rate_limited` with rate-limit headers (renders 30 a minute per user, feedback 6 an hour per song); the client backs off until the reset.
 3. Take deleted elsewhere: `GET .../mix` shows the track as "Take deleted"; render requests answer 409 `take_missing` until it's removed.
-4. Quota full: 409 `storage_quota_exceeded` after eviction, and the screen links to the master history to free space.
+4. Quota full: 413 `quota_exceeded` after eviction, and the screen links to the master history to free space.
 
 ## Browser journeys
 
-- **B-MIX-01**: open, auto values, Trap style, preview, A/B with the level-match readout, full mix, Streaming master, export WAV and MP3, downloads checked. The same flow is repeated keyboard-only.
-- **B-MIX-02**: FLAC, WAV 24-bit and MP3 renders play in Chromium, Firefox and WebKit.
+Files: `e2e/tests/e2e-mix-<nn>-<slug>.spec.ts`.
+
+- **E2E-MIX-01**: open, auto values, Trap style, preview, A/B with the level-match readout, full mix, Streaming master, export WAV and MP3, downloads checked. The same flow is repeated keyboard-only.
+- **E2E-MIX-02**: FLAC, WAV 24-bit and MP3 renders play in Chromium, Firefox and WebKit.

@@ -77,7 +77,7 @@ Out of scope: changing the account email, social sign-in, two-factor authenticat
 - Given the job has finished, then the email can sign up as a new account.
 
 **FR-AUTH-12 Current account.** `GET /me` returns the signed-in account and a short profile summary for the app shell and the client's route guard.
-- Given a session, then 200 with `id`, `email`, `email_verified`, `created_at` and `profile` (`artist_name`, `avatar_url`).
+- Given a session, then 200 with `id`, `email`, `email_verified`, `created_at` and `profile` (`artist_name`, `avatar_url`, `onboarding_completed`), where `onboarding_completed` is true once the profile has an artist name (profile FR-PROF-05); the client's guard reads `email_verified` and `onboarding_completed`.
 - Given no or an expired session, then 401 `unauthenticated` and a stale cookie is cleared.
 
 **FR-AUTH-13 Verified studio.** The studio is open only to verified emails; unverified artists can manage their account and verify. (Overview journey step 1)
@@ -90,7 +90,7 @@ Out of scope: changing the account email, social sign-in, two-factor authenticat
 
 Pages live in `client/src/features/auth/routes/`; the client foundation's router maps them (`docs/specs/client.md` FR-UI-01).
 
-- **Sign up** (`/sign-up`): email and password (show/hide toggle, hint "At least 10 characters"). Submit is disabled while sending. On 202 the client signs in with the same credentials: on 201 it goes to `/verify-email` with the session set; on 401 it shows "Check your email: we've sent a message to <email>." with a link to sign in. 429 shows the wait time.
+- **Sign up** (`/sign-up`): email and password (show/hide toggle, hint "At least 10 characters"). Submit is disabled while sending. Arriving from the landing site (`/sign-up?service=…&bars=…&bpm=…`), the client's route loader has already kept the hand-off and cleaned the address (client FR-UI-21); the page's left panel shows the visitor's bars, rhyme-marked, under "Your bars are waiting". On 202 the client signs in with the same credentials: on 201 it goes to `/verify-email` with the session set; on 401 it shows "Check your email: we've sent a message to <email>." with a link to sign in. 429 shows the wait time.
 - **Check your email / verify** (`/verify-email`): with a session and no token, it shows "Check your inbox" with the address, "Resend email" (counting down from `resend_available_at`), "Wrong email? Sign out and sign up again", and refetches `/me` on window focus so a link opened in another tab moves the artist on to onboarding. With `#token=…` it reads the token from the fragment, removes it from the address bar, posts it, and shows loading, then "Email verified" with Continue (signed in) or Sign in (signed out), or "This link has expired or was already used" with Resend (signed in) or Sign in.
 - **Sign in** (`/sign-in`): email and password, "Forgot password?" link. `invalid_credentials` shows "Email or password is incorrect" above the form and focuses the password. 429 shows the wait time. Success follows the client guard (`next`, onboarding, or home).
 - **Forgot password** (`/forgot-password`): email field; after submit always "If an account exists for that email, a reset link is on its way. It works for 30 minutes."
@@ -161,7 +161,7 @@ Retention: sessions and tokens expire by TTL and are deleted on use, sign-out, p
 11. A sign-up never changes an existing account, verified or not; a forgotten password goes through reset.
 12. The probe "sign up, then sign in with the same password" still tells an attacker whether an address was free, but each probe either creates an account in that address or emails its owner, and it is limited to 20 per IP per hour; see Open questions.
 13. A sign-in for a `deleting` account answers like a wrong password.
-14. `GET /me` for a user without a profile document returns `artist_name: null` and `avatar_url: null`.
+14. `GET /me` for a user without a profile document returns `artist_name: null`, `avatar_url: null` and `onboarding_completed: false`.
 
 ## 8. Security and limits
 
@@ -209,7 +209,7 @@ Journeys (`server/test/journeys/auth.*.test.ts`), each with an allowed `Origin` 
 
 Unit tests: password policy, email normalisation, token generation and hashing, session expiry maths, cookie options, device labels.
 
-Browser journey (`e2e/auth.spec.ts`): sign up → read the link from `MAIL_DIR` → verify → onboarding; sign out → sign in; forgot password → reset → sign in; change password; delete account.
+Browser journey **E2E-AUTH-01** (`e2e/tests/e2e-auth-01-account.spec.ts`): sign up → read the link from `MAIL_DIR` → verify → onboarding; sign out → sign in; forgot password → reset → sign in; change password; delete account.
 
 ## 10. Open questions
 

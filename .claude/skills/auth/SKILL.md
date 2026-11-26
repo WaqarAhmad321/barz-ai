@@ -6,7 +6,7 @@ paths:
   - "client/src/features/auth/**"
   - "shared/src/contracts/auth.ts"
   - "server/test/journeys/auth.*.test.ts"
-  - "e2e/**/auth*.spec.ts"
+  - "e2e/tests/e2e-auth-*.spec.ts"
 ---
 
 # Auth
@@ -28,6 +28,7 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 - Passwords are NFKC-normalised, never trimmed, 10–128 code points, checked against the common-password list.
 - Account deletion runs as the `delete_account` job, 15 minutes after the request, waits for the user's running jobs, and calls the module cascades in a fixed order; every step is idempotent.
 - No email address sits in a job payload; `account_deleted` reads the address from the user record before deleting it.
+- `GET /me` returns `id, email, email_verified, created_at, profile { artist_name, avatar_url, onboarding_completed }`; sign-out is `DELETE /auth/sessions/current`; reset links last 30 minutes, verify links 24 hours.
 - Logs carry `user_id` only: never emails, tokens, cookies, session ids or user agents.
 
 ## Settled decisions
@@ -65,6 +66,6 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 ```bash
 pnpm --filter @barz/server test auth          # J-AUTH-* journeys and auth unit tests
 pnpm --filter @barz/client test features/auth # forms, verify page, session screens
-pnpm e2e --grep auth                          # browser journeys on the running stack
+pnpm e2e --grep E2E-AUTH                      # browser journey on the running stack
 pnpm check                                    # everything, before done
 ```

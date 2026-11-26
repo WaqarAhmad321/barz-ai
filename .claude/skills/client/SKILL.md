@@ -10,7 +10,7 @@ paths:
   - "client/tsconfig*.json"
   - "client/eslint.config.*"
   - "client/package.json"
-  - "e2e/**/client-*.spec.ts"
+  - "e2e/tests/e2e-ui-*.spec.ts"
 ---
 
 # Client foundation
@@ -29,9 +29,14 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 - Retries: queries twice for network, timeout and 5xx only; mutations never.
 - Toasts: mutations unless `meta.errorsShownInline`; queries only when they already had data.
 - Features import only `shared/` and themselves (lint-enforced); the one exception is `features/studio` → `features/songs`. `app/` may import any feature.
-- The theme is applied by `/theme-init.js` in `<head>` before first paint; no inline scripts (CSP).
+- The theme is applied by `/theme-init.js` in `<head>` before first paint; no inline scripts (CSP `script-src 'self'`; inline `style` attributes allowed for Radix).
+- shadcn `--primary` = our `accent`; shadcn `--accent` is only a hover surface (`raised`).
+- Studio panel intents: `openPanel("cowriter", { tool_request?: { tool, target } })` and `openPanel("flow", { tab?: "flow" | "rhymes", query? })`.
+- Routes include `/songs/:songId/record/{new,takes/:takeId,takes/:takeId/analysis,ab,compare}`, public `/credits` and `/settings/{account,sessions,appearance}`; the `/sign-up` route loader keeps the valid landing intent (`service`, `bars`, `bpm`) in `sessionStorage` `barz:landing-intent`, strips it with `history.replaceState`, and the first song is created after onboarding; another user signing in clears it.
+- No MediaRecorder: in-app capture is an AudioWorklet writing WAV.
 - Sign-out and user switch remove `barz:draft:*` copies of the other or signed-out user and call `queryClient.clear()`.
 - Single-key shortcuts ignore text fields and `isComposing`, and obey the per-device toggle.
+- Appearance keys: `barz:theme`, `barz:shortcuts`, `barz:lyric-size`, `barz:rhyme-letters`; `/credits` is public and built from `shared/data/NOTICE.md`.
 - Every device-storage read and write is wrapped in `try`/`catch`.
 
 ## Settled decisions
@@ -65,6 +70,6 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 pnpm --filter @barz/client test               # unit: http errors, guard decisions, keys, theme, boundaries
 pnpm --filter @barz/client lint               # jsx-a11y and import boundaries
 pnpm --filter @barz/client build              # chunk sizes; size-limit runs in pnpm check
-pnpm e2e --grep "J-UI"                        # browser journeys on the running stack
+pnpm e2e --grep "E2E-UI"                        # browser journeys E2E-UI-01 … 15 on the running stack
 pnpm check                                    # everything, before done
 ```

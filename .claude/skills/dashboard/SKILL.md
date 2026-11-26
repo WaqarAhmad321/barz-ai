@@ -6,7 +6,7 @@ paths:
   - "client/src/features/dashboard/**"
   - "shared/src/contracts/dashboard.ts"
   - "server/test/journeys/dashboard*.test.ts"
-  - "e2e/**/dashboard*.spec.ts"
+  - "e2e/tests/e2e-dash-*.spec.ts"
 ---
 
 # Dashboard
@@ -21,6 +21,7 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 - Every aggregation starts with `$match { owner_id, deleted_at: null }`.
 - Counts by status exclude archived songs; `archived` and `total` are separate.
 - Activity asks each source for at most 10 items, merges by `(at, id)` descending, keeps 10, drops items without a song title.
+- Sources: recordings `count_takes_for_user` and `list_recent_takes_for_user`; ai `count_kept_suggestions_for_user` and `list_recent_kept_suggestions_for_user`; mix `list_recent_renders_for_user` (renders have `finished_at` and `in_history`).
 - Search text is part of the list query key; old results stay on screen until new ones arrive.
 - Filters and sort live in the URL and are parsed with Zod; bad values fall back to defaults.
 - Pages of the library are joined with duplicates removed by id.

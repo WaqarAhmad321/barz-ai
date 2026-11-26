@@ -13,7 +13,7 @@ Out of scope: each feature's own screens (their specs), the visual design system
 | Path | Page | Feature | Access |
 |---|---|---|---|
 | `/sign-in` | Sign in | auth | guest only |
-| `/sign-up` | Sign up | auth | guest only |
+| `/sign-up` (`?service=&bars=&bpm=` from the landing site) | Sign up | auth | guest only |
 | `/forgot-password` | Ask for a reset link | auth | guest only |
 | `/reset-password#token=` | Set a new password | auth | public |
 | `/verify-email` (`#token=`) | Check your email, or confirm the link | auth | public |
@@ -21,7 +21,12 @@ Out of scope: each feature's own screens (their specs), the visual design system
 | `/` | Studio home | dashboard | app |
 | `/songs/:songId` | Redirects to `write` | songs | app |
 | `/songs/:songId/write` | Write tab | songs (studio) | app |
-| `/songs/:songId/record` | Record tab | recordings | app |
+| `/songs/:songId/record` | Record tab: the song's takes | recordings | app |
+| `/songs/:songId/record/new` | Record screen | recordings | app |
+| `/songs/:songId/record/takes/:takeId` | Take detail | recordings | app |
+| `/songs/:songId/record/takes/:takeId/analysis` | Take analysis | analysis | app |
+| `/songs/:songId/record/ab?a=&b=` | A/B listening | recordings | app |
+| `/songs/:songId/record/compare?a=&b=` | Bar-by-bar take comparison | analysis | app |
 | `/songs/:songId/mix` | Mix tab | mix | app |
 | `/songs/:songId/history` | History tab | songs | app |
 | `/songs/:songId/history/versions/:versionId` | Version view | songs | app |
@@ -32,7 +37,8 @@ Out of scope: each feature's own screens (their specs), the visual design system
 | `/settings` | Redirects to `account` | client | app |
 | `/settings/account` | Email, change password, delete account | auth | app |
 | `/settings/sessions` | Signed-in devices, sign out others | auth | app |
-| `/settings/appearance` | Theme and keyboard preferences | client | app |
+| `/settings/appearance` | Theme, shortcuts and lyric display preferences | client | app |
+| `/credits` | Data licences and attributions | client | public |
 | `*` | Not found | client | public |
 
 - "App" means signed in, email verified and onboarded (`profile.onboarding_completed` in `GET /me`).
@@ -102,11 +108,11 @@ Out of scope: each feature's own screens (their specs), the visual design system
 **FR-UI-11 Theming.** Dark by default, light as an option, and System to follow the device.
 - The choice is stored per device in `localStorage` (`barz:theme`: `dark`, `light`, `system`; missing or unreadable means `dark`).
 - `/theme-init.js`, loaded as a blocking script in `<head>` (a file, not inline, so the CSP needs no `unsafe-inline` for scripts), sets the `dark` class and `color-scheme` on `<html>` before first paint. With System, it follows `prefers-color-scheme` and updates when the device switches.
-- Tailwind v4 uses `@custom-variant dark (&:where(.dark, .dark *))`; components use only the design tokens from `docs/design/app-ui.md`.
+- Tailwind v4 uses `@custom-variant dark (&:where(.dark, .dark *))`; components use only the design tokens from `docs/design/app-ui.md`. shadcn's `--primary` maps to our `accent` (the one main action, `bg-primary` in code); shadcn's own `--accent` is only a hover surface and maps to `raised`.
 - The theme is switched from the avatar menu and Settings → Appearance; `meta[name="theme-color"]` follows it.
 
 **FR-UI-12 Studio integration contract.** Features that live inside a song (studio shell, co-writer, lyric tools, recordings, mix, beats picker) work together without importing each other.
-- `shared/studio/studio-context.ts` defines `StudioContext` and `useStudio()` (throws outside a studio). The songs studio shell provides it with: `song_id`; `song` (detail); `draft` (live editor draft, read-only) and `deferred_draft` (`useDeferredValue` of it, for heavy analysis); `revision`; `save_state`; `flushDraft()` (resolves `{ revision }` once everything typed so far is saved, rejects with `ApiError` when it cannot be); `selection` (`{ section_id, bar_ids, texts } | null`) and `setSelection`; `adoptServerDraft({ draft, revision }, { label })` (merges a draft the server produced into the editor as one undo step); `insertIntoBar(bar_id, text, at)` (an ordinary, undoable, autosaved edit); `focusBar(bar_id)`; `openPanel(pane, options)` with pane `cowriter` or `flow`.
+- `shared/studio/studio-context.ts` defines `StudioContext` and `useStudio()` (throws outside a studio). The songs studio shell provides it with: `song_id`; `song` (detail); `draft` (live editor draft, read-only) and `deferred_draft` (`useDeferredValue` of it, for heavy analysis); `revision`; `save_state`; `flushDraft()` (resolves `{ revision }` once everything typed so far is saved, rejects with `ApiError` when it cannot be); `selection` (`{ section_id, bar_ids, texts } | null`) and `setSelection`; `adoptServerDraft({ draft, revision }, { label })` (merges a draft the server produced into the editor as one undo step); `insertIntoBar(bar_id, text, at)` (an ordinary, undoable, autosaved edit); `focusBar(bar_id)`; `openPanel(pane, options)`: `openPanel("cowriter", { tool_request?: { tool, target } })` opens the co-writer and, with a `tool_request`, runs that bar tool at once (ai §3; the flow pane's "Ask the co-writer about this flow" sends `flow_feedback` on its section), and `openPanel("flow", { tab?: "flow" | "rhymes", query? })` opens the flow pane on its Flow or Rhymes tab (lyric-engine §3; Find rhymes passes the bar's last word).
 - `shared/studio/slots.ts` defines the slot props, and `StudioSlotsProvider` passes the components, wired once in `client/src/app/router.tsx`: `CowriterPane` (ai), `FlowPane` (lyric-engine), `BarDecor` (lyric-engine: highlight layer and syllable count for one bar, props `{ section_id, bar_id }`), `BarTools` (ai, props `{ selection, onClose }`), `BeatPicker` (beats, props `{ value, onChange, onClose }`). Every slot is `React.lazy`, so its code loads when first shown.
 - The Record and Mix tabs are child routes of the studio layout, owned by recordings and mix, and read the same context.
 - A feature that changes the draft on the server (ai accept) must pass the result to `adoptServerDraft`; one that needs the lyrics as the artist sees them (recordings before a take) must `await flushDraft()` first.
@@ -133,14 +139,24 @@ Out of scope: each feature's own screens (their specs), the visual design system
 
 **FR-UI-16 Browser support.** Current Chrome and Edge (120+), Firefox (125+), Safari and iOS Safari (17+), Android Chrome; nothing older.
 - Vite builds to `es2022` with that browserslist. At start the app checks `Intl.Segmenter`, `BroadcastChannel`, `crypto.getRandomValues` and `structuredClone`; if any is missing, a full-page notice names the supported browsers instead of a broken app.
-- Recording and audio features check their own APIs (MediaRecorder, AudioWorklet) in their specs.
+- Recording and audio features check their own APIs in their specs (recordings needs `getUserMedia` and `AudioWorklet`; in-app takes never use `MediaRecorder`); without them the record screen explains why recording is off and upload still works.
 
 **FR-UI-17 Offline and online.** The app says when it is offline and what is safe.
 - TanStack's `onlineManager` drives a slim banner: "You're offline. Lyrics you type are kept on this device." Coming back shows "Back online" and paused work resumes.
 
 **FR-UI-18 Configuration.** `shared/config.ts` parses `import.meta.env` once with Zod: `VITE_API_BASE_URL` (required; `/api/v1` in `.env.example`, the same-origin production path). A missing or invalid value shows a full-page configuration error, never a blank screen. Only `VITE_` public values exist in the bundle (L-GLOBAL-20).
 
-**FR-UI-19 Settings → Appearance.** The client's own settings pane: theme (Dark, Light, System) and single-key shortcuts on or off; both per device, applied at once.
+**FR-UI-19 Settings → Appearance.** The client's own settings pane: theme (Dark, Light, System), single-key shortcuts on or off, lyric text size (S, M, L: the `--lyric-size` variable the editor reads) and "Always show rhyme letters" (the lyric-engine highlight layer reads it); all per device, applied at once.
+
+**FR-UI-20 Credits.** `/credits` lists every data source the lyric engine ships with its licence and link, so the CC BY-SA and BSD terms are met. (lyric-engine FR-LYR-20)
+- Given the page, then it shows CMUdict (BSD-2-Clause, with its copyright notice), FrequencyWords `en_50k` (CC BY-SA 4.0), Dakshina (CC BY-SA 4.0), RUWV-NSR (CC BY 4.0), the UCI Roman Urdu Data Set (CC BY 4.0), and our Roman Urdu lexicon (CC BY-SA 4.0, adapted from those sources, with attribution), generated from `shared/data/NOTICE.md` at build time so it never drifts from the shipped data.
+- It is public (reachable signed out), linked from the avatar menu, Settings and the sign-in page footer.
+
+**FR-UI-21 Landing hand-off.** A visitor who types bars on the landing site and signs up finds them waiting in their first song. (landing FR-LAND-04, PRD §6 steps 1–3)
+- Given `/sign-up?service=write&bars=<text>&bpm=92`, when the route loader runs, then it validates the three values (`service` one of `write`, `record`, `mix`; `bars` at most 4 lines and 400 characters, line breaks as `\n`; `bpm` an integer 60–200), keeps the valid ones in `sessionStorage` under `barz:landing-intent`, and removes all three from the address with `history.replaceState` before the page renders, so they never stay in history or reach another request; invalid values are dropped silently.
+- Given the intent survives sign-up, verification (in this tab) and onboarding, when `onboarding_completed` becomes true, then the client creates the first song (`POST /songs` with `brief.bpm_min` and `brief.bpm_max` set to `bpm` when given), saves the bars as one verse (`PUT /songs/{id}/draft` with `base_revision: 0`), removes the intent and opens the studio on the tab `service` names (Write, Record or Mix); without an intent, onboarding ends on the studio home.
+- Given the create fails, then the intent stays, the home shows "Your bars from the landing page are saved here" with Retry, and nothing is lost.
+- Given another user signs in on the device, then the intent is removed.
 
 ## 3. Screens and interactions
 
@@ -167,9 +183,11 @@ No server collections. Device storage, each read and written inside `try`/`catch
 | `barz:shortcuts` | single-key shortcuts on or off | never |
 | `barz:draft:<user_id>:<song_id>` | unsaved lyrics (songs, FR-SONG-07) | on confirmed save, sign-out, or another user signing in |
 | `barz:studio-panel` | side panel open state and pane (songs) | never |
+| `barz:lyric-size`, `barz:rhyme-letters` | lyric display preferences (FR-UI-19) | never |
 | `sessionStorage` `barz:chunk-reload` | one-reload marker for chunk errors | per tab |
+| `sessionStorage` `barz:landing-intent` | the landing hand-off (FR-UI-21) | when the first song is made, or another user signs in |
 
-No tokens, emails or personal data beyond the artist's own unsaved lyrics are stored on the device.
+No tokens, emails or personal data beyond the artist's own lyrics (unsaved drafts and landing bars) are stored on the device.
 
 ## 6. Jobs and integrations
 
@@ -192,28 +210,30 @@ No jobs. External code is limited to the stack in `CLAUDE.md` plus sonner, react
 - Auth is the HttpOnly session cookie only; JavaScript never sees a token (ADR 0003).
 - User content is rendered as text; `dangerouslySetInnerHTML` is a lint error.
 - External links use `rel="noopener noreferrer"`.
-- The app runs under a CSP with `script-src 'self'` (no inline scripts); Radix positions popovers with inline `style` attributes, so `style-src` must allow them (deploy).
+- The app runs under core's CSP (core §8: `script-src 'self'` with no inline scripts, `style-src 'self' 'unsafe-inline'` because Radix positions popovers with inline `style` attributes, `connect-src 'self'`, `media-src 'self' blob:`, `worker-src 'self'`); the theme script is the file `/theme-init.js`, and the lyric engine worker, the recorder's AudioWorklet and its WAV encoder load from the app's own origin.
 - Tokens from email links are removed from the URL on arrival (FR-UI-03).
 - Nothing is logged to a remote service from the client.
 
 ## 9. Verification
 
-Browser journeys (`e2e/`, Playwright against the running stack with the AI stub), each named in `docs/verification/journeys.md`:
-- **J-UI-01 Guard, signed out.** Open `/songs/<id>/history?x=1` → sign-in with `next`; sign in → lands on that exact URL.
-- **J-UI-02 Guard, signed in.** Open `/sign-in` and `/sign-up` → `/`; open `/sign-in?next=/beats` → `/beats`.
-- **J-UI-03 Account states.** Unverified user → `/verify-email` from any app route; verified with onboarding not completed → `/onboarding`; after Finish, `/onboarding` → `/`; sign-up lands on `/verify-email` (auth signs the new account in).
-- **J-UI-04 Session ends.** Sign out everywhere from a second context; the first context's next action → toast and sign-in with `next`; sign in → back on the page; unsaved lyrics typed before are recovered.
-- **J-UI-05 Sign-out cleanup.** Sign out → other tab goes to sign-in; `localStorage` holds no `barz:draft:` key for the user; the back button shows no cached data.
-- **J-UI-06 Open redirect.** `/sign-in?next=//evil.example`, `?next=https://evil.example`, `?next=/\evil.example` → after sign-in lands on `/`.
-- **J-UI-07 Not found.** Unknown path → not-found page with the right way back, signed in and out; unknown song id → the in-shell "isn't in your studio" state.
-- **J-UI-08 Theme.** First visit is dark; switch to light, reload → light with no dark flash (the `<html>` class is set before the first paint); System follows an emulated `prefers-color-scheme`.
-- **J-UI-09 Server down.** Stop the API → each main page shows its retryable error, no blank screen; start it → Retry works.
-- **J-UI-10 Offline.** `context.setOffline(true)` → banner; back online → banner gone, "Back online".
-- **J-UI-11 Keyboard and axe.** Tab through shell, home, studio, beats, profile and settings: skip link works, focus visible, dialogs trap and return focus; axe reports no serious or critical issue on each page in both themes.
-- **J-UI-12 Phone.** At 375 × 812: bottom bar, studio bottom tabs, no horizontal scroll on any page.
-- **J-UI-13 Shortcuts toggle.** Turn off single-key shortcuts → `n` on home types into nothing and opens nothing; Ctrl/Cmd shortcuts still work.
+Browser journeys (`e2e/tests/e2e-ui-NN-<slug>.spec.ts`, Playwright against the running stack with the AI stub), indexed in `docs/verification/journeys.md`:
+- **E2E-UI-01 Guard, signed out.** Open `/songs/<id>/history?x=1` → sign-in with `next`; sign in → lands on that exact URL.
+- **E2E-UI-02 Guard, signed in.** Open `/sign-in` and `/sign-up` → `/`; open `/sign-in?next=/beats` → `/beats`.
+- **E2E-UI-03 Account states.** Unverified user → `/verify-email` from any app route; verified with onboarding not completed → `/onboarding`; after Finish, `/onboarding` → `/`; sign-up lands on `/verify-email` (auth signs the new account in).
+- **E2E-UI-04 Session ends.** Sign out everywhere from a second context; the first context's next action → toast and sign-in with `next`; sign in → back on the page; unsaved lyrics typed before are recovered.
+- **E2E-UI-05 Sign-out cleanup.** Sign out → other tab goes to sign-in; `localStorage` holds no `barz:draft:` key for the user; the back button shows no cached data.
+- **E2E-UI-06 Open redirect.** `/sign-in?next=//evil.example`, `?next=https://evil.example`, `?next=/\evil.example` → after sign-in lands on `/`.
+- **E2E-UI-07 Not found.** Unknown path → not-found page with the right way back, signed in and out; unknown song id → the in-shell "isn't in your studio" state.
+- **E2E-UI-08 Theme.** First visit is dark; switch to light, reload → light with no dark flash (the `<html>` class is set before the first paint); System follows an emulated `prefers-color-scheme`.
+- **E2E-UI-09 Server down.** Stop the API → each main page shows its retryable error, no blank screen; start it → Retry works.
+- **E2E-UI-10 Offline.** `context.setOffline(true)` → banner; back online → banner gone, "Back online".
+- **E2E-UI-11 Keyboard and axe.** Tab through shell, home, studio, beats, profile and settings: skip link works, focus visible, dialogs trap and return focus; axe reports no serious or critical issue on each page in both themes.
+- **E2E-UI-12 Phone.** At 375 × 812: bottom bar, studio bottom tabs, no horizontal scroll on any page.
+- **E2E-UI-13 Shortcuts toggle.** Turn off single-key shortcuts → `n` on home types into nothing and opens nothing; Ctrl/Cmd shortcuts still work.
+- **E2E-UI-14 Credits.** Signed out, open `/credits` → every source in FR-UI-20 with its licence and link; the CMUdict notice text is present; the page passes axe.
+- **E2E-UI-15 Landing intent.** Open `/sign-up?service=record&bars=a%5Cnb&bpm=300` → the address bar shows `/sign-up` only; `sessionStorage` holds `service` and `bars` but not the out-of-range `bpm`; a second user signing in on the device clears it. The full hand-off from the landing site is E2E-18.
 
-Unit tests (Vitest, jsdom): `toApiError` for problem, network, timeout, cancelled and contract cases; 401 single-flight; `safeNextPath`; guard decision function for every account state; retry predicate; key factories include every input; `apply-field-errors`; theme-init logic; error boundary fallback with a throwing child; chunk-reload marker; shortcut matcher with `isComposing`.
+Unit tests (Vitest, jsdom): landing-intent parsing and bounds; `toApiError` for problem, network, timeout, cancelled and contract cases; 401 single-flight; `safeNextPath`; guard decision function for every account state; retry predicate; key factories include every input; `apply-field-errors`; theme-init logic; error boundary fallback with a throwing child; chunk-reload marker; shortcut matcher with `isComposing`.
 
 Build checks in `pnpm check`: type check, lint (including `jsx-a11y` and the import boundaries), unit tests, `size-limit`.
 

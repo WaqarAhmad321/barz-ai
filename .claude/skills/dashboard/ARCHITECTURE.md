@@ -18,7 +18,7 @@ flowchart LR
   D --> S1[songs: stats, continue, events, titles]
   D --> R[recordings: take count, recent takes]
   D --> A[ai: kept count, recent kept suggestions]
-  D --> M[mix: recent renders]
+  D --> M[mix: recent renders by finished_at]
 ```
 
 Walk-through:
@@ -41,7 +41,7 @@ None stored. The reads and the indexes they rely on are listed in `docs/specs/da
 - songs: `list_for_dashboard`, `get_song_stats`, `get_song_titles`, `list_recent_song_events`, and the `GET /songs` / `POST /songs` endpoints the screen calls.
 - recordings: `count_takes_for_user`, `list_recent_takes_for_user`.
 - ai: `count_kept_suggestions_for_user`, `list_recent_kept_suggestions_for_user`.
-- mix: `list_recent_renders_for_user`.
+- mix: `list_recent_renders_for_user` (renders carry `finished_at` and `in_history`; only ready full mixes and masters appear).
 - Client: the session query (greeting), the shared query roots (`dashboard`, `songs`) for invalidation. Every edge: [INTERLINKING.md](INTERLINKING.md).
 
 ## Key decisions
@@ -63,7 +63,7 @@ None stored. The reads and the indexes they rely on are listed in `docs/specs/da
 - HTTP journeys `J-DASH-01` to `J-DASH-07` on a real MongoDB replica set, with a second artist whose data must never appear.
 - `J-SONG-15` covers the library's search, filter, sort and paging.
 - Unit tests: progress weights and next step, activity merge, URL filter parsing, page join.
-- Browser journeys `E2E-DASH-01` to `E2E-DASH-04`: new artist, search and filters, card actions, phone layout.
+- Browser journeys (files `e2e/tests/e2e-dash-NN-*.spec.ts`) `E2E-DASH-01` to `E2E-DASH-04`: new artist, search and filters, card actions, phone layout.
 - The list and order: [FLOWS.md](FLOWS.md).
 
 ## Where the code lives

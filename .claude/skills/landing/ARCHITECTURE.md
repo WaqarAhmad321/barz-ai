@@ -22,7 +22,7 @@ Visitors, signed out: mostly Pakistani rappers on a phone, writing in Roman Urdu
  visitor types in the bar box ──► engine chunk (lazy) ──► live marks + syllable counts
  Record tab BPM / tap ─────────► syllables per beat for the typed bars
  Mix tab / Mix section ────────► before/after audio, level-matched
- any main button ──────────────► <form method="get"> ──► ${NEXT_PUBLIC_APP_URL}/signup?service=…&bars=…
+ any main button ──────────────► <form method="get"> ──► ${NEXT_PUBLIC_APP_URL}/sign-up?service=…&bars=…
 ```
 
 Walk-through:
@@ -39,7 +39,7 @@ No database, no API calls, no cookies. The only stored state is the theme choice
 
 ## Connections
 
-- Links to the app's `/signup` and `/login`; the app does not link back.
+- Links to the app's `/sign-up` and `/sign-in`; the app does not link back.
 - Imports the lyric engine from `@barz/shared` (pure TypeScript, no I/O).
 - Uses the brand's logo files and token values from `docs/design/`.
 

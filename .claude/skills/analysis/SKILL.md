@@ -17,12 +17,14 @@ Turns beats and takes into facts a rapper and an engineer can use, and owns the 
 - Analysis never imports beats or recordings; subjects come through adapters registered with `register_audio_subject(kind, adapter)`.
 - Ingest makes the only decode: analysis and mix read the processing FLAC with soundfile, so every computation sees identical samples.
 - Durations come from the decoded sample count, never a container header.
-- ffmpeg runs as an argument list with `-protocol_whitelist file,pipe` and a forced, allowlisted demuxer.
+- ffmpeg runs as an argument list with `-protocol_whitelist file,pipe` and a forced, allowlisted demuxer (wav, aiff, flac, mp3, mov/mp4/m4a, ogg, matroska/webm, aac).
 - Storage keys must resolve inside `STORAGE_DIR`; outputs are written to a temp file and renamed; the service never deletes.
 - Every non-health route checks `X-Audio-Token` in constant time; `X-Request-Id` is required and logged.
 - Word timing uses the vowel onset inside the aligned span; the aligner decides which word, the signal decides when.
 - Bars are classed against the take's own pocket; low-confidence words never feed pocket, tightness or classes.
 - A bar is judged against the subdivision it fits (straight or triplet).
+- Job payloads never carry `user_id`; the owner comes from the job. `delivery_feedback` is owned by ai; analysis enqueues it on request with `{ analysis_id }`.
+- Derived data files are core file kind `analysis`; copies of a beat or take keep that subject's kind.
 - Every result stores `analyzer_version`, models and inputs; `stale_reasons` and `outdated` are computed from them, never guessed.
 - One active job per subject (core `dedupe_key`); a change during a running job sets `rerun_requested` on its analysis.
 - Every metric shown has catalogue text for "What this measures" and "Limits" (spec FR-ANA-19).

@@ -2,12 +2,12 @@
 
 ## Analysis calls
 
-- core `jobs.register` → handlers for `ingest_audio`, `analyze_beat`, `analyze_take`.
-- core `jobs.enqueue(type, payload, owner_id, { dedupe_key })` → `ingest:{kind}:{id}`, `analyze_beat:{id}`, `analyze_take:{id}`, `delivery_feedback:{analysis_id}`.
-- core `JobDeferred(ms)` → waiting for a beat analysis and `503 busy` from the service; `PermanentJobError(code)` → permanent audio codes; `ctx.progress(pct)` → job percent.
-- core `audio.request(path, body, schema, options)` → every audio service call, with the Zod mirrors in `server/src/modules/analysis/audio-contracts.ts`.
-- core `storage.new_key(kind, ext)`, `files.create_file_record`, `files.delete_file_for_owner` → derived copies and data files.
-- core rate limiter → 30 re-runs and 10 feedback requests an hour per user.
+- core `jobs.register` → handlers for `ingest_audio` (1 / 5 min / 3 attempts), `analyze_beat` (1 / 5 min / 3), `analyze_take` (1 / 10 min / 3). Payloads carry no `user_id`: `ingest_audio { subject }`, `analyze_beat { beat_id, analysis_id }`, `analyze_take { take_id, analysis_id }`; the handler reads the owner from `ctx.owner_id`.
+- core `jobs.enqueue(type, payload, owner_id, { dedupe_key })` → `ingest:{kind}:{id}`, `analyze_beat:{id}`, `analyze_take:{id}`, `delivery_feedback:{analysis_id}`; `delivery_feedback` (owned by ai, payload `{ analysis_id }`, 2 / 2 min / 3) is enqueued here when the artist asks (`POST /takes/{take_id}/feedback`).
+- core `JobDeferred(ms)` → waiting for a beat analysis and `503 busy` from the service; `PermanentJobError(code)` → permanent audio codes (`audio_unreadable`, `no_audio_stream`, `duration_out_of_range`, `unsupported_audio_format`, `input_not_found`, `invalid_storage_key`, `audio_response_invalid`); `ctx.progress(pct)` → job percent.
+- core `audio.request(path, body, schema, options)` → every audio service call (headers `X-Audio-Token`, `X-Request-Id`, `X-Job-Id`, `X-Deadline-Ms`), with the Zod mirrors in `server/src/modules/analysis/audio-contracts.ts`.
+- core `storage.new_key(kind, ext)`, `files.create_file_record(owner_id, record)`, `files.delete_file_for_owner` → derived copies (kind `beat` or `take`) and data files (kind `analysis`).
+- core rate limiter → 30 re-runs and 10 feedback requests an hour per user (429 `rate_limited`).
 - songs `get_song_for_owner`, `get_draft(user_id, song_id, { version_id })` → the take's pinned lyrics.
 - lyric engine `analyzeLyrics(draft)` → written syllables per bar; `detectLanguage(tokens)` and `pronounce(word, lang)` → phonemes for alignment.
 - beats adapter (registered) → `load`, `apply_ingest`, `mark_ingest_failed`, `set_analysis_status`, `apply_beat_analysis`.
@@ -18,7 +18,7 @@
 - beats → `register_audio_subject("beat")`, `enqueue_ingest`, `enqueue_beat_analysis`, `get_delivery_profile`, `delete_all_for_subject`.
 - recordings → `register_audio_subject("take")`, `enqueue_ingest`, `enqueue_take_analysis`, `get_analysis_summaries`, `delete_all_for_subject`.
 - mix → `get_latest_analysis(user_id, subject)` → loudness, peaks, noise floor, sibilance, plosives, vocal room, key for auto settings.
-- ai (`delivery_feedback` handler) → `get_analysis_for_owner`, `build_feedback_digest`, `save_feedback`; analysis enqueues the job, ai runs it with `ai.delivery_feedback(user_id, digest, lyrics)`.
+- ai (`delivery_feedback` handler) → `get_analysis_for_owner`, `build_feedback_digest(user_id, analysis_id)` (returns `{ analysis, lyrics, analyzer_version, feedback_status }` or null), `save_feedback(user_id, analysis_id, result)`; analysis enqueues the job, ai runs it with `ai.delivery_feedback(user_id, digest, lyrics)`.
 - songs purge → recordings `delete_all_for_song`, which removes take analyses; analysis also offers `delete_all_for_song(user_id, song_id)`.
 - auth account deletion → `delete_all_for_user(user_id)`.
 
@@ -26,7 +26,7 @@
 
 - Server → `POST /v1/ingest/audio`, `/v1/analyze/beat`, `/v1/analyze/take/signal`, `/v1/analyze/take/align`, `/v1/analyze/take/delivery`, `GET /v1/meta`.
 - core health → `GET /v1/health`; compose healthcheck → `GET /v1/health/ready`.
-- mix → `/v1/dsp/*` on the same service, same platform rules.
+- mix → `/v1/dsp/*` on the same service, same platform rules; problem codes `invalid_request`, `invalid_storage_key`, `unauthorized`, `input_not_found`, `unsupported_audio_format`, `audio_unreadable`, `no_audio_stream`, `duration_out_of_range`, `busy`, `deadline_exceeded`, `internal_error`.
 
 ## Client
 
