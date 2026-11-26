@@ -466,6 +466,9 @@ export function createJobQueue(deps: JobQueueDeps): JobQueue {
         const work = definition.run(job.payload, ctx);
         work.catch(() => undefined);
         const result = await Promise.race([work, rejectOnAbort(controller.signal)]);
+        if (controller.signal.aborted) {
+          throw abortError(controller.signal);
+        }
         if (
           result !== undefined &&
           (!isPlainObject(result) || byteLength(result) > RESULT_MAX_BYTES)
