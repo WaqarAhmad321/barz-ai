@@ -19,7 +19,11 @@ Turns beats and takes into facts a rapper and an engineer can use, and owns the 
 - Durations come from the decoded sample count, never a container header.
 - ffmpeg runs as an argument list with `-protocol_whitelist file,pipe` and a forced, allowlisted demuxer (wav, aiff, flac, mp3, mov/mp4/m4a, ogg, matroska/webm, aac).
 - Storage keys must resolve inside `STORAGE_DIR`; outputs are written to a temp file and renamed; the service never deletes.
-- Every non-health route checks `X-Audio-Token` in constant time; `X-Request-Id` is required and logged.
+- Every non-health route checks `X-Audio-Token` in constant time; `X-Request-Id` is required, echoed on every response (500s too) and on every log line, from one outermost ASGI middleware (`audio/app/core/request_context.py`).
+- Heavy calls go through `ctx.heavy()`: one analysis slot and `MIX_RENDER_CONCURRENCY` render slots per worker; a full group answers 503 `busy` with `Retry-After: 5`.
+- Model files are SHA-256-checked at worker start against `MODEL_DIR/manifest.json` (written by `audio/scripts/fetch_models.py`); a missing manifest leaves `/v1/health/ready` at 503, a bad hash stops the worker.
+- The take signal, align and delivery calls are separate; delivery reads only the signal data file (no audio), so a nudge or new grid re-times cheaply.
+- Pronunciation flags are given only when the alignment is confident (method `ctc`, mean confidence ≥ 0.5, ≥ 10 placed words); they say a word may be unclear to a listener, never a native-accent score.
 - Word timing uses the vowel onset inside the aligned span; the aligner decides which word, the signal decides when.
 - Bars are classed against the take's own pocket; low-confidence words never feed pocket, tightness or classes.
 - A bar is judged against the subdivision it fits (straight or triplet).
@@ -43,6 +47,12 @@ Turns beats and takes into facts a rapper and an engineer can use, and owns the 
 | Syllable nuclei: our own De Jong & Wempe style detector | parselmouth is GPL |
 | Loudness: pyloudnorm integrated; our true peak and LRA, checked against ffmpeg `ebur128` | pyloudnorm has no true peak |
 | Pipeline split into signal, align, delivery calls | Progress, bounded timeouts, cheap re-time on nudge or grid change |
+| Tempo salience = autocorrelation × Fourier magnitude; among strong octave relatives the label prefers the reading the hi-hat grid subdivides (2 to 4 pulses a beat), then 75–160 BPM | Labels half-time trap 140 and lo-fi 70 by their common names; the bare 75–160 rule calls lo-fi 140 |
+| Key chroma from log-compressed CQT, bass ×1.5 after compression | Linear chroma lets a loud 808 root swamp the chord thirds and reads minor as major |
+| Bandwidth = highest frequency within 50 dB of the spectrum's peak density | The spec's "99% of energy" reads most full-band vocals as 5–8 kHz |
+| Bleed lag from the whole take, strength from its pauses | A looping beat aliases the lag when only pauses are correlated |
+| Latency check also on bar starts against the beat | The subdivision grid aliases an 80 ms shift to a few ms |
+| Aligner windows skipped only when the VAD hears no speech and the window is under −50 dBFS RMS | Silero misses some vocal styles; skipping their windows would leave words unplaced |
 
 ## Read next
 
@@ -59,9 +69,11 @@ Turns beats and takes into facts a rapper and an engineer can use, and owns the 
 ## Verify
 
 ```bash
-cd audio && uv run ruff check . && uv run pytest -q
-cd audio && uv run pytest -m bench        # on the deploy machine
-cd audio && uv run python -m eval.delivery # real-take evaluation
+cd audio && uv run ruff check . && uv run ruff format --check . && uv run pytest -q
+cd audio && uv run --script scripts/fetch_models.py --out models --keep-source  # once, ~1.6 GB
+cd audio && uv run pytest -m models       # real ONNX aligner and VAD
+cd audio && uv run pytest -m bench -s     # speed on the deploy machine
+cd audio && uv run python -m eval.delivery --data DIR   # real-take evaluation (--smoke: generated)
 pnpm --filter @barz/server test -- test/journeys/analysis.test.ts
 pnpm e2e -- analysis.spec.ts
 pnpm check

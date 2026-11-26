@@ -26,7 +26,10 @@
 
 - Server → `POST /v1/ingest/audio`, `/v1/analyze/beat`, `/v1/analyze/take/signal`, `/v1/analyze/take/align`, `/v1/analyze/take/delivery`, `GET /v1/meta`.
 - core health → `GET /v1/health`; compose healthcheck → `GET /v1/health/ready`.
-- mix → `/v1/dsp/*` on the same service, same platform rules; problem codes `invalid_request`, `invalid_storage_key`, `unauthorized`, `input_not_found`, `unsupported_audio_format`, `audio_unreadable`, `no_audio_stream`, `duration_out_of_range`, `busy`, `deadline_exceeded`, `internal_error`.
+- mix → `/v1/dsp/*` on the same service, same platform rules (`ctx.heavy("render")`); problem codes `invalid_request`, `invalid_storage_key`, `unauthorized`, `not_found`, `method_not_allowed`, `input_not_found`, `unsupported_audio_format`, `audio_unreadable`, `no_audio_stream`, `duration_out_of_range`, `busy` (503, `Retry-After: 5`), `model_unavailable` (503, no `Retry-After`: the aligner is not loaded; the server treats an align failure as the onset fallback with `model_error`), `deadline_exceeded`, `internal_error`.
+- Request and response shapes are the Pydantic models in `audio/app/analysis/*/schemas.py` and `audio/app/core/health.py`; one real response per endpoint is in `audio/tests/golden/*.json` for the server's Zod mirrors.
+- Call chain per take: ingest → `analyze/take/signal` (`beat` input when the take has one; else `take_tempo` estimated from the take, `grid_source: "estimated_from_take"`) → `analyze/take/align` (bars with `pronounce` phone codes; empty pronunciations are wildcards) → `analyze/take/delivery` (signal nuclei, activity, breaths, data file key, alignment, grid, written syllables, bleed, the best main's word beat times for a double).
+- Mix reads from the take analysis: `quality.integrated_lufs`, `active_level_dbfs`, `noise_floor_dbfs`, `snr_db`, `true_peak_dbtp`, `clipped_sample_ratio`, `crest_factor_db`, `f0_median_hz`, `f0_p10_hz`, `hum { freq_hz, level_dbfs }`, `sibilance { ratio_p95_db, peak_hz }`, `plosives { per_minute, events[{ time_ms, low_band_peak_db }] }`, `spectrum_third_octave_db` (31 bands, 0 dB at 1 kHz), top-level `breaths[{ start_ms, end_ms }]`; from the beat analysis `loudness.integrated_lufs`, `loudness.true_peak_dbtp`, `vocal_band_density`, `key`.
 
 ## Client
 

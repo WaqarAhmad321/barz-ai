@@ -44,7 +44,9 @@ flowchart LR
 - Our own path search instead of a stock forced aligner, because rappers drop bars, repeat hooks and ad-lib.
 - Word timing from vowel onsets, not aligner boundaries, because listeners hear rhythm at the vowel and CTC boundaries are imprecise.
 - Bars judged against the artist's pocket and the subdivision they fit, so a laid-back or triplet flow is not called late.
-- The audio service is stateless and token-guarded, with one heavy call per worker and models loaded once. Its platform rules are in `docs/specs/analysis.md` §6, "Audio service platform".
+- The audio service is stateless and token-guarded, with one analysis call and a few mix renders per worker and models loaded once.
+- Tempo labels follow the beat's common name: among octave readings the one its hi-hat grid subdivides wins, so a half-time trap beat reads 140 and a lo-fi beat 70, each with the other as a candidate.
+- Pronunciation feedback only when the aligner is confident, from phone-level evidence (the expected sound scored low and a different one heard) and muffled consonant energy; it flags words that may be unclear to a listener and never scores an accent. Its platform rules are in `docs/specs/analysis.md` §6, "Audio service platform".
 
 ## Rules and limits
 
@@ -58,6 +60,6 @@ Audio service pytest on generated audio with known answers (click tracks, half-t
 
 - Server: `server/src/modules/analysis/` (routes, controller, service, repository, model, dto, `jobs/`, `subjects.ts`, `audio-contracts.ts` Zod mirrors, `lyric-tokens.ts`, `digest.ts`, `comparison.ts`).
 - Client: `client/src/features/analysis/` (delivery map, drawer, cards and catalogue text, comparison, feedback panel).
-- Audio service: `audio/app/main.py`, `audio/app/core/`, `audio/app/analysis/` (`ingest/`, `beat/`, `take/`, `align/`, `delivery/`); tests `audio/tests/`; evaluation `audio/eval/`.
+- Audio service: `audio/app/main.py` (app factory, lifespan loads models), `audio/app/core/` (settings, auth, request context and access log, errors, deadline, heavy-call limiter, storage keys and atomic outputs, ffmpeg runner, audio files and peaks, BS.1770 loudness, thread pinning, model manifest, health/ready/meta), `audio/app/analysis/` (`ingest/`, `beat/` tempo, grid, key, energy, sections; `take/` frames, syllables, breaths, quality, pitch, bleed; `align/` tokens, emissions, vad, trellis; `delivery/` timing and the delivery pipeline; `routes.py`, `runtime.py` model loading, `version.py`); tests `audio/tests/` (generated audio in `fixtures/synth.py`, a planted-emission aligner in `fakes/`, golden responses in `golden/`, `bench/`); evaluation `audio/eval/`; model fetch and ONNX export `audio/scripts/fetch_models.py`.
 - Contract: `shared/src/contracts/analysis.ts`.
 - Decisions: `docs/decisions/0001-mern-in-typescript-with-a-python-audio-service.md`, `0006-local-disk-storage-on-a-shared-volume.md`, `0007-mongodb-backed-job-queue.md`, `0009-dsp-with-pedalboard-pyloudnorm-and-librosa.md`.

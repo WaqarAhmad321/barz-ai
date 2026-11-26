@@ -50,6 +50,11 @@ HTTP journeys live in `server/test/journeys/analysis.test.ts`; browser journeys 
 
 1. Fake service answers 503 busy (deferred, no attempt used), 504 and connection refused (retried, then a clear failure code), 422 (permanent); the client never sees a 5xx.
 
+## Audio service tests (`cd audio && uv run pytest -q`)
+
+- Platform `tests/test_platform.py`: token on every non-health route, required request id, request id on a 500, busy per slot group, deadline, keys escaping `STORAGE_DIR`, atomic outputs, ready and meta.
+- Ingest `tests/analysis/test_ingest.py`, tempo and grid `test_tempo.py`, key `test_key.py`, loudness `test_loudness.py` (ffmpeg `ebur128` oracle), sections `test_sections.py`, take signal `test_take_signal.py`, trellis `test_trellis.py`, alignment `test_align.py` (planted-emission model; `-m models` runs the real one), delivery `test_delivery.py`, goldens `tests/test_golden.py`, licences `tests/test_licences.py`, evaluation metrics `tests/test_eval_metrics.py`, speed `tests/bench/test_speed.py` (`-m bench`).
+
 ## E2E-ANA-01 Browser: the delivery map
 
 Continues E2E-REC-01: open the take's analysis → arrow keys select bars → Enter opens the drawer → Play bar starts one beat early → List view shows the same classes → a card's Limits opens → Get feedback → an item selects its bar.
