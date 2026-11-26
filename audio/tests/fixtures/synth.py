@@ -170,3 +170,50 @@ def ffmpeg_encode(source: Path, target: Path, *args: str) -> Path:
 
 def db_to_amp(db: float) -> float:
     return float(10 ** (db / 20))
+
+
+MINOR_PROGRESSION = ((0, "minor"), (5, "minor"), (0, "minor"), (7, "major"))
+MAJOR_PROGRESSION = ((0, "major"), (5, "major"), (7, "major"), (0, "major"))
+RELATIVE_PROGRESSION = ((0, "minor"), (8, "major"), (3, "major"), (10, "major"))
+
+
+def midi_to_hz(midi: float) -> float:
+    return float(440.0 * 2 ** ((midi - 69) / 12))
+
+
+def _note(freq: float, seconds: float, amplitude: float, sr: int) -> np.ndarray:
+    n = round(seconds * sr)
+    t = np.arange(n) / sr
+    tone_sum = sum((0.6**h) * np.sin(2 * np.pi * freq * (h + 1) * t) for h in range(4))
+    envelope = np.minimum(1.0, t / 0.01) * np.exp(-t * 1.5)
+    return (amplitude * tone_sum * envelope).astype(np.float32)
+
+
+def chord_progression(
+    tonic_pc: int,
+    mode: str,
+    *,
+    measures: int = 8,
+    bpm: float = 90.0,
+    progression: tuple[tuple[int, str], ...] | None = None,
+    sr: int = SR,
+) -> np.ndarray:
+    """Triads over an 808 bass on each chord root, one chord per measure, around a tonic."""
+    if progression is None:
+        progression = MINOR_PROGRESSION if mode == "minor" else MAJOR_PROGRESSION
+    measure_s = 4 * 60.0 / bpm
+    out = silence(measures * measure_s + 1.0, sr)
+    for m in range(measures):
+        offset, quality = progression[m % len(progression)]
+        root = 48 + (tonic_pc + offset) % 12
+        third = 3 if quality == "minor" else 4
+        for interval in (0, third, 7):
+            place(
+                out, _note(midi_to_hz(root + interval + 12), measure_s, 0.12, sr), m * measure_s, sr
+            )
+        bass = 0.5 * np.sin(
+            2 * np.pi * midi_to_hz(root - 12) * np.arange(round(measure_s * sr)) / sr
+        )
+        decay = np.exp(-np.arange(bass.size) / sr * 1.2)
+        place(out, (bass * decay).astype(np.float32), m * measure_s, sr)
+    return out
