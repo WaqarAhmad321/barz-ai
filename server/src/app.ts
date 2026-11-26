@@ -21,12 +21,7 @@ import { createHealthRouter } from "./core/health/health.routes.js";
 import { JSON_CONTENT_TYPES, requireKnownContentType } from "./core/http/content-type.js";
 import { requireAppOrigin } from "./core/http/origin-check.js";
 import { errorHandler, notFoundHandler } from "./core/http/problem.js";
-import {
-  loadSession,
-  noSessions,
-  requireVerifiedUser,
-  type SessionLoader,
-} from "./core/http/session.js";
+import { loadSession, requireVerifiedUser, type SessionLoader } from "./core/http/session.js";
 import type { AiClient } from "./core/integrations/ai.js";
 import {
   createAudioFaults,
@@ -47,7 +42,7 @@ import {
 } from "./core/rate-limit/rate-limit.middleware.js";
 import { createRateLimitStore } from "./core/rate-limit/rate-limit.store.js";
 import type { Storage } from "./core/storage/storage.js";
-import { createModuleRouters } from "./modules/index.js";
+import { createModuleRouters, type ModuleRouters } from "./modules/index.js";
 
 const JSON_BODY_LIMIT = "256kb";
 const CORS_PREFLIGHT_MAX_AGE_SECONDS = 600;
@@ -81,6 +76,7 @@ export interface CoreServices {
   clock: Clock;
   engine: LyricEngine;
   storage: Storage;
+  mailer: Mailer;
   files: FilesService;
   jobs: JobQueue;
   email: EmailService;
@@ -92,8 +88,8 @@ export interface CoreServices {
   onStart(task: () => Promise<void>): void;
 }
 
-// The session loader is auth's; the test harness signs artists in through its own loader and
-// mounts test routes until the modules that own those routes exist.
+// The session loader is auth's (AuthModule.sessionLoader); the test harness can sign artists in
+// through its own loader and mounts test routes until the modules that own those routes exist.
 export interface AppHooks {
   sessionLoader?: SessionLoader;
   mountRoutes?: (router: Router, core: CoreServices) => void;
@@ -112,16 +108,16 @@ export interface App {
 interface ApiRouterContext {
   core: CoreServices;
   deps: AppDeps;
+  modules: ModuleRouters;
   audioFaults: AudioFaults | null;
   hooks: AppHooks;
   isShuttingDown: () => boolean;
 }
 
 function createApiRouter(ctx: ApiRouterContext): Router {
-  const { core, deps } = ctx;
+  const { core, deps, modules } = ctx;
   const api = Router();
   api.use(createHealthRouter({ ...deps, audio: core.audio, isShuttingDown: ctx.isShuttingDown }));
-  const modules = createModuleRouters(deps);
   api.use(modules.auth);
   api.use(requireVerifiedUser);
   api.use(modules.studio);
@@ -166,6 +162,7 @@ export function createApp(deps: AppDeps, hooks: AppHooks = {}): App {
     clock,
     engine: deps.engine,
     storage: deps.storage,
+    mailer: deps.mailer,
     files,
     jobs,
     email: createEmailService(jobs),
@@ -185,6 +182,7 @@ export function createApp(deps: AppDeps, hooks: AppHooks = {}): App {
     jobs: jobsRepository,
     clock,
   });
+  const modules = createModuleRouters(core);
 
   const app = express();
   app.disable("x-powered-by");
@@ -202,13 +200,14 @@ export function createApp(deps: AppDeps, hooks: AppHooks = {}): App {
   app.use(requireAppOrigin(config.http.appOrigin));
   app.use(requireKnownContentType);
   app.use(express.json({ limit: JSON_BODY_LIMIT, type: [...JSON_CONTENT_TYPES], inflate: false }));
-  app.use(loadSession(hooks.sessionLoader ?? noSessions));
+  app.use(loadSession(hooks.sessionLoader ?? modules.sessionLoader));
   app.use(generalRateLimit(core.rateLimit));
   app.use(
     API_BASE_PATH,
     createApiRouter({
       core,
       deps,
+      modules,
       audioFaults,
       hooks,
       isShuttingDown: () => lifecycle.shuttingDown,
