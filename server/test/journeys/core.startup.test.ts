@@ -42,6 +42,26 @@ describe("server startup and shutdown (real process)", () => {
     STARTUP_TIMEOUT_MS,
   );
 
+  it.each([
+    ["AI_PROVIDER", { AI_PROVIDER: "stub" }],
+    ["AUDIO_FAULT_INJECTION", { AI_PROVIDER: "anthropic", AUDIO_FAULT_INJECTION: "true" }],
+  ])(
+    "refuses %s meant for tests in production, exiting 1 (J-CORE-15)",
+    async (variable, overrides) => {
+      const env = await serverEnv(uniqueDatabaseName());
+      const server = startServerProcess({
+        ...env,
+        NODE_ENV: "production",
+        APP_ORIGIN: "https://app.barz.example",
+        ...overrides,
+      });
+      expect(await server.exited).toBe(1);
+      expect(server.output()).toContain(variable);
+      expect(server.output()).not.toContain(env.AUDIO_SERVICE_TOKEN ?? "missing token");
+    },
+    STARTUP_TIMEOUT_MS,
+  );
+
   it(
     "serves, answers readiness, then exits 0 on SIGTERM (J-CORE-13)",
     async () => {
