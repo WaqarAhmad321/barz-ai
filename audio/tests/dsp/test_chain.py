@@ -1,0 +1,186 @@
+import numpy as np
+import pytest
+from pedalboard import Compressor, HighpassFilter, PeakFilter
+
+from app.dsp.chain import hum_notches, input_gain_db, render_chain, safety_limit
+from app.dsp.filters import db_to_gain, highpass, run_plugins
+from app.dsp.meters import integrated_lufs, sample_peak_dbfs
+from app.dsp.models import STAGE_ORDER, ChainPlan, TimeRange
+from app.dsp.range import full_window
+from app.dsp.resolve import apply_settings, compressor_makeup_db, resolve_track
+from tests.dsp.signals import SR, rms_db, synthetic_vocal, tone, white_noise
+
+OPTIONAL_STAGES = [stage for stage in STAGE_ORDER if stage not in ("input", "output")]
+
+
+def _level_change_db(before: np.ndarray, after: np.ndarray) -> float:
+    middle = slice(SR // 2, -SR // 2)
+    return rms_db(np.atleast_2d(after)[..., middle]) - rms_db(np.atleast_2d(before)[..., middle])
+
+
+def _plan(**settings: dict[str, object]) -> ChainPlan:
+    return apply_settings(resolve_track("clean", "main").chain, dict(settings))
+
+
+def test_stage_order_matches_spec() -> None:
+    assert STAGE_ORDER == (
+        "input",
+        "hum",
+        "denoise",
+        "high_pass",
+        "plosive",
+        "breath",
+        "gate",
+        "eq_corrective",
+        "compressor",
+        "parallel",
+        "eq_tone",
+        "de_ess",
+        "color",
+        "saturation",
+        "double",
+        "output",
+    )
+
+
+def test_input_stage_normalises_to_minus_20_lufs() -> None:
+    take = white_noise(-30.0, 6.0, 1)
+    take *= db_to_gain(-30.0 - integrated_lufs(take, SR))
+    gain = input_gain_db(take, 0.0)
+    assert integrated_lufs(take * db_to_gain(gain), SR) == pytest.approx(-20.0, abs=0.1)
+    assert input_gain_db(take, 3.0) == pytest.approx(gain + 3.0)
+    assert input_gain_db(np.zeros(SR), 2.0) == 2.0
+
+
+def test_high_pass_24db_per_octave() -> None:
+    assert _level_change_db(tone(50, -6, 3), highpass(tone(50, -6, 3), 100, SR)) <= -18.0
+    assert abs(_level_change_db(tone(1000, -6, 3), highpass(tone(1000, -6, 3), 100, SR))) <= 0.1
+
+
+def test_peak_filter_gain() -> None:
+    x = tone(1000, -12, 3)
+    assert _level_change_db(x, run_plugins(x, SR, [PeakFilter(1000, 6.0, 1.0)])) == pytest.approx(
+        6.0, abs=0.2
+    )
+
+
+def test_compressor_static_curve() -> None:
+    x = tone(1000, -10, 3)
+    out = run_plugins(x, SR, [Compressor(-20.0, 4.0, 1.0, 100.0)])
+    steady = out[SR : 2 * SR]
+    assert 20 * np.log10(np.max(np.abs(steady))) == pytest.approx(-17.5, abs=0.5)
+
+
+def test_dynamics_apply_makeup() -> None:
+    plan = resolve_track("clean", "main").chain
+    assert plan.compressor.makeup_db == pytest.approx(compressor_makeup_db(plan.compressor))
+    assert plan.compressor.makeup_db > 0
+    take = synthetic_vocal(8.0, seed=2).audio
+    quiet = apply_settings(plan, {"compressor": {"makeup_db": 0.0}, "output": {"ceiling_db": -0.5}})
+    loud = apply_settings(quiet, {"compressor": {"makeup_db": 6.0}})
+    a = render_chain(
+        take, apply_settings(quiet, {"saturation": {"enabled": False}}), full_window(take.size)
+    )
+    b = render_chain(
+        take, apply_settings(loud, {"saturation": {"enabled": False}}), full_window(take.size)
+    )
+    gain = integrated_lufs(b.audio, SR) - integrated_lufs(a.audio, SR)
+    assert gain == pytest.approx(6.0, abs=1.0)
+
+
+def test_hum_notch_50hz() -> None:
+    plugins = hum_notches(50, -30.0)
+    for freq in (50, 100, 150, 200):
+        x = tone(freq, -12, 4)
+        assert _level_change_db(x, run_plugins(x, SR, plugins)) <= -20.0
+    x = tone(1000, -12, 3)
+    assert abs(_level_change_db(x, run_plugins(x, SR, plugins))) <= 0.5
+
+
+def test_short_buffer_layout() -> None:
+    buffer = np.zeros((2, 1))
+    buffer[0, 0] = 1.0
+    out = run_plugins(buffer, SR, [HighpassFilter(1000)])
+    assert out.shape == (2, 1)
+    assert out[1, 0] == 0.0
+
+
+@pytest.mark.parametrize("stage", OPTIONAL_STAGES)
+def test_stage_bypass_changes_the_stem(stage: str) -> None:
+    take = synthetic_vocal(8.0, seed=6).audio
+    plan = _plan(
+        hum={"enabled": True},
+        gate={"enabled": True, "threshold_db": -45.0},
+        breath={"enabled": True, "regions": [TimeRange(start_ms=4000, end_ms=4400).model_dump()]},
+        eq_corrective={"bells": [{"freq_hz": 300.0, "gain_db": -4.0, "q": 1.4}]},
+        double={"enabled": True, "amount": 0.6},
+        color={"enabled": True, "low_pass_hz": 7000.0, "bit_depth": 12.0},
+    )
+    on = render_chain(take, plan, full_window(take.size)).audio
+    off = render_chain(
+        take, apply_settings(plan, {stage: {"enabled": False}}), full_window(take.size)
+    ).audio
+    assert on.shape[-1] == off.shape[-1]
+    assert not np.array_equal(on[0], off[0])
+
+
+def test_bypassing_every_stage_leaves_input_gain_and_limiter() -> None:
+    take = synthetic_vocal(6.0, seed=8).audio
+    plan = _plan(**{stage: {"enabled": False} for stage in OPTIONAL_STAGES})
+    rendered = render_chain(take, plan, full_window(take.size))
+    expected = safety_limit(np.atleast_2d(take * db_to_gain(rendered.input_gain_db)), -1.0)
+    assert np.array_equal(rendered.audio, expected)
+
+
+def test_stem_peak_stays_under_ceiling() -> None:
+    take = synthetic_vocal(8.0, seed=10).audio * 4
+    for ceiling in (-1.0, -3.0):
+        plan = _plan(output={"ceiling_db": ceiling}, compressor={"makeup_db": 18.0})
+        stem = render_chain(take, plan, full_window(take.size)).audio
+        assert sample_peak_dbfs(stem) <= ceiling
+
+
+def test_breath_regions_lowered_with_fades_and_outside_unchanged() -> None:
+    take = white_noise(-30.0, 4.0, 12)
+    plan = _plan(**{stage: {"enabled": False} for stage in OPTIONAL_STAGES})
+    plan = apply_settings(
+        plan,
+        {
+            "breath": {
+                "enabled": True,
+                "depth_db": 6.0,
+                "regions": [{"start_ms": 1000, "end_ms": 1500}],
+            }
+        },
+    )
+    base = render_chain(
+        take, apply_settings(plan, {"breath": {"enabled": False}}), full_window(take.size)
+    )
+    shaped = render_chain(take, plan, full_window(take.size))
+    ratio = shaped.audio[0] / np.where(base.audio[0] == 0, 1, base.audio[0])
+    inside = slice(round(1.1 * SR), round(1.4 * SR))
+    assert np.allclose(ratio[inside], db_to_gain(-6.0), atol=1e-6)
+    outside = np.r_[0 : SR - 1, round(1.5 * SR) + 1 : 4 * SR]
+    assert np.allclose(ratio[outside], 1.0, atol=1e-6)
+    fade = ratio[SR : SR + 720]
+    assert np.all(np.diff(fade) <= 1e-9)
+
+
+def test_denoise_fallback_is_recorded() -> None:
+    take = tone(220.0, -12.0, 6.0) + white_noise(-50.0, 6.0, 3)
+    result = render_chain(
+        take, _plan(denoise={"enabled": True, "amount": 0.6}), full_window(take.size)
+    )
+    assert [action.code for action in result.actions] == ["denoise_fallback"]
+    report = {entry.stage: entry for entry in result.stage_report}
+    assert report["denoise"].mode == "fallback"
+
+
+def test_denoise_stage_reports_the_noise_floor_drop() -> None:
+    vocal = synthetic_vocal(12.0, seed=21, noise_dbfs=-55.0, pops=False).audio
+    result = render_chain(
+        vocal, _plan(denoise={"enabled": True, "amount": 0.9}), full_window(vocal.size)
+    )
+    report = {entry.stage: entry for entry in result.stage_report}["denoise"]
+    assert report.mode == "stationary"
+    assert report.noise_floor_before_dbfs - report.noise_floor_after_dbfs >= 10.0
