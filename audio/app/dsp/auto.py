@@ -1,11 +1,12 @@
 """Auto engineer: settings and recorded actions from a take's analysis (spec §6.4)."""
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import Annotated, Literal
 
 import numpy as np
+from pydantic import Field
 
-from app.dsp.models import Action, DspModel, Role, TimeRange
+from app.dsp.models import MAX_BREATHS, Action, DspModel, Role, TimeRange
 from app.dsp.presets import (
     DOUBLE_DE_ESS_DELTA_DB,
     DOUBLE_MUD_DELTA_DB,
@@ -93,42 +94,51 @@ PRESENCE_BANDS = (2500, 3150, 4000, 5000)
 AIR_BANDS = (8000, 10000, 12500, 16000)
 
 
+LEVEL_BOUND_DB = 200.0
+MAX_FREQUENCY_HZ = 30000.0
+MAX_SPECTRUM_BANDS = 64
+MAX_PER_MINUTE = 10000.0
+MAX_CREST_DB = 100.0
+Level = Annotated[float, Field(ge=-LEVEL_BOUND_DB, le=LEVEL_BOUND_DB)]
+Frequency = Annotated[float, Field(ge=0, le=MAX_FREQUENCY_HZ)]
+
+
 class HumMeasure(DspModel):
     fundamental_hz: Literal[50, 60]
-    level_dbfs: float
+    level_dbfs: Level
 
 
 class SibilanceMeasure(DspModel):
-    ratio_p95_db: float
-    peak_hz: float
+    ratio_p95_db: Level
+    peak_hz: Frequency
 
 
 class PlosiveMeasure(DspModel):
-    per_minute: float
+    per_minute: float = Field(ge=0, le=MAX_PER_MINUTE)
 
 
 class SpectrumBand(DspModel):
-    hz: float
-    db: float
+    hz: Frequency
+    db: Level
 
 
 class TakeAnalysis(DspModel):
     """The take measurements mix reads from analysis (see INTERLINKING)."""
 
-    integrated_lufs: float | None
-    active_level_dbfs: float | None
-    noise_floor_dbfs: float | None
-    snr_db: float | None
-    true_peak_dbtp: float | None
-    clipped_sample_ratio: float
-    crest_factor_db: float | None
-    f0_median_hz: float | None
-    f0_p10_hz: float | None
+    integrated_lufs: Level | None
+    active_level_dbfs: Level | None
+    noise_floor_dbfs: Level | None
+    snr_db: Level | None
+    true_peak_dbtp: Level | None
+    clipped_sample_ratio: float = Field(ge=0, le=1)
+    crest_factor_db: float | None = Field(ge=0, le=MAX_CREST_DB)
+    f0_median_hz: Frequency | None
+    f0_p10_hz: Frequency | None
     hum: HumMeasure | None
     sibilance: SibilanceMeasure | None
     plosives: PlosiveMeasure
-    breaths: list[TimeRange]
-    spectrum_third_octave_db: list[SpectrumBand]
+    breaths: list[TimeRange] = Field(max_length=MAX_BREATHS)
+    spectrum_third_octave_db: list[SpectrumBand] = Field(max_length=MAX_SPECTRUM_BANDS)
 
 
 Settings = dict[str, dict[str, object]]

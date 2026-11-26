@@ -377,3 +377,14 @@ def master_plan(target: MasterTarget = "streaming", output_rate: int = 44100) ->
         clipper="auto",
         output_rate=output_rate,
     )
+
+
+def target_levels(
+    target: MasterTarget, target_lufs: float | None, ceiling_dbtp: float | None
+) -> tuple[float, float]:
+    """A named target's loudness and ceiling; a custom target brings its own."""
+    if target != "custom":
+        return MASTER_TARGETS[target]
+    if target_lufs is None or ceiling_dbtp is None:
+        raise ValueError("a custom target needs target_lufs and ceiling_dbtp")
+    return target_lufs, ceiling_dbtp

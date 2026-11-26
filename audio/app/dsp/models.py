@@ -18,6 +18,7 @@ AUTO_GAIN_LIMIT_DB = 40.0
 LEVEL_LIMIT_DB = 200.0
 
 StorageKey = Annotated[str, StringConstraints(min_length=1, max_length=STORAGE_KEY_MAX_LENGTH)]
+PlanHash = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 TrackId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
 Variant = Literal["processed", "bypass"]
 Role = Literal["main", "double", "adlib"]
@@ -237,6 +238,7 @@ class ChainRequest(DspModel):
     variant: Variant
     range: RenderRange | None
     plan: ChainPlan
+    plan_hash: PlanHash
     output: ChainOutput
 
 
@@ -384,6 +386,7 @@ class MixOutput(DspModel):
 
 class MixRequest(DspModel):
     plan: MixPlan
+    plan_hash: PlanHash
     output: MixOutput
 
     @model_validator(mode="after")
@@ -456,6 +459,7 @@ class ExportTags(DspModel):
 class MasterRequest(DspModel):
     mix_key: StorageKey
     plan: MasterPlan
+    plan_hash: PlanHash
     tags: ExportTags
     output: MasterOutput
 

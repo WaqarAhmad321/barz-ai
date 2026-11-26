@@ -15,7 +15,6 @@ from app.dsp.audio_io import FileAudio, conform, read_audio, resample, write_wav
 from app.dsp.chain import render_bypass, render_chain
 from app.dsp.errors import DspError, DspErrorCode
 from app.dsp.filters import Audio, db_to_gain
-from app.dsp.hashing import settings_hash
 from app.dsp.master import master
 from app.dsp.meters import measure, noise_floor_dbfs, sibilance_ratio_db, true_peak_dbtp
 from app.dsp.mix import MixInputs, render_mix
@@ -31,6 +30,7 @@ from app.dsp.models import (
     OutputFile,
     VocalMeasurements,
 )
+from app.dsp.plan import require_plan_hash
 from app.dsp.range import RenderWindow, full_window, range_window
 from app.dsp.timeline import SESSION_RATE_HZ, ms_to_samples, samples_to_ms
 from app.dsp.version import dsp_version
@@ -107,11 +107,8 @@ def _chain_window(request: ChainRequest, length: int) -> RenderWindow:
     return range_window(start, end, length, CHAIN_PREROLL_S)
 
 
-def chain_hash(request: ChainRequest) -> str:
-    return settings_hash(request.model_dump(mode="json", exclude={"output"}))
-
-
 def run_chain(ctx: CallContext, request: ChainRequest) -> ChainResponse:
+    require_plan_hash(request.plan, request.plan_hash)
     with ctx.step("read"):
         take = _read_conformed(ctx, request.take_key, 1)[0]
     take_length = take.size
@@ -141,7 +138,7 @@ def run_chain(ctx: CallContext, request: ChainRequest) -> ChainResponse:
     ctx.log(dsp_kind="chain", input_duration_ms=round(samples_to_ms(take_length)))
     return ChainResponse(
         dsp_version=dsp_version(),
-        plan_hash=chain_hash(request),
+        plan_hash=request.plan_hash,
         variant=request.variant,
         sample_rate=SESSION_RATE_HZ,
         channels=audio.shape[0],
@@ -154,10 +151,6 @@ def run_chain(ctx: CallContext, request: ChainRequest) -> ChainResponse:
         actions=actions,
         outputs=outputs,
     )
-
-
-def mix_hash(request: MixRequest) -> str:
-    return settings_hash(request.plan.model_dump(mode="json"))
 
 
 def _mix_inputs(ctx: CallContext, request: MixRequest) -> MixInputs:
@@ -175,6 +168,7 @@ def _mix_inputs(ctx: CallContext, request: MixRequest) -> MixInputs:
 
 
 def run_mix(ctx: CallContext, request: MixRequest) -> MixResponse:
+    require_plan_hash(request.plan, request.plan_hash)
     plan = request.plan
     with ctx.step("read"):
         inputs = _mix_inputs(ctx, request)
@@ -208,7 +202,7 @@ def run_mix(ctx: CallContext, request: MixRequest) -> MixResponse:
     )
     return MixResponse(
         dsp_version=dsp_version(),
-        plan_hash=mix_hash(request),
+        plan_hash=request.plan_hash,
         variant=plan.variant,
         sample_rate=SESSION_RATE_HZ,
         channels=2,
@@ -273,11 +267,8 @@ def _encode_mp3(
     return written, Mp3Result(true_peak_dbtp=rounded, trim_db=round(trim_db, 3), encodes=encodes)
 
 
-def master_hash(request: MasterRequest) -> str:
-    return settings_hash(request.model_dump(mode="json", exclude={"output"}))
-
-
 def run_master(ctx: CallContext, request: MasterRequest) -> MasterResponse:
+    require_plan_hash(request.plan, request.plan_hash)
     plan = request.plan
     with ctx.step("read"):
         mix = resample(_read_conformed(ctx, request.mix_key, 2), SESSION_RATE_HZ, plan.output_rate)
@@ -304,7 +295,7 @@ def run_master(ctx: CallContext, request: MasterRequest) -> MasterResponse:
     ctx.log(dsp_kind="master", passes=rendered.result.passes)
     return MasterResponse(
         dsp_version=dsp_version(),
-        plan_hash=master_hash(request),
+        plan_hash=request.plan_hash,
         sample_rate=plan.output_rate,
         channels=rendered.audio.shape[0],
         duration_ms=round(rendered.audio.shape[-1] * 1000.0 / plan.output_rate, 3),

@@ -19,12 +19,12 @@
     {
       "bytes": 6240058,
       "key": "render/7c/7c5f5e0ffd4769b31e0253243431645d.wav",
-      "sha256": "1f0f866f496f94067fa88fda5ba82139bb5494727be25f02f1f061536aa13aeb"
+      "sha256": "5ce3c49fa14b45a3f68a947708bdaf95d0a197d7043bdc169e81e90b81461f14"
     },
     {
-      "bytes": 2505648,
+      "bytes": 2505658,
       "key": "render/5a/5a6ed8fcec95086ef2928c93b49b9060.flac",
-      "sha256": "98073b88d19d882b2863f898e465f38110bcb8c134175031501006b80f46cda6"
+      "sha256": "55eeed7061a32b1590ddca9d892b7a4788d4b7f3196a58a798393ff80803b5b9"
     },
     {
       "bytes": 9050,
@@ -79,15 +79,15 @@
   ],
   "staging": {
     "beat_gain_db": 15.167,
-    "main_active_db": -20.02864137549362,
+    "main_active_db": -20.02864181557005,
     "tracks": [
       {
-        "auto_gain_db": 2.1904033590027563,
-        "over_beat_unity_lu": -0.1904033590027563,
+        "auto_gain_db": 2.190403782176748,
+        "over_beat_unity_lu": -0.19040378217674814,
         "track_id": "main1"
       }
     ],
-    "vocal_active_db": -20.02864137549362
+    "vocal_active_db": -20.02864181557005
   },
   "start_ms": 0.0,
   "track_gains": [

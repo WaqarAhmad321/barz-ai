@@ -11,7 +11,7 @@ from app.core.ffmpeg import probe
 from app.dsp.audio_io import read_audio, write_wav_float
 from app.dsp.hashing import settings_hash
 from app.dsp.meters import integrated_lufs, true_peak_dbtp
-from app.dsp.models import ChainPlan, Sends
+from app.dsp.models import Sends
 from app.dsp.resolve import master_plan, resolve_track
 from tests.dsp.mixing import beat_plan, mix_plan, track
 from tests.dsp.signals import SR, synthetic_beat, synthetic_vocal
@@ -28,27 +28,19 @@ def _store_flac(storage_dir: Path, audio: np.ndarray, kind: str, label: str, rat
     return key
 
 
-@pytest.fixture
-def take_key(storage_dir: Path) -> str:
-    return _store_flac(storage_dir, synthetic_vocal(TAKE_S, seed=3).audio * 0.5, "take", "dsp-take")
-
-
-@pytest.fixture
-def beat_key(storage_dir: Path) -> str:
-    return _store_flac(storage_dir, synthetic_beat(TAKE_S) * 0.7, "beat", "dsp-beat", 44100)
-
-
 def _plan() -> dict:
     plan = resolve_track("trap", "main").chain
     return json.loads(plan.model_dump_json())
 
 
 def _chain_body(take_key: str, label: str = "dsp-stem", **changes: object) -> dict:
+    plan = _plan()
     body = {
         "take_key": take_key,
         "variant": "processed",
         "range": None,
-        "plan": _plan(),
+        "plan": plan,
+        "plan_hash": settings_hash(plan),
         "output": {
             "audio_key": new_key("render", "flac", f"{label}-audio"),
             "peaks_key": new_key("render", "json", f"{label}-peaks"),
@@ -138,7 +130,7 @@ def test_chain_renders_a_stem(
     peaks = json.loads((storage_dir / body["output"]["peaks_key"]).read_text())
     assert peaks["peaks_per_second"] == 100
     assert {item["key"] for item in result["outputs"]} == set(body["output"].values())
-    assert result["plan_hash"] == settings_hash({k: v for k, v in body.items() if k != "output"})
+    assert result["plan_hash"] == body["plan_hash"] == settings_hash(body["plan"])
     _golden("dsp_chain", result)
 
 
@@ -273,7 +265,8 @@ def _mix_body(
         "listen_key": new_key("render", "flac", f"{label}-listen") if range_ms is None else None,
         "peaks_key": new_key("render", "json", f"{label}-peaks"),
     }
-    return {"plan": json.loads(plan.model_dump_json()), "output": output}
+    body = json.loads(plan.model_dump_json())
+    return {"plan": body, "plan_hash": settings_hash(body), "output": output}
 
 
 def test_mix_full_and_range(
@@ -324,9 +317,11 @@ def _store_mix(storage_dir: Path, audio: np.ndarray, label: str) -> str:
 
 
 def _master_body(mix_key: str, label: str, mp3: bool) -> dict:
+    plan = json.loads(master_plan("streaming").model_dump_json())
     return {
         "mix_key": mix_key,
-        "plan": json.loads(master_plan("streaming").model_dump_json()),
+        "plan": plan,
+        "plan_hash": settings_hash(plan),
         "tags": {"title": "Raat Ki Baat", "artist": "Waqar"},
         "output": {
             "wav_key": new_key("render", "wav", f"{label}-wav"),
@@ -373,6 +368,7 @@ def test_mp3_decoded_true_peak(
     song = synthetic_beat(TAKE_S) * 0.5
     body = _master_body(_store_mix(storage_dir, song, "dsp-mp3-mix"), "dsp-mp3", mp3=True)
     body["plan"]["ceiling_dbtp"] = -0.5
+    body["plan_hash"] = settings_hash(body["plan"])
     result = _post(client, "/v1/dsp/master", body, headers)
     assert result["mp3"]["true_peak_dbtp"] <= -0.1
 
@@ -387,15 +383,3 @@ def test_silent_mix_master_is_422(
     assert response.status_code == 422
     assert response.json()["code"] == "silent_input"
     assert response.json()["detail"].startswith("The mix is silent")
-
-
-def test_settings_hash_golden() -> None:
-    plan = json.loads(ChainPlan.model_validate(_plan()).model_dump_json())
-    body = {"plan": plan, "hash": settings_hash(plan)}
-    reordered = json.loads(json.dumps(plan, sort_keys=True))
-    reordered["compressor"]["makeup_db"] += 1e-9
-    assert settings_hash(reordered) == body["hash"]
-    changed = json.loads(json.dumps(plan))
-    changed["de_ess"]["depth_db"] += 0.5
-    assert settings_hash(changed) != body["hash"]
-    _golden("dsp_settings_hash", body)

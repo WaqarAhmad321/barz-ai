@@ -87,5 +87,72 @@
       "enabled": true,
       "mix": 0.3
     }
-  }
+  },
+  "rounding": [
+    {
+      "canonical": 0.13,
+      "key": "gain_db",
+      "value": 0.125
+    },
+    {
+      "canonical": -0.13,
+      "key": "gain_db",
+      "value": -0.125
+    },
+    {
+      "canonical": 2.68,
+      "key": "gain_db",
+      "value": 2.675
+    },
+    {
+      "canonical": 1.01,
+      "key": "gain_db",
+      "value": 1.005
+    },
+    {
+      "canonical": 0,
+      "key": "gain_db",
+      "value": -0.004
+    },
+    {
+      "canonical": 3,
+      "key": "gain_db",
+      "value": 3.0
+    },
+    {
+      "canonical": 1.3,
+      "key": "cutoff_hz",
+      "value": 1.25
+    },
+    {
+      "canonical": 0.1,
+      "key": "cutoff_hz",
+      "value": 0.05
+    },
+    {
+      "canonical": 2.5,
+      "key": "start_ms",
+      "value": 2.45
+    },
+    {
+      "canonical": 1234.6,
+      "key": "start_ms",
+      "value": 1234.55
+    },
+    {
+      "canonical": 0.0001,
+      "key": "amount",
+      "value": 5e-05
+    },
+    {
+      "canonical": 0.1235,
+      "key": "amount",
+      "value": 0.12345
+    },
+    {
+      "canonical": 2.0001,
+      "key": "ratio",
+      "value": 2.00005
+    }
+  ]
 }

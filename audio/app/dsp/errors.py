@@ -5,12 +5,14 @@ class DspErrorCode(StrEnum):
     INVALID_RANGE = "invalid_range"
     MIX_TOO_LONG = "mix_too_long"
     SILENT_INPUT = "silent_input"
+    PLAN_HASH_MISMATCH = "plan_hash_mismatch"
 
 
 STATUS_BY_DSP_CODE: dict[DspErrorCode, int] = {
     DspErrorCode.INVALID_RANGE: 422,
     DspErrorCode.MIX_TOO_LONG: 422,
     DspErrorCode.SILENT_INPUT: 422,
+    DspErrorCode.PLAN_HASH_MISMATCH: 422,
 }
 
 

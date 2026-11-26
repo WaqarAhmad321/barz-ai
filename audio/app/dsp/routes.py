@@ -1,6 +1,7 @@
 from collections.abc import Callable
+from typing import Annotated
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Body
 from fastapi.responses import JSONResponse
 
 from app.core.context import CallContext, Context
@@ -16,6 +17,7 @@ from app.dsp.models import (
     MixResponse,
     VersionResponse,
 )
+from app.dsp.plan import PlanRequest, PlanResponse, PresetCatalogue, preset_catalogue, resolve_plan
 from app.dsp.service import run_chain, run_master, run_mix
 from app.dsp.version import dsp_components, dsp_version
 
@@ -48,6 +50,16 @@ def _render[T](ctx: CallContext, work: Callable[[], T]) -> T | JSONResponse:
 @router.get("/version")
 def version() -> VersionResponse:
     return VersionResponse(dsp_version=dsp_version(), components=dsp_components())
+
+
+@router.get("/presets")
+def presets() -> PresetCatalogue:
+    return preset_catalogue()
+
+
+@router.post("/plan", response_model=PlanResponse)
+def plan(body: Annotated[PlanRequest, Body()]) -> PlanResponse:
+    return resolve_plan(body)
 
 
 @router.post("/chain", response_model=ChainResponse)

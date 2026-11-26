@@ -30,9 +30,9 @@
   },
   "outputs": [
     {
-      "bytes": 1213617,
+      "bytes": 1213615,
       "key": "render/f7/f79d7034803506f3b65db18f151f80d5.flac",
-      "sha256": "c1b847542a6106613dac615175ce03a89e7da3dba2fcededd0cfa9a78076878b"
+      "sha256": "c7e7824b4f66fbecd8bcbef62c354a0990b41080fed6b727d89c0b535cc1054d"
     },
     {
       "bytes": 7202,
@@ -40,7 +40,7 @@
       "sha256": "9d2a31eb3e40715ff08a06c42e5d2cd57366a8187ec8f3eaf428898edc771699"
     }
   ],
-  "plan_hash": "e56ae4d17a416d313739fa4199562b455c173fe5fa42372cb5e7e2ce366a87d3",
+  "plan_hash": "7a46fdb5e281759bda4c9adc45b06f045de57edd130e03aa7e4a876abbec36d2",
   "sample_rate": 48000,
   "stage_report": [
     {
