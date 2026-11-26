@@ -1,51 +1,60 @@
-import os
-from typing import Annotated, Literal
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 
-from fastapi import APIRouter, Depends, FastAPI
-from pydantic import BaseModel
+from fastapi import APIRouter, FastAPI
 
 from app.analysis.routes import router as analysis_router
-from app.core.auth import get_settings, require_service_token
+from app.analysis.runtime import load_analysis_models
+from app.analysis.version import ANALYZER_VERSION
+from app.core.auth import PROTECTED
 from app.core.errors import register_exception_handlers
+from app.core.health import meta_router, public_router
+from app.core.limiter import HeavyCallLimiter
 from app.core.logging import AccessLogMiddleware, configure_logging
-from app.core.request_id import RequestIdMiddleware
+from app.core.models import ModelProvider
+from app.core.request_context import RequestContextMiddleware
 from app.core.settings import Settings
+from app.core.storage import Storage
+from app.core.threads import pin_threads
 from app.dsp.routes import router as dsp_router
 
+SERVICE_VERSIONS = {"analysis": ANALYZER_VERSION}
 
-class HealthResponse(BaseModel):
-    status: Literal["ok"]
-
-
-class ServiceHealthResponse(HealthResponse):
-    storage_writable: bool
+ModelLoader = Callable[[Settings], ModelProvider]
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
-    resolved = settings if settings is not None else Settings()
+def create_app(settings: Settings | None = None, load_models: ModelLoader | None = None) -> FastAPI:
+    resolved = settings if settings is not None else Settings()  # type: ignore[call-arg]
+    loader = load_models if load_models is not None else load_analysis_models
     configure_logging(resolved.log_level)
 
-    app = FastAPI(title="BARZ AI audio service", docs_url=None, redoc_url=None, openapi_url=None)
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        pin_threads(resolved.audio_threads_per_worker)
+        app.state.models = loader(resolved)
+        yield
+
+    app = FastAPI(
+        title="BARZ AI audio service",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        lifespan=lifespan,
+    )
     app.state.settings = resolved
+    app.state.storage = Storage(resolved.storage_dir)
+    app.state.limiter = HeavyCallLimiter()
+    app.state.versions = dict(SERVICE_VERSIONS)
     app.add_middleware(AccessLogMiddleware)
-    app.add_middleware(RequestIdMiddleware)
+    app.add_middleware(RequestContextMiddleware)
     register_exception_handlers(app)
 
-    @app.get("/health")
-    def health() -> HealthResponse:
-        return HealthResponse(status="ok")
-
-    v1 = APIRouter(prefix="/v1", dependencies=[Depends(require_service_token)])
-
-    @v1.get("/health")
-    def v1_health(
-        current: Annotated[Settings, Depends(get_settings)],
-    ) -> ServiceHealthResponse:
-        storage = current.storage_dir
-        writable = storage.is_dir() and os.access(storage, os.W_OK)
-        return ServiceHealthResponse(status="ok", storage_writable=writable)
-
+    v1_public = APIRouter(prefix="/v1")
+    v1_public.include_router(public_router)
+    v1 = APIRouter(prefix="/v1", dependencies=PROTECTED)
+    v1.include_router(meta_router)
     v1.include_router(analysis_router)
     v1.include_router(dsp_router)
+    app.include_router(v1_public)
     app.include_router(v1)
     return app

@@ -1,15 +1,27 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 MIN_TOKEN_LENGTH = 32
+MAX_WORKERS = 16
+MAX_THREADS_PER_WORKER = 16
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=None, extra="ignore")
+    model_config = SettingsConfigDict(env_file=None, extra="ignore", frozen=True)
 
     audio_service_token: SecretStr = Field(min_length=MIN_TOKEN_LENGTH)
     storage_dir: Path
+    model_dir: Path
+    audio_workers: int = Field(default=2, ge=1, le=MAX_WORKERS)
+    audio_threads_per_worker: int = Field(default=2, ge=1, le=MAX_THREADS_PER_WORKER)
     log_level: Literal["debug", "info", "warning", "error"] = "info"
+
+    @field_validator("storage_dir", "model_dir")
+    @classmethod
+    def _absolute(cls, value: Path) -> Path:
+        if not value.is_absolute():
+            raise ValueError("must be an absolute path")
+        return value

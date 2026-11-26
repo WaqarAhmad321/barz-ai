@@ -8,7 +8,7 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 from starlette.requests import Request
 from starlette.responses import Response
 
-from app.core.request_id import request_id_var
+from app.core.request_context import current_context
 
 ACCESS_LOGGER_NAME = "barz_audio.access"
 MS_PER_SECOND = 1000
@@ -16,12 +16,14 @@ MS_PER_SECOND = 1000
 
 class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
+        context = current_context()
         payload: dict[str, object] = {
-            "timestamp": datetime.fromtimestamp(record.created, tz=UTC).isoformat(),
+            "time": datetime.fromtimestamp(record.created, tz=UTC).isoformat(),
             "level": record.levelname.lower(),
-            "message": record.getMessage(),
+            "event": record.getMessage(),
             "logger": record.name,
-            "request_id": request_id_var.get(),
+            "request_id": context.request_id if context else None,
+            "job_id": context.job_id if context else None,
         }
         extra = getattr(record, "fields", None)
         if isinstance(extra, dict):
@@ -46,6 +48,10 @@ def configure_logging(level: str) -> None:
     access.propagate = False
 
 
+def log_event(logger: logging.Logger, event: str, **fields: object) -> None:
+    logger.info(event, extra={"fields": fields})
+
+
 class AccessLogMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         started = time.perf_counter()
@@ -54,16 +60,16 @@ class AccessLogMiddleware(BaseHTTPMiddleware):
             response = await call_next(request)
             status = response.status_code
         finally:
-            duration_ms = round((time.perf_counter() - started) * MS_PER_SECOND, 2)
-            logging.getLogger(ACCESS_LOGGER_NAME).info(
-                "request",
-                extra={
-                    "fields": {
-                        "method": request.method,
-                        "path": request.url.path,
-                        "status": status,
-                        "duration_ms": duration_ms,
-                    }
-                },
-            )
+            context = current_context()
+            fields: dict[str, object] = {
+                "method": request.method,
+                "route": request.url.path,
+                "status": status,
+                "duration_ms": round((time.perf_counter() - started) * MS_PER_SECOND, 2),
+            }
+            if context is not None:
+                fields.update(context.log_fields)
+                if context.step_timings_ms:
+                    fields["steps_ms"] = context.step_timings_ms
+            logging.getLogger(ACCESS_LOGGER_NAME).info("request", extra={"fields": fields})
         return response
