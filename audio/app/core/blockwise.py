@@ -18,6 +18,20 @@ def squares(values: np.ndarray) -> Iterator[np.ndarray]:
         yield block.astype(np.float64) ** 2
 
 
+def prefix_sums(values: Iterable[np.ndarray], total: int) -> np.ndarray:
+    """`np.concatenate([[0.0], np.cumsum(all_values)])` from float64 blocks, without the
+    whole-signal temporaries."""
+    out = np.empty(total + 1, dtype=np.float64)
+    out[0] = 0.0
+    position = 0
+    for block in values:
+        out[position : position + block.size + 1] = np.cumsum(
+            np.concatenate(([out[position]], block))
+        )
+        position += block.size
+    return out
+
+
 def prefix_sums_at(values: Iterable[np.ndarray], indices: np.ndarray) -> np.ndarray:
     """`np.concatenate([[0.0], np.cumsum(all_values)])[indices]` for sorted `indices`, from
     float64 blocks. Each block is accumulated onto the previous running total in order, so

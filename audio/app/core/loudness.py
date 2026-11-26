@@ -72,7 +72,7 @@ def _weighted_channel(channel: np.ndarray, sample_rate: int) -> np.ndarray:
     input's dtype, as pyloudnorm does by filtering into a copy of the input."""
     stages = _filter_stages(sample_rate)
     states = _initial_states(stages)
-    out = np.empty_like(channel)
+    out = np.empty(channel.shape, dtype=channel.dtype)
     for start in range(0, channel.size, BLOCK_SAMPLES):
         block = channel[start : start + BLOCK_SAMPLES]
         for index, (b, a, gain) in enumerate(stages):
@@ -95,13 +95,19 @@ def _gating_block_powers(data: np.ndarray, sample_rate: int) -> np.ndarray:
         )
         for j in range(count)
     ]
+    return np.array(
+        [_block_powers(data[:, channel], sample_rate, bounds) for channel in range(data.shape[1])]
+    )
+
+
+def _block_powers(
+    channel: np.ndarray, sample_rate: int, bounds: list[tuple[int, int]]
+) -> np.ndarray:
+    weighted = _weighted_channel(channel, sample_rate)
     scale = 1.0 / (GATE_BLOCK_S * sample_rate)
-    powers = np.zeros((data.shape[1], count))
-    for channel in range(data.shape[1]):
-        weighted = _weighted_channel(np.ascontiguousarray(data[:, channel]), sample_rate)
-        for j, (lo, hi) in enumerate(bounds):
-            powers[channel, j] = scale * np.sum(np.square(weighted[lo:hi]))
-    return powers
+    return np.array(
+        [scale * np.sum(np.square(weighted[lo:hi])) for lo, hi in bounds], dtype=np.float64
+    )
 
 
 def _channel_sum(values: np.ndarray | list[float]) -> float:
