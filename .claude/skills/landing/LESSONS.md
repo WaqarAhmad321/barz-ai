@@ -1,7 +1,7 @@
 # Landing: lessons
 
 - **L-LAND-01** Rhyme marks and syllable counts come only from `@barz/shared`; when the engine disagrees with an example, change the example. *Prevents:* a demo that claims a rhyme the product would not find. *Test:* J-LAND-13
-- **L-LAND-02** Hand-off URLs are built only in `src/lib/app-links.ts`, which throws when `NEXT_PUBLIC_APP_URL` is unset. *Prevents:* shipping dead or relative sign-up links. *Test:* J-LAND-14
+- **L-LAND-02** Hand-off URLs are built only in `src/lib/app-links.ts`, which throws when `NEXT_PUBLIC_APP_URL` is unset; `next.config.ts` calls it so every Next command fails without it. *Prevents:* shipping dead or relative sign-up links. *Test:* J-LAND-14
 - **L-LAND-03** Put `color-mix()` values in an `@utility`, never in a Tailwind arbitrary value. *Prevents:* a class that builds without error and produces no CSS. *Test:* MISSING
 - **L-LAND-04** Declare the raw palette on `:root, .scheme-dark, .scheme-light` together and map `@theme inline` to it. *Prevents:* a dark island keeping light values, because Lightning CSS resolves `light-dark()` once at `:root`. *Test:* MISSING
 - **L-LAND-05** After adding utilities or CSS files, delete `.next` and confirm visual fixes on a production build. *Prevents:* Turbopack serving stale CSS that hides or fakes a fix. *Test:* MISSING
@@ -19,3 +19,8 @@
 - **L-LAND-17** Each bar sets `dir="auto"` with `unicode-bidi: plaintext`; Urdu-script lines use Noto Nastaliq Urdu at line height 2.3 with no letter-spacing, loaded only through `unicode-range`. *Prevents:* clipped Nastaliq joins, broken letter joining, reversed mixed lines, and a large font download for visitors who never type Urdu script. *Test:* MISSING
 - **L-LAND-18** The engine chunk loads with a dynamic import on first focus or idle and stays within 250 KB gzipped. *Prevents:* the lexicon pushing LCP past 2.5s on 4G. *Test:* MISSING
 - **L-LAND-19** Audio elements use `preload="none"`, only one plays at a time, and before/after swaps keep `currentTime` with level matching from the stored loudness. *Prevents:* autoplay, two clips playing over each other, and "after" winning only because it is louder. *Test:* J-LAND-04
+- **L-LAND-20** Style classes built at runtime (`rhyme-slot-${n}`) as plain CSS in `@layer components`, never as `@utility`. *Prevents:* Tailwind dropping utilities it cannot see in the source, leaving rhyme marks without colour. *Test:* MISSING
+- **L-LAND-21** Resolve `@barz/shared/engine` to the compiled `shared/dist/engine/index.js` and build `@barz/shared` before `next dev` and `next build`. *Prevents:* Turbopack failing with "Can't resolve './analyze.js'", since it neither applies custom export conditions nor maps the engine's `.js` imports to `.ts` sources. *Test:* `pnpm --filter @barz/landing build`
+- **L-LAND-22** The bar box cuts an over-limit paste in its `onPaste` handler and says so; `maxLength` stays only for the no-JavaScript form. *Prevents:* the browser cutting a long paste at 400 characters silently, so the visitor never learns bars were dropped. *Test:* J-LAND-12
+- **L-LAND-23** `RhymeText` keys each mark by its colour slot and occurrence in the bar, never by its offsets. *Prevents:* every mark after the caret remounting and replaying its wipe on each keystroke. *Test:* MISSING
+- **L-LAND-24** Tests set `NEXT_PUBLIC_APP_URL` in `vitest.config.ts` (`test.env`) and Playwright's `webServer.env`, never from the shell. *Prevents:* unit tests that pass or fail depending on the developer's environment. *Test:* J-LAND-14
