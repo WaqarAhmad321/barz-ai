@@ -41,6 +41,7 @@ import {
   type RateLimitFactory,
 } from "./core/rate-limit/rate-limit.middleware.js";
 import { createRateLimitStore } from "./core/rate-limit/rate-limit.store.js";
+import { createSeedRegistry, type Seeder, type SeedRun } from "./core/seed.js";
 import type { Storage } from "./core/storage/storage.js";
 import { createModuleRouters, type ModuleRouters } from "./modules/index.js";
 
@@ -86,6 +87,7 @@ export interface CoreServices {
   audio: AudioClient;
   withTransaction<T>(fn: (session: ClientSession) => Promise<T>): Promise<T>;
   onStart(task: () => Promise<void>): void;
+  addSeeder(module: string, seeder: Seeder): void;
 }
 
 // The session loader is auth's (AuthModule.sessionLoader); the test harness can sign artists in
@@ -103,6 +105,7 @@ export interface App {
   start(): Promise<void>;
   beginShutdown(): void;
   stopJobs(graceMs: number): Promise<void>;
+  seed(): Promise<SeedRun>;
 }
 
 interface ApiRouterContext {
@@ -134,6 +137,7 @@ export function createApp(deps: AppDeps, hooks: AppHooks = {}): App {
   const { config, logger, db, clock } = deps;
   const lifecycle = { shuttingDown: false };
   const startTasks: (() => Promise<void>)[] = [];
+  const seeds = createSeedRegistry();
 
   const jobsRepository = createJobsRepository(db);
   const filesRepository = createFilesRepository(db);
@@ -173,6 +177,9 @@ export function createApp(deps: AppDeps, hooks: AppHooks = {}): App {
     withTransaction: (fn) => withTransaction(db, fn),
     onStart(task) {
       startTasks.push(task);
+    },
+    addSeeder(module, seeder) {
+      seeds.add(module, seeder);
     },
   };
   registerSendEmail(jobs, deps.mailer);
@@ -238,6 +245,9 @@ export function createApp(deps: AppDeps, hooks: AppHooks = {}): App {
     },
     stopJobs(graceMs) {
       return jobs.stop(graceMs);
+    },
+    seed() {
+      return seeds.run();
     },
   };
 }

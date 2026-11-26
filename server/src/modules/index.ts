@@ -37,11 +37,12 @@ const STUDIO_ROUTERS: readonly ModuleRouterFactory[] = [
   createMixRouter,
 ];
 
+// Auth first: the others build on its users, and seeders run in this order.
 export function createModuleRouters(core: CoreServices): ModuleRouters {
+  const auth = createAuthModule(core);
   const studio = Router();
   for (const create of STUDIO_ROUTERS) {
     studio.use(create(core));
   }
-  const auth = createAuthModule(core);
   return { auth: auth.router, studio, sessionLoader: auth.sessionLoader };
 }

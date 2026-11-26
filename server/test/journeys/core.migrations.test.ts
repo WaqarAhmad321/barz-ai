@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { openDatabase } from "../../src/core/db/connection.js";
 import {
   migrateDown,
+  migrateRoundTrip,
   migrateUp,
   migrationStatus,
   pendingMigrations,
@@ -37,6 +38,18 @@ describe("J-CORE-11 migrations on a scratch database", () => {
     expect(applied.map((migration) => migration.fileName)).toEqual(ALL);
     expect(await pendingMigrations(db)).toEqual([]);
 
+    await db.dropDatabase();
+    await db.close();
+  });
+
+  it("round-trips every migration for migrate:check", async () => {
+    const db = await openDatabase(testDatabaseUri(uniqueDatabaseName()));
+    expect(await migrateRoundTrip(db)).toEqual({
+      applied: ALL,
+      reverted: [...ALL].reverse(),
+      reapplied: ALL,
+    });
+    expect(await pendingMigrations(db)).toEqual([]);
     await db.dropDatabase();
     await db.close();
   });

@@ -14,6 +14,7 @@ import type { Mailer } from "../../src/core/email/mailer.js";
 import { lyricEngineNotWired } from "../../src/core/engine.js";
 import type { SessionUser } from "../../src/core/http/session.js";
 import { createLogger, type Logger } from "../../src/core/logger.js";
+import type { SeedRun } from "../../src/core/seed.js";
 import { createDiskStorage } from "../../src/core/storage/storage.js";
 import { FakeAiClient } from "../fakes/ai.js";
 import { FakeAudioClient } from "../fakes/audio.js";
@@ -67,6 +68,7 @@ export interface TestApp {
   storageDir: string;
   createUser(options?: { verified?: boolean }): TestUser;
   start(): Promise<void>;
+  seed(): Promise<SeedRun>;
   beginShutdown(): void;
   close(): Promise<void>;
 }
@@ -143,6 +145,7 @@ export async function buildTestApp(options: TestAppOptions = {}): Promise<TestAp
       return { id, cookie: `${SESSION_COOKIE}=${token}` };
     },
     start: () => app.start(),
+    seed: () => app.seed(),
     beginShutdown: () => {
       app.beginShutdown();
     },

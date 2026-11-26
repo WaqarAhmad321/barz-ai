@@ -63,6 +63,34 @@ describe("server startup and shutdown (real process)", () => {
   );
 
   it(
+    "seeds a migrated development database and refuses production",
+    async () => {
+      const dbName = uniqueDatabaseName();
+      const db = await openDatabase(testDatabaseUri(dbName));
+      await migrateUp(db);
+      const env = await serverEnv(dbName);
+      const seeded = startServerProcess({ ...env, NODE_ENV: "development" }, "src/seed.ts");
+      expect(await seeded.exited).toBe(0);
+      expect(seeded.output()).toContain("no module seeds demo data yet");
+
+      const refused = startServerProcess(
+        {
+          ...env,
+          NODE_ENV: "production",
+          APP_ORIGIN: "https://app.barz.example",
+          AI_PROVIDER: "anthropic",
+        },
+        "src/seed.ts",
+      );
+      expect(await refused.exited).toBe(1);
+      expect(refused.output()).toContain("refuses to run with NODE_ENV=production");
+      await db.dropDatabase();
+      await db.close();
+    },
+    STARTUP_TIMEOUT_MS,
+  );
+
+  it(
     "serves, answers readiness, then exits 0 on SIGTERM (J-CORE-13)",
     async () => {
       const dbName = uniqueDatabaseName();
