@@ -522,10 +522,10 @@ farmai			farmae,farmahy,farmain,farmayi,frmaen
 rakhay			rakahy,rakhey,rkhe,rkhy
 daud	dOr		dod
 zari	zA.rI		
+hidayat			hadayet,hedayat,hidaayat,hidaiat,hidayaat,hidayet
 sadar			saddar,sader
 quaid			qayd
 sala	sA.lA		salaa,salla
-hidayat			hadait,hadayat,hadayet,hedayat,hidaiat,hidayet,hidyat
 batadi	ba.tA.dI		batha
 sona			shona
 masla			maslaah,maslaha
@@ -565,6 +565,7 @@ kharab	xa.rAb		kharrab
 gane			gaanay,gaane,gaani,gaany,ganay,ganne,gine,gune
 unki			anki
 dard			
+scene			sain
 hoye			
 lambi			lambe,lmbi,lumbe,lumbi
 milta			
@@ -1033,7 +1034,7 @@ chali			chaali
 ahsan	Eh.sa~		ahsaan
 subko			sbko
 qeemat			qemat,qimat
-silsilah			
+silsilah			silsala
 farq			faraq,farqah,firka,firqa,firqah
 khushi			
 tere			tairay,taray,tare
@@ -1047,7 +1048,7 @@ tehat
 begairat			baigrat,beygaret
 ailan	E.lAn		elaan
 chuna			chana,chna,chunna
-silsila			salsah,silsala
+silsila			salsah
 bolo			baulo
 khila			khoola
 khilari	xi.lA.rI		khalari,khelari,khilaare,khlaari
@@ -1058,6 +1059,7 @@ shadeed			shaded,shadid
 bhaga			bagha,bhaaga,bhiga
 dakhil			daakhil
 khelaryon			khelariyon,khilariuo,khilariyon,khilaryon
+sang			seng
 kalam			khalam
 farigh			faregh,farig
 fikr			fakar,faqar,fikre,fiqar
@@ -1291,6 +1293,7 @@ taat
 baitha			bitha
 maroof			marof,maruf
 hadees			hadis,hdees
+nuqsaan			naqsan
 saalon			saalun,salun
 adalat			adalt
 janta			janata
@@ -1314,7 +1317,6 @@ mumtaz			mamtaz,mumtaj
 laash		pa	
 milna			
 likhna			likhana,likhnay
-nuksan		pa	
 banna			bnana,bnna
 dhakta			dakhta,dekhhta,dekhtaa
 srif			srf
@@ -1336,6 +1338,7 @@ shahrukh		pa	shaahruk,shakrukh
 gaddar			
 hia		pa	heeaa
 hongi			hngi
+kahzana			khazanna,khuzana
 utaar			ataar,atar
 iftikhar			iftakhaar,iftakhar,iftekhar,iftikhaar
 ghazal			gajal
@@ -1381,7 +1384,7 @@ taraqqi			tarraqi
 barhi			badhi
 tanzeem			tanjim,tanzem,tanzim
 saathi			sathee
-nafrat			nafraat
+nafrat			
 boli			
 naak			nak
 gussa			
@@ -1448,6 +1451,7 @@ bolnay
 marna			
 halqah			halaq
 bhatti			
+tang			taang,teng
 saray			sadey,sarey
 reha			
 seekh			sekh
@@ -1461,7 +1465,7 @@ ansari
 goli			
 khushboo			khoshbo,khushbo
 mehaz			
-riyasat			reyaasat,reyasat,riasat,riyast
+riyasat			reyasat,riasat
 ayub			ayob,ayoob,ayyub
 khatir			khaater,khaatir,khater
 zam			
@@ -1546,7 +1550,7 @@ besharam		pa	beshrm
 chaat			chatt
 gandu			gaandu
 wada			waada,waadah
-qurban			khurban,qurbaan
+qurbaan			khurban
 wazarat			wizarat,wizaret
 sarbarah			
 dekhai			
@@ -1606,7 +1610,7 @@ khamosh			khamoosh
 sahafi	sa.hA.fI		sahafe,sahafy
 bolta			
 khet			
-tarika			tareeqa,tareeqay,tareeqy,tareka,tarekay,tareky,tareqa,treeka,treekay
+tarika			tareeqay,tareeqy,tarekay,tareky,treekay
 dilchaspi			
 bazaar			baazaar,baazar
 mandi			
@@ -1668,7 +1672,7 @@ hairat
 lagao			laagao,lgao
 bahal			bahaal,bhaal
 hojata	ho.jA.tA		hojta
-dakhla	dAx.lA		dakhalah,dakhlah,dakhlla
+dakhla			dakhalah
 qureshi			qareshi
 chacha			chaachaa,chicha
 shahri			shahre,shehari
@@ -1684,7 +1688,7 @@ tujh
 likhni			lekhne,lekhni
 poch			
 tharki			tharke,thurke
-tariqa			
+tareeqa			tarikah,tariqah
 multan			maltaan,maltan,multaan
 mahsoos			mahsus,mhsoos
 uthaya	u.tA.yA		utthaaya,utthaya
@@ -1779,7 +1783,7 @@ faisal
 pooch			
 jeetnay			jetnay,jetne,jitnay,jitney,jitny
 mareez			marez
-sifarish			safarsh,safrash,sifarsh
+sifarish			safarsh
 intezaar			antazar,intajar,intazaar,intazar,intizaar,intzaar
 kein		pa	cen,ckain,cken,cqain,keain,qain,qeain
 lar			laar,lud
@@ -1814,7 +1818,7 @@ taye	tA.e
 zalim			
 toota			tota
 gali			gaali,geeli,gili,guly
-khazana			kahzana,khajana,khazaanah,khazanna,khuzana
+khazana			khajana,khazaanah,khzana
 pyare			pyaray
 talaq	ta.lAk		talak
 ulma			olma,ulema
@@ -1885,7 +1889,7 @@ nigari	ni.gA.rI
 lekar			laikar,laker,laykar,layker
 koshishon			koshihson
 saleem			
-guzara	gu.zA.rA		ghuzara,ghuzaraa
+guzara			
 saqib			
 sundar			
 waqaf			wakuf,waqf
@@ -2143,6 +2147,7 @@ dramon			dramo,dramun
 gadhay			gadhe,gadhey,gadhi,gadhy
 kaan			
 manaya	ma.nA.yA		manayaa,manya,mnaya
+rivayat			rawayat,rewayat,riwayaat
 sani	sA.nI		senee,seni
 yaqinan	ya.kI.nAn		yakinan,yaqenan
 yaqini	ya.kI.nI		yaqeni
@@ -2158,7 +2163,6 @@ daryaft
 naach			nacch
 rukh			rkh
 lihaaz			lahaaz
-riwayat			rawayat,rewayat,rewayet,riwayaat,riwayt
 hathon	hA.to~		haatho,hatho,hathoun,hathun
 sardi			
 adnan			adnaan
@@ -2236,6 +2240,7 @@ rahin	ra.hIn
 tanha			
 utna			
 zaida			
+dhang			dhung
 hifzo			hifzu
 jazakallah			
 zimadar			zimedar,zimmedaar,zimmedar,zumedaar
@@ -2374,13 +2379,13 @@ samundar			samander,samunder
 amoor			amur
 hifz			hafz,hiffz
 sawanah			sawaneh
+shikayat			shikait
 soz			suz
 tahaffuz			tahafuz,tahfuz,tehafuz,tuhafoz
 makaan			
 bimaari			beemari,beemary
 guzre			ghuzray,ghuzre,ghuzrey,ghuzri,guzray
 phel			pheel
-shikayat	Si.kA.yAt		
 teesre			tesre,tesree,tesri
 waqa			
 khodi	xo.rI		
@@ -2513,7 +2518,6 @@ surat
 vei		pa	vai,vaii,veei,veeii,veii,veyi,waii,weei,weeii,weii
 katta		pa	ceta,kaata,kaataa,kaeta,keta,ketta,qaata
 khwajah			khawaja
-nuqsan			naqsan,nuksaan,nuqsaan
 arahi	A.ra.hI		aarhi
 mehmood		pa	mahimood,mahimud,mehimood
 teer			
@@ -2672,6 +2676,7 @@ gori			gauri
 hanif	ha.nIf		hanef
 mubtala			mubtela,mubtila
 majmua			majmooa,mujmuaa
+mic			miche
 unwaan	Un.vAn		onwaan,unwan
 amaal			aamaal,aimaal
 arbi			arabi
@@ -2822,7 +2827,7 @@ ulfat
 vaari		pa	vari
 bachai			bachae
 dhakka			
-fasila			fasla
+fasila			
 sahe			sahy
 samaj	sa.mAj		samj,smjh
 tohmat			tehmat,tohmet,tohmt
@@ -2840,6 +2845,7 @@ koshishein			koshishain
 mansoba			mansooba
 pochna			poochina
 pohch			pohuch,pohunch
+tareka			treeka
 mufti			mafti
 pashto			pashtu,pushto
 adalti	A.dal.tI		adalati,adalaty
@@ -2886,7 +2892,6 @@ shobay			shobe,shobey
 suntay			sunty
 jinhe			
 parwarish			
-dhang			dheng,dhung
 dho			
 veer			vear,wir
 jeena			jinaa,jinaan
@@ -3418,7 +3423,7 @@ bartania	bar.ta.nI.A
 dabir	da.bIr		daber
 kharash			khaareesh,khaarish,khaarsh,kharaash,kharesh,kharish,kharsh,khiraash
 puchay	pU.cE		pooche,puche,puchhe
-uthana	u.tA.nA		
+uthana			
 wazahat			wazaahat,wazaht
 apas			aapas,aapus,apus
 derh			dirah
@@ -3508,6 +3513,7 @@ bandh	bAnd		baandh,bndh
 chahat			chaahat
 chummi		pa	chumi
 daftar			daftare,dafter,daftr
+faasla			
 fitar			fiter
 garad		pa	
 ghora			ghoda
@@ -3756,7 +3762,6 @@ neche
 pehchana			
 pene			
 pohancha			pohoncha
-sain			
 samajhitay			samaghtay,samajhty,samjty
 sarzameen			sarzamen,sarzamin,sarzamine
 shoba			
@@ -3902,6 +3907,7 @@ mihar		pa
 nakhre			nakhare
 ahata			ahaata
 alah			aalah,alaah
+amanat			amant
 ibtada			ebtada,ibtida
 khanzeer			khanjeer,khanzir,khenzeer,khenzer,khinzeer,khinzer
 khoo			
@@ -4007,7 +4013,6 @@ alia
 bashar			
 istefaa			istifa
 kardiye			kardey,kardeye
-amanat			amaanat,amaant,amant,amanut
 andhere			
 haj			haja,hajah
 hisson			hisoun,hisso
@@ -4069,8 +4074,8 @@ jhok
 lagan			lagaan,laggan,lagn
 peete			peetay,pitay
 wazeh			
+aazmaish			
 akele			
-azmaish			aazmaiysh
 chitral			chatraal,chatral
 haqdaar			haqdar
 jaza			jazza,jza
@@ -4428,7 +4433,7 @@ aaka
 bardari			
 farahmi			farhaame,farhaami,farhame,farhami
 kaminay	ka.mI.nE		kameenian,kamenay,kameny,kaminy
-manana	ma.nA.nA		
+manana			
 mukesh			
 pasandeedah			pasandeda,pasandedah,pasandidah,pasndedah
 pheke			
@@ -4541,6 +4546,7 @@ choot		pa	chhut
 chuhe		pa	
 daan		pa	
 gawa			
+jurmana			
 katna			kaatina,kaatna,katina
 keera			
 kere		pa	
@@ -4563,7 +4569,6 @@ gudgudi			gudgude
 hindon			hindoun
 ijaad			aijaad,ejaad,ijad
 izafay			izafey,izafy
-jurmana			jurmaana
 karao			
 kardeta			kardta,kerdeta,krdeta
 karwaty			karwatay,karwatein,krwaty
@@ -4924,6 +4929,7 @@ aksh		pa	akash
 bachha			
 badbakht			badbakhat,badbkht,bdbakhet
 baniya	bA.nI.yA		
+chamcha			
 chapp		pa	
 charcha			
 chirak		pa	chhidak,chidhak,chirk
@@ -4989,7 +4995,6 @@ bndobast			badobast,bandobast,bndobst
 chahray			chahry,chehrey,chehry
 chahunga			chahonga,chahongaa,chahungha
 chamat			chamant
-chamcha			chumcha,chumchaa
 chilana			chillana
 chordiya			chordia
 daikhrahay			dekhrahy,dikharahy,dikharhy
@@ -5340,7 +5345,7 @@ sanson			sanso
 sastay			saste
 tamim	ta.mIm		
 tardeed			tardid
-tarek	tA.rek		tareeka
+tarek	tA.rek		
 thela			thaila,thayla,theela
 theli			thaili
 totey			
@@ -5965,7 +5970,7 @@ rukti			rokti
 salib	sa.lIb		
 sanbhale			sambhale,sanbhalay
 saneha			saanha,saaniha,saniha
-sheeshe		pa	
+sheeshe			
 tareeki	tA.rI.kI		tareki,tariki
 tarifon	ta.rI.fo~		tareefo
 tashdud			tashaddud,tashadud,tashadudd,tashadut
@@ -6106,6 +6111,7 @@ hoyein			huyein
 iji			
 jaam			zaam
 jatoi		pa	jaetoee,jaitoee,jetoyi
+jhatka			
 kadhi	ka.rI		
 karah			
 karsakta			karskta,karsukta,krsakta,kursakta
@@ -6137,6 +6143,7 @@ phoot
 phuphi	pU.pI		phuphee
 programe		pa	pogram,pougram
 raa		pa	raay
+rabba			rabbe
 rashk			rashke,rushk
 rozon			
 rubina			robina
@@ -6192,7 +6199,6 @@ najariya		pa	nazareeaa,nazaria
 nakamiyon			nakamion,nakamyon
 pau		pa	
 programmes			
-rabba			rabbe
 rk		pa	aarak
 salwar		pa	salavar,salwaar
 sanatani		pa	sanatki
@@ -6247,7 +6253,6 @@ jalny			jalinay,jlny
 jayalon			jiyaalo,jiyalo
 jayngy			jaygy
 jhanjhora			jhanjhura
-jhatka			
 jiskay			jiskey,jskey
 jumerat			jumayrat,jumeraat,jummerat
 kabsy			kabsay,kabse
@@ -6722,7 +6727,7 @@ riyazi	rI.yA.zI		riyaze
 ronda			
 thar			tahar,ther
 vide			vade
-weeran	vI.rA~		veeraan,veraan,veran,viraan
+weeran	vI.rA~		
 auf			
 bakhtawar	bax.ta.vAr		bakhtavar
 bawaqar	bA.va.kAr		
@@ -6734,6 +6739,7 @@ een			yain
 falsafe			falsafay,fulsafy
 farmaish			farmaaish
 gau		pa	gauu
+hadait		pa	hadaait
 haqi			hqi
 jalayi	ja.lA.yI		jalaae,jalae,jalai
 karaae		pa	kraye
@@ -6752,7 +6758,7 @@ saade		pa	saadae,saarhe
 samman		pa	samaman,sanmaan,sanman
 saunp		pa	sounp
 sawairay	sA.vE.rE		sawaray
-shahana			shahaana
+shahana			
 sharjeel			sharjil
 sita	sI.tA		seta
 sochne			
@@ -6914,10 +6920,10 @@ jaride	ja.rI.de
 jawanon	jA.vA.no~		javano,jawano
 jihon	jI.hon		
 joos		pa	
+kadak			
 kafiron	kA.fi.ro~		kafiroun,kafron
 kamane	ka.mA.ne		kamaanay
 kangar	kAN.gar		
-karak			
 karati	ka.rA.tI		karaate,karaite
 karwata			
 khaire		pa	khahirey,khehre,khere,khire
@@ -7011,7 +7017,7 @@ bariyan		pa	barian
 bathaa			
 batsmanon			
 bhatak			
-bulana	bu.lA.nA		
+bulana			
 burqa			
 chaashni			chashni,chashnii,chashnni
 chodai			chorai
@@ -7058,7 +7064,7 @@ leegi
 luqman			
 mahino	ma.hI.no~		mahinon
 malamat			
-malang			malng
+malang			
 malya			milya
 mandiyan	man.di.ya~		
 manohar			
@@ -7696,7 +7702,7 @@ sakke
 salibi	sa.lI.bI		
 saloni			sloni
 satasi	sa.tA.sI		
-sukhana	su.xA.nA		sekhana,sikhana
+sukhana	su.xA.nA		sekhana
 sundari			sundare
 tafsilat			tafseelat,tafselaat,tafsilaat
 tais			
@@ -7782,7 +7788,7 @@ sadme			sadmay
 safarti			sifarati,sifratii
 saim			
 sakh	sAx		
-saliqa			saleeqa,saleqa,saliqua
+saleeqa			
 samandari			
 sameti			
 sarif			
@@ -7795,7 +7801,7 @@ siddiq	sid.dIk
 sifat	si.fAt		
 siyare	sI.yA.re		
 sobedar	so.be.dAr		
-surang			sorang
+surang			
 tabaa			
 tadabeer	ta.dA.bIr		
 tarakeeb	ta.rA.kIb		
@@ -7928,7 +7934,7 @@ balan			baalan,balin
 danis		pa	daenis,daenish,dainis,dainisa,denish,dennish
 gurde			gurday,gurdy
 haazrin			haazreen,hazereen,hazerin
-jageer	jA.gIr		jaagir,jager,jagir
+jageer			jaagir,jager
 mujeeb			mujeb,mujib
 mutaliqa			
 mutawaqe			
@@ -7984,7 +7990,7 @@ qandhar			qandahar
 rik		pa	
 shedi			
 uthaon	u.tA.on		
-veeran	vI.rAn		
+veeraan			
 aamiyana			aamianah
 adhoora			
 afghanon			afghanun
@@ -8050,7 +8056,7 @@ bhugat		pa	bhugt
 bikherte			
 bohar			boher
 bolian	bo.lI.A~		
-chanan			chaanan
+chanan			
 chapta			
 dawedar	dA.ve.dAr		davedar,dawedaar
 deewali		pa	diwaali,diwaalii,diwalee
@@ -8182,7 +8188,7 @@ khudari			khudsari
 khushamad			khushaamad
 kitaabi			
 kursiyon			karsion,kursion,kursiyoun,kurssiyon,kursyoun
-lalkara			lalkaara,lulkaara,lulkara
+lalkara			
 latifon	la.tI.fo~		
 mafal			
 makami		pa	makaami
@@ -8287,7 +8293,6 @@ zukam	zu.kAm
 aarai			aaraye
 aashur	A.SUr		
 aasra			
-aazmaish	Az.mE~S		
 afratafri			
 afyuni			
 ahalkaron			
@@ -8383,7 +8388,7 @@ jadon	ja.ro~
 jagte			jagaate,jagaati,jagate,jagati
 jahat			
 jakhrani			
-jalana	ja.lA.nA		
+jalana			jalaana
 janbaz			jaanbaz,janbaaz,janzab
 jara			
 jasamat			jisamat
@@ -8678,7 +8683,7 @@ kudh	kUr
 kulyaat			kulyat
 kurbaan		pa	
 lagaao	la.gA.o~		
-lalkar			lalkaar,lulkaar
+lalkar			lulkaar
 lefafe		pa	lifaafe,lifafe
 liaye		pa	leyaye,liaae
 liyaan		pa	leyaan,liaan
@@ -9038,7 +9043,7 @@ dhoondny			dhoondnay,dhoondney,dhundny
 diyanetdar			deanatdar,diyantdaar,diyantdar
 dydety			dedaty,dedetay,dedetey
 ehaata			ihaata,ihata
-elaiqa			ilaqa
+elaiqa			
 eqtidaar			aktdaar,aktdadar,iktdaar,iqtadaar
 faham			fahm
 fahasha			fashaasha
@@ -9066,7 +9071,6 @@ ghonsa
 ghumsan			ghamsan
 ghuzarunga			ghuzarnga,guzaarunga,guzarnga,guzarunga
 girae			giraae
-girana			
 giroh			girouh
 girvi			
 gongy			gohngy,gonggy
@@ -9090,7 +9094,6 @@ hazarian			hazaarain,hazarey
 heela			hela
 herankun			hairankun,herankn,herankon,hiraankun
 hichkichahat			hechkichahat
-hidayaat			hedayaat
 hidayatkar			hidayatkaar,hydayatkar
 hijray			hejray
 hilana			hilaana
@@ -9150,6 +9153,7 @@ khechna			khainchna,kheinchna,khenchna,khinchna
 khelay			khailay,kheley
 khemay			khemey
 kherati			khairate,khairyate,kherate
+khiyanat			khayaanat,kheyanat,khiyant
 khobyan			khobya,khoobya,khubyan
 khoshgwar			khooshgawar,khushgwaar,khushgwar
 khudgharz			khudgarz,khudghraz
@@ -9166,6 +9170,7 @@ lagadiya			lagaadeya,lagaadiya,lagadeya,lagadia
 lagaoge			lagaogi
 lagaraha			lagaaraha
 lagwani			lagiwane,lagwane
+lahira			lahra
 lapakte			lapakti,lapukte
 laqanooniyat			laqanoniyat,laqanonyat
 larari			larae
@@ -9351,6 +9356,7 @@ uthain
 uthega			
 uthny			
 utrein			
+veran			veraan
 walwala			walwalla
 walwalay			walwale
 wazifo			wazeefo,wazefo,wzeefo,wzifo
@@ -9466,7 +9472,7 @@ safwaan
 shish	SIS		
 tankhwah			
 tashweesh			tashvees,tashwesh
-thikana	ti.kA.nA		
+thikana			
 aanchal			anchal
 afandi			
 alhamaq			
@@ -9622,7 +9628,7 @@ badhti
 boda			
 hafton			haftoon,haphton
 khabre			khabari,khabree,khabri
-lehra			lahira
+lehra			
 mangta			
 mizail	mI.zEl		
 mutharik			matharak
@@ -10079,6 +10085,7 @@ alhazab			alhajab
 aurangabad		pa	auragabad,aurangaabaad,aurangabaad,orangabad
 baai		pa	baii,bayi
 bijnor			bajnoor,bajnur,bijnaur
+chandra			
 chooda		pa	choorha,chuda,churha
 chuniya		pa	chuneya,chunhiaa,chunniya
 darjaat			darjate
@@ -10269,6 +10276,7 @@ barfani
 bariki	bA.rI.kI		barikee
 bayalis	bA.yA.lIs		biyalis
 bazicha			
+beef			
 befikar		pa	bephikar
 benga			banga,bangaa
 beyimaan		pa	beeemaan,beiman,beyiman
@@ -10437,7 +10445,7 @@ tati	tA.tI
 tatkal		pa	tatkaal
 thame	tA.me		thaami,thami
 ubal			
-uchalna			ouchalna
+uchalna			
 une		pa	oune,unee
 utartay			
 varinder		pa	varindar,warindar
@@ -10520,7 +10528,7 @@ chumna			chomna
 chungal			
 churana	cu.rA.nA		
 daaldiya			
-dabana	da.bA.nA		
+dabana			
 dafnaya			
 dahil			
 daki			
@@ -10604,7 +10612,7 @@ keeda	kI.rA
 khambhan		pa	
 khanaa			qane
 khatabat			khitaabat,khitabat
-khayanat			khayaanat,kheyanat,khiyanat,khiyant
+khayanat			
 khujli			
 khulte			kholte,kholti
 khulwana			khilwana
@@ -11258,7 +11266,7 @@ kalank		pa
 kalli			
 kamati	ka.mA.tI		
 kamtar			kamtur,kumtar
-kangna		pa	kangana
+kangna			
 kann			
 kapal		pa	kapaal
 karaza		pa	karja,karzan
@@ -11342,7 +11350,7 @@ patake		pa	pataake
 pattar		pa	
 payegi		pa	paaegi
 pet			
-pighalna		pa	pighlanna,pighlna
+pighalna			
 pilu		pa	
 pini		pa	pinni
 polan			
@@ -11392,6 +11400,7 @@ swaal		pa	savaal,saval
 taniya	tA.nI.yA		
 tarai		pa	taraee
 taran		pa	
+tarang			
 tarjama		pa	tarjma
 tarka		pa	tadhka,tadka
 tatta			
@@ -11501,3 +11510,244 @@ isharay			ishary
 ishfaque			ishafaq,ishfaaq
 ishteharat			ishtihaarat,ishtiharat
 isley			eseliye
+ispr			espr,ispur
+jaanain			jaanen,janian
+jagahon			jagaahon,jagaho
+jahunmio			jahanimio,jahanimyo
+jalandahri			jalandare,jalindari
+jalawatani			jalaawatne,jalaawatni,jalawatne,jalawatni
+jalayain			jalyn
+janatein			jannatain
+jharpain			jharpein
+jhela			jhaila
+jhelmilati			jhilmelate,jhilmelati,jhilmilate,jhilmimate
+jhulon			jhooloun
+jiddah			jidah
+jitwain			jeetwain,jeetwn
+joriyan			joryan
+kafaron			kafaroun
+kahlien			kahlian
+kamay			kamaien,kamain
+kameti			kamayte,kamayti,kamyte
+kamyabatan			kamyaabatan,kamyabton
+karahy			karrahy,krrhy
+kardenge			kardainge
+kardiany			kardeni,karedne
+kardunga			kardoonga,kerdonga
+karlay			karly
+karskti			karskte,karsukti,krsakte,kursakti
+karwadia			karwadeya,karwadya,krwadeya,krwadya
+karwaega			krwaega,krwayga
+karwaege			karwaenge,karwaengi,krwaenge,krwaengi
+khaiber			khaibir
+khairbad			khairbaad,khairbud,kherbad
+khaloon			khaalon,khaloun
+kharedunga			khareedounga,kharidunga
+khelaingay			khailaingay,khlengy
+khidmatain			khedmatain,khedmatey,khedmtain,khidmtain
+khilariyoun			khaelariyoun,khailariyon,khilaaryo,khlariyoun
+khilti			khlte
+khiraje			khiraaje,khiraaji
+khodna			khoodina
+khulifa			khulfa
+khushhaali			khushhali
+khuwani			khowani
+kiraydar			keraidaar,keraidar,keraydaar,kiredar
+kiyas			
+krdijy			kardejey
+kurty			kurtay
+lahooti			laahoti,lahoote,lahote,lahoti
+larhaka			lurhaka
+larhkana			larkekna,lerhkana,lirhkana
+laruhakpan			larhakpan,larhakpen,larhikpen,lerhakpan
+larwaya			lurwaya
+layegi			laaygi
+legaya			lejaya,lygaya
+lejainge			lejaengi,lejaingi
+loher			loohar,looher
+lotani			lotane,lutane
+luggato			loghato,lugato,lughato,lughaton
+lungi			longi,loungi
+machane			machany
+madarsa			madirsa,madursa
+magwany			magwny,mangwany
+mukamat			makimat,maqamaat
+naatay			naatey
+nagurez			naagurez,nagureez,naguryz
+naino			nainu
+nashity			nushity
+nazariyat			naziriyat,naziryaat
+nihatta			nehitta,nihata
+norangi			naurang,norngi
+onchahi			onchae,onchahe,unchahe
+paidel			paidl
+paimenay			pemane
+pakora			
+pakrti			pakerti,pakrte
+paristar			parstaar,purstar
+pataya			putaya
+payaron			peyron
+pehentey			pahintay
+pehnao			
+pehnogi			pahingi,pahngi,pehngi,pehnngi
+pehntii			pahinti
+perokar			parukar
+pety			peety
+phanita			phenata
+phansiyan			phansiyn
+phasey			
+phaswa			
+phechana			pahichana
+phelata			phelita
+phelo			
+phenane			
+phenkdo			
+phenky			
+philai			
+photi			footi
+pindal			
+piyaron			
+pohanchegi			
+prhlo			
+qanondar			qanoondaan
+rahgae			rehgai
+rajniti			raajniti,rajnete
+rishtadari			rishtedari
+rishtedariyan			rishtadarya,rishtedarya
+riyaya			reyaya
+rolany			rulanay,rulany
+rotha			rutha
+rukwatay			rokawaty
+safarnama			safarnma
+sagay			saggay,sgy
+sakhtger			sakhtgeer
+samjhongi			
+samosay			samosy
+saraparasti			saraparaste
+sarfarosh			
+seeney			senay,seney
+seerhi			serehi
+sehatmandon			sahatmando,sahatmandon,sehatmando
+seylab			saylaab,seylaab
+shahjahan			shahjahn
+shahzor			shahroor
+shakhsiyaat			
+shaki			shakki
+sonami			soname,sunami
+sonpne			sonpni,soonpni
+sotele			soteli
+suji			soji,sooji
+sunehray			sunehary
+surelye			sorelay
+taenati			taainaati,tainaati,tynati
+tafreehain			tafreehy,tafrehan,tafrihain
+tajawizat			tajawizaat
+takrain			takraain
+tanoor			tanor
+taramim			taramem
+tarekon			tareeqo,tareeqon
+tasbeehat			tasbehaat,tasbehat,tasbihat
+tashtariyon			tashtariyoun
+tasliyat			tassaliyat
+tassurat			
+tebsera			tabsira
+tohfatan			tohfetan,tohfeten
+topiya			toopiyan
+tordein			toordain
+uchalte			ochalta
+ugatey			
+uhididaar			auhdedaron
+ujle			
+undekhi			andakhi,undaikhe
+usalon			asolan,asulan
+uthaenge			
+valima			
+wabastagiyan			wabastagain,wabastegian,wabistagyan,wabistegiyan
+waqifan			wakifaan,waqfaan
+waseh			waseeh
+weerany			weraany,werany
+yahod			
+zaroratmandon			zarooratmando,zaroratmndo,zaroretmando
+zihano			zehino,zehno
+veera			vira
+mavia			
+mohadasen	mo.ha.da.sen		muhaddisin
+qatbi			
+wafai			vafayee,wafayee
+nazariat	na.za.rI.At		nazariyaat,nazriyat
+bangish			bangash,bangesh
+daftari			
+hafizah			
+haidari			
+hawashi	hA.vA.SI		
+khushbudar			khushboodar
+mubalga	mu.bAl.gA		mabaligha,mubalgha,mubaligha
+sangi			sangy,sungi
+alkafi			
+auqaf	O.kAf		
+auri			aawari
+barqi			
+chhabis	ca.bIs		
+depo			
+elaqayi			
+fayaz	fA.yAz		
+garmai			garmaee
+hazaf			hizaf
+hurmati			
+khankah			
+masab			masaab,maseb,masib
+muslimon			
+nawae	nA.vA.e		nawai
+rajaal			rajal,rijaal,rijal
+shagirdi			
+takniki			takneeki
+yat	yAt		yath
+alkabeer			
+chargi			chaargi
+faujdaari			
+haiwani	hE.vA.nI		
+hanin	ha.nIn		
+hasni			
+janson	jAn.son		
+khamsa	xAm.sA		
+khargosh			
+latifah			lateefah
+morkha			
+najmah			
+nanhe			
+pyaasa			
+rupiye	rU.pI.ye		roopiye
+tabkar			taabkaar,taabkar,tabkaar
+tafreehi			tafrihi
+taraz	ta.rAz		
+vinod			
+aabru			aabro,aabrou
+adavat			adaawat
+aqtaab			aqtab
+astonia			
+atharvin	a.tAr.vI~		
+babat			baabat
+badoshi			
+dankan			
+dhamake	da.mA.ke		
+fawaid	fA.vEd		
+haael			haail
+kaargar			
+khidkean	xid.ke.a~		
+ladakh	la.dAx		
+manazil			manazyl
+marhooma			
+nahan	nE.hA~		nihan
+niksan			
+nqson	nkso~		
+nqty			
+paaroti			
+pardazi			
+parsad			
+qaliji	ka.lI.jI		
+qand			qund
+saharanpur			
+shahvani			
+shuja			
+sorten			
+surey	sU.re		
