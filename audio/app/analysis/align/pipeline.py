@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -22,7 +23,9 @@ from app.analysis.runtime import ALIGNER_NAME, AnalysisModels
 from app.analysis.version import ANALYZER_VERSION, params_hash
 from app.core.audio_files import read_mono
 from app.core.context import CallContext
-from app.core.errors import ErrorCode, ServiceError
+from app.core.logging import log_event
+
+logger = logging.getLogger(__name__)
 
 CONFIDENT_WORD = 0.35
 MIN_COVERAGE = 0.6
@@ -173,9 +176,8 @@ def run_take_align(
         else None
     )
     if models.aligner is None:
-        raise ServiceError(
-            ErrorCode.MODEL_UNAVAILABLE, "The aligner model is not loaded on this worker."
-        )
+        log_event(logger, "aligner_unavailable", problems=models.problems)
+        return _fallback(request, "model_error", model)
     vocabulary = models.aligner.vocabulary
     bars, classes, codes = _word_specs(request, vocabulary)
     if not classes:

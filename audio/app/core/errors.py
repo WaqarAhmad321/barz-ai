@@ -26,7 +26,6 @@ class ErrorCode(StrEnum):
     SILENT_INPUT = "silent_input"
     BUSY = "busy"
     NOT_READY = "not_ready"
-    MODEL_UNAVAILABLE = "model_unavailable"
     DEADLINE_EXCEEDED = "deadline_exceeded"
     INTERNAL_ERROR = "internal_error"
 
@@ -47,7 +46,6 @@ STATUS_BY_CODE: dict[ErrorCode, int] = {
     ErrorCode.SILENT_INPUT: 422,
     ErrorCode.BUSY: 503,
     ErrorCode.NOT_READY: 503,
-    ErrorCode.MODEL_UNAVAILABLE: 503,
     ErrorCode.DEADLINE_EXCEEDED: 504,
     ErrorCode.INTERNAL_ERROR: 500,
 }

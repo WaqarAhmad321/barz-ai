@@ -71,7 +71,7 @@ class TakeAlignResponse(StrictModel):
     params_hash: str
     model: AlignModel | None
     method: Literal["ctc", "onset_fallback"]
-    failure_reason: Literal["low_coverage", "no_lyrics"] | None
+    failure_reason: Literal["low_coverage", "no_lyrics", "model_error"] | None
     coverage: float
     mean_confidence: float | None
     margin_per_frame: float | None

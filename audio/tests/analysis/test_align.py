@@ -189,15 +189,17 @@ def test_nasal_vowel_heard_as_its_nasal_token_is_expected(
     assert "ɑ̃" in vowel["expected_ipa"]
 
 
-def test_aligner_not_loaded_is_503(
+def test_aligner_not_loaded_falls_back_in_band_with_model_error(
     settings: Settings, headers: dict[str, str], storage_dir: Path, tmp_path: Path
 ) -> None:
     with _client(settings, AnalysisModels()) as client:
         key = store_audio(storage_dir, tmp_path, synth.silence(4.0), "take", "nomodel")
         body = {"analysis_id": ANALYSIS_ID, "input_key": key, "bars": _bars()}
         response = client.post(ROUTE, json=body, headers=headers)
-    assert response.status_code == 503
-    assert response.json()["code"] == "model_unavailable"
+    assert response.status_code == 200
+    result = response.json()
+    assert (result["method"], result["failure_reason"]) == ("onset_fallback", "model_error")
+    assert result["performed_bars"] == []
 
 
 @pytest.fixture
