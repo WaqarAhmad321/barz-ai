@@ -284,7 +284,6 @@ export default defineConfig(
             "Checkbox",
             "RadioGroupItem",
             "Switch",
-            "Slider",
             "Input",
             "Textarea",
           ],
