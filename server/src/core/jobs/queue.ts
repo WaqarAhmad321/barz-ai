@@ -218,7 +218,7 @@ export function createJobQueue(deps: JobQueueDeps): JobQueue {
   const worker = {
     started: false,
     stopping: false,
-    polling: false,
+    inFlightPoll: null as Promise<void> | null,
     pollAgain: false,
     pollTimer: null as NodeJS.Timeout | null,
     sweepTimer: null as NodeJS.Timeout | null,
@@ -529,13 +529,26 @@ export function createJobQueue(deps: JobQueueDeps): JobQueue {
     return entry;
   }
 
+  // A claim that lands after stop() began goes straight back, attempt refunded, unstarted.
+  async function startClaimed(job: JobRecord): Promise<void> {
+    if (!worker.stopping) {
+      startJob(job);
+      return;
+    }
+    if (job.lease_token !== null) {
+      const now = clock.now();
+      const lease = { id: job.id, lease_token: job.lease_token };
+      await repository.requeue(lease, now, now, job.error, true);
+    }
+  }
+
   async function fillSlots(): Promise<void> {
     while (!worker.stopping) {
       const job = await claim(typesWithCapacity());
       if (job === null) {
         return;
       }
-      startJob(job);
+      await startClaimed(job);
     }
   }
 
@@ -553,15 +566,14 @@ export function createJobQueue(deps: JobQueueDeps): JobQueue {
   }
 
   function poll(): void {
-    if (worker.polling) {
+    if (worker.inFlightPoll !== null) {
       worker.pollAgain = true;
       return;
     }
-    worker.polling = true;
-    fillSlots()
+    worker.inFlightPoll = fillSlots()
       .catch(logFailure("claiming jobs failed"))
       .finally(() => {
-        worker.polling = false;
+        worker.inFlightPoll = null;
         if (worker.pollAgain) {
           worker.pollAgain = false;
           schedulePoll(0);
@@ -777,6 +789,9 @@ export function createJobQueue(deps: JobQueueDeps): JobQueue {
       }
       if (worker.sweepTimer !== null) {
         clearInterval(worker.sweepTimer);
+      }
+      if (worker.inFlightPoll !== null) {
+        await worker.inFlightPoll;
       }
       const all = () => Promise.allSettled([...running.values()].map((job) => job.done));
       const grace = new AbortController();

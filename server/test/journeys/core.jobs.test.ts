@@ -641,6 +641,52 @@ describe("J-CORE-06 leases, limits, schedules and concurrency", () => {
   });
 });
 
+describe("J-CORE-06 stopping during a claim", () => {
+  it("hands back a job claimed after stop began, with its attempt refunded", async () => {
+    const base = createJobsRepository(ctx.db);
+    const claimGate = latch();
+    const gatedClaims: Promise<unknown>[] = [];
+    const slowClaims: JobsRepository = {
+      ...base,
+      async claim(input) {
+        if (gatedClaims.length > 0) {
+          return base.claim(input);
+        }
+        const claimed = claimGate.wait().then(() => base.claim(input));
+        gatedClaims.push(claimed);
+        return claimed;
+      },
+    };
+    const queue = newQueue({ repository: slowClaims });
+    let handlerStarted = false;
+    register(queue, "purge_song", (_payload, jobCtx) => {
+      handlerStarted = true;
+      return new Promise((_resolve, reject) => {
+        jobCtx.signal.addEventListener("abort", () => {
+          reject(new Error("stopped"));
+        });
+      });
+    });
+    const ref = await queue.enqueue("purge_song", SONG, owner.id);
+    queue.start();
+    await claimGate.started;
+
+    const stopped = queue.stop(50);
+    claimGate.release();
+    await stopped;
+    await Promise.all(gatedClaims);
+    await sleep(50);
+
+    expect(handlerStarted).toBe(false);
+    expect(queue.runningCount()).toBe(0);
+    expect(await stored(ref.id)).toMatchObject({
+      status: "queued",
+      attempts: 0,
+      lease_token: null,
+    });
+  });
+});
+
 describe("J-CORE-06 the worker outside the caller's transaction", () => {
   it("keeps polling after an enqueue inside a transaction and commits handler writes on their own", async () => {
     const repository = createJobsRepository(ctx.db);
