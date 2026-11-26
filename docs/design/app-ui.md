@@ -73,7 +73,7 @@ Rules:
 
 ### Rhyme families
 
-The editor colours each rhyme family. Ten slots, assigned in order; the values were stepped per theme and checked with the Machado 2009 colour-blindness simulation (OKLab ΔE×100, the dataviz validator).
+The editor colours each rhyme family. Ten slots, each vowel sound with its home slot (below); the values were stepped per theme and checked with the Machado 2009 colour-blindness simulation (OKLab ΔE×100, the dataviz validator).
 
 | Slot | Name | Light | Dark |
 |---|---|---|---|
@@ -100,13 +100,14 @@ What the check found:
 How marks look:
 
 - The rhyming part of the word (not the whole word: "kh**waab**", "**yaar**") gets a 3px underline in the family colour, 4px below the baseline, plus a tint behind it: 16% of the colour over `surface` in light, 22% in dark. The text stays `ink` (ink on every tint measures ≥ 9.4:1).
-- Every family also has a letter (A, B, C…) in the order the families first appear. The scheme column at the end of each bar shows the end-rhyme letter on a tint chip, and hovering or focusing any mark shows "Rhyme B · 4 bars".
+- Every family also has a letter (A, B, C…) in the order the families first appear in the song. The scheme column at the end of each bar shows its end word's family letter on that family's tint chip, so the chip and the marks always agree, and hovering or focusing any mark shows "Rhyme B · 4 bars". An end that rhymes with nothing gets a letter after the families' and no tint.
 - When more than five families are visible in one section, every mark shows its letter as a small superscript. Settings → Appearance → "Always show rhyme letters" turns this on everywhere.
 - Internal rhymes use the same colour with a dotted underline; end rhymes are solid. Multisyllabic rhymes underline the whole span.
 
-Assignment (implemented once in `client/src/features/lyric-tools/`):
+Assignment (the lyric engine's `slot` on each family, rendered by `client/src/features/lyric-tools/`):
 
-- A family takes the lowest free slot the first time it appears in the song, and keeps it while it exists. Editing never repaints families that still exist.
+- A family's colour comes from its vowel sound, so the same rhyme sound has the same colour in every song: `-aa` words (`yaar`, `star`, `raat`) take `rhyme-1` gold, `-o` (`shor`, `flow`) `rhyme-2` sky, `-ee` (`jeet`, `zindagi`) `rhyme-3` coral, `-e` (`game`, `seene`) `rhyme-4` violet, `-oo` (`khoon`, `you`) `rhyme-5` pink, `-ay` (`high`, `fly`) `rhyme-6` green, `-ow` (`now`, `how`) `rhyme-7` orchid, `-oy` (`boy`, `toy`) `rhyme-8` orange. The vowel is the last one of the rhyme, so `kudi` and `zindagi` are `-ee`. When that slot is held by another family with the same vowel, the new family takes the nearest free slot (`rhyme-9` and `rhyme-10` are only reached this way).
+- A family keeps its slot while it exists. Editing never repaints families that still exist.
 - An eleventh simultaneous family gets a neutral `ink-faint` dotted underline plus its letter.
 - Colour follows the family across the whole song, not per section.
 - Rhyme colours appear only on rhyme marks, scheme chips and the rhyme finder. Never on buttons, charts, status or decoration.

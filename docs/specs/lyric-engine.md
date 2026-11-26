@@ -64,26 +64,29 @@ The engine counts syllables per word and per bar for Roman Urdu, English and Urd
 The engine finds the rhyming unit at the end of each bar and strips a repeated refrain (radif) before comparing. PRD §4.1E, §4.3.
 - Given bars ending `kisi zubaan pe naam tha?` and `bhai, kaam tha`, then the radif is `tha` and the rhyme is `naam` / `kaam`.
 - Given four bars that all end in `hai` with different words before it, then the scheme is labelled on the words before `hai`, not `AAAA` on `hai` itself.
-- A radif is at most three identical trailing tokens shared by two or more bars of the same section.
+- A radif is at most three trailing tokens shared by two or more bars of the same section, with a word before it; tokens compare by headword, so chat spellings of one word (`hai`, `hay`, `he`, `hy`; `pyar`, `pyaar`) count as the same refrain.
 
 ### FR-LYR-09 Internal rhymes
 Rhymes inside a bar and between a bar and its neighbours are found and marked. PRD §4.1C, §4.3.
 - Given `"Har roz naya hustle, har roz naya masla"`, then `naya`/`naya` is marked repetition, not rhyme.
 - Given `"Seene mein aag, jeene ki aas"`, then `seene`/`jeene` is an internal rhyme.
 - Function words (`ka, ki, ke, hai, the, and, to`) are ignored as internal rhymes unless they end the bar.
+- Two words of two or more syllables that share only one open final syllable (`bana`/`mera`) are not marked unless the match is a chain of two syllables; one-syllable words are exempt, so `"Fly high in the sky"`, `"I got the flow, put on a show"` and `"Day by day I find my way"` show their internal rhymes.
 - These examples, plus a cross-language pair (`"Street pe beat, jeet ki heat"`: `street`/`beat`/`jeet`/`heat`) and a Punjabi one (`"Kudi di gall, sohni di chaal"`: `gall`/`chaal` slant), are the named unit test area `internal-rhymes.test.ts`.
 
 ### FR-LYR-10 Rhyme families and colours
 Rhyming words across the song are grouped into families, each with a stable colour and pattern. PRD §4.1E, NFR-A11Y-05.
 - Given bars ending `pyaar`, `yaar`, `pyar`, then they share one family.
-- A family keeps its colour slot for as long as it exists anywhere in the song: inserting, editing or deleting other bars never moves it. A new family takes the free slot its sound points to, or the nearest free one; a slot frees only when its family disappears.
+- There are ten colour slots (`--rhyme-1` to `--rhyme-10`, `docs/design/app-ui.md`). Each vowel class has a home slot, so the same rhyme sound has the same colour in every song: a new family takes its vowel's home slot, or the nearest free one when another family holds it.
+- A family keeps its slot for as long as it exists anywhere in the song: inserting, editing or deleting other bars never moves it; a slot frees only when its family disappears.
 - Given the artist inserts a new bar at the top, then every existing family keeps its colour.
-- Each slot is a colour from a 12-colour colour-blind-safe palette with one of five underline patterns (60 slots), and each family has a text label such as `-aar ×4`.
+- An eleventh simultaneous family gets `slot: null` and is shown by its letter alone.
+- Every family has a letter (A, B, C…) in the order families first appear in the song and a text label such as `-aar ×4`; every mark carries `tail_start` and `tail_end`, the characters of the rhyming part to underline.
 
 ### FR-LYR-11 Rhyme scheme per section
 Each section gets scheme letters per bar and a pattern name. PRD §4.3.
 - Given couplets, then `AABB` and the pattern `couplets`; alternating gives `ABAB` and `alternate`; one family on every bar gives `monorhyme`; `ABBA` gives `enclosed`; anything else `free`.
-- A bar whose end rhymes with no earlier bar in its section starts a new letter.
+- A bar's scheme letter is its end word's family letter, so the scheme chip and the colour always agree, also across sections and for a suffix-only pair the family joins (`dil ki roshni`). An end in no family repeats an identical earlier end's letter, else takes the next letter after the families'.
 
 ### FR-LYR-12 Flow metrics
 Per bar and section the engine reports syllables, spread, rhyme density and, when the song's beat BPM is known, syllables per second. PRD §4.3.
@@ -118,9 +121,13 @@ The flow panel shows notes written from the metrics, in plain English with the a
 The artist types a word or phrase and gets rhymes by sound across Roman Urdu, Punjabi and English, ranked and filtered. PRD §4.1C.
 - Filters: all, perfect, slant (includes assonance), multi (chain of two or more syllables); languages: Urdu and Punjabi, English; syllable count: any, 1, 2, 3, 4+.
 - Given `jeet`, then `street`, `beat`, `meet`, `geet`, `seat` rank above words with a different vowel.
-- Given the Punjabi query `kudi`, then Punjabi and Roman Urdu candidates (`mudi`, `judi`, `bahut badi`) and English ones (`moody`, `goody`) appear, each with its language chip, the Punjabi ones tagged `pa`.
-- Forced rhymes never show: candidates whose kind against the query is `weak`, `identical` or flagged `suffix_only` are left out of every filter, and the query word and its own spelling variants never appear as results.
-- Rare words rank down: among candidates with the same kind, ranking is score first, then frequency rank, and a candidate outside both packs' top 20,000 (or tagged `name`) loses 0.05 of score for ranking and carries a `rare` chip.
+- Ranking: by kind, then by how much of the query's ending the candidate echoes (sounds counted back from the end while they agree, vowels by class, consonants exactly; only for chains of two or more syllables, since a shared onset on one syllable is repetition), then chain length, then score, then frequency. So multis lead: at the default limit `zindagi` offers `bandagi`, `gandagi` and other `-agi` chains near the top, `kudi` offers `mudi`, `judi` and `moody`, and `karna` offers `marna`, `dharna`, `parna` before any one-syllable word.
+- Given the Punjabi query `kudi`, then Punjabi and Roman Urdu candidates (`mudi`, `judi`) and English ones (`moody`, `goody`) appear, each with its language chip, the Punjabi ones tagged `pa`.
+- A phrase rhymes on its last content word with the words before it, so trailing particles do not decide the rhyme (`street pe` rhymes on `street`); a word both packs know is read both ways (`sun` finds `fun` and `run` as well as Urdu `-un` words).
+- Forced rhymes never show: candidates whose kind against the query is `weak`, `identical` or flagged `suffix_only` are left out of every filter, and the query word, its spelling variants and one-letter slips of it (`zidagi` for `zindagi`) never appear as results.
+- Never suggested: function words, chat shorthand, vowelless spellings, generated fragments (four vowel letters in a row, an opening consonant pair no onset allows), spellings whose written coda is not the one said (`aad` for آڑ), and every form in `blocklist.tsv` (slurs and sexual insults in English, Roman Urdu and Punjabi with their inflected forms, matched whole after normalisation and through spelling variants; pending owner review). They stay pronounceable and scorable in the artist's own bars.
+- Rare words rank down: a candidate past rank 10,000 in its frequency list (FrequencyWords for English, informal counts for the lexicon), a generated headword of three letters or fewer, or a `name` loses 0.05 of score for ranking and carries a `rare` chip.
+- `findRhymes` returns `{ query, key, candidates, reason }`: `key` is the readable tail it rhymed on (`eet`), and `reason` is `too_long`, `no_word`, `no_data` or null.
 - Choosing a result inserts it only when the artist acts (click or Enter); nothing changes on hover.
 
 ### FR-LYR-17 AI phrase expansion
@@ -133,16 +140,17 @@ The engine derives which rhymes a proposal must keep (the rhyme contract) and ch
 - Given a rewrite of bar B10 whose scheme partner is B9 ending `jeet`, then the contract requires the new end to score at least slant against `jeet`.
 - Given a proposed line ending `deal` against `dil`, then the check reports the pair score and kind; a pair below the contract's threshold is flagged `not_a_rhyme`.
 - Flags also include `identical_rhyme`, `suffix_only`, `rare_word` (end word unknown to both packs and absent from the song) and `syllable_drift` (more than two syllables off the original bar when the contract asks to keep syllables).
+- A proposal with no lines, or with another line count than the contract's, never meets it and is flagged `line_count`; a required pair whose end word is missing or empty is `not_a_rhyme`.
 - Given a contract with a target flow (ai FR-AI-10: `syllables_per_beat`, from a `pattern`, and `scheme`), then `checkRhymes` also measures each proposed line's syllables per beat at the song's BPM and the section's scheme letters with the proposal applied, and flags `flow_missed` when a line is more than 0.5 a beat off the target or the letters differ from the target scheme.
 
 ### FR-LYR-19 Live performance
 Highlights and the flow panel keep up with typing. NFR-PERF-03.
-- On the 64-bar fixture (about 8 words a bar), re-analysing the edited bar, its neighbours and its section takes at most 8 ms p95; a full recompute at most 50 ms p95.
+- On a 64-bar song of distinct eight-word bars mixing Roman Urdu, Punjabi and English, re-analysing after a keystroke takes at most 8 ms p95 and a full recompute at most 50 ms p95; 400 distinct bars take at most 200 ms; the parsed packs plus a 400-bar analysis cache and the finder hold at most 40 MB of heap. Every figure is a plain p95; `pnpm --filter @barz/shared bench` prints them.
 - Engine work runs in a Web Worker; the main thread is never blocked by it for more than 50 ms.
 
 ### FR-LYR-20 Data packs
 Pronunciation data loads lazily, within a size budget, with licences honoured. NFR-PERF-08.
-- The packs ship as one lazily loaded bundle (`engine-data.<hash>.txt`) of at most 250 KB gzipped: English pack about 90 KB, Roman Urdu lexicon about 130 KB, language model about 20 KB, curated lists about 10 KB. A CI size check fails the build above 250 KB.
+- The packs ship as one lazily loaded bundle (`engine-data.<hash>.txt`) of at most 250 KB gzipped (246.6 KB now): English pack 108.5 KB, Roman Urdu lexicon 99.9 KB, language model 15.5 KB, hand-written lists 19 KB, manifest 2.4 KB. `build:data` fits the English pack and the lexicon to 110 KB and 100 KB by frequency and fails above 250 KB.
 - The bundle loads after first paint and is cached by its content hash. Until it arrives, the editor, the flow panel and the landing demo work on the rules alone and say results may sharpen.
 - Each pack carries its source attribution and licence; the in-app credits list them (see Jobs and integrations).
 
@@ -160,7 +168,7 @@ The engine runs unchanged in Node, a Web Worker and a Next.js client component.
 ### FR-LYR-23 Same answer everywhere
 The browser and the server produce identical results for the same input. 
 - `ENGINE_VERSION` combines the rules version and the data manifest hash; the server reports it with every rhyme check, and the client shows a refresh prompt if its loaded version differs.
-- A cross-environment test runs the fixture suite under Node and under a browser worker and compares outputs byte for byte.
+- A cross-environment test builds a determinism report (the length and sha256 of the output of every public call, with and without packs, on the 64- and 400-bar songs) in Node and in Chromium (Vitest browser mode with Playwright) and checks both against one golden file, so the outputs are byte for byte the same.
 
 ### FR-LYR-24 Wordplay candidates
 The engine finds words in the artist's own bars that carry a second meaning in another of their languages, so the co-writer can point out wordplay openings. PRD §4.1D ("identify opportunities for wordplay").
@@ -172,7 +180,7 @@ The engine finds words in the artist's own bars that carry a second meaning in a
 
 Lyric tools render through the studio slots in `client/src/shared/studio/slots.ts`: `BarDecor` (the highlights on each bar) and `FlowPane` (one side pane with Flow and Rhymes tabs). The router's `StudioSlotsProvider` wires them; `useStudio().openPanel("flow")` opens the pane. Lyric-tools never imports the studio, cowriter or any other feature. Key bindings are defaults registered through `shared/shortcuts` (`useShortcut`); the registry checks them for browser, OS and screen-reader clashes (NFR-A11Y-02).
 
-**Rhyme highlights (in the editor).** Each word in a family gets its family colour and underline pattern: end rhymes a thick underline, internal rhymes a thin one, multis a bracket across the chained words. A legend row above the editor lists families (`-aar ×6`, `-ee ×4`). Toggle with the "Rhymes" switch or `Mod+Alt+U`; the choice is remembered per browser. Hover or focus a word to see a card: its sound (`pyaar → py·aar`), syllables, language (Roman Urdu, Punjabi, English, Urdu script), family, and a "Find rhymes" button. States: while packs load, highlights come from rules alone and a small "Loading rhyme dictionary" note shows; an empty draft shows no legend.
+**Rhyme highlights (in the editor).** The rhyming part of each word in a family (`tail_start` to `tail_end`) gets its family colour (`docs/design/app-ui.md`, Rhyme families): end rhymes a solid underline, internal rhymes a dotted one, multis an underline across the chained words; the scheme chip shows the family letter. A legend row above the editor lists families (`-aar ×6`, `-ee ×4`). Toggle with the "Rhymes" switch or `Mod+Alt+U`; the choice is remembered per browser. Hover or focus a word to see a card: its sound (`pyaar → py·aar`), syllables, language (Roman Urdu, Punjabi, English, Urdu script), family, and a "Find rhymes" button. States: while packs load, highlights come from rules alone and a small "Loading rhyme dictionary" note shows; an empty draft shows no legend.
 
 **Rhyme finder (the Rhymes tab of `FlowPane`).** Opens with `Mod+Alt+R` on the word at the caret, or from a word card. Input prefilled; filter tabs (All, Perfect, Slant, Multi); language toggles; syllable selector. Results are grouped (Perfect, Slant, Multisyllabic, AI phrases), each row showing the word, language chip, syllables, kind and a hover reason ("matches -eet"). `↑`/`↓` move, `Enter` inserts at the caret, `Esc` closes. "More with AI" (`Mod+Enter`) calls `/ai/rhymes`; the AI group shows a spinner, then verified phrases, or its own error line ("AI phrases unavailable: today's AI budget is used up, resets 05:00") while local results stay. Empty: "No rhymes by sound for 'xyz'. Try the word's stem or switch filters."
 
@@ -195,11 +203,11 @@ Public functions (`shared/src/engine/index.ts`). All are pure: no I/O, no clock,
 | `soundKey(word, opts?)` | The pronunciation as a compact string (§7.2), e.g. `pyAAr`, `zIn.dA.gII` |
 | `syllables(text, data?)` | `{ count, estimated, parts }` for a word or a bar |
 | `scoreRhyme(a, b, data?)` | `{ score, kind, chain, final, flags, explain }` |
-| `findRhymes(query, data, opts?)` | Ranked `RhymeCandidate[]`: text, lang, dialect, score, kind, chain, syllables, frequency rank |
+| `findRhymes(query, data, opts?)` | `{ query, key, candidates, reason }`: ranked `RhymeCandidate[]` (text, lang, dialect, score, kind, chain, syllables, frequency rank, `rare`, plain-words reason), the tail it rhymed on, and `too_long`, `no_word`, `no_data` or null |
 | `analyzeBar(text, data?)` | Tokens with language and pronunciation, syllables, end unit, radif candidate, internal pairs |
-| `analyzeLyrics(draft, data?, opts?)` | `LyricsAnalysis`: per bar and section results, families, schemes, metrics, notes; `opts.bpm`, `opts.cache`, `opts.previous` (colour slots) |
+| `analyzeLyrics(draft, data?, opts?)` | `LyricsAnalysis`: per bar and section results, families (letter, slot), schemes, metrics, notes; marks carry `tail_start`/`tail_end`; with a BPM each bar's pace has `tempo_class` (`relaxed`, `steady`, `quick`, `crowded`); `opts.bpm`, `opts.cache`, `opts.previous` (colour slots) |
 | `rhymeContract(analysis, target)` | The rhymes a proposal for `target` (bars to replace, insert point, new section) must keep, with candidate words |
-| `checkRhymes(input, data?)` | Per line: end word, pairs with scores, flags; per proposal: `contract_met` |
+| `checkRhymes(input, data?)` | Per line: end word, pairs with scores, flags; per proposal: `contract_met`, `line_count` when the line count is off |
 | `languageMix(analysisOrBars)` | `{ en_pct, ru_pct, ur_pct }` over word tokens |
 | `wordplayCandidates(analysis, data)` | Words in the bars with a second meaning across languages: bar id, offsets, word, meanings (FR-LYR-24) |
 | `ENGINE_VERSION` | Rules semver plus the first 8 hex characters of the data manifest hash |
@@ -219,19 +227,20 @@ The engine owns no collections. It owns these files in `shared/data/`:
 
 | File | What | Source and licence | Gzip budget in the bundle |
 |---|---|---|---|
-| `en-pron.tsv` | About 30,000 English words in frequency order (the line number is the rank): word, up to two pronunciations in our one-character phone codes with stress | CMU Pronouncing Dictionary (BSD-2-Clause), ranked and filtered by the FrequencyWords `en_50k` list (CC BY-SA 4.0) | 90 KB |
+| `en-pron.tsv` | 15,750 English words in frequency order (the line number is the rank): word, up to two pronunciations in our one-character phone codes with stress, none where letter-to-sound already gives the CMU reading | CMU Pronouncing Dictionary (BSD-2-Clause), ranked and filtered by the FrequencyWords `en_50k` list (CC BY-SA 4.0) | 110 KB (108.5 KB now) |
 | `en-overrides.tsv` | Hand-written: rap and Pakistani-English words CMU lacks or mispronounces for our users (`skrrt`, `finna`, `desi`, `bro`, `lyf`, `u`, `ur`) | Ours | 10 KB together with the next three |
-| `ru-lexicon.tsv` | About 20,000 Roman Urdu and Punjabi headwords in frequency order: canonical spelling, phones, tags (`pa`, `slang`, `formal`, `name`, `en_loan`), and only those attested variant spellings the rules do not already turn into the headword's sound key | Generated from the Dakshina Urdu and Punjabi romanization lexicons (CC BY-SA 4.0), RUWV-NSR variant groups (CC BY 4.0), UCI Roman Urdu Data Set frequencies (CC BY 4.0) and our curated lists; the file as a whole is CC BY-SA 4.0 | 130 KB |
-| `ru-curated.tsv` | Hand-written rap vocabulary, Punjabi words and spelling variants, with phone overrides where rules misread (about 2,000 rows) | Ours, reviewed by the owner | (with overrides) |
-| `ru-shorthand.tsv` | Hand-written shorthand and chat spellings mapped to headwords (`bht`, `nhi`, `kch`, `mjhe`, `yr`, `k`, `v`, `h`) (about 400 rows) | Ours | (with overrides) |
+| `ru-lexicon.tsv` | 11,750 Roman Urdu and Punjabi headwords in informal-frequency order: spelling, phones where they differ from the rules, tags (`pa`, `slang`, `formal`, `name`, `en_loan`), and only those attested variant spellings the rules do not already turn into the headword's sound key | Generated from the Dakshina Urdu and Punjabi romanization lexicons (CC BY-SA 4.0), RUWV-NSR variant groups (CC BY 4.0), UCI Roman Urdu Data Set frequencies (CC BY 4.0) and our curated lists; the file as a whole is CC BY-SA 4.0 | 100 KB (99.9 KB now) |
+| `ru-curated.tsv` | Hand-written rap vocabulary, Punjabi words and spelling variants, with phone overrides where rules misread (1,923 rows; target about 2,000) | Ours, reviewed by the owner | (with overrides) |
+| `ru-shorthand.tsv` | Hand-written shorthand and chat spellings mapped to a word and its language (`bht`, `nhi`, `mjhe`, `he` and `hay` for hai, `mei` for mein, `plz`; 345 rows, target about 400) | Ours | (with overrides) |
 | `stopwords.tsv` | Function words in both languages, ignored as internal rhymes | Ours | (with overrides) |
-| `homographs.tsv` | Hand-written cross-language homographs and near-homophones with both meanings (`chain`, `sun`, `door`, `main`, `bat`/`baat`, `jab`, `par`; about 300 rows), with an `always` flag | Ours, reviewed by the owner | (with overrides) |
-| `langid.json` | Character trigram log-probabilities for English and Roman Urdu, plus closed-class priors | Trained at build time from the two packs | 20 KB |
+| `homographs.tsv` | Hand-written cross-language homographs and near-homophones with both meanings (`chain`, `sun`, `door`, `main`, `bat`/`baat`, `bars`/`baaz`, `luck`/`lakh`; 274 rows, target about 300), with an `always` flag for strong content words | Ours, reviewed by the owner | (with overrides) |
+| `blocklist.tsv` | Slurs and sexual insults in English, Roman Urdu and Punjabi with their inflected forms, never suggested by the finder (46 headwords) | Ours, pending owner review | (with overrides) |
+| `langid.json` | Character trigram log-probabilities for English and Roman Urdu, plus closed-class priors | Trained at build time from the two packs | 20 KB (15.5 KB now) |
 | `dist/engine-data.<hash>.txt` | All of the above in one file with section markers, the only file browsers, the server and the landing demo load | Generated | 250 KB total |
-| `manifest.json` | Engine data version, sha256 of each file, source URLs and versions | Generated | — |
+| `manifest.json` | Engine data version, sha256 of each pack file, and each source's URL, version, licence link and every downloaded file with its sha256 | Generated | — |
 | `NOTICE.md` | Attribution and licence text for every source, including the CMU copyright notice | — | — |
 
-How the data is built: `pnpm --filter @barz/shared build:data` runs `shared/data/build/`. It downloads each pinned source into the git-ignored `shared/data/.cache/`, checks its sha256, and writes the generated files, each starting with a `# GENERATED by pnpm --filter @barz/shared build:data` line. Generated files are committed so builds and CI never download. Headwords with no evidence in informal text (RUWV-NSR, UCI) and a low Wikipedia frequency are left out, which keeps about 20,000 of Dakshina's 30,000. For each kept Dakshina Urdu word the build takes the most-attested romanization as the canonical spelling, takes consonants, vowel length and final nasalisation from the Urdu-script form (`ں` marks a nasal vowel, `ا` `و` `ی` mark long vowels, `ڑ` the flap), and ships only the attested romanizations the rules do not already map to the headword's key. It runs the rule path on every attested variant (shipped or not) without the lexicon and prints the agreement figures that FR-LYR-04 gates. It then writes `dist/engine-data.<hash>.txt` and fails if the bundle exceeds 250 KB gzipped.
+How the data is built: `pnpm --filter @barz/shared build:data` runs `shared/data/build/`. It downloads each pinned source into the git-ignored `shared/data/.cache/`, checks its sha256, and writes the generated files, each starting with a `# GENERATED by pnpm --filter @barz/shared build:data` line. Generated files are committed so builds and CI never download. Headwords with no evidence in informal text (RUWV-NSR, UCI) and too little in the Dakshina sentences are left out, and the 11,750 most frequent that fit 100 KB are kept. For each kept Dakshina Urdu word the build takes as its headword the spelling people write most in informal text among those at least half as many annotators gave as the top one (`parna`, not `padna`); a group whose headword is a curated word folds into that word (its spellings become variants, its frequency ranks it); English pack words never become headwords. It takes consonants, vowel length and final nasalisation from the Urdu-script form (`ں` marks a nasal vowel, `ا` `و` `ی` mark long vowels, `ڑ` the flap), and ships only the attested romanizations the rules do not already map to the headword's key. It runs the rule path on every attested variant (shipped or not) without the lexicon and prints the agreement figures that FR-LYR-04 gates. It then writes `dist/engine-data.<hash>.txt` and fails if the bundle exceeds 250 KB gzipped.
 
 Retention and deletion: nothing user-related is stored. Analysis results live only in memory in the browser worker and the server request.
 
@@ -303,24 +312,24 @@ English words missing from the pack are pronounced by the US Naval Research Labo
 3. Final syllable similarity = 0.65 × nucleus + 0.35 × coda. Onsets are ignored.
 4. The chain extends backwards while a syllable's similarity (0.85 × nucleus + 0.15 × coda) stays at or above 0.75; chain length is capped at 4.
 5. Score = final for a 1-syllable chain; otherwise 0.7 × final + 0.3 × mean of the chained syllables.
-6. Kind: `identical` if both are the same word or the same lexicon headword (the score still reports sound similarity, usually 1.0, but an identical pair never counts as a rhyme); `perfect` if final ≥ 0.95; `slant` if final ≥ 0.72; `assonance` if nucleus ≥ 0.85 and coda below; `weak` if 0.55 ≤ final < 0.72 or a suffix-only match; else `none`. `perfect`, `slant` and `assonance` in a chain of two or more count as rhymes.
+6. Kind: `identical` if both are the same word or the same lexicon headword (the score still reports sound similarity, usually 1.0, but an identical pair never counts as a rhyme); `perfect` if final ≥ 0.95 and the rhyme tails are identical (same final vowel and coda, a nasal vowel against `n` counts); `slant` if final ≥ 0.72; `assonance` if nucleus ≥ 0.85 and coda below; `weak` if 0.55 ≤ final < 0.72 or a suffix-only match; else `none`. `perfect`, `slant` and `assonance` in a chain of two or more count as rhymes.
 7. Suffix-only: when the match is one open syllable from the grammatical list (`na ne ni ta te ti ga ge gi ka ke ki ya ye`) and the syllables before it differ (below 0.7), the kind is `weak` with flag `suffix_only` (`karna`/`dekhna` weak; `karna`/`marna` perfect chain).
 
 Vowel similarity (symmetric; unlisted pairs 0.2): same 1.0; `I/II`, `U/UU`, `A/AA` 0.75; `E/AE`, `O/AU` 0.85; `A/U` 0.6; `AW/AU`, `AW/O` 0.6; `E/II`, `AA/AU`, `O/UU`, `AY/AA`, `OY/O` 0.55; `I/E`, `AE/A`, `U/O`, `AY/AE`, `AW/AA`, `OY/AU` 0.5; `AE/AA` 0.45; `AY/II` 0.4. Nasal against oral, same vowel: 0.9.
 
-Coda similarity: same 1.0; both open 1.0; open against `H` 0.85; nasal vowel against `N` coda 0.92; voicing pairs (`P/B T/D K/G F/V S/Z CH/JH SH/ZH`) and `K/X`, `G/GH`, `N/NG` 0.8; other nasals 0.7; plosives of different place 0.65; `S/SH` 0.7; `T/TH`, `D/DH` 0.6; `P/F` 0.55; `L/R` 0.5; open against closed 0.35; others 0.2. Clusters align right to left; each unmatched consonant multiplies by 0.85.
+Coda similarity: same 1.0; both open 1.0; open against `H` 0.85; nasal vowel against `N` coda 0.92; voicing pairs (`P/B T/D K/G F/V S/Z CH/JH SH/ZH`) and `K/X`, `G/GH`, `N/NG` 0.8; other nasals 0.7; plosives of different place 0.65; `S/SH` 0.7; `T/TH`, `D/DH` 0.6; `P/F` 0.55; `L/R` 0.5; open against closed 0.15; others 0.1. Clusters align right to left; each unmatched consonant multiplies by 0.85. The last two are below the first draft (0.35 and 0.2): at those values `deal`/`jeet` sat exactly on the slant line and every open `-aa` word joined every `-aar` family.
 
 Every weight and threshold is a named constant in `shared/src/engine/weights.ts`, tuned against the labelled pair fixture; a change must keep FR-LYR-07's precision and recall.
 
 ### 7.4 Language detection
 
-A Viterbi pass over each bar: emission scores from lexicon and pack membership (log frequency), the trigram model for unknown words, and closed-class priors (`hai ka ki ke ko se mein nahi tu tum hum ye wo jo bhi` for Roman Urdu; `the and of you my i'm is are` for English); a switch penalty of log 0.15 between adjacent tokens. Homographs (`main`, `to`, `is`, `us`, `par`, `door`, `bat`, `jab`, `sun`, `he` for `hai`, `me`) are decided by their neighbours. Capitalised unknown words mid-bar are names: Roman Urdu rules if their letters fit, else English rules. Urdu-script tokens are `ur`.
+A Viterbi pass over each bar: emission scores from lexicon and pack membership (log frequency), the trigram model for unknown words, and closed-class priors (`hai ka ki ke ko se mein nahi tu tum hum ye wo jo bhi` for Roman Urdu; `the and of you my i'm is are` for English); a switch penalty of log 0.15 between adjacent tokens. Homographs (`main`, `to`, `is`, `us`, `par`, `door`, `bat`, `jab`, `sun`, `he` and `hay` for `hai`, `mei` for `mein`, `me`) are decided by their neighbours. Capitalised unknown words mid-bar are names: Roman Urdu rules if their letters fit, else English rules. Urdu-script tokens are `ur`. A Roman Urdu token is tagged `pa` when it is a Punjabi-only word (marker list or a `pa` lexicon tag), and a bar is Punjabi throughout when such words make up half its Roman Urdu tokens, or at least two of them make up 15 percent.
 
 ### 7.5 Families, schemes and notes
 
 - Families are connected groups of end units and internal rhymes whose pair score is at least 0.72 (or assonance inside a chain), excluding identical pairs. A family's id is its canonical tail key (last nucleus class plus coda class).
-- Colour slots: `analyzeLyrics` takes the previous analysis's slot map (`opts.previous`). A family whose id is in the map keeps its slot; a new family takes the slot its id hashes to, or the nearest free slot; slots of families no longer in the song are freed. With no previous map, slots are assigned in order of first appearance from the hashed position. The output is deterministic for the same draft and previous map.
-- Scheme letters: after radif stripping, each bar takes the letter of the earliest earlier bar in its section that it rhymes with, else a new letter.
+- Colour slots: `analyzeLyrics` takes the previous analysis's slot map (`opts.previous`). A family whose id is in the map keeps its slot; a new family takes its vowel class's home slot (`aa`, `ee`, `oo`, `e`, `o`, `ay`, `ow`, `oy` each have one of the ten), or the free slot nearest to it; slots of families no longer in the song are freed; an eleventh simultaneous family gets `slot: null`. With no previous map, families are placed in order of first appearance. The output is deterministic for the same draft and previous map.
+- Scheme letters: after radif stripping, each bar takes its end word's family letter (families are lettered in order of first appearance in the song); an end in no family repeats an identical earlier end's letter in its section, else takes the next letter after the families'.
 - Notes come from these templates, in this order: outlier length, crowded or quick pace at the BPM, dense or hard junction, repetition, monorhyme, scheme summary, multis worth praising, radif explanation, estimated syllables (`'bht' is read as 'bohat', 2 syllables`), Urdu-script lighter analysis.
 
 ### 7.6 Urdu-script lines
@@ -345,7 +354,7 @@ Letters map to phones (`ب` B, `پ` P, `ت ط ٹ` T, `ث س ص` S, `ج` JH, `چ`
 
 - The engine executes no user-supplied patterns; every rule is a fixed table walked in linear time, so no input can cause catastrophic regex backtracking.
 - Input bounds: a bar up to the songs bar maximum, a finder query up to 40 characters, a draft up to the songs section and bar maximum. Larger input is cut at the bound with an `input_truncated` flag, never an error.
-- The worker holds at most 40 MB; packs are parsed once.
+- The worker holds at most 40 MB: the parsed packs take about 17 MB (syllables are shared objects) and a 400-bar analysis cache with the finder about 3 MB more; packs are parsed once.
 - Pack integrity: `loadEngineData` checks each file against `manifest.json` and refuses a mismatch.
 - No lyrics leave the browser through the engine; only the AI expansion sends the query word to our server.
 - Nothing is logged by the engine.
@@ -357,25 +366,26 @@ Unit tests (`shared/test/engine/`, Vitest), one file per area, each rule and tem
 - Every row R1 to R30, Punjabi spellings, shorthand map.
 - ARPAbet mapping, overrides, NRL fallback.
 - Syllables: fixture `shared/test/fixtures/syllables.tsv` (FR-LYR-06 thresholds).
-- Language detection: fixture `lang-id.tsv` (FR-LYR-03 threshold), at least 15 percent of its tokens Punjabi (`pa`), with the 95 percent accuracy holding on the Punjabi share alone.
+- Language detection: fixture `lang-id.tsv` (FR-LYR-03 threshold), at least 15 percent of its tokens Punjabi (`pa`), with the 95 percent accuracy holding on the Punjabi share alone; a Punjabi token counts as correct only when tagged `pa`.
 - Scoring: fixture `rhyme-pairs.tsv` (FR-LYR-07 precision and recall), at least 15 percent of its pairs with a Punjabi word, each kind, suffix-only, English stress anchor, diphthong-hiatus rule.
 - Variant agreement: fixture `variant-pairs.sample.tsv` (FR-LYR-04 thresholds).
 - Radif, schemes, families, colour stability, metrics, hard-to-deliver, repetition, notes (golden outputs, including a couplet verse with one orphan end and an alternate verse with one broken pair, each yielding its scheme-break note, and a `free` section with none).
 - Urdu-script mapping.
 - Rhyme contracts and checks: each flag, including `flow_missed` for a pace and a scheme target.
-- Internal rhymes: `internal-rhymes.test.ts`, the FR-LYR-09 examples (repetition, `seene`/`jeene`, function words, the cross-language and Punjabi pairs).
+- Internal rhymes: `internal-rhymes.test.ts`, the FR-LYR-09 examples (repetition, `seene`/`jeene`, function words, the cross-language and Punjabi pairs, `bana`/`mera`, and the open one-syllable rhymes).
+- Finder: ranking at the default limit (`zindagi`, `kudi`, `karna`), phrases and both-language words, and a scan of finder output for a broad sample of queries against `blocklist.tsv` (`blocklist.test.ts`).
 - Wordplay candidates: each `homographs.tsv` row on a bar in each of its languages, the context rule for `main`, words outside the list.
 - Register: `formal_share` on a poetic, a conversational and a mixed section.
-- Determinism: same input twice, and Node against a browser worker (Vitest browser mode), byte-identical.
+- Determinism: same input twice, and Node against Chromium (Vitest browser mode with Playwright), both checked against one golden report (`test/fixtures/determinism.txt`).
 - Portability: lint for forbidden imports; a browser bundle of `@barz/shared/engine` with no Node polyfills; a size check on the engine code (40 KB gzip) and the data bundle (250 KB gzip).
-- Benchmarks (`vitest bench`): the 64-bar fixture for NFR-PERF-03, the songs-maximum fixture under 200 ms, `findRhymes` under 30 ms p95 for a word.
-- Coverage of `shared/src/engine/` at least 90 percent lines (NFR-MNT-03).
+- Benchmarks (`pnpm --filter @barz/shared bench`, the `perf` Vitest project, run after the other tests): keystroke and full recompute on 64 distinct bars, 400 distinct bars (warm and cold memo), `findRhymes` under 30 ms p95 for a word, and the heap of the packs and a 400-bar cache; plain p95, printed.
+- Coverage of `shared/src/engine/` at least 90 percent lines (NFR-MNT-03): `pnpm --filter @barz/shared coverage` (96 percent now).
 
-Fixtures are original lines written by the owner and the engine lane, never lines from released songs. The labelled pair and language fixtures are labelled by the owner.
+Fixtures are original lines written by the owner and the engine lane, never lines from released songs. The labelled pair, language and syllable fixtures were drafted by the engine lane and await the owner's review, as does `blocklist.tsv`.
 
 Engine journeys (`shared/test/journeys/`, Vitest with the real packs, in client order):
 - **J-LYR-01 Live write.** Load packs; analyse an 8-bar verse; type a bar character by character through the incremental path; families, scheme and notes match a full recompute after every keystroke.
-- **J-LYR-02 Variants rhyme as one.** Bars ending `pyar`, `pyaar`, `piyar`, `yaar` form one family with one colour; inserting a bar above, adding a new family and deleting another keep every surviving family's slot.
+- **J-LYR-02 Variants rhyme as one.** `pyaar`, `yaar` and `pyar` form one family; bars ending `pyar`, `yaar`, `intezaar`, `dildaar` form one family with one colour; inserting a bar above, adding a new family and deleting another keep every surviving family's slot.
 - **J-LYR-03 Cross-language multi.** `street pe` / `jeet pe` and `bhai` / `high` are recognised; the radif `pe` is reported.
 - **J-LYR-04 Rhyme finder.** Query `jeet`, then `zindagi`, then the Punjabi `kudi`, then a phrase; ranking, filters, language toggles and syllable filter behave as FR-LYR-16 says; Punjabi candidates carry `pa`; no `weak`, `identical` or `suffix_only` candidate appears under any filter (`karna` never offers `dekhna`); a rare word ranks below a common one of the same kind and shows `rare`; the query's own variants are absent.
 - **J-LYR-05 Flow panel.** A section with an outlier, a bar of 4.5 syllables a beat (crowded at 118 BPM, not at 92) and a hard junction yields the matching notes; a couplet verse with one orphan end yields the scheme-break note on that bar; without a BPM the pace note is absent and the panel asks for a beat.

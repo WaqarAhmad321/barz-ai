@@ -6,12 +6,12 @@ Each flow lists the calls in the order the client makes them. Engine journeys J-
 1. Studio opens: the worker starts in rules-only mode and answers `analyzeLyrics(draft)` for the first paint of highlights.
 2. After first paint the worker fetches the packs, `loadEngineData` checks the manifest, the rhyme index is built, and the draft is analysed again.
 3. Each keystroke: the editor posts the changed bar; the worker re-analyses that bar, its neighbours and its section (`analyzeLyrics` with the cache), and returns families, scheme letters and notes for the section.
-4. The highlights redraw; every existing family keeps its colour slot (`opts.previous`).
+4. The highlights redraw; every existing family keeps its colour slot (`opts.previous`), a new family takes its vowel's home slot, and each scheme chip shows its end word's family letter.
 
 ## Word card and rhyme finder — J-LYR-04, E2E-06 step 3
 1. Hover or focus a word: `analyzeBar` result already holds its sound, syllables, language and family.
 2. Open the finder (`Mod+Alt+R`, the Rhymes tab of the flow pane, `openPanel("flow", { tab: "rhymes", query })`): `findRhymes(query, data, { filter, languages, syllables })`.
-3. Change filters: `findRhymes` again with the new options. Results never include `weak`, `identical` or `suffix_only` candidates; rare words rank lower with a `rare` chip; a Punjabi query such as `kudi` returns `pa`-tagged candidates.
+3. Change filters: `findRhymes` again with the new options. Multis that echo the ending lead (`bandagi` for `zindagi`, `mudi` for `kudi`, `marna` for `karna`); results never include `weak`, `identical` or `suffix_only` candidates, slips of the query or blocked words; rare words rank lower with a `rare` chip; a Punjabi query such as `kudi` returns `pa`-tagged candidates.
 4. "More with AI": `POST /ai/rhymes` (ai module); the response's candidates show in their own group with the server's kinds.
 5. Choose a result: the editor inserts it at the caret through its own action; autosave follows.
 
@@ -31,7 +31,7 @@ Each flow lists the calls in the order the client makes them. Engine journeys J-
 ## AI proposal check (server) — J-LYR-07
 1. ai builds `analyzeLyrics(draft)` for the song and `rhymeContract(analysis, target)` for the tool's target.
 2. The contract's partner end words and candidate rhymes go into the prompt.
-3. After the model answers, `checkRhymes({ contract, lines })` scores every required pair, flags forced ones and, for a target flow, flags `flow_missed`; ai repairs, drops or flags accordingly.
+3. After the model answers, `checkRhymes({ contract, lines })` scores every required pair, flags forced ones, fails a proposal with the wrong number of lines (`line_count`) and, for a target flow, flags `flow_missed`; ai repairs, drops or flags accordingly.
 
 ## Packs missing — J-LYR-08
 1. Pack fetch fails: the worker stays on rules and the panel says results are approximate, with a retry.
