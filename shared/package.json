@@ -31,7 +31,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit && tsc --noEmit -p scripts && tsc --noEmit -p test && tsc --noEmit -p data/build",
-    "test": "vitest run --project node --project browser && vitest run --project perf",
+    "test": "vitest run --project node --project browser",
     "gen:docs": "tsx --conditions=@barz/source scripts/gen-docs.ts",
     "build:data": "tsx data/build/build-data.ts",
     "bench": "vitest run --project perf",
