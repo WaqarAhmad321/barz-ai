@@ -1,5 +1,6 @@
 """The vocal enhancement chain: conformed mono take in, stem out, stages in spec order."""
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -122,8 +123,8 @@ def prepare_take(take: Audio, plan: ChainPlan) -> TakeContext:
 
 def measured_reduction(before: Audio, after: Audio) -> tuple[float, float]:
     """Average and maximum level drop over active frames, measured from the audio itself."""
-    power_before = frame_power(np.atleast_2d(before).mean(axis=0), REDUCTION_FRAME_SAMPLES)
-    power_after = frame_power(np.atleast_2d(after).mean(axis=0), REDUCTION_FRAME_SAMPLES)
+    power_before = frame_power(before, REDUCTION_FRAME_SAMPLES)
+    power_after = frame_power(after, REDUCTION_FRAME_SAMPLES)
     level = power_db(power_before)
     if power_before.size == 0 or not np.any(power_before > 0):
         return 0.0, 0.0
@@ -246,19 +247,24 @@ def _de_ess(x: Audio, plan: ChainPlan) -> tuple[Audio, float, float]:
     return result.audio, result.mean_reduction_db, result.max_reduction_db
 
 
-def _denoise(
-    context: TakeContext,
+def _input_and_denoise(
+    take: Audio,
     plan: ChainPlan,
     window: RenderWindow,
     report: _Report,
     actions: list[Action],
-) -> Audio:
-    source = context.pre_denoise
-    before = window.cut(source)
+) -> tuple[float, Audio]:
+    """Input gain, hum and denoise; the whole-take context is dropped once the window is out."""
+    context = prepare_take(take, plan)
+    report.add(StageReport(stage="input", applied=True, gain_db=_round(context.input_gain_db)))
+    if plan.hum.enabled:
+        report.add(StageReport(stage="hum", applied=True, gain_db=_round(plan.hum.depth_db)))
+    else:
+        report.skipped("hum")
     if not plan.denoise.enabled or plan.denoise.amount <= 0:
         report.skipped("denoise")
-        return before
-    profile = context.profile
+        return context.input_gain_db, window.cut(context.pre_denoise)
+    source, profile = context.pre_denoise, context.profile
     denoised = denoise_window(
         source,
         SESSION_RATE_HZ,
@@ -277,146 +283,182 @@ def _denoise(
                 value=round(plan.denoise.amount * 0.7, 3),
             )
         )
+    in_window = source[window.window_start : window.window_end]
     report.add(
         StageReport(
             stage="denoise",
             applied=True,
-            noise_floor_before_dbfs=frames_level_db(before, profile.frames, window.window_start),
+            noise_floor_before_dbfs=frames_level_db(in_window, profile.frames, window.window_start),
             noise_floor_after_dbfs=frames_level_db(denoised, profile.frames, window.window_start),
             mode="stationary" if profile.stationary else "fallback",
         )
     )
-    return denoised
+    return context.input_gain_db, denoised
 
 
-def _cleanup(x: Audio, plan: ChainPlan, window: RenderWindow, report: _Report) -> Audio:
-    if plan.high_pass.enabled:
-        x = highpass(x, plan.high_pass.cutoff_hz, SESSION_RATE_HZ, HIGH_PASS_ORDER)
-        report.add(StageReport(stage="high_pass", applied=True))
-    else:
+def _high_pass(x: Audio, plan: ChainPlan, window: RenderWindow, report: _Report) -> Audio:
+    if not plan.high_pass.enabled:
         report.skipped("high_pass")
+        return x
+    report.add(StageReport(stage="high_pass", applied=True))
+    return highpass(x, plan.high_pass.cutoff_hz, SESSION_RATE_HZ, HIGH_PASS_ORDER)
 
-    if plan.plosive.enabled and plan.plosive.depth_db > 0:
-        result = dynamic_band(
-            x, SESSION_RATE_HZ, replace(PLOSIVE_DETECTOR, depth_db=plan.plosive.depth_db)
-        )
-        x = result.audio
-        report.add(
-            StageReport(
-                stage="plosive",
-                applied=True,
-                reduction_avg_db=_round(result.mean_reduction_db),
-                reduction_max_db=_round(result.max_reduction_db),
-            )
-        )
-    else:
+
+def _plosive(x: Audio, plan: ChainPlan, window: RenderWindow, report: _Report) -> Audio:
+    if not plan.plosive.enabled or plan.plosive.depth_db <= 0:
         report.skipped("plosive")
+        return x
+    result = dynamic_band(
+        x, SESSION_RATE_HZ, replace(PLOSIVE_DETECTOR, depth_db=plan.plosive.depth_db)
+    )
+    report.add(
+        StageReport(
+            stage="plosive",
+            applied=True,
+            reduction_avg_db=_round(result.mean_reduction_db),
+            reduction_max_db=_round(result.max_reduction_db),
+        )
+    )
+    return result.audio
 
-    if plan.breath.enabled and plan.breath.depth_db > 0 and plan.breath.regions:
-        shaped = x * breath_gain(plan.breath, window.window_start, x.shape[-1])
-        report.reduction("breath", x, shaped)
-        x = shaped
-    else:
+
+def _breath(x: Audio, plan: ChainPlan, window: RenderWindow, report: _Report) -> Audio:
+    if not plan.breath.enabled or plan.breath.depth_db <= 0 or not plan.breath.regions:
         report.skipped("breath")
+        return x
+    shaped = x * breath_gain(plan.breath, window.window_start, x.shape[-1])
+    report.reduction("breath", x, shaped)
+    return shaped
 
-    if plan.gate.enabled and plan.gate.ratio > 1:
-        gate = NoiseGate(plan.gate.threshold_db, plan.gate.ratio, GATE_ATTACK_MS, GATE_RELEASE_MS)
-        gated = run_plugins(x, SESSION_RATE_HZ, [gate])
-        report.reduction("gate", x, gated)
-        x = gated
-    else:
+
+def _gate(x: Audio, plan: ChainPlan, window: RenderWindow, report: _Report) -> Audio:
+    if not plan.gate.enabled or plan.gate.ratio <= 1:
         report.skipped("gate")
+        return x
+    gate = NoiseGate(plan.gate.threshold_db, plan.gate.ratio, GATE_ATTACK_MS, GATE_RELEASE_MS)
+    gated = run_plugins(x, SESSION_RATE_HZ, [gate])
+    report.reduction("gate", x, gated)
+    return gated
 
+
+def _eq_corrective(x: Audio, plan: ChainPlan, window: RenderWindow, report: _Report) -> Audio:
     bells = plan.eq_corrective.bells
-    if plan.eq_corrective.enabled and bells:
-        x = run_plugins(x, SESSION_RATE_HZ, [PeakFilter(b.freq_hz, b.gain_db, b.q) for b in bells])
-        report.add(StageReport(stage="eq_corrective", applied=True))
-    else:
+    if not plan.eq_corrective.enabled or not bells:
         report.skipped("eq_corrective")
+        return x
+    report.add(StageReport(stage="eq_corrective", applied=True))
+    return run_plugins(x, SESSION_RATE_HZ, [PeakFilter(b.freq_hz, b.gain_db, b.q) for b in bells])
+
+
+def _compressor(x: Audio, plan: ChainPlan, window: RenderWindow, report: _Report) -> Audio:
+    if not plan.compressor.enabled:
+        report.skipped("compressor")
+        return x
+    return _dynamics(x, plan, report)
+
+
+def _parallel_stage(x: Audio, plan: ChainPlan, window: RenderWindow, report: _Report) -> Audio:
+    if not plan.parallel.enabled:
+        report.skipped("parallel")
+        return x
+    report.add(StageReport(stage="parallel", applied=True, gain_db=_round(plan.parallel.blend_db)))
+    return _parallel(x, plan)
+
+
+def _eq_tone(x: Audio, plan: ChainPlan, window: RenderWindow, report: _Report) -> Audio:
+    if not plan.eq_tone.enabled:
+        report.skipped("eq_tone")
+        return x
+    report.add(StageReport(stage="eq_tone", applied=True))
+    return run_plugins(x, SESSION_RATE_HZ, _tone(plan))
+
+
+def _de_ess_stage(x: Audio, plan: ChainPlan, window: RenderWindow, report: _Report) -> Audio:
+    if not plan.de_ess.enabled or plan.de_ess.depth_db <= 0 or plan.de_ess.ratio <= 1:
+        report.skipped("de_ess")
+        return x
+    x, average, maximum = _de_ess(x, plan)
+    report.add(
+        StageReport(
+            stage="de_ess",
+            applied=True,
+            reduction_avg_db=_round(average),
+            reduction_max_db=_round(maximum),
+        )
+    )
     return x
 
 
-def _shape(x: Audio, plan: ChainPlan, window: RenderWindow, report: _Report) -> Audio:
-    if plan.compressor.enabled:
-        x = _dynamics(x, plan, report)
-    else:
-        report.skipped("compressor")
-
-    if plan.parallel.enabled:
-        x = _parallel(x, plan)
-        report.add(
-            StageReport(stage="parallel", applied=True, gain_db=_round(plan.parallel.blend_db))
-        )
-    else:
-        report.skipped("parallel")
-
-    if plan.eq_tone.enabled:
-        x = run_plugins(x, SESSION_RATE_HZ, _tone(plan))
-        report.add(StageReport(stage="eq_tone", applied=True))
-    else:
-        report.skipped("eq_tone")
-
-    if plan.de_ess.enabled and plan.de_ess.depth_db > 0 and plan.de_ess.ratio > 1:
-        x, average, maximum = _de_ess(x, plan)
-        report.add(
-            StageReport(
-                stage="de_ess",
-                applied=True,
-                reduction_avg_db=_round(average),
-                reduction_max_db=_round(maximum),
-            )
-        )
-    else:
-        report.skipped("de_ess")
-
+def _color_stage(x: Audio, plan: ChainPlan, window: RenderWindow, report: _Report) -> Audio:
     color = _color(plan)
-    if plan.color.enabled and color:
-        x = run_plugins(x, SESSION_RATE_HZ, color)
-        report.add(StageReport(stage="color", applied=True))
-    else:
+    if not plan.color.enabled or not color:
         report.skipped("color")
+        return x
+    report.add(StageReport(stage="color", applied=True))
+    return run_plugins(x, SESSION_RATE_HZ, color)
 
-    saturation = plan.saturation
-    if saturation.enabled and saturation.mix > 0:
-        x = saturate(x, SESSION_RATE_HZ, saturation.drive_db, saturation.bias, saturation.mix)
-        report.add(
-            StageReport(stage="saturation", applied=True, gain_db=_round(saturation.drive_db))
-        )
-    else:
+
+def _saturation(x: Audio, plan: ChainPlan, window: RenderWindow, report: _Report) -> Audio:
+    stage = plan.saturation
+    if not stage.enabled or stage.mix <= 0:
         report.skipped("saturation")
+        return x
+    report.add(StageReport(stage="saturation", applied=True, gain_db=_round(stage.drive_db)))
+    return saturate(x, SESSION_RATE_HZ, stage.drive_db, stage.bias, stage.mix)
 
-    if plan.double.enabled and plan.double.amount > 0:
-        x = double(x, SESSION_RATE_HZ, plan.double.amount, window.window_start)
-        report.add(StageReport(stage="double", applied=True))
-    else:
+
+def _double(x: Audio, plan: ChainPlan, window: RenderWindow, report: _Report) -> Audio:
+    if not plan.double.enabled or plan.double.amount <= 0:
         report.skipped("double")
-    return np.atleast_2d(x)
+        return x
+    report.add(StageReport(stage="double", applied=True))
+    return double(x, SESSION_RATE_HZ, plan.double.amount, window.window_start)
+
+
+Stage = Callable[[Audio, ChainPlan, RenderWindow, _Report], Audio]
+WINDOW_STAGES: tuple[Stage, ...] = (
+    _high_pass,
+    _plosive,
+    _breath,
+    _gate,
+    _eq_corrective,
+    _compressor,
+    _parallel_stage,
+    _eq_tone,
+    _de_ess_stage,
+    _color_stage,
+    _saturation,
+    _double,
+)
 
 
 def safety_limit(x: Audio, ceiling_db: float, rate_hz: int = SESSION_RATE_HZ) -> Audio:
-    """BrickwallLimiter, then an exact clamp that only removes float32 rounding overshoot."""
+    """BrickwallLimiter in float32, then an exact clamp at the largest float32 not above the
+    ceiling, which only removes the limiter's rounding overshoot."""
     limiter = BrickwallLimiter(
         ceiling_db=ceiling_db, release_ms=LIMITER_RELEASE_MS, lookahead_ms=LIMITER_LOOKAHEAD_MS
     )
-    ceiling = db_to_gain(ceiling_db)
-    return np.clip(run_plugins(x, rate_hz, [limiter]), -ceiling, ceiling)
+    ceiling = np.float32(db_to_gain(ceiling_db))
+    if ceiling > db_to_gain(ceiling_db):
+        ceiling = np.nextafter(ceiling, np.float32(0.0))
+    limited = run_plugins(np.asarray(np.atleast_2d(x), dtype=np.float32), rate_hz, [limiter])
+    return np.clip(limited, -ceiling, ceiling, out=limited)
 
 
 def render_chain(take: Audio, plan: ChainPlan, window: RenderWindow) -> ChainResult:
-    """take is the conformed mono 48 kHz take, full length; the window selects what to render."""
-    context = prepare_take(take, plan)
+    """take is the conformed mono 48 kHz take, full length; the window selects what to render.
+
+    Stages run in STAGE_ORDER with one working signal, so only a stage's input and output are
+    alive at once; the stem comes out of the safety limiter as float32.
+    """
     report = _Report()
     actions: list[Action] = []
-    report.add(StageReport(stage="input", applied=True, gain_db=_round(context.input_gain_db)))
-    if plan.hum.enabled:
-        report.add(StageReport(stage="hum", applied=True, gain_db=_round(plan.hum.depth_db)))
-    else:
-        report.skipped("hum")
-    x = _denoise(context, plan, window, report, actions)
-    x = _cleanup(x, plan, window, report)
-    x = _shape(x, plan, window, report)
+    gain_db, x = _input_and_denoise(take, plan, window, report, actions)
+    for stage in WINDOW_STAGES:
+        x = stage(x, plan, window, report)
     limited = safety_limit(x, plan.output.ceiling_db)
     average, maximum = measured_reduction(x, limited)
+    del x
     report.add(
         StageReport(
             stage="output",
@@ -426,7 +468,7 @@ def render_chain(take: Audio, plan: ChainPlan, window: RenderWindow) -> ChainRes
             reduction_max_db=_round(maximum),
         )
     )
-    return ChainResult(window.trim(limited), window, context.input_gain_db, report.entries, actions)
+    return ChainResult(window.trim(limited), window, gain_db, report.entries, actions)
 
 
 def render_bypass(take: Audio, window: RenderWindow) -> Audio:

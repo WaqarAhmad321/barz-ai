@@ -18,26 +18,26 @@
   },
   "measurements": {
     "correlation": 1.0,
-    "integrated_lufs": -19.902,
-    "lra_lu": 3.957,
-    "noise_floor_dbfs": -55.712,
-    "plr_db": 14.875,
-    "sample_peak_dbfs": -5.056,
-    "short_term_max_lufs": -19.121,
-    "sibilance_ratio_db": -0.259,
+    "integrated_lufs": -19.884,
+    "lra_lu": 3.937,
+    "noise_floor_dbfs": -55.342,
+    "plr_db": 14.764,
+    "sample_peak_dbfs": -5.135,
+    "short_term_max_lufs": -19.116,
+    "sibilance_ratio_db": -0.26,
     "silent": false,
-    "true_peak_dbtp": -5.026
+    "true_peak_dbtp": -5.12
   },
   "outputs": [
     {
-      "bytes": 1210752,
+      "bytes": 1213617,
       "key": "render/f7/f79d7034803506f3b65db18f151f80d5.flac",
-      "sha256": "0e5ff035e954b3b552016ca39570b01705892c2139dffe1e1bb520e0d1bf7502"
+      "sha256": "c1b847542a6106613dac615175ce03a89e7da3dba2fcededd0cfa9a78076878b"
     },
     {
-      "bytes": 7156,
+      "bytes": 7202,
       "key": "render/23/2335ad204a434c2a0964a2a2514e69ca.json",
-      "sha256": "4ae8873bd3636a820952d060c80ff36c67deb1449319252d8032a8afeed83da1"
+      "sha256": "9d2a31eb3e40715ff08a06c42e5d2cd57366a8187ec8f3eaf428898edc771699"
     }
   ],
   "plan_hash": "e56ae4d17a416d313739fa4199562b455c173fe5fa42372cb5e7e2ce366a87d3",
@@ -89,7 +89,7 @@
       "mode": null,
       "noise_floor_after_dbfs": null,
       "noise_floor_before_dbfs": null,
-      "reduction_avg_db": 0.39,
+      "reduction_avg_db": 0.01,
       "reduction_max_db": 6.0,
       "stage": "plosive"
     },
@@ -129,7 +129,7 @@
       "mode": null,
       "noise_floor_after_dbfs": null,
       "noise_floor_before_dbfs": null,
-      "reduction_avg_db": 5.24,
+      "reduction_avg_db": 5.32,
       "reduction_max_db": 9.2,
       "stage": "compressor"
     },

@@ -11,10 +11,11 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
-from app.dsp.filters import WIDEBAND, Audio, Band, band_component
+from app.dsp.filters import WIDEBAND, Audio, Band, band_component, storage_dtype
 from app.dsp.meters import frame_power, power_db
 
 FRAME_SAMPLES = 64
+GAIN_BLOCK_SAMPLES = 1 << 16
 MS_PER_SECOND = 1000.0
 
 
@@ -117,24 +118,53 @@ def dynamic_band(
     Frames start at sample 0 of x, so callers pass windows that begin on the render grid.
     """
     data = np.atleast_2d(x)
-    sidechain = data.mean(axis=0) if key is None else key
+    sidechain = data if key is None else key
     band = None
     if key is None and settings.detector_band == settings.band and not settings.band.wideband:
         band = band_component(data, settings.band, rate_hz)
-    level_db, active = detector_level_db(
-        sidechain, settings, rate_hz, None if band is None else band.mean(axis=0)
-    )
+    level_db, active = detector_level_db(sidechain, settings, rate_hz, band)
     reduction = gain_reduction_db(
         level_db - settings.threshold_db, settings.ratio, settings.knee_db, settings.depth_db
     )
     reduction[~active] = 0.0
     if settings.depth_db <= 0 or not np.any(reduction > 0):
         return DynamicBandResult(x, np.zeros_like(reduction), active)
-    lookahead = settings.lookahead_ms * rate_hz / MS_PER_SECOND
-    centres = np.arange(reduction.size) * FRAME_SAMPLES + (FRAME_SAMPLES - 1) / 2.0
-    positions = np.arange(data.shape[-1]) + lookahead
-    gain = 10.0 ** (-np.interp(positions, centres, reduction) / 20.0)
     if band is None:
         band = data if settings.band == WIDEBAND else band_component(data, settings.band, rate_hz)
-    out = data + (gain - 1.0) * band
+    lookahead = settings.lookahead_ms * rate_hz / MS_PER_SECOND
+    centres = np.arange(reduction.size) * FRAME_SAMPLES + (FRAME_SAMPLES - 1) / 2.0
+    out = np.empty(data.shape, dtype=storage_dtype(data))
+    for start in range(0, data.shape[-1], GAIN_BLOCK_SAMPLES):
+        stop = min(start + GAIN_BLOCK_SAMPLES, data.shape[-1])
+        positions = np.arange(start, stop) + lookahead
+        gain = 10.0 ** (-np.interp(positions, centres, reduction) / 20.0)
+        out[:, start:stop] = data[:, start:stop] + (gain - 1.0) * band[:, start:stop]
     return DynamicBandResult(out.reshape(x.shape), reduction, active)
+
+
+def linked_key(x: Audio) -> Audio:
+    """max(|L|, |R|) per sample, so a compressor keyed on it moves every channel together."""
+    data = np.atleast_2d(x)
+    key = np.empty(data.shape[-1], dtype=storage_dtype(data))
+    for start in range(0, data.shape[-1], GAIN_BLOCK_SAMPLES):
+        stop = min(start + GAIN_BLOCK_SAMPLES, data.shape[-1])
+        np.max(np.abs(data[:, start:stop]), axis=0, out=key[start:stop])
+    return key
+
+
+def compressor_settings(
+    threshold_db: float, ratio: float, attack_ms: float, release_ms: float, max_reduction_db: float
+) -> DynamicBandSettings:
+    """A wideband compressor on the key's RMS, with the helper's 3 dB knee and 2 ms lookahead."""
+    return DynamicBandSettings(
+        band=WIDEBAND,
+        detector_band=WIDEBAND,
+        detector=Ballistics(attack_ms=attack_ms, release_ms=release_ms),
+        threshold_db=threshold_db,
+        ratio=ratio,
+        depth_db=max_reduction_db,
+    )
+
+
+def linked_compress(x: Audio, rate_hz: int, settings: DynamicBandSettings) -> DynamicBandResult:
+    return dynamic_band(x, rate_hz, settings, key=linked_key(x))

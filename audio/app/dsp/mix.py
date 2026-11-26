@@ -316,7 +316,7 @@ def _sum_tracks(
 
 def _active_rms_db(x: Audio) -> float | None:
     return active_level_db(
-        frame_power(np.atleast_2d(x).mean(axis=0), seconds_to_samples(LEVEL_BLOCK_S))
+        frame_power(x, seconds_to_samples(LEVEL_BLOCK_S))
     )
 
 
