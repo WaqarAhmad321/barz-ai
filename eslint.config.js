@@ -296,5 +296,9 @@ export default defineConfig(
     extends: [js.configs.recommended, tseslint.configs.disableTypeChecked],
     languageOptions: { globals: globals.node },
   },
+  {
+    files: ["deploy/mongo-init.js"],
+    languageOptions: { globals: { db: "readonly" } },
+  },
   prettier,
 );
