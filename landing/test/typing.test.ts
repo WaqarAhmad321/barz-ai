@@ -9,7 +9,12 @@ const tracks: ExampleTrack[] = [
 
 describe("hero typing examples", () => {
   it("starts on the first example fully typed", () => {
-    expect(firstFrame(tracks)).toEqual({ example: 0, characters: 2, phase: "hold", finalRound: false });
+    expect(firstFrame(tracks)).toEqual({
+      example: 0,
+      characters: 2,
+      phase: "hold",
+      finalRound: false,
+    });
   });
 
   it("plays each example once and stops on the first one", () => {

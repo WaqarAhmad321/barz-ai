@@ -36,7 +36,6 @@ export async function socialCard(): Promise<ImageResponse> {
       }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- rendered to a PNG by next/og, not a page */}
         <img src={mark} width={64} height={64} alt="" />
         <span style={{ fontFamily: "Archivo Body", fontSize: 30, color: INK }}>{site.name}</span>
       </div>

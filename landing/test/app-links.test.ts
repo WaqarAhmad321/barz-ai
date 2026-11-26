@@ -57,10 +57,13 @@ describe("J-LAND-14 app URL required", () => {
 
   it("caps bars at 4 bars and 400 characters with \\n line breaks", () => {
     const links = createAppLinks(APP);
-    const pasted = Array.from({ length: 6 }, (_, index) => `${String(index)}${"x".repeat(119)}`).join(
-      "\r\n",
+    const pasted = Array.from(
+      { length: 6 },
+      (_, index) => `${String(index)}${"x".repeat(119)}`,
+    ).join("\r\n");
+    const sent = new URL(links.handOff({ service: "write", bars: pasted })).searchParams.get(
+      "bars",
     );
-    const sent = new URL(links.handOff({ service: "write", bars: pasted })).searchParams.get("bars");
     expect(sent?.split("\n")).toHaveLength(4);
     expect(sent?.length).toBeLessThanOrEqual(400);
     expect(sent).not.toContain("\r");
