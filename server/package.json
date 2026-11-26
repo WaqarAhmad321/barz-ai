@@ -9,7 +9,8 @@
     "start": "node --env-file-if-exists=../.env dist/main.js",
     "migrate": "tsx --conditions=@barz/source --env-file-if-exists=../.env src/migrate.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "gen:docs": "tsx --conditions=@barz/source scripts/gen-schema-docs.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

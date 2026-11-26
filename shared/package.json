@@ -29,7 +29,7 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit && tsc --noEmit -p scripts",
     "test": "vitest run",
-    "gen:openapi": "tsx --conditions=@barz/source scripts/gen-openapi.ts"
+    "gen:docs": "tsx --conditions=@barz/source scripts/gen-docs.ts"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.1.0",
