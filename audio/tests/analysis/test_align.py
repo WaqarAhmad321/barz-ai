@@ -162,3 +162,18 @@ def test_real_model_rejects_lyrics_the_take_does_not_contain(
         response = client.post(ROUTE, json=body, headers=headers)
     assert response.status_code == 200, response.text
     assert response.json()["failure_reason"] == "low_coverage"
+
+
+class _DeafVad:
+    def regions(self, audio: np.ndarray) -> list:
+        return []
+
+
+def test_windows_with_energy_run_even_when_the_vad_hears_nothing() -> None:
+    from app.analysis.align.emissions import plan_windows
+    from app.analysis.align.pipeline import _speech_windows
+
+    audio = np.zeros(16_000 * 45, dtype=np.float32)
+    audio[16_000 * 25 : 16_000 * 30] = 0.1 * np.sin(np.arange(16_000 * 5) / 5)
+    include = _speech_windows(AnalysisModels(vad=_DeafVad()), audio)  # type: ignore[arg-type]
+    assert [include(w) for w in plan_windows(audio.size)] == [False, True, False]

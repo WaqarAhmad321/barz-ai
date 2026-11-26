@@ -27,6 +27,7 @@ CONFIDENT_WORD = 0.35
 MIN_COVERAGE = 0.6
 ACCEPT_MARGIN_PER_FRAME = 0.25
 VAD_MARGIN_S = 0.5
+ENERGETIC_RMS = 10 ** (-50 / 20)
 MS = 1000.0
 
 
@@ -101,15 +102,18 @@ def _hash() -> str:
 
 
 def _speech_windows(models: AnalysisModels, audio: np.ndarray) -> Callable[[Window], bool]:
+    """Runs the aligner only on windows with speech: Silero VAD finds it, and any window
+    with real energy is kept too, so a vocal style the VAD misses is never skipped."""
     if models.vad is None:
         return lambda _window: True
     regions = models.vad.regions(audio)
 
     def include(window: Window) -> bool:
         start, end = window.start / ALIGN_SAMPLE_RATE, window.end / ALIGN_SAMPLE_RATE
-        return any(
-            r.start_s - VAD_MARGIN_S < end and r.end_s + VAD_MARGIN_S > start for r in regions
-        )
+        if any(r.start_s - VAD_MARGIN_S < end and r.end_s + VAD_MARGIN_S > start for r in regions):
+            return True
+        chunk = audio[window.start : window.end].astype(np.float64)
+        return chunk.size > 0 and float(np.sqrt(np.mean(chunk**2))) > ENERGETIC_RMS
 
     return include
 
