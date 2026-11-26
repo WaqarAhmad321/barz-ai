@@ -4,7 +4,7 @@ import { objectId, timestamp } from "./common.js";
 import { jobAccepted, jobRef } from "./core.js";
 import { beatParams, DOWNBEAT_SHIFT_MAX } from "./beats.js";
 import { endpoint, ok } from "./http.js";
-import { musicalKey } from "./music.js";
+import { musicalKey, peakLevel } from "./music.js";
 import { takeParams } from "./recordings.js";
 import { DRAFT_BARS_MAX, draftId } from "./songs.js";
 
@@ -161,11 +161,6 @@ const ratio = z.number().min(0).max(1);
 const percent = z.number().min(0).max(100);
 const count = z.number().int().min(0);
 const span = { start_ms: ms, end_ms: ms };
-
-const peakLevel = z
-  .number()
-  .nullable()
-  .meta({ description: "Null when the signal is silent; never an infinity." });
 
 const barRef = draftId.meta({
   description: "The lyric bar id, or `measure-<n>` when timing is per measure.",

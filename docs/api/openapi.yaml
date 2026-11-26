@@ -6358,7 +6358,7 @@ components:
         - feedback
         - created_at
         - updated_at
-      description: The `ETag` header carries the quoted revision for `If-Match`.
+      description: 'Send `If-Match: "<revision>"` built from `revision` on every change; no `ETag` header is exposed.'
     MixStyle:
       type: string
       enum:
@@ -6802,14 +6802,16 @@ components:
         start_ms:
           type: integer
           minimum: 0
+          maximum: 600000
         end_ms:
           type: integer
           minimum: 0
+          maximum: 600000
       required:
         - start_ms
         - end_ms
       additionalProperties: false
-      description: A trim of at least 100 ms, clamped to the take's duration.
+      description: A trim of at least 100 ms inside the 10-minute mix limit, clamped to the take's duration.
     Sends:
       type: object
       properties:
@@ -7756,6 +7758,18 @@ components:
           enum:
             - processed
             - bypass
+        target:
+          type:
+            - string
+            - "null"
+          enum:
+            - streaming
+            - loud
+            - club
+            - apple
+            - custom
+            - null
+          description: "Masters: the loudness target it was rendered for; else null."
         range:
           $ref: "#/components/schemas/RenderRange"
         solo:
@@ -7882,9 +7896,15 @@ components:
                 - number
                 - "null"
             true_peak_dbtp:
-              type: number
+              type:
+                - number
+                - "null"
+              description: Null when the signal is silent; never an infinity.
             sample_peak_dbfs:
-              type: number
+              type:
+                - number
+                - "null"
+              description: Null when the signal is silent; never an infinity.
             plr_db:
               type:
                 - number
@@ -7956,6 +7976,7 @@ components:
         - kind
         - track_id
         - variant
+        - target
         - range
         - solo
         - format
@@ -8021,9 +8042,15 @@ components:
             - number
             - "null"
         true_peak_dbtp:
-          type: number
+          type:
+            - number
+            - "null"
+          description: Null when the signal is silent; never an infinity.
         sample_peak_dbfs:
-          type: number
+          type:
+            - number
+            - "null"
+          description: Null when the signal is silent; never an infinity.
         plr_db:
           type:
             - number
@@ -8093,7 +8120,7 @@ components:
         track_id:
           type: string
           pattern: ^[0-9a-fA-F]{24}$
-          description: Required for a stem.
+          description: "Stems only, and required for one: the chain to render."
           example: 65f1c0ffee0123456789abcd
         range:
           $ref: "#/components/schemas/RenderRange"
@@ -8103,6 +8130,7 @@ components:
             - processed
             - bypass
           default: processed
+          description: "`bypass` is for stems and mixes; a master is always processed."
         solo:
           type: array
           items:
@@ -8111,9 +8139,10 @@ components:
               - type: string
                 enum:
                   - beat
+          minItems: 0
           maxItems: 25
           default: []
-          description: Track ids and `beat`; masters ignore solo.
+          description: Distinct track ids and `beat`; masters ignore solo.
         format:
           type: string
           enum:
@@ -30264,7 +30293,7 @@ paths:
       tags:
         - mix
       summary: Create the song's mix
-      description: Holds the song's beat and the chosen takes with auto settings, and queues a stem render per track.
+      description: "Holds the song's beat and the chosen takes with auto settings. Pre-warming a stem render per track is best-effort: it stops once the per-user job cap is reached and never fails the request."
       parameters:
         - schema:
             $ref: "#/components/schemas/ObjectId"
@@ -30584,7 +30613,7 @@ paths:
                   - request_id
                 additionalProperties: {}
         "429":
-          description: 429 `job_limit_reached`, `rate_limited`.
+          description: 429 `rate_limited`.
           headers:
             Retry-After:
               schema:
@@ -30612,7 +30641,6 @@ paths:
                   code:
                     type: string
                     enum:
-                      - job_limit_reached
                       - rate_limited
                   request_id:
                     type: string
@@ -30919,10 +30947,10 @@ paths:
         - schema:
             type: string
             pattern: ^"\d+"$
-            description: The mix revision the change is based on, quoted; without it the answer is 428.
+            description: The body's `revision` the change is based on, quoted; without it the answer is 428.
             example: '"7"'
           required: false
-          description: The mix revision the change is based on, quoted; without it the answer is 428.
+          description: The body's `revision` the change is based on, quoted; without it the answer is 428.
           name: If-Match
           in: header
       requestBody:
@@ -31384,10 +31412,10 @@ paths:
         - schema:
             type: string
             pattern: ^"\d+"$
-            description: The mix revision the change is based on, quoted; without it the answer is 428.
+            description: The body's `revision` the change is based on, quoted; without it the answer is 428.
             example: '"7"'
           required: false
-          description: The mix revision the change is based on, quoted; without it the answer is 428.
+          description: The body's `revision` the change is based on, quoted; without it the answer is 428.
           name: If-Match
           in: header
       requestBody:
@@ -31862,10 +31890,10 @@ paths:
         - schema:
             type: string
             pattern: ^"\d+"$
-            description: The mix revision the change is based on, quoted; without it the answer is 428.
+            description: The body's `revision` the change is based on, quoted; without it the answer is 428.
             example: '"7"'
           required: false
-          description: The mix revision the change is based on, quoted; without it the answer is 428.
+          description: The body's `revision` the change is based on, quoted; without it the answer is 428.
           name: If-Match
           in: header
       requestBody:
@@ -32333,10 +32361,10 @@ paths:
         - schema:
             type: string
             pattern: ^"\d+"$
-            description: The mix revision the change is based on, quoted; without it the answer is 428.
+            description: The body's `revision` the change is based on, quoted; without it the answer is 428.
             example: '"7"'
           required: false
-          description: The mix revision the change is based on, quoted; without it the answer is 428.
+          description: The body's `revision` the change is based on, quoted; without it the answer is 428.
           name: If-Match
           in: header
       responses:
@@ -32709,10 +32737,10 @@ paths:
         - schema:
             type: string
             pattern: ^"\d+"$
-            description: The mix revision the change is based on, quoted; without it the answer is 428.
+            description: The body's `revision` the change is based on, quoted; without it the answer is 428.
             example: '"7"'
           required: false
-          description: The mix revision the change is based on, quoted; without it the answer is 428.
+          description: The body's `revision` the change is based on, quoted; without it the answer is 428.
           name: If-Match
           in: header
       responses:
@@ -33083,10 +33111,10 @@ paths:
         - schema:
             type: string
             pattern: ^"\d+"$
-            description: The mix revision the change is based on, quoted; without it the answer is 428.
+            description: The body's `revision` the change is based on, quoted; without it the answer is 428.
             example: '"7"'
           required: false
-          description: The mix revision the change is based on, quoted; without it the answer is 428.
+          description: The body's `revision` the change is based on, quoted; without it the answer is 428.
           name: If-Match
           in: header
       requestBody:
@@ -35369,7 +35397,7 @@ paths:
       tags:
         - mix
       summary: Download a render as an attachment
-      description: Named `<song title> (Master).wav` or `.mp3`; supports Range like `/files/{file_id}`.
+      description: Named `<song title> (Master).wav` or `.mp3`; Range, If-Range and If-None-Match work as on `/files/{file_id}`.
       parameters:
         - schema:
             $ref: "#/components/schemas/ObjectId"
@@ -35377,21 +35405,81 @@ paths:
           description: A 24-character hexadecimal record id.
           name: render_id
           in: path
+        - schema:
+            type: string
+            description: One byte range (`bytes=0-1023`, `bytes=-500`); several or malformed ranges get the whole file.
+          required: false
+          description: One byte range (`bytes=0-1023`, `bytes=-500`); several or malformed ranges get the whole file.
+          name: Range
+          in: header
+        - schema:
+            type: string
+          required: false
+          name: If-None-Match
+          in: header
+        - schema:
+            type: string
+          required: false
+          name: If-Range
+          in: header
       responses:
         "200":
-          description: The whole file.
+          description: "The whole file, with `ETag` and `Accept-Ranges: bytes`."
           content:
             application/octet-stream:
               schema:
                 type: string
                 format: binary
         "206":
-          description: A byte range.
+          description: The requested byte range with `Content-Range`.
           content:
             application/octet-stream:
               schema:
                 type: string
                 format: binary
+        "304":
+          description: "`If-None-Match` matched the file's ETag."
+        "400":
+          description: 400 `validation_failed`.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    description: "`urn:barz:problem:<code>`."
+                  title:
+                    type: string
+                  status:
+                    type: integer
+                    minimum: 400
+                    maximum: 599
+                  detail:
+                    type: string
+                    description: What happened and what to do next, safe to show.
+                  code:
+                    type: string
+                    enum:
+                      - validation_failed
+                  request_id:
+                    type: string
+                    description: The request id, also in the X-Request-Id header and the log line.
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                    description: Field path to messages on 400 validation_failed; form-level issues use `_root`.
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - code
+                  - request_id
+                additionalProperties: {}
         "401":
           description: 401 `unauthenticated`.
           content:

@@ -1,8 +1,9 @@
 import type { RouteConfig } from "@asteasolutions/zod-to-openapi";
 import { z } from "zod";
 import { objectId, pageOf, paginationQuery, timestamp } from "./common.js";
-import { jobRef } from "./core.js";
+import { fileHeaders, jobRef } from "./core.js";
 import { BINARY_CONTENT_TYPE, acceptedAt, created, endpoint, noContent, ok } from "./http.js";
+import { peakLevel } from "./music.js";
 import { takeRole } from "./recordings.js";
 import { songParams } from "./songs.js";
 import { uniqueArray } from "./text.js";
@@ -122,6 +123,9 @@ const EQ_BANDS_MAX = 3;
 const SOLO_MAX = MIX_TRACKS_MAX + 1;
 const MACRO_MAX = 100;
 const FEEDBACK_TEXT_MAX = 600;
+export const MIX_LENGTH_MAX_MS = 600_000;
+export const CLIP_MIN_MS = 100;
+const MS_PER_MINUTE = 60_000;
 
 interface Bound {
   min: number;
@@ -440,13 +444,18 @@ export const bypassMap = z
   .partialRecord(z.enum(BYPASSABLE_STAGES), z.boolean())
   .meta({ id: "StageBypass", description: "The output limiter can't be bypassed." });
 
+const clipEdgeMs = z.number().int().min(0).max(MIX_LENGTH_MAX_MS);
+
 export const clip = z
-  .strictObject({ start_ms: z.number().int().min(0), end_ms: z.number().int().min(0) })
-  .refine((range) => range.end_ms > range.start_ms, {
+  .strictObject({ start_ms: clipEdgeMs, end_ms: clipEdgeMs })
+  .refine((range) => range.end_ms - range.start_ms >= CLIP_MIN_MS, {
     path: ["end_ms"],
-    error: "Must be after start_ms.",
+    error: `Must be at least ${CLIP_MIN_MS} ms after start_ms.`,
   })
-  .meta({ id: "Clip", description: "A trim of at least 100 ms, clamped to the take's duration." });
+  .meta({
+    id: "Clip",
+    description: `A trim of at least ${CLIP_MIN_MS} ms inside the ${MIX_LENGTH_MAX_MS / MS_PER_MINUTE}-minute mix limit, clamped to the take's duration.`,
+  });
 
 const sendLevel = bounded(M.send_db).nullable().meta({ description: "`null` follows the preset." });
 export const sends = z
@@ -592,7 +601,8 @@ export const mix = z
   })
   .meta({
     id: "Mix",
-    description: "The `ETag` header carries the quoted revision for `If-Match`.",
+    description:
+      'Send `If-Match: "<revision>"` built from `revision` on every change; no `ETag` header is exposed.',
   });
 export type Mix = z.infer<typeof mix>;
 
@@ -662,14 +672,17 @@ export const renderRange = z
 export const renderRequest = z
   .strictObject({
     kind: renderKind,
-    track_id: objectId.optional().meta({ description: "Required for a stem." }),
+    track_id: objectId
+      .optional()
+      .meta({ description: "Stems only, and required for one: the chain to render." }),
     range: renderRange.nullable().default(null),
-    variant: z.enum(RENDER_VARIANTS).default("processed"),
-    solo: z
-      .array(z.union([objectId, z.literal("beat")]))
-      .max(SOLO_MAX)
+    variant: z
+      .enum(RENDER_VARIANTS)
+      .default("processed")
+      .meta({ description: "`bypass` is for stems and mixes; a master is always processed." }),
+    solo: uniqueArray(z.union([objectId, z.literal("beat")]), { max: SOLO_MAX })
       .default([])
-      .meta({ description: "Track ids and `beat`; masters ignore solo." }),
+      .meta({ description: "Distinct track ids and `beat`; masters ignore solo." }),
     format: z
       .enum(EXPORT_FORMATS)
       .optional()
@@ -678,6 +691,16 @@ export const renderRequest = z
   .superRefine((request, ctx) => {
     if (request.kind === "stem" && request.track_id === undefined) {
       ctx.addIssue({ code: "custom", path: ["track_id"], message: "A stem needs a track." });
+    }
+    if (request.kind !== "stem" && request.track_id !== undefined) {
+      ctx.addIssue({ code: "custom", path: ["track_id"], message: "Only a stem takes a track." });
+    }
+    if (request.kind === "master" && request.variant === "bypass") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["variant"],
+        message: "A master is always processed.",
+      });
     }
     if (request.kind === "master" && request.range !== null) {
       ctx.addIssue({
@@ -698,8 +721,8 @@ export const loudnessMeasurements = z
     integrated_lufs: z.number().nullable(),
     short_term_max_lufs: z.number().nullable(),
     lra_lu: z.number().nullable(),
-    true_peak_dbtp: z.number(),
-    sample_peak_dbfs: z.number(),
+    true_peak_dbtp: peakLevel,
+    sample_peak_dbfs: peakLevel,
     plr_db: z.number().nullable(),
     correlation: z.number().min(-1).max(1).nullable(),
     silent: z.boolean(),
@@ -725,6 +748,10 @@ export const render = z
     kind: renderKind,
     track_id: objectId.nullable(),
     variant: z.enum(RENDER_VARIANTS),
+    target: z
+      .enum(MASTER_TARGETS)
+      .nullable()
+      .meta({ description: "Masters: the loudness target it was rendered for; else null." }),
     range: renderRange.nullable(),
     solo: z.array(z.string()),
     format: z.enum(RENDER_FORMATS),
@@ -814,7 +841,8 @@ export const ifMatchHeader = z.object({
     .regex(/^"\d+"$/)
     .optional()
     .meta({
-      description: "The mix revision the change is based on, quoted; without it the answer is 428.",
+      description:
+        "The body's `revision` the change is based on, quoted; without it the answer is 428.",
       example: '"7"',
     }),
 });
@@ -851,15 +879,12 @@ export const mixEndpoints: RouteConfig[] = [
     operationId: "createMix",
     summary: "Create the song's mix",
     description:
-      "Holds the song's beat and the chosen takes with auto settings, and queues a stem render per track.",
+      "Holds the song's beat and the chosen takes with auto settings. Pre-warming a stem render per track is best-effort: it stops once the per-user job cap is reached and never fails the request.",
     access: "verified",
     params: songParams,
     body: { kind: "json", schema: mixCreateRequest },
     success: { 201: created("The new mix.", mix) },
-    errors: {
-      409: ["mix_exists", "nothing_to_mix", "take_not_in_song"],
-      429: ["job_limit_reached"],
-    },
+    errors: { 409: ["mix_exists", "nothing_to_mix", "take_not_in_song"] },
   }),
   endpoint({
     module: "mix",
@@ -1049,18 +1074,20 @@ export const mixEndpoints: RouteConfig[] = [
     operationId: "downloadRender",
     summary: "Download a render as an attachment",
     description:
-      "Named `<song title> (Master).wav` or `.mp3`; supports Range like `/files/{file_id}`.",
+      "Named `<song title> (Master).wav` or `.mp3`; Range, If-Range and If-None-Match work as on `/files/{file_id}`.",
     access: "verified",
     params: renderParams,
+    headers: fileHeaders,
     success: {
       200: {
-        description: "The whole file.",
+        description: "The whole file, with `ETag` and `Accept-Ranges: bytes`.",
         content: { [BINARY_CONTENT_TYPE]: { schema: z.string().meta({ format: "binary" }) } },
       },
       206: {
-        description: "A byte range.",
+        description: "The requested byte range with `Content-Range`.",
         content: { [BINARY_CONTENT_TYPE]: { schema: z.string().meta({ format: "binary" }) } },
       },
+      304: { description: "`If-None-Match` matched the file's ETag." },
     },
     errors: { 409: ["render_not_ready"], 416: ["range_not_satisfiable"] },
   }),

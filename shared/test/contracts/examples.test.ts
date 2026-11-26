@@ -10,7 +10,7 @@ import { analyzeTakeJobPayload, ingestAudioJobPayload } from "../../src/contract
 import { passwordChange, signInRequest, signUpRequest } from "../../src/contracts/auth.js";
 import { beatListQuery, beatPatch } from "../../src/contracts/beats.js";
 import { audioFaultRequest } from "../../src/contracts/core.js";
-import { clip, renderRequest } from "../../src/contracts/mix.js";
+import { clip, loudnessMeasurements, renderRequest } from "../../src/contracts/mix.js";
 import { profilePatch } from "../../src/contracts/profile.js";
 import { takeMetadataField, takePatch } from "../../src/contracts/recordings.js";
 import { historyQuery } from "../../src/contracts/song-history.js";
@@ -350,10 +350,34 @@ describe("mix", () => {
       issuePaths(renderRequest, { kind: "master", range: { start_ms: 0, end_ms: 10_000 } }),
     ).toEqual(["range"]);
     expect(issuePaths(renderRequest, { kind: "mix", format: "mp3_320" })).toEqual(["format"]);
+    expect(issuePaths(renderRequest, { kind: "mix", track_id: ID })).toEqual(["track_id"]);
+    expect(issuePaths(renderRequest, { kind: "master", variant: "bypass" })).toEqual(["variant"]);
+    expect(issuePaths(renderRequest, { kind: "stem", track_id: ID, variant: "bypass" })).toEqual(
+      [],
+    );
+    expect(issuePaths(renderRequest, { kind: "mix", solo: [ID, "beat", ID] })).toEqual(["solo"]);
   });
 
-  it("refuses a clip that ends before it starts", () => {
+  it("bounds a clip to at least 100 ms inside the mix limit", () => {
     expect(clip.safeParse({ start_ms: 500, end_ms: 400 }).success).toBe(false);
+    expect(clip.safeParse({ start_ms: 500, end_ms: 599 }).success).toBe(false);
+    expect(clip.safeParse({ start_ms: 500, end_ms: 600 }).success).toBe(true);
+    expect(clip.safeParse({ start_ms: 0, end_ms: 600_001 }).success).toBe(false);
+  });
+
+  it("takes null peaks for a silent render", () => {
+    expect(
+      loudnessMeasurements.safeParse({
+        integrated_lufs: null,
+        short_term_max_lufs: null,
+        lra_lu: null,
+        true_peak_dbtp: null,
+        sample_peak_dbfs: null,
+        plr_db: null,
+        correlation: null,
+        silent: true,
+      }).success,
+    ).toBe(true);
   });
 
   it("refuses audio faults outside 1–10", () => {

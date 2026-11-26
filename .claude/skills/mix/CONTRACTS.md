@@ -37,7 +37,7 @@ Operations tagged `mix` in `docs/api/openapi.yaml`. Errors are `application/prob
 
 `createMix`: Create the song's mix
 
-Holds the song's beat and the chosen takes with auto settings, and queues a stem render per track.
+Holds the song's beat and the chosen takes with auto settings. Pre-warming a stem render per track is best-effort: it stops once the per-user job cap is reached and never fails the request.
 
 | Parameter | In | Required | Type | Notes |
 |---|---|---|---|---|
@@ -55,7 +55,7 @@ Request body (required): `MixCreateRequest` as `application/json`
 | 409 | object (`application/problem+json`) | 409 `mix_exists`, `nothing_to_mix`, `take_not_in_song`. |
 | 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
 | 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
-| 429 | object (`application/problem+json`), `Retry-After` header | 429 `job_limit_reached`, `rate_limited`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
 | 500 | object (`application/problem+json`) | 500 `internal_error`. |
 
 ## PATCH /api/v1/songs/{song_id}/mix
@@ -65,7 +65,7 @@ Request body (required): `MixCreateRequest` as `application/json`
 | Parameter | In | Required | Type | Notes |
 |---|---|---|---|---|
 | `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
-| `If-Match` | header | no | string | The mix revision the change is based on, quoted; without it the answer is 428. |
+| `If-Match` | header | no | string | The body's `revision` the change is based on, quoted; without it the answer is 428. |
 
 Request body (required): `MixPatch` as `application/merge-patch+json`, `MixPatch` as `application/json`
 
@@ -90,7 +90,7 @@ Request body (required): `MixPatch` as `application/merge-patch+json`, `MixPatch
 | Parameter | In | Required | Type | Notes |
 |---|---|---|---|---|
 | `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
-| `If-Match` | header | no | string | The mix revision the change is based on, quoted; without it the answer is 428. |
+| `If-Match` | header | no | string | The body's `revision` the change is based on, quoted; without it the answer is 428. |
 
 Request body (required): `TrackCreateRequest` as `application/json`
 
@@ -116,7 +116,7 @@ Request body (required): `TrackCreateRequest` as `application/json`
 |---|---|---|---|---|
 | `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
 | `track_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
-| `If-Match` | header | no | string | The mix revision the change is based on, quoted; without it the answer is 428. |
+| `If-Match` | header | no | string | The body's `revision` the change is based on, quoted; without it the answer is 428. |
 
 Request body (required): `TrackPatch` as `application/merge-patch+json`, `TrackPatch` as `application/json`
 
@@ -144,7 +144,7 @@ Idempotent: a missing track answers 204; an unknown song is 404.
 |---|---|---|---|---|
 | `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
 | `track_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
-| `If-Match` | header | no | string | The mix revision the change is based on, quoted; without it the answer is 428. |
+| `If-Match` | header | no | string | The body's `revision` the change is based on, quoted; without it the answer is 428. |
 
 | Status | Body | Description |
 |---|---|---|
@@ -168,7 +168,7 @@ Clears the track's macros and overrides and applies the rules to its latest anal
 |---|---|---|---|---|
 | `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
 | `track_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
-| `If-Match` | header | no | string | The mix revision the change is based on, quoted; without it the answer is 428. |
+| `If-Match` | header | no | string | The body's `revision` the change is based on, quoted; without it the answer is 428. |
 
 | Status | Body | Description |
 |---|---|---|
@@ -189,7 +189,7 @@ Clears the track's macros and overrides and applies the rules to its latest anal
 | Parameter | In | Required | Type | Notes |
 |---|---|---|---|---|
 | `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
-| `If-Match` | header | no | string | The mix revision the change is based on, quoted; without it the answer is 428. |
+| `If-Match` | header | no | string | The body's `revision` the change is based on, quoted; without it the answer is 428. |
 
 Request body (required): `RestoreMixRequest` as `application/json`
 
@@ -334,16 +334,21 @@ Idempotent.
 
 `downloadRender`: Download a render as an attachment
 
-Named `<song title> (Master).wav` or `.mp3`; supports Range like `/files/{file_id}`.
+Named `<song title> (Master).wav` or `.mp3`; Range, If-Range and If-None-Match work as on `/files/{file_id}`.
 
 | Parameter | In | Required | Type | Notes |
 |---|---|---|---|---|
 | `render_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `Range` | header | no | string | One byte range (`bytes=0-1023`, `bytes=-500`); several or malformed ranges get the whole file. |
+| `If-None-Match` | header | no | string |  |
+| `If-Range` | header | no | string |  |
 
 | Status | Body | Description |
 |---|---|---|
-| 200 | string (binary) (`application/octet-stream`) | The whole file. |
-| 206 | string (binary) (`application/octet-stream`) | A byte range. |
+| 200 | string (binary) (`application/octet-stream`) | The whole file, with `ETag` and `Accept-Ranges: bytes`. |
+| 206 | string (binary) (`application/octet-stream`) | The requested byte range with `Content-Range`. |
+| 304 | none | `If-None-Match` matched the file's ETag. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`. |
 | 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
 | 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
 | 404 | object (`application/problem+json`) | 404 `not_found`. |
@@ -428,12 +433,12 @@ Merge patch: `null` on a parameter clears that override, `null` on a stage clear
 
 ### Clip
 
-A trim of at least 100 ms, clamped to the take's duration.
+A trim of at least 100 ms inside the 10-minute mix limit, clamped to the take's duration.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `start_ms` | integer | yes | min 0 |
-| `end_ms` | integer | yes | min 0 |
+| `start_ms` | integer | yes | min 0; max 600000 |
+| `end_ms` | integer | yes | min 0; max 600000 |
 
 ### EqBand
 
@@ -463,8 +468,8 @@ A queued job; poll `/jobs/{id}` for its progress.
 | `integrated_lufs` | number \| null | yes |  |
 | `short_term_max_lufs` | number \| null | yes |  |
 | `lra_lu` | number \| null | yes |  |
-| `true_peak_dbtp` | number | yes |  |
-| `sample_peak_dbfs` | number | yes |  |
+| `true_peak_dbtp` | number \| null | yes | Null when the signal is silent; never an infinity. |
+| `sample_peak_dbfs` | number \| null | yes | Null when the signal is silent; never an infinity. |
 | `plr_db` | number \| null | yes |  |
 | `correlation` | number \| null | yes | min -1; max 1 |
 | `silent` | boolean | yes |  |
@@ -518,7 +523,7 @@ A queued job; poll `/jobs/{id}` for its progress.
 
 ### Mix
 
-The `ETag` header carries the quoted revision for `If-Match`.
+Send `If-Match: "<revision>"` built from `revision` on every change; no `ETag` header is exposed.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -629,6 +634,7 @@ string
 | `kind` | `RenderKind` | yes |  |
 | `track_id` | `ObjectId` & string \| null | yes |  |
 | `variant` | `"processed"` \| `"bypass"` | yes |  |
+| `target` | `"streaming"` \| `"loud"` \| `"club"` \| `"apple"` \| `"custom"` \| `null` | yes | Masters: the loudness target it was rendered for; else null. |
 | `range` | `RenderRange` | yes |  |
 | `solo` | string[] | yes |  |
 | `format` | `"flac24"` \| `"wav_f32"` \| `"wav24"` \| `"mp3_320"` | yes |  |
@@ -693,10 +699,10 @@ string
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `kind` | `RenderKind` | yes |  |
-| `track_id` | string | no | Required for a stem.; pattern `^[0-9a-fA-F]{24}$` |
+| `track_id` | string | no | Stems only, and required for one: the chain to render.; pattern `^[0-9a-fA-F]{24}$` |
 | `range` | `RenderRange` | no |  |
-| `variant` | `"processed"` \| `"bypass"` | no |  |
-| `solo` | `ObjectId` \| `"beat"`[] | no | Track ids and `beat`; masters ignore solo. |
+| `variant` | `"processed"` \| `"bypass"` | no | `bypass` is for stems and mixes; a master is always processed. |
+| `solo` | `ObjectId` \| `"beat"`[] | no | Distinct track ids and `beat`; masters ignore solo. |
 | `format` | `"wav24"` \| `"mp3_320"` | no | Masters only; default `wav24`. |
 
 ### ResolvedStage

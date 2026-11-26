@@ -86,7 +86,7 @@ export type AudioFaultRequest = z.infer<typeof audioFaultRequest>;
 
 const binary = z.string().meta({ format: "binary" });
 
-const fileHeaders = z.object({
+export const fileHeaders = z.object({
   Range: z.string().optional().meta({
     description:
       "One byte range (`bytes=0-1023`, `bytes=-500`); several or malformed ranges get the whole file.",

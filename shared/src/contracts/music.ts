@@ -20,3 +20,8 @@ export type MusicalKey = z.infer<typeof musicalKey>;
 export const BEAT_BPM_MIN = 40;
 export const BEAT_BPM_MAX = 240;
 export const beatBpm = z.number().min(BEAT_BPM_MIN).max(BEAT_BPM_MAX);
+
+export const peakLevel = z
+  .number()
+  .nullable()
+  .meta({ description: "Null when the signal is silent; never an infinity." });
