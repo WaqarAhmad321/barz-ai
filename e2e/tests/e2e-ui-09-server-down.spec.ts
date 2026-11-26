@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { authAvailable, createArtist, signInByApi, WAITS_ON_AUTH } from "./support/stack.js";
+import { openArtistSession } from "./support/session.js";
 
 const API_ROUTE = "**/api/v1/**";
 const RETRIES_SETTLE_MS = 15_000;
@@ -16,10 +16,9 @@ test("E2E-UI-09 an unreachable API shows a retryable error, never a blank page o
   await expect(page.getByRole("button", { name: "Retry" })).toBeEnabled();
 });
 
-test("E2E-UI-09 Retry recovers once the API is back", async ({ page, request }) => {
-  test.skip(!(await authAvailable(request)), WAITS_ON_AUTH);
-  const artist = await createArtist(page.request, { verified: true, onboarded: true });
-  await signInByApi(page.request, artist);
+test("E2E-UI-09 Retry recovers once the API is back", async ({ page, context, request }) => {
+  const session = await openArtistSession(context, request);
+  await session.signIn();
   await page.route(API_ROUTE, (route) => route.abort("connectionrefused"));
   await page.goto("/beats");
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible({

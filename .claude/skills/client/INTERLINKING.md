@@ -51,7 +51,7 @@
 - `barz:studio-panel` (songs), `barz:theme`, `barz:shortcuts`, `barz:lyric-size`, `barz:rhyme-letters` (here; the lyric-engine highlight layer reads `barz:rhyme-letters`, the editor reads `--lyric-size`).
 - `sessionStorage` `barz:landing-intent` (here; `readLandingIntent()`/`clearLandingIntent()`; the first song is created from it after onboarding).
 - Credits: `virtual:barz-data-notice` reads `shared/data/NOTICE.md` (engine) at build time, and `vite build` fails without it. The page renders the Markdown subset the engine writes (headings, paragraphs, lists, bold, inline code, `https` links, one table row per source, the CMU notice in a fenced block); anything outside it shows as text.
-- e2e: `e2e/tests/support/stack.ts` `createArtist`, `signInThroughPage` → any journey that needs a signed-in artist.
+- e2e: `e2e/tests/support/session.ts` `openArtistSession(context, request, state)` → any journey that needs an artist in an account state; it uses the auth API (`createArtist`, `signInByApi` in `support/stack.ts`) once `GET /me` answers 401 signed out, and until then stubs `GET /me` and `DELETE /auth/sessions/current` in the browser.
 - `BroadcastChannel('barz:session')` → sign-out reaches every tab.
 
 ## Server and deploy expectations

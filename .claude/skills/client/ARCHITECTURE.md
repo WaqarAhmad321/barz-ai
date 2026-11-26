@@ -76,7 +76,7 @@ No server data. Device storage holds the theme, the shortcuts toggle, `barz:lyri
 ## How it is tested
 
 - Unit tests (Vitest, jsdom) for the pure parts: error normalisation, the 401 single-flight, `safeNextPath`, the guard decision, key factories, field-error mapping, theme init, boundaries, the shortcut matcher.
-- Browser journeys `E2E-UI-01` to `E2E-UI-15` (Playwright on the running stack): guards, redirects, session end, sign-out cleanup, open redirect, not found, theme, server down, offline, keyboard and axe, phone layout, the shortcuts toggle, credits, landing intent (the full hand-off is E2E-18). Order and steps: [FLOWS.md](FLOWS.md).
+- Browser journeys `E2E-UI-01` to `E2E-UI-15` (Playwright on the running stack): guards, redirects, session end, sign-out cleanup, open redirect, not found, theme, server down, offline, keyboard and axe, phone layout, the shortcuts toggle, credits, landing intent (the full hand-off is E2E-18). Until the auth API answers `GET /me`, they stub the session in the browser and switch to the real API on their own. Order and steps: [FLOWS.md](FLOWS.md).
 - `pnpm check` adds lint with the import boundaries; `pnpm build` checks the bundle budgets.
 
 ## Where the code lives

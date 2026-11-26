@@ -218,7 +218,7 @@ No jobs. External code is limited to the stack in `CLAUDE.md` plus sonner, react
 
 ## 9. Verification
 
-Browser journeys (`e2e/tests/e2e-ui-NN-<slug>.spec.ts`, Playwright against the running stack with the AI stub), indexed in `docs/verification/journeys.md`:
+Browser journeys (`e2e/tests/e2e-ui-NN-<slug>.spec.ts`, Playwright against the running stack with the AI stub), indexed in `docs/verification/journeys.md`. Journeys get their artist from `openArtistSession` (`e2e/tests/support/session.ts`): the real auth API once `GET /me` answers 401 signed out, and until then a browser stub of `GET /me` and sign-out, so guards, redirects and the shell run either way. Steps that need the auth pages' forms (signing in through the form, a second artist clearing the landing intent) wait for the auth API.
 - **E2E-UI-01 Guard, signed out.** From `/credits`, open `/songs/<id>/history?x=1` → sign-in with `next`; Back → `/credits`, Forward → sign-in; sign in → lands on that exact URL.
 - **E2E-UI-02 Guard, signed in.** Open `/sign-in` and `/sign-up` → `/`; open `/sign-in?next=/beats` → `/beats`.
 - **E2E-UI-03 Account states.** Unverified user → `/verify-email` from any app route; verified with onboarding not completed → `/onboarding`; after Finish, `/onboarding` → `/`; sign-up lands on `/verify-email` (auth signs the new account in).

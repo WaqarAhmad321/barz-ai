@@ -1,12 +1,7 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import {
-  authAvailable,
-  createArtist,
-  setTheme,
-  signInByApi,
-  WAITS_ON_AUTH,
-} from "./support/stack.js";
+import { openArtistSession } from "./support/session.js";
+import { setTheme } from "./support/stack.js";
 
 async function seriousViolations(page: Page) {
   const { violations } = await new AxeBuilder({ page }).analyze();
@@ -43,11 +38,11 @@ for (const theme of ["dark", "light"] as const) {
 
   test(`E2E-UI-11 shell pages pass axe, dialogs trap and return focus (${theme})`, async ({
     page,
+    context,
     request,
   }) => {
-    test.skip(!(await authAvailable(request)), WAITS_ON_AUTH);
-    const artist = await createArtist(page.request, { verified: true, onboarded: true });
-    await signInByApi(page.request, artist);
+    const session = await openArtistSession(context, request);
+    await session.signIn();
     await page.goto("/credits");
     await setTheme(page, theme);
     for (const path of APP_PAGES) {
@@ -56,6 +51,7 @@ for (const theme of ["dark", "light"] as const) {
       expect(await seriousViolations(page)).toEqual([]);
     }
     await page.goto("/beats");
+    await expect(page.locator("h1").first()).toBeVisible();
     await page.locator("body").click();
     await page.keyboard.press("?");
     const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });

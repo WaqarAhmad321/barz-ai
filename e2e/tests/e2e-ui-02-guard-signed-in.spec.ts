@@ -1,10 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { authAvailable, createArtist, signInByApi, WAITS_ON_AUTH } from "./support/stack.js";
+import { openArtistSession } from "./support/session.js";
 
-test("E2E-UI-02 guest pages send a signed-in artist on", async ({ page, request }) => {
-  test.skip(!(await authAvailable(request)), WAITS_ON_AUTH);
-  const artist = await createArtist(page.request, { verified: true, onboarded: true });
-  await signInByApi(page.request, artist);
+test("E2E-UI-02 guest pages send a signed-in artist on", async ({ page, context, request }) => {
+  const session = await openArtistSession(context, request);
+  await session.signIn();
   await page.goto("/sign-in");
   await expect(page).toHaveURL("/");
   await page.goto("/sign-up");
