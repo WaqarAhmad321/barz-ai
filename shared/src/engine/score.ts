@@ -264,8 +264,17 @@ function explainFor(kind: RhymeKind, comparison: Comparison, flags: readonly Rhy
 }
 
 /** Scores two pronounced sides (§7.3); every alternative pair is tried and the strongest wins. */
-export function scoreSides(left: readonly SoundSide[], right: readonly SoundSide[]): RhymeScore {
-  let best: RhymeScore | null = null;
+export interface RankedPair {
+  readonly result: Omit<RhymeScore, "explain">;
+  readonly comparison: Comparison;
+}
+
+/** The strongest reading of every alternative pair, without its explanation; the finder ranks thousands of these. */
+export function rankSides(
+  left: readonly SoundSide[],
+  right: readonly SoundSide[],
+): RankedPair | null {
+  let best: RankedPair | null = null;
   for (const a of left) {
     for (const b of right) {
       const comparison = compareSyllables(a.syllables, b.syllables, a.lang, b.lang);
@@ -276,23 +285,35 @@ export function scoreSides(left: readonly SoundSide[], right: readonly SoundSide
         : kindOf(comparison);
       const flags =
         a.estimated || b.estimated ? [...decided.flags, "estimated" as const] : decided.flags;
-      const candidate: RhymeScore = {
+      const result = {
         score: round(comparison.score),
         kind: decided.kind,
         chain: comparison.chain,
         final: round(comparison.final),
         flags,
-        explain: explainFor(decided.kind, comparison, flags),
       };
-      if (best === null || better(candidate, best)) best = candidate;
+      if (best === null || better(result, best.result)) best = { result, comparison };
     }
   }
-  return (
-    best ?? { score: 0, kind: "none", chain: 0, final: 0, flags: [], explain: "nothing to compare" }
-  );
+  return best;
 }
 
-function better(candidate: RhymeScore, current: RhymeScore): boolean {
+export function explainRanked(ranked: RankedPair): string {
+  return explainFor(ranked.result.kind, ranked.comparison, ranked.result.flags);
+}
+
+/** Scores two pronounced sides (§7.3); every alternative pair is tried and the strongest wins. */
+export function scoreSides(left: readonly SoundSide[], right: readonly SoundSide[]): RhymeScore {
+  const ranked = rankSides(left, right);
+  if (ranked === null)
+    return { score: 0, kind: "none", chain: 0, final: 0, flags: [], explain: "nothing to compare" };
+  return { ...ranked.result, explain: explainRanked(ranked) };
+}
+
+function better(
+  candidate: Omit<RhymeScore, "explain">,
+  current: Omit<RhymeScore, "explain">,
+): boolean {
   if (candidate.kind === "identical" || current.kind === "identical") {
     return candidate.kind === "identical" && current.kind !== "identical";
   }

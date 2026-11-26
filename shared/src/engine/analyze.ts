@@ -68,6 +68,8 @@ export interface AnalysisCache {
   readonly context: EngineContext;
   readonly bars: Map<string, BarAnalysis>;
   readonly neighbours: Map<string, readonly CrossPair[]>;
+  readonly ends: Map<string, Phrase | null>;
+  readonly sections: Map<string, { readonly signature: string; readonly result: SectionResult }>;
 }
 
 export interface AnalyzeOptions {
@@ -160,7 +162,14 @@ const TYPE_NAMES: Readonly<Record<string, string>> = {
 };
 
 export function createAnalysisCache(data?: EngineData | null): AnalysisCache {
-  return { data: data ?? null, context: makeContext(data), bars: new Map(), neighbours: new Map() };
+  return {
+    data: data ?? null,
+    context: makeContext(data),
+    bars: new Map(),
+    neighbours: new Map(),
+    ends: new Map(),
+    sections: new Map(),
+  };
 }
 
 function barIn(cache: AnalysisCache, text: string): BarAnalysis {
@@ -245,7 +254,7 @@ function detectRadifs(bars: readonly WorkBar[]): void {
   });
 }
 
-function endPhraseOf(bar: WorkBar): void {
+function endPhraseOf(cache: AnalysisCache, bar: WorkBar): void {
   const remaining = bar.words.slice(0, bar.words.length - bar.radifLength);
   const endIndex = remaining.at(-1);
   if (endIndex === undefined) return;
@@ -261,7 +270,15 @@ function endPhraseOf(bar: WorkBar): void {
     parts.push(before.alternatives);
   }
   parts.push(endToken.alternatives);
+  const key = `${bar.analysis.text}\u0000${bar.radifLength}`;
+  const known = cache.ends.get(key);
+  if (known !== undefined) {
+    bar.endPhrase = known;
+    return;
+  }
   bar.endPhrase = phraseOf(parts, wordIdentity(endToken));
+  if (cache.ends.size > 4000) cache.ends.clear();
+  cache.ends.set(key, bar.endPhrase);
 }
 
 const COMPATIBLE_CLASSES: ReadonlySet<string> = new Set([
@@ -358,7 +375,7 @@ export function analyzeLyrics(
   );
   for (const bars of sections) {
     detectRadifs(bars);
-    for (const bar of bars) endPhraseOf(bar);
+    for (const bar of bars) endPhraseOf(cache, bar);
   }
   const all = sections.flat();
 
@@ -527,6 +544,29 @@ export function analyzeLyrics(
     });
     const counts = bars.map((bar) => bar.analysis.syllables.count);
     const metrics = sectionMetrics(counts, rhymed);
+    const signature = JSON.stringify([
+      section?.id,
+      section?.type,
+      name,
+      bpm,
+      letters,
+      rhymed,
+      bars.map((bar) => [
+        bar.input.id,
+        bar.index,
+        bar.analysis.text,
+        bar.radifLength,
+        bar.endToken,
+        (marksByBar.get(bar.index) ?? []).map(
+          (mark) => `${mark.token_index}:${mark.family_id}:${mark.role}:${mark.slot}`,
+        ),
+        bar.endToken === null
+          ? null
+          : (memberFamily.get(nodeIndex.get(`${bar.index}:${bar.endToken}`) ?? -1) ?? null),
+      ]),
+    ]);
+    const reusable = cache.sections.get(section?.id ?? "");
+    if (reusable?.signature === signature) return reusable.result;
     const results: BarResult[] = bars.map((bar, position) => {
       const pace =
         bpm === null || bar.analysis.syllables.count === 0
@@ -620,7 +660,7 @@ export function analyzeLyrics(
       })),
     });
     const paces = results.flatMap((bar) => (bar.pace === null ? [] : [bar.pace]));
-    return {
+    const result: SectionResult = {
       id: section?.id ?? "",
       type: section?.type ?? "other",
       label: name,
@@ -637,6 +677,9 @@ export function analyzeLyrics(
             },
       notes,
     };
+    if (cache.sections.size > SECTIONS_MAX * 4) cache.sections.clear();
+    cache.sections.set(section?.id ?? "", { signature, result });
+    return result;
   });
 
   const truncated = bounded.truncated || all.some((bar) => bar.analysis.flags.length > 0);

@@ -59,6 +59,7 @@ export interface EngineData {
   readonly manifestHash: string;
   readonly ru: ReadonlyMap<string, RuEntry>;
   readonly ruVariants: ReadonlyMap<string, string>;
+  readonly variantsOf: ReadonlyMap<string, readonly string[]>;
   readonly en: ReadonlyMap<string, EnEntry>;
   readonly shorthand: ReadonlyMap<string, ShorthandEntry>;
   readonly stopwords: { readonly ru: ReadonlySet<string>; readonly en: ReadonlySet<string> };
@@ -323,8 +324,16 @@ export function loadEngineData(files: EngineDataFiles | string): EngineData {
       words.push({ text: entry.word, lang: "en", syllables, rank: entry.rank });
   }
 
+  const variantsOf = new Map<string, string[]>();
+  for (const [variant, headword] of ruVariants) {
+    const list = variantsOf.get(headword);
+    if (list === undefined) variantsOf.set(headword, [variant]);
+    else list.push(variant);
+  }
+
   return {
     index: buildRhymeIndex(words),
+    variantsOf,
     manifestHash: manifest.hash,
     ru,
     ruVariants,

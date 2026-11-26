@@ -3,8 +3,15 @@ import type { EngineData } from "./data.js";
 import { vowelClassOf } from "./families.js";
 import type { Dialect, Syllable } from "./phones.js";
 import { readableTail } from "./readable.js";
-import type { IndexedWord } from "./rhyme-index.js";
-import { KIND_RANK, isRhyme, scoreSides, type RhymeKind } from "./score.js";
+import { chainClass, type IndexedWord } from "./rhyme-index.js";
+import {
+  KIND_RANK,
+  explainRanked,
+  isRhyme,
+  rankSides,
+  type RankedPair,
+  type RhymeKind,
+} from "./score.js";
 import { tokenize } from "./tokenize.js";
 import { FINDER_QUERY_MAX, FINDER_RESULT_LIMIT } from "./weights.js";
 
@@ -50,21 +57,23 @@ const NEIGHBOUR_VOWEL_CLASSES: Readonly<Record<string, readonly string[]>> = {
   ow: ["ow", "o", "aa"],
   oy: ["oy", "ee"],
 };
+/** Coda classes that can still reach slant against each other under the weights; every other bucket can only give assonance. */
 const CODA_NEIGHBOURS: Readonly<Record<string, readonly string[]>> = {
-  "": ["", "n", "r", "l", "m", "k", "t", "s", "p", "f", "ch", "y"],
-  r: ["r", "", "l"],
-  n: ["n", "", "m"],
-  m: ["m", "n", ""],
-  t: ["t", "k", "p", ""],
-  k: ["k", "t", "p", ""],
-  p: ["p", "t", "k", "f", ""],
-  l: ["l", "r", ""],
-  s: ["s", "ch", ""],
-  f: ["f", "p", ""],
-  ch: ["ch", "s", ""],
-  y: ["y", ""],
+  "": ["", "n"],
+  r: ["r", "l"],
+  n: ["n", "m", ""],
+  m: ["m", "n"],
+  t: ["t", "k", "p"],
+  k: ["k", "t", "p"],
+  p: ["p", "t", "k", "f"],
+  l: ["l", "r"],
+  s: ["s"],
+  f: ["f", "p"],
+  ch: ["ch"],
+  y: ["y"],
 };
 const NEIGHBOUR_BUCKET_CAP = 400;
+const EXACT_BUCKET_CAP = 1500;
 const CONFUSABLE_ONSETS: ReadonlySet<string> = new Set([
   "Z|JH",
   "JH|Z",
@@ -95,7 +104,7 @@ function isRespelling(query: readonly Syllable[], candidate: readonly Syllable[]
     return sameRest && CONFUSABLE_ONSETS.has(`${syllable.onset.join("")}|${other.onset.join("")}`);
   });
 }
-const ASSONANCE_BUCKET_CAP = 120;
+const ASSONANCE_BUCKET_CAP = 80;
 
 function matchesFilter(kind: RhymeKind, chain: number, filter: FinderFilter): boolean {
   if (kind === "identical" || kind === "none" || kind === "weak") return false;
@@ -112,9 +121,7 @@ function matchesSyllables(count: number, wanted: FinderSyllables): boolean {
 }
 
 function variantsOf(headword: string, data: EngineData): Set<string> {
-  const out = new Set<string>([headword]);
-  for (const [variant, target] of data.ruVariants) if (target === headword) out.add(variant);
-  return out;
+  return new Set<string>([headword, ...(data.variantsOf.get(headword) ?? [])]);
 }
 
 /** Ranked rhymes for a word or phrase from both packs (FR-LYR-16): by kind, then chain length, score and word frequency. */
@@ -148,6 +155,16 @@ export function findRhymesIn(
     for (const variant of variantsOf(identity, data)) excluded.add(variant);
 
   const pool = new Map<string, IndexedWord>();
+  const exactCap = wantedSyllables === "any" ? EXACT_BUCKET_CAP : Number.POSITIVE_INFINITY;
+  for (const side of phrase.sides) {
+    const chain = chainClass(side.syllables);
+    for (const word of chain === null
+      ? []
+      : (data.index.chains.get(chain) ?? []).slice(0, EXACT_BUCKET_CAP)) {
+      if (languages.has(word.lang) && !excluded.has(word.text))
+        pool.set(`${word.lang}:${word.text}`, word);
+    }
+  }
   for (const side of phrase.sides) {
     const last = side.syllables.at(-1);
     if (last === undefined) continue;
@@ -161,7 +178,7 @@ export function findRhymesIn(
         const exact = bucketVowel === vowelClass && bucketCodaKey === codaKey;
         const near = (CODA_NEIGHBOURS[codaKey] ?? []).includes(bucketCodaKey);
         const cap = exact
-          ? words.length
+          ? exactCap
           : near
             ? NEIGHBOUR_BUCKET_CAP
             : bucketVowel === vowelClass
@@ -175,29 +192,32 @@ export function findRhymesIn(
     }
   }
 
-  const scored: RhymeCandidate[] = [];
+  const scored: { candidate: Omit<RhymeCandidate, "reason">; ranked: RankedPair }[] = [];
   for (const word of pool.values()) {
     if (!matchesSyllables(word.syllables.length, wantedSyllables)) continue;
     if (data.stopwords.ru.has(word.text) || data.stopwords.en.has(word.text)) continue;
     if (phrase.sides.some((side) => isRespelling(side.syllables, word.syllables))) continue;
-    const result = scoreSides(phrase.sides, [
+    const ranked = rankSides(phrase.sides, [
       { syllables: word.syllables, lang: word.lang, identity: word.text, estimated: false },
     ]);
-    if (!matchesFilter(result.kind, result.chain, filter)) continue;
-    const candidate: RhymeCandidate = {
+    if (ranked === null || !matchesFilter(ranked.result.kind, ranked.result.chain, filter))
+      continue;
+    const candidate = {
       text: word.text,
       lang: word.lang,
-      score: result.score,
-      kind: result.kind,
-      chain: result.chain,
+      score: ranked.result.score,
+      kind: ranked.result.kind,
+      chain: ranked.result.chain,
       syllables: word.syllables.length,
       rank: word.rank,
-      reason: result.explain,
     };
-    scored.push(word.dialect === undefined ? candidate : { ...candidate, dialect: word.dialect });
+    scored.push({
+      candidate: word.dialect === undefined ? candidate : { ...candidate, dialect: word.dialect },
+      ranked,
+    });
   }
   scored.sort(
-    (a, b) =>
+    ({ candidate: a }, { candidate: b }) =>
       KIND_RANK[b.kind] - KIND_RANK[a.kind] ||
       b.chain - a.chain ||
       b.score - a.score ||
@@ -206,10 +226,10 @@ export function findRhymesIn(
   );
   const seen = new Set<string>();
   const candidates: RhymeCandidate[] = [];
-  for (const candidate of scored) {
+  for (const { candidate, ranked } of scored) {
     if (seen.has(candidate.text)) continue;
     seen.add(candidate.text);
-    candidates.push(candidate);
+    candidates.push({ ...candidate, reason: explainRanked(ranked) });
     if (candidates.length >= limit) break;
   }
   return { query: trimmed, key, candidates, reason: null };
