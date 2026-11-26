@@ -3,11 +3,18 @@ import mongoose, { type Connection } from "mongoose";
 
 const NAMESPACE_NOT_FOUND = 26;
 
-interface IndexedCollection {
-  indexes(): Promise<{ key: Record<string, unknown>; unique?: boolean }[]>;
+interface ExistingIndex {
+  key: Record<string, unknown>;
+  unique?: boolean;
+  partialFilterExpression?: Record<string, unknown>;
+  expireAfterSeconds?: number;
 }
 
-async function existingIndexes(collection: IndexedCollection) {
+interface IndexedCollection {
+  indexes(): Promise<ExistingIndex[]>;
+}
+
+async function existingIndexes(collection: IndexedCollection): Promise<ExistingIndex[]> {
   try {
     return await collection.indexes();
   } catch (error) {
@@ -18,17 +25,35 @@ async function existingIndexes(collection: IndexedCollection) {
   }
 }
 
+interface DeclaredIndex {
+  fields: unknown;
+  unique: unknown;
+  partialFilterExpression: unknown;
+  expireAfterSeconds: unknown;
+}
+
+function matches(index: ExistingIndex, declared: DeclaredIndex): boolean {
+  return (
+    isDeepStrictEqual(index.key, declared.fields) &&
+    (index.unique ?? false) === (declared.unique ?? false) &&
+    isDeepStrictEqual(index.partialFilterExpression, declared.partialFilterExpression) &&
+    index.expireAfterSeconds === declared.expireAfterSeconds
+  );
+}
+
+// Every index a model declares exists with the same key, uniqueness, partial filter and TTL.
 export async function indexesMissingFromDatabase(db: Connection): Promise<string[]> {
   const missing: string[] = [];
   for (const model of Object.values(db.models)) {
     const existing = await existingIndexes(model.collection);
     for (const [fields, options] of model.schema.indexes()) {
-      const found = existing.some(
-        (index) =>
-          isDeepStrictEqual(index.key, fields) &&
-          (index.unique ?? false) === (options.unique ?? false),
-      );
-      if (!found) {
+      const declared = {
+        fields,
+        unique: options.unique,
+        partialFilterExpression: options.partialFilterExpression,
+        expireAfterSeconds: options.expireAfterSeconds,
+      };
+      if (!existing.some((index) => matches(index, declared))) {
         missing.push(`${model.collection.collectionName} ${JSON.stringify(fields)}`);
       }
     }

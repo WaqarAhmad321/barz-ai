@@ -1,0 +1,172 @@
+# Production stack on one server (ADR 0011, docs/runbooks/deploy.md). Each secret reaches only the
+# services that use it: ~/barz/.env (core spec section 6.1 plus the deploy variables; read by the
+# server and migrate, and for interpolation), ~/barz/.env.mongo (the root, backup and restore
+# passwords; MongoDB only), ~/barz/.env.backup (the remotes and the backup user's password) and
+# ~/barz/.env.restore (the restore user's password). Only Caddy publishes ports.
+name: barz
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+x-server: &server
+  image: ${IMAGE_REPOSITORY:?Set IMAGE_REPOSITORY, for example ghcr.io/<owner>/barz-ai}/server:${IMAGE_TAG:?Set IMAGE_TAG to the commit SHA to run}
+  env_file: .env
+  environment:
+    NODE_ENV: production
+    HOST: 0.0.0.0
+    PORT: "3000"
+    APP_VERSION: ${IMAGE_TAG}
+    TRUST_PROXY_HOPS: "1"
+    MONGODB_URI: mongodb://barz:${MONGO_APP_PASSWORD:?Set MONGO_APP_PASSWORD (openssl rand -hex 32)}@mongo:27017/barz?replicaSet=rs0&authSource=barz
+    STORAGE_DIR: /data/storage
+    AUDIO_SERVICE_URL: http://audio:8000
+  volumes:
+    - storage:/data/storage
+  logging: *logging
+
+x-backup: &backup
+  image: ${IMAGE_REPOSITORY}/backup:${IMAGE_TAG}
+  env_file: .env.backup
+  environment:
+    # No credentials here: the scripts add their user and its password from their own env file.
+    MONGODB_URI: mongodb://mongo:27017/barz?replicaSet=rs0&authSource=admin
+    STORAGE_DIR: /data/storage
+  depends_on:
+    mongo:
+      condition: service_healthy
+  logging: *logging
+
+services:
+  caddy:
+    image: ${IMAGE_REPOSITORY}/web:${IMAGE_TAG}
+    environment:
+      APP_ORIGIN: ${APP_ORIGIN:?Set APP_ORIGIN to https://app.<domain>}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      server:
+        condition: service_started
+    restart: unless-stopped
+    logging: *logging
+
+  migrate:
+    <<: *server
+    command: ["node", "dist/migrate.js", "up"]
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: "no"
+
+  server:
+    <<: *server
+    depends_on:
+      mongo:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/v1/health/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    # Above SHUTDOWN_TIMEOUT_MS (25 s), so a deploy lets running requests and jobs finish.
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+  audio:
+    image: ${IMAGE_REPOSITORY}/audio:${IMAGE_TAG}
+    environment:
+      AUDIO_SERVICE_TOKEN: ${AUDIO_SERVICE_TOKEN:?Set AUDIO_SERVICE_TOKEN (openssl rand -hex 32)}
+      STORAGE_DIR: /data/storage
+      MODEL_DIR: /models
+      AUDIO_WORKERS: ${AUDIO_WORKERS:-2}
+      AUDIO_THREADS_PER_WORKER: ${AUDIO_THREADS_PER_WORKER:-2}
+      MIX_RENDER_CONCURRENCY: ${MIX_RENDER_CONCURRENCY:-2}
+      LOG_LEVEL: info
+    volumes:
+      - storage:/data/storage
+    stop_grace_period: 30s
+    restart: unless-stopped
+    logging: *logging
+
+  mongo:
+    image: mongo:8.0.38
+    # Access control on a replica set needs a key file, even with one member; it is made once in
+    # the config volume and handed to the image's own entrypoint.
+    entrypoint:
+      - bash
+      - -c
+      - |
+        keyfile=/data/configdb/replica.key
+        if [ ! -s "$$keyfile" ]; then head -c 756 /dev/urandom | base64 -w 0 > "$$keyfile"; fi
+        chown mongodb:mongodb "$$keyfile" && chmod 400 "$$keyfile"
+        exec docker-entrypoint.sh "$$@"
+      - mongo-entrypoint
+    command:
+      ["mongod", "--replSet", "rs0", "--keyFile", "/data/configdb/replica.key", "--bind_ip_all"]
+    # MONGO_INITDB_ROOT_PASSWORD, MONGO_BACKUP_PASSWORD and MONGO_RESTORE_PASSWORD.
+    env_file: .env.mongo
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD}
+    volumes:
+      - mongo-data:/data/db
+      - mongo-config:/data/configdb
+      - ./mongo-init.js:/docker-entrypoint-initdb.d/10-app-user.js:ro
+    healthcheck:
+      # Initiates the single-node replica set on first start, then reports healthy once primary.
+      # mongosh reads the root password from its environment, so it never sits in the process list.
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - >-
+          db.getSiblingDB('admin').auth('root', process.env.MONGO_INITDB_ROOT_PASSWORD);
+          try { rs.status() } catch (error) {
+          rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongo:27017' }] }) }
+          if (!db.hello().isWritablePrimary) { quit(1) }
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+      start_interval: 2s
+    restart: unless-stopped
+    logging: *logging
+
+  backup:
+    <<: *backup
+    volumes:
+      - storage:/data/storage:ro
+    restart: unless-stopped
+
+  # docker compose -f docker-compose.prod.yml --profile restore run --rm restore latest --confirm-overwrite
+  restore:
+    <<: *backup
+    profiles: ["restore"]
+    env_file: [.env.backup, .env.restore]
+    entrypoint: ["restore.sh"]
+    command: []
+    volumes:
+      - storage:/data/storage
+    restart: "no"
+
+volumes:
+  storage:
+  mongo-data:
+  mongo-config:
+  caddy-data:
+  caddy-config:

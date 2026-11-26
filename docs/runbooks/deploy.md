@@ -6,7 +6,7 @@ Steps marked **[OWNER]** need an account or a decision only the owner has: the s
 
 ## What runs
 
-`deploy/docker-compose.prod.yml` starts: Caddy (HTTPS, the built client, reverse proxy to the API), the server, the audio service, MongoDB as a single-node replica set, and the `backup` service. Images are tagged by `IMAGE_TAG`. Only Caddy publishes ports (80 and 443). MongoDB and the audio service are on the private compose network only. The server and the audio service share one storage volume.
+`deploy/docker-compose.prod.yml` starts: Caddy (the `web` image: HTTPS, the built client and `deploy/Caddyfile`, reverse proxy to the API), a one-off `migrate` run, the server, the audio service, MongoDB as a single-node replica set with access control, and the `backup` service. CI pushes four images per commit on `main` to `<IMAGE_REPOSITORY>/{server,audio,web,backup}:<sha>`; the compose file runs the ones named by `IMAGE_TAG`. Only Caddy publishes ports (80 and 443, plus 443/udp for HTTP/3). MongoDB and the audio service are on the private compose network only. The server and the audio service share one storage volume.
 
 The app has one public origin, `https://app.<domain>`: Caddy serves the client there and proxies `/api/v1/*` on the same host to the server, so cookies, CORS and the CSP need no second host. There is no `api.<domain>`. The landing site lives on `<domain>` and `www` at Vercel.
 
@@ -49,10 +49,13 @@ As the `deploy` user:
 mkdir -p ~/barz && cd ~/barz
 ```
 
-1. Copy `deploy/docker-compose.prod.yml`, the `Caddyfile` and the backup scripts to `~/barz` (from the repo checkout, or `scp`).
-2. Create `~/barz/.env` from `.env.example` with production values (every variable is in core §6.1). Set `NODE_ENV=production`, `APP_ORIGIN=https://app.<domain>`, `APP_VERSION` and `IMAGE_TAG` to the commit SHA, `MONGODB_URI` with the MongoDB user's password, `AUDIO_SERVICE_TOKEN` (`openssl rand -hex 32`; the audio service reads the same value), `MAIL_TRANSPORT=smtp` with the SMTP settings **[OWNER]**, `ANTHROPIC_API_KEY` **[OWNER]**, `AI_PROVIDER=anthropic` (the server refuses `stub` in production), `AUDIO_FAULT_INJECTION` unset or `false` (refused in production), the AI budgets `AI_DAILY_BUDGET_USD` and `AI_MONTHLY_BUDGET_USD`, and `TRUST_PROXY_HOPS=1` (Caddy).
-3. `chmod 600 ~/barz/.env`. Never commit it, never paste it in chat, never print it.
-4. Create `~/barz/.env.backup` for the backup job (bucket and rclone settings, see Backups).
+1. Copy `deploy/docker-compose.prod.yml` and `deploy/mongo-init.js` to `~/barz` (from the repo checkout, or `scp`). The Caddyfile and the backup scripts ship inside the `web` and `backup` images.
+2. Create `~/barz/.env` from `.env.example` with production values (every variable is in core §6.1, the deploy ones under `# deploy`). Set `APP_ORIGIN=https://app.<domain>`, `IMAGE_REPOSITORY` (`ghcr.io/<owner>/barz-ai`) and `IMAGE_TAG` (the commit SHA), `MONGO_APP_PASSWORD` (`openssl rand -hex 32`), `AUDIO_SERVICE_TOKEN` (`openssl rand -hex 32`; the audio service reads the same value), `MAIL_FROM` and `MAIL_TRANSPORT=smtp` with the SMTP settings **[OWNER]**, `ANTHROPIC_API_KEY` **[OWNER]**, `AI_PROVIDER=anthropic` (the server refuses `stub` in production), `AUDIO_FAULT_INJECTION` unset or `false` (refused in production), and the AI budgets `AI_DAILY_BUDGET_USD` and `AI_MONTHLY_BUDGET_USD`. The compose file sets `NODE_ENV=production`, `APP_VERSION` (from `IMAGE_TAG`), `TRUST_PROXY_HOPS=1` (Caddy), `MONGODB_URI`, `STORAGE_DIR` and `AUDIO_SERVICE_URL` itself.
+3. Create the secrets only one service reads, so a leak from the server or the backup container never exposes the root password (`.env.example` lists each under its heading, `openssl rand -hex 32` for every password):
+   - `~/barz/.env.mongo` (`# mongo`): `MONGO_INITDB_ROOT_PASSWORD`, `MONGO_BACKUP_PASSWORD` and `MONGO_RESTORE_PASSWORD`. Only MongoDB reads it.
+   - `~/barz/.env.backup` (`# backup`): the bucket and rclone settings (see Backups) and the same `MONGO_BACKUP_PASSWORD`. The backup and restore services read it.
+   - `~/barz/.env.restore` (`# restore`): the same `MONGO_RESTORE_PASSWORD`. Only the restore service reads it.
+4. `chmod 600 ~/barz/.env*`. Never commit them, never paste them in chat, never print them. The root password stays out of `.env`: the server and `migrate` read all of `.env`.
 
 ## 4. Registry access
 
@@ -62,7 +65,7 @@ Images are built and pushed by CI, tagged with the commit SHA. On the server, lo
 echo "$REGISTRY_TOKEN" | docker login ghcr.io -u <user> --password-stdin
 ```
 
-Set the image tag in `.env` as `IMAGE_TAG=<sha>` (the compose file reads it for the server, audio and client images).
+Set the image tag in `.env` as `IMAGE_TAG=<sha>` (the compose file reads it for the server, audio, web and backup images).
 
 ## 5. First deploy
 
@@ -74,14 +77,14 @@ docker compose -f docker-compose.prod.yml ps
 docker compose -f docker-compose.prod.yml logs --tail=100 server
 ```
 
-On first start MongoDB initialises the replica set. Run the migrations (section 6) before starting the server the first time; Caddy obtains certificates on the first request to `app.<domain>`.
+On first start MongoDB creates its key file, the root user, the server's `barz` user, and the `backup` (role `backup`) and `restore` (role `restore`) users (`mongo-init.js`), and its healthcheck initiates the replica set. The healthcheck reads the root password inside mongosh from its environment, so it never appears in the process list. The `migrate` service then applies every migration and exits; the server starts only after it succeeds (section 6). Caddy obtains certificates on the first request to `app.<domain>`.
 
 ## 6. Migrations
 
-Migrations live in `server/migrations/` and run as a one-off command before the new server starts; the server refuses to start while a migration is pending (core FR-CORE-07). migrate-mongo's run lock is off, so run migrations from this one place, one run at a time, never from several shells or replicas:
+Migrations live in `server/migrations/` and run in the one-off `migrate` service (`node dist/migrate.js up` in the server image) before the new server starts: every `up -d` runs it first, and the server waits for it to exit successfully. The server also refuses to start while a migration is pending (core FR-CORE-07). migrate-mongo's run lock is off, so migrations run from this one place, one run at a time, never from several shells or replicas. To run them by hand:
 
 ```bash
-docker compose -f docker-compose.prod.yml run --rm server node dist/migrate.js up
+docker compose -f docker-compose.prod.yml run --rm migrate
 ```
 
 A failed migration exits non-zero with a clear log line and leaves the old data as it was.
@@ -109,11 +112,12 @@ A failed migration exits non-zero with a clear log line and leaves the old data 
 
 ```bash
 cd ~/barz
-sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=<new-sha>/; s/^APP_VERSION=.*/APP_VERSION=<new-sha>/' .env
+sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=<new-sha>/' .env
 docker compose -f docker-compose.prod.yml pull
-docker compose -f docker-compose.prod.yml run --rm server node dist/migrate.js up
 docker compose -f docker-compose.prod.yml up -d
 ```
+
+`up -d` runs the migrations first, then replaces the server; the old server gets 30 seconds to finish requests and hand back running jobs.
 
 Write the previous tag down first (it is in the old `.env` line, or run `docker compose -f docker-compose.prod.yml images`). Then run section 7.
 
@@ -131,35 +135,40 @@ Then run section 7. If the failed deploy ran a migration that changed data, the 
 
 ## 10. Backups
 
-The `backup` service in the compose file runs nightly and does two things, then copies both off the server with rclone.
+The `backup` service runs `backup.sh --nightly` (from `deploy/`, inside the `backup` image) every day at `BACKUP_TIME_UTC` (default 21:30 UTC, 02:30 in Karachi). Each run sends two things to the encrypted remote `BACKUP_REMOTE`:
 
-1. MongoDB: `mongodump --archive --gzip` of the whole database to a dated file.
-2. Storage: an archive (or `rclone sync`) of the shared storage volume.
+1. MongoDB: a `mongodump --gzip` archive of the `barz` database, made as the `backup`-role user (never root), as `mongo/mongo-<stamp>.archive.gz`.
+2. Storage: an `rclone sync` of the shared storage volume (without `tmp/`) to `storage/current/`. Stored files never change, so a run uploads only new files; files deleted since the last run move to `storage/deleted/<stamp>/`.
 
 Setup:
 
 1. Create a bucket in an object store the owner provides **[OWNER]** (S3-compatible, Backblaze B2 or similar) and an access key limited to that bucket.
-2. Configure an rclone remote on the server and put its settings in `~/barz/.env.backup`. Test: `docker compose -f docker-compose.prod.yml run --rm backup rclone lsd remote:`.
-3. Set a lifecycle rule on the bucket that deletes copies older than 30 days **[OWNER]**, so a deleted artist's data is gone from every backup within 30 days (NFR-PRIV-02).
-4. Encrypt backups before upload (rclone `crypt` remote) because they hold artists' private work. Keep the crypt password outside the server **[OWNER]**.
-5. Alert when a backup fails: the job exits non-zero, writes a log line, and pings the uptime service's heartbeat URL on success so a missing ping alerts **[OWNER]**.
+2. In `~/barz/.env.backup`, define two rclone remotes with `RCLONE_CONFIG_*` variables (`.env.example` lists them under `# backup`): the bucket (`offsite`) and a `crypt` remote over it (`barz_crypt`, with `..._REMOTE=offsite:<bucket>/barz` and `..._DIRECTORY_NAME_ENCRYPTION=false`), and set `BACKUP_REMOTE=barz_crypt:`. Backups hold artists' private work, so the crypt remote encrypts file contents and names before upload; `backup.sh` and `restore.sh` refuse to run when `BACKUP_REMOTE` is not a `crypt` remote. Make its `..._PASSWORD` and `..._PASSWORD2` with `docker compose -f docker-compose.prod.yml run --rm backup rclone obscure '<secret>'`, and keep both secrets outside the server too **[OWNER]**: without them no backup can be read.
+3. Test the remote, then run one backup by hand:
+   ```bash
+   docker compose -f docker-compose.prod.yml run --rm backup rclone lsd offsite:
+   docker compose -f docker-compose.prod.yml run --rm backup backup.sh
+   ```
+4. Set lifecycle rules on the bucket that delete objects older than 30 days under `barz/mongo/` and `barz/storage/deleted/` only **[OWNER]**, never under `barz/storage/current/`. A deleted artist's records leave the next dump and their files leave `storage/current` at the next run, so they are gone from every backup within 30 days (NFR-PRIV-02).
+5. Alert when a backup fails: a failed run logs `backup step failed: <command>` and skips the ping to `BACKUP_HEARTBEAT_URL`, so the uptime service's heartbeat monitor alerts **[OWNER]**.
 
 ## 11. Restore drill
 
 Run the drill after setup and every quarter. It restores into a scratch environment and never touches production.
 
-1. On a spare machine or a separate compose project, download the latest dump and storage archive with rclone and decrypt them.
-2. Start only MongoDB from the prod compose file under another project name (`-p barz-drill`), then:
+1. On a spare machine, copy `~/barz` (the compose file, `mongo-init.js`, `.env` with a drill `APP_ORIGIN`, `.env.mongo`, `.env.backup` and `.env.restore`).
+2. Start only MongoDB under another project name, then restore the latest dump and the storage copy into the drill's volumes (`restore.sh` downloads and decrypts both, and refuses to run without `--confirm-overwrite`):
    ```bash
-   docker compose -p barz-drill -f docker-compose.prod.yml run --rm backup \
-     mongorestore --uri "$MONGODB_URI" --archive=/backup/mongo.archive.gz --gzip --drop
+   docker compose -p barz-drill -f docker-compose.prod.yml up -d --wait mongo
+   docker compose -p barz-drill -f docker-compose.prod.yml --profile restore run --rm restore \
+     latest --confirm-overwrite
    ```
-3. Unpack the storage archive into the drill's storage volume.
-4. Start the stack, run section 7 against it, and open a known song with its take and play it.
-5. Record the time it took. That is your recovery time.
-6. Tear down the drill: `docker compose -p barz-drill down -v`.
+   Name an archive instead of `latest` (`mongo-<stamp>.archive.gz`, listed by `rclone lsf barz_crypt:mongo/`) to restore an older night. The restore runs as the `restore`-role user, and the storage volume comes back as it was at that archive's run: `storage/current` plus every file moved to `storage/deleted/<run>/` by that run or a later one (files added after it are orphans the storage clean-up removes).
+3. Start the stack (`docker compose -p barz-drill -f docker-compose.prod.yml up -d`), run section 7 against it, and open a known song with its take and play it.
+4. Record the time it took. That is your recovery time.
+5. Tear down the drill: `docker compose -p barz-drill -f docker-compose.prod.yml down -v`.
 
-To restore production after a real loss: stop the stack, restore the database and storage the same way into the production volumes, start, verify, and tell affected artists if data after the last backup is lost.
+To restore production after a real loss: stop the server and the audio service (`docker compose -f docker-compose.prod.yml stop server audio`), run the same `restore` command against the production project, start, verify, and tell affected artists if data after the last backup is lost.
 
 ## 12. Monitoring and logs
 
@@ -170,18 +179,20 @@ To restore production after a real loss: stop the stack, restore the database an
 
 ## 13. Rotate secrets
 
-Rotate on a schedule and at once after any suspected leak. Edit `~/barz/.env`, then `docker compose -f docker-compose.prod.yml up -d` to recreate the changed services.
+Rotate on a schedule and at once after any suspected leak. Edit the env file that holds the secret, then `docker compose -f docker-compose.prod.yml up -d` to recreate the changed services.
 
 | Secret | Effect of rotating |
 |---|---|
 | `AUDIO_SERVICE_TOKEN` | Change it once in `.env` (the server and the audio service read the same value) and recreate both; audio jobs retry after the restart |
-| MongoDB password (in `MONGODB_URI`) | Change the user's password in MongoDB first, then `.env`, then recreate the server and backup |
+| `MONGO_APP_PASSWORD` | In `docker compose -f docker-compose.prod.yml exec mongo mongosh -u root -p`, run `db.getSiblingDB("barz").changeUserPassword("barz", "<new>")`, then update `.env` and recreate `migrate` and `server` |
+| `MONGO_INITDB_ROOT_PASSWORD` | The same way with `db.getSiblingDB("admin").changeUserPassword("root", "<new>")`, then update `.env.mongo` and recreate `mongo` (the variable only seeds a new volume; changing it alone does nothing) |
+| `MONGO_BACKUP_PASSWORD`, `MONGO_RESTORE_PASSWORD` | The same way for the `backup` or `restore` user in the `admin` database, then update `.env.mongo` and `.env.backup` or `.env.restore`. A volume made before these users existed gets them once with `db.getSiblingDB("admin").createUser({ user: "backup", pwd: "<new>", roles: [{ role: "backup", db: "admin" }] })`, and `restore` the same way with the `restore` role |
+| Backup bucket key and crypt password | Create new keys **[OWNER]**; run a backup and a drill afterwards |
 | `ANTHROPIC_API_KEY` | Revoke the old key in the Anthropic console **[OWNER]** after the new one works |
 | SMTP password | Update at the mail provider **[OWNER]** first |
 | Registry token | Create a new token **[OWNER]**, `docker login` again |
 
 Sessions and email tokens are random values stored only as hashes, so there is no session or token secret to rotate. To sign every artist out after a suspected leak, delete the `sessions` collection's documents; to void pending email links, delete `auth_tokens`.
-| Backup bucket key and crypt password | Create new keys **[OWNER]**; run a backup and a drill afterwards |
 
 ## 14. Landing site on Vercel [OWNER]
 

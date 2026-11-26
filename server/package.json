@@ -9,6 +9,8 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node --env-file-if-exists=../.env dist/main.js",
     "migrate": "tsx --conditions=@barz/source --env-file-if-exists=../.env src/migrate.ts",
+    "migrate:check": "pnpm migrate check",
+    "seed": "tsx --conditions=@barz/source --env-file-if-exists=../.env src/seed.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "gen:docs": "tsx --conditions=@barz/source scripts/gen-schema-docs.ts"

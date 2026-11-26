@@ -1,4 +1,8 @@
 import { Router } from "express";
-import type { ModuleRouterFactory } from "../index.js";
+import { noSessions } from "../../core/http/session.js";
+import type { AuthModuleFactory } from "../index.js";
 
-export const createAuthRouter: ModuleRouterFactory = () => Router();
+export const createAuthModule: AuthModuleFactory = () => ({
+  router: Router(),
+  sessionLoader: noSessions,
+});

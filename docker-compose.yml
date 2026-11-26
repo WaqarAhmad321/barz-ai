@@ -34,6 +34,12 @@ services:
     environment:
       AUDIO_SERVICE_TOKEN: ${AUDIO_SERVICE_TOKEN:?Set AUDIO_SERVICE_TOKEN in .env (see .env.example)}
       STORAGE_DIR: /data/storage
+      # The image ships its models at /models; no volume over it, so a rebuilt image never runs
+      # stale models. Readiness (/v1/health/ready, the image's healthcheck) waits for them.
+      MODEL_DIR: /models
+      AUDIO_WORKERS: ${AUDIO_WORKERS:-2}
+      AUDIO_THREADS_PER_WORKER: ${AUDIO_THREADS_PER_WORKER:-2}
+      MIX_RENDER_CONCURRENCY: ${MIX_RENDER_CONCURRENCY:-2}
       LOG_LEVEL: info
     volumes:
       - ./.data/storage:/data/storage

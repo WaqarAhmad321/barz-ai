@@ -32,15 +32,15 @@ Out of scope: sign-in logic and sessions (auth owns them; core only mounts auth'
 - Given a known path with an unsupported method, then 405 `method_not_allowed` with an `Allow` header; given an unknown path, then 404 `not_found`.
 - Given an anonymous request to any path behind the guard, then 401 `unauthenticated`; given a signed-in user whose email is unverified, then 403 `email_not_verified` (auth FR-AUTH-13).
 
-**FR-CORE-05 Rate limiting.** Core provides `rate_limit(policy)` middleware (express-rate-limit) and, for keys known only inside a service, `limits.check(policy, key)` (throws 429 when the count is at the limit, without counting), `limits.hit(policy, key)` (counts, then throws when over) and `limits.reset(policy, key)`. All are backed by a MongoDB store so limits survive restarts and hold across instances.
+**FR-CORE-05 Rate limiting.** Core provides `rateLimit(policy, options)` middleware (express-rate-limit) and, for keys known only inside a service, `limits.check(policy, key)` (throws 429 when the count is at the limit, without counting), `limits.hit(policy, key)` (counts, then throws when over) and `limits.reset(policy, key)`. All are backed by a MongoDB store so limits survive restarts and hold across instances.
 - Given a policy of N per window, when request N+1 arrives inside the window, then the answer is 429 `rate_limited` with `RateLimit` and `RateLimit-Policy` headers (IETF draft 8) and `Retry-After` in seconds.
 - Given the window has passed (by the injected clock), then the next request is allowed and the count starts at 1.
 - Given two limiters, then each has its own store instance and key prefix.
 - Given the general policy, then signed-in requests are keyed by user id and anonymous requests by IP (`ipKeyGenerator`, IPv6 /56).
 
-**FR-CORE-06 Database.** Core opens one Mongoose connection with the global settings in §8 and exposes `with_transaction(fn)` for multi-document writes.
+**FR-CORE-06 Database.** Core opens one Mongoose connection with the global settings in §8 and exposes `withTransaction(fn)` for multi-document writes.
 - Given a filter built from request data containing `{ "$ne": null }`, when queried, then it is treated as a literal value (sanitizeFilter) and matches nothing.
-- Given `with_transaction` and two writes where the second throws, then neither write persists.
+- Given `withTransaction` and two writes where the second throws, then neither write persists.
 - Given a malformed id in a path, then the contract's `objectId` check answers 404 `not_found` before any query.
 
 **FR-CORE-07 Migrations.** Schema changes and every index ship as migrate-mongo migrations with `up` and `down`; the server refuses to start while a migration is pending.
@@ -60,7 +60,7 @@ Out of scope: sign-in logic and sessions (auth owns them; core only mounts auth'
 - Given a file is deleted, then its bytes stop counting at once (the quota is a sum over records, not a counter).
 - Given `get_file_for_owner(user_b, file_of_user_a)`, then it returns null and the API answers 404.
 
-**FR-CORE-10 Uploads.** `receive_upload(req, kind)` streams one multipart file to a temp file with the kind's size cap, checks the content by magic bytes against the kind's allowlist, and hashes it; `store_upload` moves it into storage and creates the record.
+**FR-CORE-10 Uploads.** `files.receiveUpload(req, ownerId, kind)` streams one multipart file to a temp file with the kind's size cap, checks the content by magic bytes against the kind's allowlist, and hashes it; `files.storeUpload` moves it into storage and creates the record.
 - Given a `Content-Length` above the kind's cap plus 64 KiB, then 413 `file_too_large` before reading the body.
 - Given a stream that passes the cap mid-way, then the upload stops, the temp file is deleted and the answer is 413 `file_too_large`.
 - Given a PDF renamed `beat.mp3` with type `audio/mpeg`, then 415 `unsupported_audio_format`; given the same for an avatar, then 415 `unsupported_image_format`.
@@ -114,16 +114,16 @@ Out of scope: sign-in logic and sessions (auth owns them; core only mounts auth'
 - Given a job that succeeds, then `expire_at` is 7 days later; failed or cancelled, 30 days; a succeeded `send_email` job is deleted at once.
 - Given `cancel_all_for_user`, then queued jobs become `cancelled` and running jobs get `cancel_requested`, which aborts them at their next heartbeat.
 
-**FR-CORE-19 Email.** `queue_email(template, to, data, owner_id)` enqueues a `send_email` job; its handler calls `mailer.send(template, to, data)`, which renders the template and delivers it through SMTP in production or as files under `MAIL_DIR` in development.
+**FR-CORE-19 Email.** `email.queueEmail(template, to, data, ownerId)` enqueues a `send_email` job; its handler renders the template and calls `mailer.send(to, message)`, which delivers it through SMTP in production or as files under `MAIL_DIR` in development.
 - Given the file transport, when a message is sent, then `<MAIL_DIR>/<timestamp>-<template>-<id>.eml` and a matching `.json` (template, to, subject, data) appear.
 - Given SMTP fails, then the job retries per FR-CORE-15; given it finally fails, then the job's `data` is scrubbed and only the template name remains.
 - Given `NODE_ENV=production` and `MAIL_TRANSPORT=file`, then the server refuses to start (a file transport would silently swallow real mail).
 - Given `MAIL_TRANSPORT=smtp` with no SMTP settings, then the server starts, logs an error, readiness shows `mail: "unconfigured"`, and `send_email` jobs fail with `mail_unavailable` after their retries; requests that queue mail still answer normally.
 
-**FR-CORE-20 Claude client.** `create_ai_client(config)` builds the Anthropic client lazily with the model from `AI_MODEL`, a timeout and SDK retries; without a key it reports itself unavailable; with `AI_PROVIDER=stub` it returns the deterministic stub instead. (ADR 0004)
+**FR-CORE-20 Claude client.** `createAiClient({ ai, logger })` builds the Anthropic client lazily with the model from `AI_MODEL`, a timeout and SDK retries; without a key it reports itself unavailable; with `AI_PROVIDER=stub` it returns the deterministic stub instead. (ADR 0004)
 - Given no `ANTHROPIC_API_KEY` and `AI_PROVIDER=anthropic`, when the ai module asks for the client, then it gets `available: false`, the API answers 503 `ai_unavailable`, readiness shows `ai: "unconfigured"`, and nothing crashes at startup.
 - Given `AI_PROVIDER=stub` (development, test and the e2e stack only), then the client is the stub in `server/src/core/integrations/ai-stub.ts`: it answers by the request's prompt `kind` (a per-request option the real client never sends upstream) with canned, schema-valid output, streams with the real event shapes, honours the trigger phrases in the ai spec §6.1, and needs no key.
-- Given a Claude timeout, overload, 5xx or 429, then `to_ai_error` maps it to 503 `ai_unavailable`; an auth or request error from Claude is logged and becomes 500 `internal_error`.
+- Given a Claude timeout, overload, 5xx or 429, then `toAiError` maps it to 503 `ai_unavailable`; an auth or request error from Claude is logged and becomes 500 `internal_error`.
 
 **FR-CORE-21 Audio-service client.** `audio.request(path, body, response_schema, options)` calls the internal audio service with the shared token header and a timeout, and parses the answer with the caller's Zod schema.
 - Given any call, then it sends `X-Audio-Token`, `X-Request-Id` (the request's or the job's id), `X-Job-Id` inside a job, and `X-Deadline-Ms` (absolute epoch milliseconds: now plus the call's timeout, `options.timeout_ms` or `AUDIO_SERVICE_TIMEOUT_MS`), so the service stops work the server has given up on.
@@ -147,7 +147,7 @@ Out of scope: sign-in logic and sessions (auth owns them; core only mounts auth'
 **FR-CORE-24 App factory.** `createApp(deps)` builds the Express app and the job worker from injected collaborators (`config`, `logger`, `db`, `storage`, `mailer`, `ai`, `audio`, `clock`, `engine`); `main.ts` builds the real ones; tests build fakes at the process edge.
 - Given `main.ts`, then it reads the lyric engine's data bundle (`shared/data/dist/engine-data.<hash>.txt`, path from the bundle manifest), builds `engine = createEngine(loadEngineData(files))` once, and passes it as `deps.engine`; a missing or mismatched bundle stops startup with exit code 1.
 - Given the test harness, then `createApp` gets a real MongoDB replica-set connection, a temp storage dir, the real engine with its packs, and the fakes for mailer, ai, audio and clock, and nothing reads globals.
-- Given the harness's `jobs.run_until_idle()`, then every due job runs to a terminal or deferred state before it resolves.
+- Given the harness's `jobs.runUntilIdle()`, then every due job runs to a terminal or deferred state before it resolves.
 
 ## 3. Screens and interactions
 
@@ -276,7 +276,7 @@ Contract for every module:
 
 | Type | Owner module (handler) | Enqueued by | Concurrency | Timeout | Max attempts | Schedule |
 |---|---|---|---|---|---|---|
-| `send_email` | core | `queue_email` | 2 | 30 s | 6 | — |
+| `send_email` | core | `queueEmail` | 2 | 30 s | 6 | — |
 | `cleanup_storage` | core | `jobs.schedule` | 1 | 30 min | 3 | daily 03:00 Asia/Karachi |
 | `delete_account` | auth | auth | 1 | 10 min | 10 | — |
 | `purge_song` | songs | songs | 2 | 2 min | 5 | — |
@@ -295,24 +295,26 @@ Each row matches its owning spec, which explains the numbers; a change to a row 
 
 ### 6.4 Email
 
-- Templates (text and HTML, English, no images or tracking): `verify_email` `{ verify_url, expires_in_hours }`, `account_exists` `{ sign_in_url, reset_request_url }`, `reset_password` `{ reset_url, expires_in_minutes }`, `password_changed` `{ changed_at, reset_request_url }`, `account_deleted` `{}`. Each has a Zod data schema checked by `queue_email`.
+- Templates (text and HTML, English, no images or tracking): `verify_email` `{ verify_url, expires_in_hours }`, `account_exists` `{ sign_in_url, reset_request_url }`, `reset_password` `{ reset_url, expires_in_minutes }`, `password_changed` `{ changed_at, reset_request_url }`, `account_deleted` `{}`. Each has a Zod data schema checked by `queueEmail`.
 - SMTP through nodemailer with `connectionTimeout` 10 s, `greetingTimeout` 10 s, `socketTimeout` 20 s and `requireTLS` unless `SMTP_SECURE`. `verify()` runs once at startup; a failure is logged as a warning and does not block startup.
 - Links put tokens in the fragment (`#token=…`) so they never reach server logs or `Referer`.
 
 ### 6.5 External clients
 
 - **Claude:** official Anthropic SDK, `timeout: AI_TIMEOUT_MS`, `maxRetries: 2`. Built on first use. The ai module owns prompts, streaming and budgets.
-- **Audio service:** `fetch` with `AbortSignal.timeout`, headers `X-Audio-Token`, `X-Request-Id`, `X-Job-Id` (in jobs) and `X-Deadline-Ms`, JSON in and out, endpoints under `/v1/`. `audio.health()` calls `GET /v1/health` with a 2 s timeout. The server allocates every output key with `storage.new_key`; the service writes outputs to those keys atomically (temp then rename) and never deletes; the calling job registers each output with `files.create_file_record` after the call succeeds. Each calling module mirrors the service's Pydantic models in its own Zod schemas (analysis in `server/src/modules/analysis/audio-contracts.ts`, mix in `server/src/modules/mix/audio-contracts.ts`). Core owns the service shell (`audio/app/main.py`, `audio/app/core/`); its contract (auth, headers, keys, errors, concurrency) is the audio service platform section of the analysis spec.
+- **Audio service:** `fetch` with `AbortSignal.timeout`, headers `X-Audio-Token`, `X-Request-Id`, `X-Job-Id` (in jobs) and `X-Deadline-Ms`, JSON in and out, endpoints under `/v1/`. `audio.health()` calls `GET /v1/health` with a 2 s timeout. The server allocates every output key with `storage.newKey`; the service writes outputs to those keys atomically (temp then rename) and never deletes; the calling job registers each output with `files.createFileRecord` after the call succeeds. Each calling module mirrors the service's Pydantic models in its own Zod schemas (analysis in `server/src/modules/analysis/audio-contracts.ts`, mix in `server/src/modules/mix/audio-contracts.ts`). Core owns the service shell (`audio/app/main.py`, `audio/app/core/`); its contract (auth, headers, keys, errors, concurrency) is the audio service platform section of the analysis spec.
 - **Lyric engine:** the server's `deps.engine` (FR-CORE-24); modules use it, never load the packs themselves.
 
 ### 6.6 Functions core exports to modules
 
-- Storage: `storage.new_key(kind, ext)`, `storage.put(key, source)`, `storage.open(key, range?)`, `storage.stat(key)`, `storage.delete(key)`.
-- Files: `files.receive_upload(req, kind)`, `files.store_upload(owner_id, received)`, `files.store_buffer(owner_id, kind, buffer, meta)`, `files.create_file_record(owner_id, { kind, storage_key, mime, ext, bytes, sha256, duration_ms?, download_name? })` (registers a file the audio service wrote, after `storage.stat` confirms it), `files.get_file_for_owner(owner_id, file_id)`, `files.send_file(req, res, owner_id, file_id, { attachment_name? })`, `files.check_quota(user_id, bytes)`, `files.delete_file_for_owner(owner_id, file_id)`, `files.delete_all_for_user(user_id)`.
-- Jobs: `jobs.register(type, definition)`, `jobs.enqueue(type, payload, owner_id, { dedupe_key, run_at, session })`, `jobs.schedule(type, schedule)`, `jobs.get_job_for_owner(owner_id, job_id)`, `jobs.cancel_all_for_user(user_id)`, `jobs.count_running_for_user(user_id)`, `jobs.delete_all_for_user(user_id)`.
-- Email: `queue_email(template, to, data, owner_id)`; the edge collaborator is `mailer.send(template, to, data)`, called only by the `send_email` handler.
-- Integrations: `create_ai_client(config)`, `to_ai_error(err)`, `audio.request(path, body, response_schema, { timeout_ms?, job_id? })`, `audio.health()`, `deps.engine`.
-- HTTP: `rate_limit(policy)`, `limits.check/hit/reset(policy, key)`, `with_transaction(fn)`, the typed errors (`NotFoundError`, `ConflictError(code)`, `ForbiddenError(code)`, `ValidationError`, `PayloadTooLargeError(code)`, `UnsupportedMediaTypeError`, `ServiceUnavailableError(code)`), and `clock.now()`.
+Names are as the code spells them; modules reach them through `CoreServices` (`.claude/skills/core/SKILL.md`, "How a module plugs in").
+
+- Storage: `storage.newKey(kind, ext)`, `storage.put(key, source)`, `storage.open(key, range?)`, `storage.stat(key)`, `storage.delete(key)`.
+- Files: `files.receiveUpload(req, ownerId, kind)`, `files.storeUpload(ownerId, received)`, `files.discardUpload(received)`, `files.storeBuffer(ownerId, kind, buffer, meta)`, `files.createFileRecord(ownerId, { kind, storage_key, mime, ext, bytes, sha256, duration_ms?, download_name? })` (registers a file the audio service wrote, after `storage.stat` confirms it), `files.getFileForOwner(ownerId, fileId)`, `files.sendFile(req, res, ownerId, fileId, { attachment_name?, as_attachment? })`, `files.checkQuota(ownerId, bytes)`, `files.deleteFileForOwner(ownerId, fileId)`, `files.deleteAllForUser(userId)`.
+- Jobs: `jobs.register(type, definition)`, `jobs.enqueue(type, payload, ownerId, { dedupe_key, run_at, session })`, `jobs.schedule(type, schedule)`, `jobs.getJobForOwner(ownerId, jobId)`, `jobs.cancelAllForUser(userId)`, `jobs.countRunningForUser(userId)`, `jobs.deleteAllForUser(userId)`.
+- Email: `email.queueEmail(template, to, data, ownerId, { session? })`; the edge collaborator is `mailer.send(to, message)`, called only by the `send_email` handler.
+- Integrations: `createAiClient({ ai, logger })`, `toAiError(error)`, `audio.request(path, body, schema, { timeoutMs?, requestId?, jobId?, userId? })`, `audio.health()`, `engine`.
+- HTTP: `rateLimit(policy, { key, limit?, fail_open? })`, `limits.check/hit/reset(policy, key)`, `withTransaction(fn)`, the typed errors (`NotFoundError`, `ConflictError(code)`, `ForbiddenError(code)`, `ValidationError`, `PayloadTooLargeError(code)`, `UnsupportedMediaTypeError`, `ServiceUnavailableError(code)`), and `clock.now()`.
 
 ## 7. Rules and edge cases
 
@@ -417,20 +419,20 @@ The audio service answers its own problem codes to the server only, never to bro
 Journeys (`server/test/journeys/core.*.test.ts`, Vitest and supertest on `createApp`, real MongoDB replica set):
 
 - **J-CORE-01 Health and readiness.** GET `/health` → 200 with `version` and `ai_provider`. GET `/health/ready` → 200 `ready`. Fake audio down → 200 `degraded`. No AI key or SMTP settings → 200 `degraded` with `unconfigured`. Shutdown flag set → 503 `not_ready`. Anonymous only.
-- **J-CORE-02 Problem responses.** Unknown path → 404 `not_found` problem with `request_id`; malformed JSON → 400 `invalid_json`; 300 KiB body → 413 `payload_too_large`; `text/plain` body → 415; DELETE on `/health` → 405 with `Allow`; malformed id on `/jobs/xyz` → 404; private path anonymous → 401. No 5xx.
+- **J-CORE-02 Problem responses.** Unknown path for a signed-in artist, or outside `/api/v1` → 404 `not_found` problem with `request_id`; an anonymous unknown `/api/v1` path → 401 `unauthenticated` (the session guard runs before the catch-all, so private routes stay unlisted); malformed JSON → 400 `invalid_json`; 300 KiB body → 413 `payload_too_large`; `text/plain` body → 415; DELETE on `/health` → 405 with `Allow`; malformed id on `/jobs/xyz` → 404; private path anonymous → 401. No 5xx.
 - **J-CORE-03 Origin check.** POST with no `Origin` → 403 `origin_rejected`; foreign `Origin` → 403; `APP_ORIGIN` → passes; GET without `Origin` → passes.
 - **J-CORE-04 File streaming.** Owner gets a seeded file: GET 200 with headers; `bytes=0-1023` → 206; `bytes=-500` → 206; `bytes=999999999-` → 416; two ranges → 200; `If-None-Match` → 304; HEAD → headers only; `?download=1` → attachment. Another user → 404; anonymous → 401.
-- **J-CORE-05 Job status and retries.** A job for the owner, enqueued through `jobs.enqueue` with a test-registered handler: GET `/jobs/{id}` → `queued`; `run_until_idle` → `succeeded` with `result`. A failing test handler → `queued` with backoff, then `failed` with its code after `max_attempts`. An enqueue inside an aborted `with_transaction` leaves no job. Another user → 404; system job → 404; anonymous → 401.
+- **J-CORE-05 Job status and retries.** A job for the owner, enqueued through `jobs.enqueue` with a test-registered handler: GET `/jobs/{id}` → `queued`; `runUntilIdle` → `succeeded` with `result`. A failing test handler → `queued` with backoff, then `failed` with its code after `max_attempts`. An enqueue inside an aborted `withTransaction` leaves no job. Another user → 404; system job → 404; anonymous → 401.
 - **J-CORE-06 Lease recovery and scheduling.** Claim a job, advance the clock past the lease, run the sweep → `queued` with `lease_expired`; the stale worker's completion is ignored; dedupe returns the active job; the 11th active job → 429 `job_limit_reached`. Two `jobs.schedule` calls for one type → one queued job; it runs and the next is queued an interval later. Three due jobs in a group capped at 2 → two run at once.
 - **J-CORE-07 Rate limits.** Exceed the general policy with the fake clock → 429 `rate_limited` with `RateLimit`, `RateLimit-Policy`, `Retry-After`; advance past the window → 200.
-- **J-CORE-08 Email.** `queue_email` → `send_email` job → fake mailer holds `{ template, to, data }`; job document deleted. Fake mailer set to fail → retries, then `failed` with `data` scrubbed. No SMTP settings → `mail_unavailable` after the retries.
+- **J-CORE-08 Email.** `queueEmail` → `send_email` job → fake mailer holds `{ template, to, data }`; job document deleted. Fake mailer set to fail → retries, then `failed` with `data` scrubbed. No SMTP settings → `mail_unavailable` after the retries.
 - **J-CORE-09 Uploads and quota.** Through `PUT /me/avatar`: no file → 400 `upload_missing`; PDF bytes → 415 `unsupported_image_format`; 6 MiB → 413 `file_too_large` with no temp file left; a user seeded near quota → 413 `quota_exceeded`; deleting a seeded file frees the space; aborted upload → no temp file and no record.
 - **J-CORE-10 Storage cleanup.** Seed an orphan file and a temp file older than 24 h, and a younger orphan; run `cleanup_storage` → old ones gone, young one kept, record with a missing file logged.
 - **J-CORE-11 Migrations.** On a scratch database: up, down, up succeed; startup with a pending migration exits with code 1.
 - **J-CORE-12 Logs.** Capture pino output during a sign-up and a log-in: no cookie, password, token or email appears; `X-Request-Id` is echoed and matches the log line.
 - **J-CORE-13 Shutdown.** Start the real server on a free port with a slow request and a running job; send SIGTERM → the request completes, readiness 503, the job is back to `queued` with its attempt refunded, the process exits 0 within the timeout.
 - **J-CORE-14 Harness self-check.** The test database reports a replica set; its MongoDB major version equals the one pinned for production; a two-write transaction commits and a failing one rolls back; `autoIndex` is off and the migrated indexes exist.
-- **J-CORE-15 Integration clients.** Against a local stub HTTP server at the process edge: connection refused, a 5xx and a timeout → `AudioUnavailableError`; 503 `busy` → `AudioBusyError` with the wait; a 4xx problem → `AudioRejectedError` with its code; a body failing the schema → `audio_response_invalid`; `X-Audio-Token`, `X-Request-Id` and `X-Deadline-Ms` are sent and the token is never logged. `create_ai_client` without a key → unavailable; with `AI_PROVIDER=stub` → the stub, answering by `kind`; `to_ai_error` maps SDK timeout, 429, 529 and 5xx errors to `ai_unavailable`. Config with `NODE_ENV=production` and `AI_PROVIDER=stub`, or with `AUDIO_FAULT_INJECTION=true` → exit code 1. With the flag on in test: arm two `unavailable` faults for user A → A's next two audio calls fail without a network call and user B's succeed; with the flag off → `/test/audio-faults` is 404.
+- **J-CORE-15 Integration clients.** Against a local stub HTTP server at the process edge: connection refused, a 5xx and a timeout → `AudioUnavailableError`; 503 `busy` → `AudioBusyError` with the wait; a 4xx problem → `AudioRejectedError` with its code; a body failing the schema → `audio_response_invalid`; `X-Audio-Token`, `X-Request-Id` and `X-Deadline-Ms` are sent and the token is never logged. `createAiClient` without a key → unavailable; with `AI_PROVIDER=stub` → the stub, answering by `kind`; `toAiError` maps SDK timeout, 429, 529 and 5xx errors, and an `overloaded_error`, `rate_limit_error`, `api_error` or `timeout_error` event inside a started stream (a status-less `APIError`), to `ai_unavailable`; through a route, the stub's `[[fail:midstream-overload]]` (the error event after the first text) answers 503 with `Retry-After`. Config with `NODE_ENV=production` and `AI_PROVIDER=stub`, or with `AUDIO_FAULT_INJECTION=true` → exit code 1. With the flag on in test: arm two `unavailable` faults for user A → A's next two audio calls fail without a network call and user B's succeed; with the flag off → `/test/audio-faults` is 404.
 
 Unit tests: config parsing (each rule in §6.1), problem mapping, Range parsing, key generation and validation, backoff maths, template rendering (escaping, links present), rate-limit window maths.
 
