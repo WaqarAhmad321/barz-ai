@@ -81,7 +81,7 @@ def _post_plan(client: TestClient, headers: dict[str, str], body: object) -> dic
     return response.json()
 
 
-@pytest.mark.parametrize("group", ["tracks", "auto", "master", "mix"])
+@pytest.mark.parametrize("group", ["tracks", "auto", "macros", "master", "mix"])
 def test_plan_endpoint_answers_the_golden_requests(
     client: TestClient, headers: dict[str, str], group: str
 ) -> None:
