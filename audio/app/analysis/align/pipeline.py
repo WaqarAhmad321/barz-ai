@@ -95,6 +95,7 @@ def _hash() -> str:
             "skip_bar_cost": trellis.SKIP_BAR_COST,
             "repeat_cost": trellis.REPEAT_COST,
             "optional_skip_cost": trellis.OPTIONAL_SKIP_COST,
+            "min_unsung_word_cost": trellis.MIN_UNSUNG_WORD_COST,
             "min_coverage": MIN_COVERAGE,
             "accept_margin": ACCEPT_MARGIN_PER_FRAME,
         },

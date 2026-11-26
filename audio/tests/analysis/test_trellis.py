@@ -157,6 +157,44 @@ def test_lyrics_beat_the_all_wildcard_baseline_only_when_they_match() -> None:
     assert margin < 0.2
 
 
+LONG_BARS = [
+    _bar(0, [1, 2], [3], [4, 5], [6]),
+    _bar(0, [7, 8], [9], [10, 11], [1]),
+    _bar(1, [2, 3], [5], [8, 9], [11]),
+]
+
+
+def _sing(planted: Planted, at: int, words: list[WordSpec]) -> int:
+    for word in words:
+        assert word.classes is not None
+        at = planted.phones(at, word.classes) + 2
+    return at
+
+
+def test_take_that_stops_mid_bar_keeps_every_sung_word() -> None:
+    planted = Planted(300)
+    at = _sing(planted, 10, LONG_BARS[0].words)
+    _sing(planted, at + 12, LONG_BARS[1].words[:2])
+    graph = build_graph(LONG_BARS)
+    path = viterbi(graph, planted.scores, planted.blank, _wild(planted), len(LONG_BARS))
+    assert np.isfinite(path.score)
+    words, _ = planted.run(LONG_BARS)
+    assert words == [(0, 0), (0, 1), (0, 2), (0, 3), (1, 0), (1, 1)]
+
+
+def test_bar_that_drops_its_last_two_words_is_left_for_the_next_bar() -> None:
+    planted = Planted(400)
+    at = _sing(planted, 10, LONG_BARS[0].words)
+    at = _sing(planted, at + 12, LONG_BARS[1].words[:2])
+    _sing(planted, at + 12, LONG_BARS[2].words)
+    words, _ = planted.run(LONG_BARS)
+    assert words == [(0, w) for w in range(4)] + [(1, 0), (1, 1)] + [(2, w) for w in range(4)]
+
+
+def _wild(planted: Planted) -> np.ndarray:
+    return np.maximum(planted.scores.max(axis=1), planted.blank) - WILDCARD_COST
+
+
 @pytest.mark.parametrize("frames", [1, 3])
 def test_tiny_inputs_do_not_crash(frames: int) -> None:
     planted = Planted(frames)

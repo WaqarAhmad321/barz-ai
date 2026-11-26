@@ -1,7 +1,8 @@
 """Log-domain Viterbi over a CTC graph of the pinned lyrics, with the arcs rappers need:
 next bar (free), skip bars (a cost per skipped bar), repeat the current section from its first
-bar (a cost), wildcard states that absorb untranscribed speech and ad-libs (a cost per frame),
-and optional words. Beam-pruned, so memory stays bounded on 10-minute takes."""
+bar (a cost), leave a bar after any word (a cost per unsung word), wildcard states that absorb
+untranscribed speech and ad-libs (a cost per frame), optional words, and a word's second
+pronunciation as a parallel branch. Beam-pruned, so memory stays bounded on 10-minute takes."""
 
 from dataclasses import dataclass, field
 
@@ -13,6 +14,7 @@ WILDCARD_COST = 1.0
 SKIP_BAR_COST = 20.0
 REPEAT_COST = 10.0
 OPTIONAL_SKIP_COST = 2.0
+MIN_UNSUNG_WORD_COST = OPTIONAL_SKIP_COST
 MAX_SKIP_BARS = 8
 BEAM_NATS = 40.0
 MAX_ACTIVE = 4000
@@ -22,6 +24,11 @@ MAX_ACTIVE = 4000
 class WordSpec:
     classes: list[int] | None
     optional: bool = False
+    alternatives: tuple[list[int], ...] = ()
+
+    @property
+    def variants(self) -> list[list[int]]:
+        return [self.classes, *self.alternatives] if self.classes else []
 
 
 @dataclass(frozen=True)
@@ -37,17 +44,19 @@ class Graph:
     bar: list[int] = field(default_factory=list)
     word: list[int] = field(default_factory=list)
     phone: list[int] = field(default_factory=list)
+    variant: list[int] = field(default_factory=list)
     arcs: list[tuple[int, int, float]] = field(default_factory=list)
     entries: list[list[int]] = field(default_factory=list)
-    exits: list[list[int]] = field(default_factory=list)
+    exits: list[list[tuple[int, float]]] = field(default_factory=list)
     gaps: list[int] = field(default_factory=list)
 
-    def add(self, kind: int, cls: int, bar: int, word: int, phone: int) -> int:
+    def add(self, kind: int, cls: int, bar: int, word: int, phone: int, variant: int = 0) -> int:
         self.kind.append(kind)
         self.cls.append(cls)
         self.bar.append(bar)
         self.word.append(word)
         self.phone.append(phone)
+        self.variant.append(variant)
         state = len(self.kind) - 1
         self.arcs.append((state, state, 0.0))
         return state
@@ -56,23 +65,31 @@ class Graph:
         self.arcs.append((src, dst, cost))
 
 
-def _build_word(
-    graph: Graph, bar: int, w: int, word: WordSpec, before_blank: int, before_phone: int | None
-) -> int:
-    """Adds a word's states after `before_blank` (and `before_phone`); returns its last one."""
-    if word.classes is None:
-        wild = graph.add(WILD, -1, bar, w, 0)
-        graph.link(before_blank, wild)
-        if before_phone is not None:
-            graph.link(before_phone, wild)
-        return wild
+@dataclass(frozen=True)
+class WordStates:
+    firsts: list[int]
+    lasts: list[int]
+
+
+def _build_chain(
+    graph: Graph,
+    position: tuple[int, int, int],
+    classes: list[int],
+    before_blank: int,
+    before_phones: list[int],
+) -> tuple[int, int]:
+    """Adds one pronunciation's phones after `before_blank` (and `before_phones`)."""
+    bar, w, variant = position
+    first: int | None = None
     last: int | None = None
-    for p, cls in enumerate(word.classes):
-        state = graph.add(PHONE, cls, bar, w, p)
+    for p, cls in enumerate(classes):
+        state = graph.add(PHONE, cls, bar, w, p, variant)
         if last is None:
+            first = state
             graph.link(before_blank, state)
-            if before_phone is not None and graph.cls[before_phone] != cls:
-                graph.link(before_phone, state)
+            for phone in before_phones:
+                if graph.cls[phone] != cls:
+                    graph.link(phone, state)
         else:
             between = graph.add(BLANK, -1, bar, NO_WORD, -1)
             graph.link(last, between)
@@ -80,26 +97,53 @@ def _build_word(
             if graph.cls[last] != cls:
                 graph.link(last, state)
         last = state
+    assert first is not None  # noqa: S101
     assert last is not None  # noqa: S101
-    return last
+    return first, last
+
+
+def _build_word(
+    graph: Graph, bar: int, w: int, word: WordSpec, before_blank: int, before_phones: list[int]
+) -> WordStates:
+    if word.classes is None:
+        wild = graph.add(WILD, -1, bar, w, 0)
+        graph.link(before_blank, wild)
+        for phone in before_phones:
+            graph.link(phone, wild)
+        return WordStates([wild], [wild])
+    chains = [
+        _build_chain(graph, (bar, w, variant), classes, before_blank, before_phones)
+        for variant, classes in enumerate(word.variants)
+    ]
+    return WordStates([first for first, _ in chains], [last for _, last in chains])
+
+
+def unsung_word_cost(words: int) -> float:
+    """Leaving a bar early costs its share of a bar skip per unsung word (at least the cost of
+    an optional word), so visiting a bar for one forced word never undercuts skipping it."""
+    return max(MIN_UNSUNG_WORD_COST, SKIP_BAR_COST / max(words, 1))
 
 
 def _build_bar(graph: Graph, index: int, bar: BarSpec) -> None:
+    """Every word boundary is an exit, so a bar can be left early at a cost per unsung word."""
     previous_blank = graph.add(BLANK, -1, index, NO_WORD, -1)
-    previous_last: int | None = None
+    previous_lasts: list[int] = []
     entries = [previous_blank]
+    exits: list[tuple[int, float]] = []
     for w, word in enumerate(bar.words):
-        first_state = len(graph.kind)
-        last = _build_word(graph, index, w, word, previous_blank, previous_last)
+        states = _build_word(graph, index, w, word, previous_blank, previous_lasts)
         if w == 0:
-            entries.append(first_state)
+            entries.extend(states.firsts)
         blank_after = graph.add(BLANK, -1, index, NO_WORD, -1)
-        graph.link(last, blank_after)
+        for last in states.lasts:
+            graph.link(last, blank_after)
         if word.optional:
             graph.link(previous_blank, blank_after, OPTIONAL_SKIP_COST)
-        previous_blank, previous_last = blank_after, last
+        unsung = unsung_word_cost(len(bar.words)) * (len(bar.words) - 1 - w)
+        exits.extend((state, unsung) for state in [blank_after, *states.lasts])
+        previous_blank, previous_lasts = blank_after, states.lasts
     graph.entries.append(entries)
-    graph.exits.append([previous_blank] + ([previous_last] if previous_last is not None else []))
+    graph.exits.append(exits or [(previous_blank, 0.0)])
 
 
 def build_graph(bars: list[BarSpec]) -> Graph:
@@ -114,9 +158,9 @@ def build_graph(bars: list[BarSpec]) -> Graph:
     for entry in graph.entries[0] if bars else []:
         graph.link(start_gap, entry)
     for index, bar in enumerate(bars):
-        sources = [*graph.exits[index], graph.gaps[index]]
-        for source in graph.exits[index]:
-            graph.link(source, graph.gaps[index])
+        for source, unsung in graph.exits[index]:
+            graph.link(source, graph.gaps[index], unsung)
+        sources = [*graph.exits[index], (graph.gaps[index], 0.0)]
         targets: list[tuple[int, float]] = []
         if index + 1 < len(bars):
             targets.append((index + 1, 0.0))
@@ -126,9 +170,9 @@ def build_graph(bars: list[BarSpec]) -> Graph:
         first = section_start[bar.section]
         targets.append((first, REPEAT_COST))
         for target, cost in targets:
-            for source in sources:
+            for source, unsung in sources:
                 for entry in graph.entries[target]:
-                    graph.link(source, entry, cost)
+                    graph.link(source, entry, cost + unsung)
     graph.gaps.insert(0, start_gap)
     return graph
 
@@ -152,9 +196,10 @@ def _initial(graph: Graph, bars: int) -> tuple[np.ndarray, np.ndarray]:
 def _end_costs(graph: Graph, bars: int) -> np.ndarray:
     cost = np.full(len(graph.kind), -np.inf)
     for index in range(bars):
-        remaining = bars - 1 - index
-        for state in [*graph.exits[index], graph.gaps[index + 1]]:
-            cost[state] = -SKIP_BAR_COST * remaining
+        remaining = SKIP_BAR_COST * (bars - 1 - index)
+        for state, unsung in graph.exits[index]:
+            cost[state] = max(cost[state], -(remaining + unsung))
+        cost[graph.gaps[index + 1]] = -remaining
     return cost
 
 

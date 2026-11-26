@@ -32,12 +32,19 @@ def _bars(lyrics: list[tuple[str, list[list[str]]]] = LYRICS) -> list[dict]:
     ]
 
 
-def _performance(order: list[int], start_s: float = 1.0, gap_s: float = 0.6) -> tuple[list, dict]:
+def _performance(
+    order: list[int],
+    start_s: float = 1.0,
+    gap_s: float = 0.6,
+    sung_words: dict[int, int] | None = None,
+) -> tuple[list, dict]:
+    """Timeline of the bars in `order`; `sung_words` keeps only a bar's first words."""
     timeline: list = []
     starts: dict[tuple[int, int], list[float]] = {}
     at = start_s
     for bar in order:
-        bar_timeline, word_starts = perform(LYRICS[bar][1], at)
+        words = LYRICS[bar][1][: (sung_words or {}).get(bar)]
+        bar_timeline, word_starts = perform(words, at)
         timeline += bar_timeline
         for w, start in enumerate(word_starts):
             starts.setdefault((bar, w), []).append(start)
@@ -99,6 +106,34 @@ def test_repeated_hook_and_dropped_bar(
         ("bar-1", 1),
         ("bar-1", 2),
     }
+
+
+def test_take_that_stops_mid_bar_keeps_its_alignment(
+    settings: Settings, headers: dict[str, str], storage_dir: Path, tmp_path: Path
+) -> None:
+    timeline, starts = _performance([0, 1, 2, 3], sung_words={3: 1})
+    result = _align(settings, headers, storage_dir, tmp_path, timeline, _bars())
+    assert (result["method"], result["failure_reason"]) == ("ctc", None)
+    assert result["margin_per_frame"] is not None
+    assert result["margin_per_frame"] > 0.25
+    last = result["performed_bars"][-1]
+    assert last["bar_ref"] == "bar-3"
+    assert [w["status"] for w in last["words"]] == ["aligned", "unplaced"]
+    assert abs(last["words"][0]["start_ms"] / 1000 - starts[(3, 0)][0]) <= 0.02
+    assert [(u["bar_ref"], u["index"]) for u in result["unplaced"]] == [("bar-3", 1)]
+
+
+def test_bar_that_drops_its_last_two_words_stays_performed(
+    settings: Settings, headers: dict[str, str], storage_dir: Path, tmp_path: Path
+) -> None:
+    timeline, _ = _performance([0, 1, 2, 3], sung_words={1: 1})
+    result = _align(settings, headers, storage_dir, tmp_path, timeline, _bars())
+    assert result["method"] == "ctc"
+    assert [b["bar_ref"] for b in result["performed_bars"]] == ["bar-0", "bar-1", "bar-2", "bar-3"]
+    assert result["skipped_bar_refs"] == []
+    bar_1 = result["performed_bars"][1]["words"]
+    assert [w["status"] for w in bar_1] == ["aligned", "unplaced", "unplaced"]
+    assert {(u["bar_ref"], u["index"]) for u in result["unplaced"]} == {("bar-1", 1), ("bar-1", 2)}
 
 
 def test_lyrics_that_do_not_match_fall_back(
