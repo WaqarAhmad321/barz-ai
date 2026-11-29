@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { FileQuestion, History, NotebookPen } from "lucide-react";
+import { AudioLines, FileQuestion, History, NotebookPen } from "lucide-react";
 import {
+  Suspense,
   useCallback,
   useDeferredValue,
   useMemo,
   useReducer,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -15,15 +17,20 @@ import { ApiError } from "@/shared/api/api-error";
 import { messageForError } from "@/shared/api/error-message";
 import { useSession } from "@/shared/session/session-query";
 import { useShortcut } from "@/shared/shortcuts/shortcuts-context";
-import { readStored, removeStored } from "@/shared/storage/device-storage";
+import { readStored, removeStored, writeStored } from "@/shared/storage/device-storage";
 import {
   StudioContext,
+  type CowriterPanelOptions,
+  type FlowPanelOptions,
   type StudioContextValue,
   type StudioSelection,
 } from "@/shared/studio/studio-context";
+import { useMediaQuery } from "@/shared/lib/use-media-query";
 import { isNewSongState } from "@/shared/studio/new-song";
+import { useStudioSlots } from "@/shared/studio/slots";
 import { StudioFrame } from "@/shared/studio/studio-frame";
 import { Button } from "@/shared/ui/button";
+import { Sheet, SheetContent, SheetTitle } from "@/shared/ui/sheet";
 import { EmptyState } from "@/shared/ui/empty-state";
 import { ErrorState } from "@/shared/ui/error-state";
 import { LoadingBlock } from "@/shared/ui/loading-block";
@@ -42,6 +49,14 @@ import { SongEditorContext } from "./song-editor-context";
 import { deviceCopyKey, useAutosave } from "./use-autosave";
 
 const NOT_FOUND = 404;
+const WIDE_QUERY = "(min-width: 1280px)";
+const PANEL_KEY = "barz:studio-panel";
+const panelFlag = z.enum(["open", "closed"]);
+
+interface PanelState {
+  readonly tab: "flow" | "rhymes";
+  readonly query: string | null;
+}
 
 interface StartingDraft {
   draft: Draft;
@@ -112,6 +127,16 @@ function LoadedStudio({
   });
 
   const flushDraft = useCallback(() => controller.flush(), [controller]);
+  const caretRef = useRef<{ bar_id: string; at: number } | null>(null);
+  const slots = useStudioSlots();
+  const wide = useMediaQuery(WIDE_QUERY);
+  const [panel, setPanelState] = useState<PanelState | null>(() =>
+    readStored("local", PANEL_KEY, panelFlag) === "open" ? { tab: "flow", query: null } : null,
+  );
+  const setPanel = useCallback((next: PanelState | null) => {
+    setPanelState(next);
+    writeStored("local", PANEL_KEY, next === null ? "closed" : "open");
+  }, []);
   // Edits the server hasn't confirmed yet; the confirmed draft changes only with a new snapshot.
   const pending =
     snapshot.kind === "saving" || !sameDraft(state.draft, controller.confirmedDraft.draft);
@@ -130,6 +155,30 @@ function LoadedStudio({
     description: "Save a named version",
     handler: () => {
       setVersionOpen(true);
+    },
+  });
+  useShortcut({
+    keys: "mod+\\",
+    scope: "Studio",
+    description: "Show or hide the side panel",
+    handler: () => {
+      setPanel(panel === null ? { tab: "flow", query: null } : null);
+    },
+  });
+  useShortcut({
+    keys: "mod+alt+f",
+    scope: "Studio",
+    description: "Open the flow panel",
+    handler: () => {
+      setPanel({ tab: "flow", query: null });
+    },
+  });
+  useShortcut({
+    keys: "mod+alt+r",
+    scope: "Studio",
+    description: "Find rhymes for the word at the caret",
+    handler: () => {
+      setPanel({ tab: "rhymes", query: null });
     },
   });
   useShortcut({
@@ -171,12 +220,21 @@ function LoadedStudio({
           .querySelector<HTMLTextAreaElement>(`[data-bar-id="${CSS.escape(barId)}"]`)
           ?.focus();
       },
-      openPanel: () => undefined,
+      caret: () => caretRef.current,
+      openPanel: (pane: "cowriter" | "flow", options?: CowriterPanelOptions | FlowPanelOptions) => {
+        if (pane !== "flow") {
+          return;
+        }
+        const flow =
+          options !== undefined && ("tab" in options || "query" in options) ? options : {};
+        setPanel({ tab: flow.tab ?? "flow", query: flow.query ?? null });
+      },
     }),
     [
       controller,
       deferredDraft,
       flushDraft,
+      setPanel,
       selection,
       snapshot.kind,
       snapshot.revision,
@@ -197,9 +255,26 @@ function LoadedStudio({
       openBrief: () => {
         setBriefOpen(true);
       },
+      trackCaret: (caret: { bar_id: string; at: number }) => {
+        caretRef.current = caret;
+      },
     }),
     [controller, song, state],
   );
+
+  const FlowPaneSlot = slots.FlowPane;
+  const panelContent =
+    FlowPaneSlot === undefined || panel === null ? null : (
+      <Suspense fallback={<LoadingBlock label="Loading the flow panel" className="p-4" />}>
+        <FlowPaneSlot
+          tab={panel.tab}
+          query={panel.query}
+          onTabChange={(tab) => {
+            setPanel({ tab, query: null });
+          }}
+        />
+      </Suspense>
+    );
 
   return (
     <StudioContext value={studio}>
@@ -237,8 +312,24 @@ function LoadedStudio({
                 <History aria-hidden />
                 <span className="hidden md:inline">Save version</span>
               </Button>
+              {slots.FlowPane !== undefined && (
+                <Button
+                  variant={panel === null ? "ghost" : "secondary"}
+                  size="dense"
+                  aria-pressed={panel !== null}
+                  onClick={() => {
+                    setPanel(panel === null ? { tab: "flow", query: null } : null);
+                  }}
+                >
+                  <AudioLines aria-hidden />
+                  <span className="hidden md:inline">Flow</span>
+                </Button>
+              )}
               <SongMenu song={song} draft={state.draft} flushDraft={flushDraft} />
             </>
+          }
+          rightPanel={
+            wide && panel !== null && FlowPaneSlot !== undefined ? panelContent : undefined
           }
           beat={
             song.beat === null ? null : (
@@ -275,7 +366,27 @@ function LoadedStudio({
             </div>
           )}
           {children}
+          {slots.LyricAnalyzer !== undefined && (
+            <Suspense fallback={null}>
+              <slots.LyricAnalyzer />
+            </Suspense>
+          )}
         </StudioFrame>
+        {!wide && FlowPaneSlot !== undefined && (
+          <Sheet
+            open={panel !== null}
+            onOpenChange={(open) => {
+              if (!open) {
+                setPanel(null);
+              }
+            }}
+          >
+            <SheetContent side="right" className="w-full p-0 sm:max-w-md">
+              <SheetTitle className="sr-only">Flow and rhymes</SheetTitle>
+              {panelContent}
+            </SheetContent>
+          </Sheet>
+        )}
         <BriefSheet
           song={song}
           open={briefOpen}

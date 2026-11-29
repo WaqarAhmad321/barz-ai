@@ -31,6 +31,8 @@ export interface StudioContextValue {
   setSelection(selection: StudioSelection | null): void;
   adoptServerDraft(next: { draft: Draft; revision: number }, options: { label: string }): void;
   insertIntoBar(barId: string, text: string, at: number): void;
+  // Where the caret last was in the editor, for tools that insert at it.
+  caret(): { readonly bar_id: string; readonly at: number } | null;
   focusBar(barId: string): void;
   openPanel(pane: "cowriter", options?: CowriterPanelOptions): void;
   openPanel(pane: "flow", options?: FlowPanelOptions): void;
