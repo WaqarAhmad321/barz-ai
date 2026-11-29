@@ -26,7 +26,6 @@ import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/empty-state";
 import { ErrorState } from "@/shared/ui/error-state";
 import { LoadingBlock } from "@/shared/ui/loading-block";
-import { notifySuccess } from "@/shared/ui/notify";
 import { draftQuery, songQuery } from "../api/songs-keys";
 import { BriefSheet } from "../components/brief-sheet";
 import { SaveIndicator } from "../components/save-indicator";
@@ -87,13 +86,8 @@ function LoadedStudio({
 }) {
   const session = useSession();
   const userId = session?.id ?? null;
-  const [start] = useState(() => {
-    const starting = startingDraft(userId, song.id, initial);
-    if (starting.recovered) {
-      notifySuccess("Recovered unsaved lyrics from your last session.");
-    }
-    return starting;
-  });
+  const [start] = useState(() => startingDraft(userId, song.id, initial));
+  const [showRecovered, setShowRecovered] = useState(start.recovered);
   const [state, dispatch] = useReducer(editorReducer, start.draft, initialEditorState);
   const deferredDraft = useDeferredValue(state.draft);
   const [selection, setSelection] = useState<StudioSelection | null>(null);
@@ -250,6 +244,23 @@ function LoadedStudio({
             )
           }
         >
+          {showRecovered && (
+            <div
+              role="status"
+              className="flex items-center justify-between gap-3 border-b border-line bg-raised px-4 py-2 type-label text-ink"
+            >
+              Recovered unsaved lyrics from your last session.
+              <Button
+                variant="ghost"
+                size="dense"
+                onClick={() => {
+                  setShowRecovered(false);
+                }}
+              >
+                Dismiss
+              </Button>
+            </div>
+          )}
           {snapshot.merged && (
             <div
               role="status"
