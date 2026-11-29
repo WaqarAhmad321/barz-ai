@@ -37,7 +37,7 @@ The co-writer: a conversation per song, bar tools that return several directions
 | Effort `low` everywhere except song feedback and flow feedback (`medium`) | NFR-PERF-04 first-token time and NFR-COST-01; raised only on measured gain |
 | One shared base system block (style guide, policy, few-shots) | One cached prefix for every user; one place for the code-switching rules |
 | Song context after the cached history, not before | The draft changes between turns; placing it late keeps history cached |
-| Chat proposals through a strict `propose_lyrics` tool | Lines become real suggestions with engine checks, not text to copy |
+| Chat proposals through a `propose_lyrics` tool, its input checked with Zod before use | Lines become real suggestions with engine checks, not text to copy |
 | Bar tools are synchronous with internal streaming; delivery feedback is a job | Tools finish in seconds; audio feedback follows analysis jobs |
 | Budget in USD, not tokens: `AI_DAILY_BUDGET_USD` (default 1.00, per user per UTC day), `AI_MONTHLY_BUDGET_USD` (default 100, app-wide; reaching it is 503 `ai_paused`) | A model switch keeps the same spend limit; there is no `AI_DAILY_BUDGET_TOKENS` |
 | Prices (USD per million tokens, in `pricing.ts`): `claude-sonnet-5-5` 2 in / 10 out / 0.20 cache read; `claude-opus-5-5` 4 / 20 / 0.20; `claude-haiku-5-5` 0.10 / 0.50 | Cost is computed per serving model |
