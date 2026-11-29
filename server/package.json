@@ -11,6 +11,7 @@
     "migrate": "tsx --conditions=@barz/source --env-file-if-exists=../.env src/migrate.ts",
     "migrate:check": "pnpm migrate check",
     "seed": "tsx --conditions=@barz/source --env-file-if-exists=../.env src/seed.ts",
+    "e2e:reset-limits": "tsx --conditions=@barz/source src/reset-e2e-limits.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "gen:docs": "tsx --conditions=@barz/source scripts/gen-schema-docs.ts"

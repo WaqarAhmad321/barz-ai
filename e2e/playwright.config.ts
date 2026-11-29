@@ -39,7 +39,8 @@ function devServers(): NonNullable<PlaywrightTestConfig["webServer"]> {
 
   return [
     {
-      command: "pnpm --filter @barz/server migrate up && pnpm --filter @barz/server serve",
+      command:
+        "pnpm --filter @barz/server migrate up && pnpm --filter @barz/server e2e:reset-limits && pnpm --filter @barz/server serve",
       cwd: REPO_ROOT,
       url: `http://127.0.0.1:${API_PORT}/api/v1/health`,
       env: serverEnv,
