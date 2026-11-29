@@ -302,9 +302,7 @@ export function SongStudio({ songId, children }: { songId: string; children: Rea
     const missing = failure instanceof ApiError && failure.status === NOT_FOUND;
     return (
       <StudioFrame songId={songId}>
-        <h1 className="sr-only">
-          {missing ? "Song not found" : "Song unavailable"}
-        </h1>
+        <h1 className="sr-only">{missing ? "Song not found" : "Song unavailable"}</h1>
         {missing ? (
           <EmptyState
             icon={FileQuestion}
