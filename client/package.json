@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && node scripts/check-bundle-budgets.ts",
+    "build": "NODE_ENV=production vite build && node scripts/check-bundle-budgets.ts",
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "test": "vitest run"
