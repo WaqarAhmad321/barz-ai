@@ -6,6 +6,7 @@ dependencies = [
     "fastapi>=0.165.0",
     "librosa>=1.0.1",
     "noisereduce==3.0.3",
+    "numba>=0.68.1",
     "numpy>=2.5.5",
     "onnxruntime>=1.32.0",
     "pedalboard==0.9.26",
@@ -15,6 +16,7 @@ dependencies = [
     "scipy>=1.18.1",
     "soundfile>=0.14.0",
     "soxr>=1.1.0",
+    "threadpoolctl>=3.8.0",
     "uvicorn[standard]>=0.54.0",
 ]
 
@@ -28,6 +30,11 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+addopts = "-m 'not bench and not models'"
+markers = [
+    "bench: speed and memory on the deploy machine (uv run pytest -m bench)",
+    "models: needs the real model files in audio/models (uv run pytest -m models)",
+]
 
 [tool.ruff]
 target-version = "py312"
@@ -37,4 +44,5 @@ line-length = 100
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "ASYNC", "S", "N", "RUF", "ANN", "PT"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S105", "S106"]
+"app/analysis/align/tokens.py" = ["RUF001"]
+"tests/**" = ["RUF001", "S101", "S105", "S106", "S404", "S603", "S607"]
