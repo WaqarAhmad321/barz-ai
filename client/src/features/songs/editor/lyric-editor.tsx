@@ -1,8 +1,17 @@
 import { ArrowDown, ArrowUp, Ellipsis, Plus, Trash2 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import {
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { detectScript } from "@barz/shared/engine";
 import { SECTION_TYPES, type Draft, type Section, type SectionType } from "@barz/shared";
 import { cn } from "@/shared/lib/utils";
+import { useStudioSlots } from "@/shared/studio/slots";
 import { useStudio } from "@/shared/studio/studio-context";
 import { Button } from "@/shared/ui/button";
 import {
@@ -63,6 +72,9 @@ function BarRow({
   onChange,
   onPaste,
   placeholder,
+  decor,
+  meta,
+  onCaret,
 }: {
   barId: string;
   text: string;
@@ -75,6 +87,9 @@ function BarRow({
   onChange: (text: string) => void;
   onPaste: (event: React.ClipboardEvent<HTMLTextAreaElement>) => void;
   placeholder: string | undefined;
+  decor: ReactNode;
+  meta: ReactNode;
+  onCaret: (at: number) => void;
 }) {
   const direction = directionOf(text);
   return (
@@ -91,29 +106,36 @@ function BarRow({
         {number}
       </button>
       <div className="flex min-w-0 flex-1 flex-col">
-        <textarea
-          ref={register}
-          data-bar-id={barId}
-          rows={1}
-          value={text}
-          dir={direction.dir}
-          lang={direction.lang}
-          aria-label={`Bar ${String(number)}`}
-          placeholder={placeholder}
-          spellCheck={false}
-          onChange={(event) => {
-            onChange(event.target.value);
-          }}
-          onKeyDown={onKeyDown}
-          onPaste={onPaste}
-          className="w-full resize-none overflow-hidden bg-transparent py-1 type-lyric text-ink outline-none [field-sizing:content] [unicode-bidi:plaintext] placeholder:text-ink-faint"
-        />
+        <div className="relative">
+          {decor}
+          <textarea
+            ref={register}
+            data-bar-id={barId}
+            rows={1}
+            value={text}
+            dir={direction.dir}
+            lang={direction.lang}
+            aria-label={`Bar ${String(number)}`}
+            placeholder={placeholder}
+            spellCheck={false}
+            onChange={(event) => {
+              onChange(event.target.value);
+            }}
+            onKeyDown={onKeyDown}
+            onPaste={onPaste}
+            onSelect={(event) => {
+              onCaret(event.currentTarget.selectionStart);
+            }}
+            className="relative z-[1] w-full resize-none overflow-hidden bg-transparent py-1 type-lyric text-ink outline-none [field-sizing:content] [unicode-bidi:plaintext] placeholder:text-ink-faint"
+          />
+        </div>
         {conflict && (
           <span className="type-label text-warning">
             Two versions: this is your copy. Edit or delete one.
           </span>
         )}
       </div>
+      {meta}
     </li>
   );
 }
@@ -217,8 +239,9 @@ function SectionMenu({
 }
 
 export function LyricEditor() {
-  const { state, dispatch, autosave, openVersionDialog } = useSongEditor();
+  const { state, dispatch, autosave, openVersionDialog, trackCaret } = useSongEditor();
   const studio = useStudio();
+  const { BarDecor, BarMeta } = useStudioSlots();
   const { draft, caret, conflict_bar_ids: conflicts } = state;
   const inputs = useRef(new Map<string, HTMLTextAreaElement>());
   const [anchor, setAnchor] = useState<string | null>(null);
@@ -468,6 +491,23 @@ export function LyricEditor() {
                   }}
                   onKeyDown={onKeyDown(section.id, bar.id)}
                   onPaste={onPaste(bar.id)}
+                  onCaret={(at) => {
+                    trackCaret({ bar_id: bar.id, at });
+                  }}
+                  decor={
+                    BarDecor === undefined ? null : (
+                      <Suspense fallback={null}>
+                        <BarDecor section_id={section.id} bar_id={bar.id} text={bar.text} />
+                      </Suspense>
+                    )
+                  }
+                  meta={
+                    BarMeta === undefined ? null : (
+                      <Suspense fallback={null}>
+                        <BarMeta section_id={section.id} bar_id={bar.id} text={bar.text} />
+                      </Suspense>
+                    )
+                  }
                 />
               );
             })}

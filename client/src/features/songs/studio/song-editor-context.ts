@@ -10,6 +10,7 @@ export interface SongEditorContextValue {
   readonly autosave: AutosaveController;
   readonly openVersionDialog: () => void;
   readonly openBrief: () => void;
+  readonly trackCaret: (caret: { bar_id: string; at: number }) => void;
 }
 
 export const SongEditorContext = createContext<SongEditorContextValue | null>(null);
