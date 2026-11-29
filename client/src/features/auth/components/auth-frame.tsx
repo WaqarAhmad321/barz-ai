@@ -11,25 +11,14 @@ export interface PanelBars {
   readonly lines: readonly string[];
 }
 
-function lastWord(line: string): { head: string; tail: string } {
-  const match = /^(.*?)(\S+)(\s*)$/u.exec(line);
-  return match === null ? { head: line, tail: "" } : { head: match[1] ?? "", tail: match[2] ?? "" };
-}
-
 function PanelLines({ lines }: { lines: readonly string[] }) {
   return (
     <div className="flex flex-col gap-3">
-      {lines.map((line, index) => {
-        const { head, tail } = lastWord(line);
-        return (
-          <p key={`${index}-${line}`} dir="auto" className="type-lyric break-words">
-            {head}
-            <span className="underline decoration-rhyme-1 decoration-2 underline-offset-4">
-              {tail}
-            </span>
-          </p>
-        );
-      })}
+      {lines.map((line, index) => (
+        <p key={`${index}-${line}`} dir="auto" className="type-lyric break-words">
+          {line}
+        </p>
+      ))}
     </div>
   );
 }
