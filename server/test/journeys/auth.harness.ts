@@ -174,6 +174,23 @@ export class Browser {
   raw(path: string): request.Test {
     return this.prepare(request(this.app).get(`${API}${path}`));
   }
+
+  // A POST whose body is read as text, for event streams.
+  postText(path: string, body?: object): request.Test {
+    return this.prepare(request(this.app).post(`${API}${path}`))
+      .send(body)
+      .buffer(true)
+      .parse((response, done) => {
+        let text = "";
+        response.setEncoding("utf8");
+        response.on("data", (chunk: string) => {
+          text += chunk;
+        });
+        response.on("end", () => {
+          done(null, text);
+        });
+      });
+  }
 }
 
 export function mailsTo(ctx: AuthTestApp, to: string, template: MailTemplate) {
