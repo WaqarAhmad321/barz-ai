@@ -9,6 +9,8 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node --env-file-if-exists=../.env dist/main.js",
     "migrate": "tsx --conditions=@barz/source --env-file-if-exists=../.env src/migrate.ts",
+    "migrate:check": "pnpm migrate check",
+    "seed": "tsx --conditions=@barz/source --env-file-if-exists=../.env src/seed.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "gen:docs": "tsx --conditions=@barz/source scripts/gen-schema-docs.ts"
@@ -17,6 +19,7 @@
     "@anthropic-ai/sdk": "^1.14.0",
     "@barz/shared": "workspace:*",
     "argon2": "^0.45.2",
+    "bowser": "^2.15.1",
     "busboy": "^1.6.0",
     "cors": "^2.8.6",
     "diff": "^9.0.0",
@@ -30,6 +33,7 @@
     "nodemailer": "^10.6.1",
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",
+    "sharp": "^0.35.5",
     "zod": "^4.6.7"
   },
   "devDependencies": {

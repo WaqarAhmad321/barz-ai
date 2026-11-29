@@ -1,23 +1,25 @@
 # Core: edges to other modules
 
-- auth → core: `server/src/app.ts` mounts auth's `load_session` globally and `require_verified_user` in front of every router except health and auth; core services never import auth.
-- auth → core email: `queue_email` with `verify_email`, `account_exists`, `reset_password`, `password_changed`, `account_deleted`.
-- auth → core jobs: registers `delete_account`; calls `jobs.cancel_all_for_user`, `jobs.count_running_for_user`, `jobs.delete_all_for_user`.
-- auth → core files: `files.delete_all_for_user` at the end of the account-deletion cascade.
-- auth → core rate limits: `rate_limit` middleware and `limits.check/hit/reset` for its policies.
-- profile → core files: `files.receive_upload(req, "avatar")`, `files.store_buffer`, `files.delete_file_for_owner`.
-- beats → core files: `files.receive_upload(req, "beat")`, `files.store_upload`, `files.check_quota`.
-- songs → core jobs: registers `purge_song` (concurrency 2, 2 min, 5 attempts).
-- recordings → core files: `files.receive_upload(req, "take")`, `files.check_quota`, `files.create_file_record`.
-- analysis → core jobs: registers `ingest_audio`, `analyze_beat`, `analyze_take`; enqueues `delivery_feedback` (owned by ai) with `dedupe_key: "delivery_feedback:<analysis_id>"`; uses `audio.request` and `files.create_file_record` for derived files (kind `analysis` for data files).
-- mix → core: registers `render_chain`, `render_mix`, `render_master` (concurrency group `render`, `MIX_RENDER_CONCURRENCY`), `mix_feedback` and the hourly `render_sweep` (`jobs.schedule`); uses `jobs.enqueue` with `session`, `storage.new_key("render", ext)`, `files.check_quota`, `files.create_file_record`, `files.send_file` with `attachment_name` for downloads, `audio.request`.
-- ai → core: `create_ai_client` (`AI_PROVIDER`, `AI_MODEL`, `AI_TIMEOUT_MS`), `to_ai_error`; registers `delivery_feedback` and `ai_chat_summary`; owns `AI_DAILY_BUDGET_USD` and `AI_MONTHLY_BUDGET_USD`.
-- every module → core: typed errors, `with_transaction`, `rate_limit`, `clock`, the logger, `objectId` and pagination schemas from `contracts/common.ts`.
+- auth → core: auth's `createAuthModule(core)` returns `{ router, sessionLoader }`; `server/src/app.ts` mounts the loader globally and core's `requireVerifiedUser` in front of every router except health, auth and the test audio-faults route; core services never import auth. Auth's factory runs first, so its seeder runs first.
+- auth → core email: `core.email.queueEmail` with `verify_email`, `account_exists`, `reset_password`, `password_changed`, `account_deleted`.
+- auth → core jobs: registers `delete_account` (never capped); calls `jobs.cancelAllForUser`, `jobs.countRunningForUser`, `jobs.deleteAllForUser`.
+- auth → core files: `files.deleteAllForUser` at the end of the account-deletion cascade.
+- auth → core rate limits: `core.rateLimit(policy, { key })` middleware and `core.limits.check/hit/reset` for its policies.
+- auth → core seed: `core.addSeeder("auth", ...)` makes the verified demo artist; profile, songs, beats and recordings add theirs after it.
+- profile → core files: `files.receiveUpload(req, ownerId, "avatar")`, `files.storeBuffer`, `files.deleteFileForOwner`.
+- beats → core files: `files.receiveUpload(req, ownerId, "beat")`, `files.storeUpload`, `files.checkQuota`.
+- songs → core jobs: registers `purge_song` (concurrency 2, 2 min, 5 attempts, never capped).
+- recordings → core files: `files.receiveUpload(req, ownerId, "take")`, `files.checkQuota`, `files.createFileRecord`.
+- analysis → core jobs: registers `ingest_audio`, `analyze_beat`, `analyze_take`; enqueues `delivery_feedback` (owned by ai) with `dedupe_key: "delivery_feedback:<analysis_id>"`; uses `core.audio.request` and `files.createFileRecord` for derived files (kind `analysis` for data files).
+- mix → core: registers `render_chain`, `render_mix`, `render_master` (concurrency group `render`, `MIX_RENDER_CONCURRENCY`), `mix_feedback` and the hourly `render_sweep` (`jobs.schedule` from `core.onStart`); uses `jobs.enqueue` with `session`, `storage.newKey("render", ext)`, `files.checkQuota`, `files.createFileRecord`, `files.sendFile` with `attachment_name` for downloads, `core.audio.request`.
+- ai → core: `core.ai` (built by `createAiClient({ ai, logger })` from `AI_PROVIDER`, `AI_MODEL`, `AI_TIMEOUT_MS`), `toAiError`; registers `delivery_feedback` and `ai_chat_summary`; owns `AI_DAILY_BUDGET_USD` and `AI_MONTHLY_BUDGET_USD` (`config.ai.dailyBudgetUsd`, `config.ai.monthlyBudgetUsd`).
+- every module → core: typed errors, `core.withTransaction`, `core.rateLimit`, `core.clock`, `core.logger`, `objectId` and pagination schemas from `contracts/common.ts`.
 - every module → core files: stores `file_id` references only; streaming always goes through `GET /files/{file_id}`.
 - core → every module: none at runtime except the handlers registered with `jobs.register`.
 - client → core: polls `GET /jobs/{job_id}`; points `<audio>`, wavesurfer and `<img>` at `/api/v1/files/{file_id}`; parses problem+json and `Retry-After`.
 - audio service ↔ core: shares the storage volume; core sends input and output keys, never paths; the `X-Audio-Token` header authenticates (every call also sends `X-Request-Id`, `X-Job-Id` and `X-Deadline-Ms`); the audio service reads `AUDIO_SERVICE_TOKEN`, `STORAGE_DIR`, `MODEL_DIR`, `AUDIO_WORKERS`, `AUDIO_THREADS_PER_WORKER`, `LOG_LEVEL`; outputs are written atomically to the given key.
 - e2e → core: with `AUDIO_FAULT_INJECTION=true` (set by `docker-compose.e2e.yml`), `POST`/`DELETE /api/v1/test/audio-faults` makes the signed-in user's next audio calls fail (E2E-13 step 8, E2E-17 step 3); reads verification and reset links from the `.json` files the file transport writes to `MAIL_DIR`.
-- deploy → core: Caddy serves the client and proxies `/api/v1` on `https://app.<domain>`, caps bodies at 130 MB, doesn't buffer `text/event-stream`, sends the CSP; images are tagged by `IMAGE_TAG`, a `backup` service runs, the compose healthcheck calls `/api/v1/health/ready`, and `node dist/migrate.js up` runs before `up -d`.
-- app wiring → engine: `main.ts` builds `createEngine(loadEngineData(files))` and passes it as `deps.engine` to `createApp`.
+- deploy → core: the `web` image (Caddy, the built client, `deploy/Caddyfile`) serves `APP_ORIGIN` and proxies `/api` to the server, caps bodies at 130 MB, doesn't buffer or compress `text/event-stream`, sends the CSP; images are `<IMAGE_REPOSITORY>/{server,audio,web,backup}:<IMAGE_TAG>`, pushed by CI on `main`; the one-off `migrate` service runs `node dist/migrate.js up` before every server start; the server healthcheck calls `/api/v1/health/ready`; the `backup` service runs nightly.
+- audio image → core compose: the image holds its models at `/models` (`MODEL_DIR`) and its own healthcheck calls `/v1/health/ready` (lane/audio-analysis), which `docker compose up --wait` waits on.
+- app wiring → engine: `runtime.ts` passes `lyricEngineNotWired` until lane/engine is on main; then it builds `createEngine(loadEngineData(files))` once and passes it as `deps.engine`, and the server image copies `shared/data/dist`.
 - shared contracts ← core: `contracts/common.ts` exports `objectId`, `Problem`, `ProblemCode`, cursor pagination, `JobType` (14 types), the job DTO, `FileKind` (`avatar | beat | take | render | analysis`) and `UPLOAD_LIMITS`.

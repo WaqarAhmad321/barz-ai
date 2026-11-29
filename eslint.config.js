@@ -1,6 +1,7 @@
 import path from "node:path";
 import js from "@eslint/js";
 import prettier from "eslint-config-prettier/flat";
+import jsxA11y from "eslint-plugin-jsx-a11y";
 import reactHooks from "eslint-plugin-react-hooks";
 import { reactRefresh } from "eslint-plugin-react-refresh";
 import { defineConfig, globalIgnores } from "eslint/config";
@@ -87,7 +88,74 @@ const featureBoundaries = {
   },
 };
 
-const barz = { rules: { "feature-boundaries": featureBoundaries } };
+const ENGINE_SRC = path.join(import.meta.dirname, "shared", "src", "engine");
+
+function isInsideEngine(file) {
+  const relative = path.relative(ENGINE_SRC, file);
+  return !relative.startsWith("..") && !path.isAbsolute(relative);
+}
+
+// FR-LYR-22: the engine runs unchanged in Node, a Web Worker and the browser, so it imports only
+// its own files (no Node built-ins, no packages, no API contracts).
+const engineSelfContained = {
+  meta: {
+    type: "problem",
+    schema: [],
+    messages: {
+      outsideEngine:
+        "shared/src/engine imports only its own files: no Node built-ins, packages or contracts (lyric-engine FR-LYR-22).",
+    },
+  },
+  create(context) {
+    if (!isInsideEngine(context.filename)) {
+      return {};
+    }
+    function check(node) {
+      const source = node.source;
+      if (source?.type !== "Literal" || typeof source.value !== "string") {
+        return;
+      }
+      const relative = source.value.startsWith(".");
+      if (
+        !relative ||
+        !isInsideEngine(path.resolve(path.dirname(context.filename), source.value))
+      ) {
+        context.report({ node: source, messageId: "outsideEngine" });
+      }
+    }
+    return {
+      ImportDeclaration: check,
+      ExportNamedDeclaration: check,
+      ExportAllDeclaration: check,
+      ImportExpression: check,
+    };
+  },
+};
+
+const ENGINE_FORBIDDEN_GLOBALS = [
+  "window",
+  "document",
+  "navigator",
+  "location",
+  "localStorage",
+  "sessionStorage",
+  "fetch",
+  "XMLHttpRequest",
+  "Buffer",
+  "process",
+  "require",
+  "global",
+  "__dirname",
+  "__filename",
+].map((name) => ({
+  name,
+  message:
+    "The engine is pure and runs in any runtime; pass data in instead (lyric-engine FR-LYR-22).",
+}));
+
+const barz = {
+  rules: { "feature-boundaries": featureBoundaries, "engine-self-contained": engineSelfContained },
+};
 
 export default defineConfig(
   globalIgnores([
@@ -166,6 +234,11 @@ export default defineConfig(
     },
   },
   {
+    // Mongoose types schema path options as a class, and object literals are how schemas are written.
+    files: ["server/src/**/*.model.ts"],
+    rules: { "@typescript-eslint/no-unsafe-class-instance-assignment": "off" },
+  },
+  {
     files: ["server/migrations/**/*.ts"],
     rules: {
       "no-restricted-imports": [
@@ -183,6 +256,14 @@ export default defineConfig(
     },
   },
   {
+    files: ["shared/src/engine/**/*.ts"],
+    plugins: { barz },
+    rules: {
+      "barz/engine-self-contained": "error",
+      "no-restricted-globals": ["error", ...ENGINE_FORBIDDEN_GLOBALS],
+    },
+  },
+  {
     files: ["client/src/**/*.{ts,tsx}", "client/test/**/*.{ts,tsx}"],
     extends: [reactHooks.configs.flat.recommended, reactRefresh.configs.vite()],
     languageOptions: { globals: globals.browser },
@@ -193,6 +274,27 @@ export default defineConfig(
     rules: { "barz/feature-boundaries": "error" },
   },
   {
+    files: ["client/**/*.tsx", "landing/**/*.tsx"],
+    extends: [jsxA11y.flatConfigs.recommended],
+    rules: {
+      "jsx-a11y/label-has-associated-control": [
+        "error",
+        {
+          controlComponents: ["Checkbox", "RadioGroupItem", "Switch", "Input", "Textarea"],
+          depth: 4,
+        },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
+          message:
+            "Render text as React children; raw HTML would bypass escaping and the CSP's protection.",
+        },
+      ],
+    },
+  },
+  {
     files: ["client/src/shared/ui/**/*.tsx"],
     rules: { "react-refresh/only-export-components": "off" },
   },
@@ -200,6 +302,10 @@ export default defineConfig(
     files: ["**/*.js"],
     extends: [js.configs.recommended, tseslint.configs.disableTypeChecked],
     languageOptions: { globals: globals.node },
+  },
+  {
+    files: ["deploy/mongo-init.js"],
+    languageOptions: { globals: { db: "readonly" } },
   },
   prettier,
 );

@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import cast
 
 import numpy as np
 import soxr
@@ -14,9 +15,10 @@ from app.analysis.measure import amp_to_db, clip_runs, frame_rms
 from app.analysis.models import OutputFile, SubjectKind
 from app.analysis.version import ANALYZER_VERSION
 from app.core.audio_files import peaks_document, write_flac_output, write_json_output
+from app.core.blockwise import column_mean_squares
 from app.core.context import CallContext
 from app.core.errors import ErrorCode, ServiceError
-from app.core.ffmpeg import AudioStream, decode_to_float, encode_from_float, probe
+from app.core.ffmpeg import AudioStream, Probe, decode_to_float, encode_from_float, probe
 from app.core.storage import WrittenFile, require_distinct_keys
 
 WORKING_RATE = 48_000
@@ -37,6 +39,7 @@ STREAM_MIME = "audio/mp4"
 PEAKS_MIME = "application/json"
 PROBE_TIMEOUT_CAP_S = 30.0
 CODEC_TIMEOUT_CAP_S = 180.0
+DECODE_BEYOND_LIMIT_S = 1.0
 
 
 @dataclass(frozen=True)
@@ -57,8 +60,7 @@ def _check_output_keys(request: IngestRequest) -> None:
 
 
 def _channel_rms_db(samples: np.ndarray) -> np.ndarray:
-    rms = np.sqrt(np.mean(samples.astype(np.float64) ** 2, axis=0))
-    return amp_to_db(rms)
+    return amp_to_db(np.sqrt(column_mean_squares(samples)))
 
 
 def apply_channel_rule(samples: np.ndarray, subject: SubjectKind) -> ChannelResult:
@@ -127,32 +129,50 @@ def _write_stream(
     return ctx.storage.describe(key)
 
 
-def run_ingest(request: IngestRequest, ctx: CallContext) -> IngestResponse:
+def probe_upload(request: IngestRequest, ctx: CallContext) -> Probe:
+    """Checks the output keys and probes the upload; the stream's rate and channel count bound
+    how much memory decoding it can take."""
     _check_output_keys(request)
-    source = ctx.storage.input_path(request.input_key)
     with ctx.step("probe"):
-        probed = probe(source, timeout_s=ctx.timeout_s(PROBE_TIMEOUT_CAP_S))
+        probed = probe(
+            ctx.storage.input_path(request.input_key), timeout_s=ctx.timeout_s(PROBE_TIMEOUT_CAP_S)
+        )
     if probed.audio is None:
         raise ServiceError(ErrorCode.NO_AUDIO_STREAM, "The file has no audio stream.")
-    stream = probed.audio
+    return probed
+
+
+def max_decode_seconds(subject: SubjectKind) -> float:
+    return DURATION_LIMITS_S[subject][1] + DECODE_BEYOND_LIMIT_S
+
+
+def run_ingest(request: IngestRequest, probed: Probe, ctx: CallContext) -> IngestResponse:
+    source = ctx.storage.input_path(request.input_key)
+    stream = cast(AudioStream, probed.audio)
+    low, high = DURATION_LIMITS_S[request.subject]
     with ctx.step("decode"):
-        decoded = decode_to_float(source, probed, timeout_s=ctx.timeout_s(CODEC_TIMEOUT_CAP_S))
+        decoded = decode_to_float(
+            source,
+            probed,
+            max_seconds=max_decode_seconds(request.subject),
+            timeout_s=ctx.timeout_s(CODEC_TIMEOUT_CAP_S),
+        )
     if decoded.shape[0] == 0:
         raise ServiceError(ErrorCode.AUDIO_UNREADABLE, "The audio stream decoded to no samples.")
     seconds = decoded.shape[0] / stream.sample_rate
-    low, high = DURATION_LIMITS_S[request.subject]
     if not low <= seconds <= high:
+        measured = f"longer than {high / 60:g} min" if seconds > high else f"{seconds:.1f} s"
         raise ServiceError(
             ErrorCode.DURATION_OUT_OF_RANGE,
             f"A {request.subject} must last {low:g} s to {high / 60:g} min; this one is "
-            f"{seconds:.1f} s.",
+            f"{measured}.",
         )
     warnings: list[IngestWarning] = []
     with ctx.step("channels"):
         channel_result = apply_channel_rule(decoded, request.subject)
         if channel_result.dropped_silent_channel:
             warnings.append("silent_channel_dropped")
-        if clip_runs(decoded):
+        if clip_runs(decoded)[0].size:
             warnings.append("clipped_source")
         if stream.sample_rate < LOW_SAMPLE_RATE_HZ:
             warnings.append("low_sample_rate")

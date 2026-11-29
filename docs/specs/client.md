@@ -57,8 +57,8 @@ Out of scope: each feature's own screens (their specs), the visual design system
 - Signed in but unverified on an app or onboarding route → `/verify-email`.
 - Verified with onboarding not completed on an app route → `/onboarding`; completed on `/onboarding` → `/`.
 - Signed in on a guest-only route → `next` if valid, else `/`.
-- `next` is used only if it is a path on this origin: it starts with one `/`, not `//` or `/\`, and parses to the same origin; anything else becomes `/`.
-- Guard loaders `await queryClient.ensureQueryData(sessionQuery)` and `throw redirect(...)`; page loaders only `prefetchQuery` their main data (never throws), so code and data load together and pages draw their own states.
+- `next` is used only if it is a path on this origin: it starts with one `/`, not `//` or `/\`, and parses to the same origin, both as given and after parsing (dot segments collapse, so `/..//evil.example` becomes `//evil.example`; an encoded `/%2f` or `/%5c` start counts too); anything else becomes `/`.
+- Guard loaders `await queryClient.query(sessionQuery)` (TanStack 5.108 deprecates `ensureQueryData` and `prefetchQuery`) and return their redirect through `redirectFrom` in `app/guards.ts`: `replace` when the browser already shows the requested URL (a full load, Back or Forward), a push on an in-app navigation (history is not touched until it settles). A redirect chain keeps the first hop's choice: React Router commits only the last hop's history action and the address bar shows the first URL until the chain settles, so `redirectFrom` remembers the targets it replaced to and every later hop of that chain replaces too (`/sign-up?bars=…` signed in → `/sign-up` → `/` → `/verify-email`; `/sign-in?next=%2Fsettings` → `/settings` → `/settings/account`). So Back from sign-in reaches the page before, never the guarded URL that bounces again, and an in-app link that redirects keeps the page the artist came from. Page loaders only prefetch their main data with `query(...).catch(() => null)` (never throws), so code and data load together and pages draw their own states.
 - `/verify-email#token=` and `/reset-password#token=` read the token from the URL fragment (fragments never reach the server or its logs), then replace the URL without it, so it never stays in history.
 
 **FR-UI-04 Session lifecycle.** Ending a session, by sign-out, expiry or revocation, always lands on sign-in with the artist's work safe and nothing of theirs left in memory.
@@ -70,7 +70,7 @@ Out of scope: each feature's own screens (their specs), the visual design system
 **FR-UI-05 API layer.** All HTTP goes through one axios instance and typed helpers; every response is parsed by its contract.
 - `shared/api/http.ts` exports one axios instance: `baseURL` from config, `withCredentials: true`, `timeout` 20 s (uploads pass `timeout: 0` with `onUploadProgress` and an `AbortSignal`), `Accept: application/json`.
 - Fetchers call `request(schema, config)`, which parses `response.data` with the contract's Zod schema and returns the typed value; components never import axios or build URLs.
-- Every failure becomes an `ApiError` with `kind` (`http`, `network`, `timeout`, `contract`, `cancelled`), `status`, `code`, `title`, `detail`, `field_errors` (from the problem's `errors`), `retry_after_seconds` (from `Retry-After`) and `problem` (the parsed problem, so a feature can read its extensions, such as `current` on `revision_conflict`). The problem body is parsed with `problemSchema` from `shared/src/contracts/common.ts`.
+- Every failure becomes an `ApiError` with `kind` (`http`, `network`, `timeout`, `contract`, `cancelled`), `status`, `code`, `title`, `detail`, `fieldErrors` (from the problem's `errors`), `retryAfterSeconds` (from `Retry-After`) and `problem`. `ApiError` is a client-side class, so its own fields are camelCase; the wire fields it reads stay snake_case (`errors`, `request_id`) and `problem` keeps them as sent (the parsed problem, so a feature can read its extensions, such as `current` on `revision_conflict`). The problem body is parsed with `problemSchema` from `shared/src/contracts/common.ts`.
 - A response that fails its schema is a `contract` error: logged to the console in development, shown to the artist as "Something went wrong on our side".
 - Query functions pass TanStack's `signal` to axios, so leaving a page cancels its requests.
 - Streaming (the co-writer's Server-Sent Events) uses `shared/api/stream.ts`: `fetch` with `credentials: "include"`, an event parser, the same `ApiError` for non-2xx answers and the same 401 handling. It is the one exception to "only axios", because axios cannot stream in browsers.
@@ -89,7 +89,7 @@ Out of scope: each feature's own screens (their specs), the visual design system
 - Polling pauses while the tab is hidden and resumes on return.
 
 **FR-UI-08 Toasts and global errors.** Problems surface once, in plain words, where the artist can act on them.
-- One `<Toaster />` (sonner, through shadcn) at the root: bottom right on wide screens, top centre on phones, at most three visible; success 4 s, errors 8 s with an action where one exists (Retry, Undo).
+- One `<Toaster />` (sonner, through shadcn) at the root, loaded with `React.lazy` after first paint (`notifySuccess`/`notifyError` import sonner on demand; sonner replays toasts sent before the Toaster mounts): bottom right on wide screens, top centre on phones, at most three visible; success 4 s, errors 8 s with an action where one exists (Retry, Undo).
 - `MutationCache.onError` toasts `error.detail` (or the kind's message) unless the mutation sets `meta: { errorsShownInline: true }` (forms with field errors, autosave).
 - `QueryCache.onError` toasts only when the query already had data ("Couldn't refresh your songs"); a first-load error is drawn inline by the view with Retry.
 - Kind messages: network "Can't reach BARZ AI. Check your connection."; timeout "That took too long. Try again."; 429 "Slow down a little, try again in N seconds."; 5xx and contract "Something went wrong on our side. Try again."
@@ -119,14 +119,14 @@ Out of scope: each feature's own screens (their specs), the visual design system
 
 **FR-UI-13 Forms.** Every form behaves the same way.
 - react-hook-form with `zodResolver` on the shared contract schema and complete `defaultValues`; submit wired as `onSubmit={(event) => void form.handleSubmit(submit)(event)}`, and `submit` calls `mutate`.
-- Server `field_errors` map onto inputs through `shared/forms/apply-field-errors.ts` (`setError` per field; unknown fields become a form-level message); the first invalid field takes focus.
+- Server field errors (`ApiError.fieldErrors`, from the problem's `errors`) map onto inputs through `shared/forms/apply-field-errors.ts` (`setError` per field; unknown fields become a form-level message); the first invalid field takes focus.
 - The submit button is disabled and shows progress while pending, so a double press sends once.
 - Every input has a label; errors are text linked with `aria-describedby`; required fields are marked in text, not only by colour.
 
 **FR-UI-14 Code splitting and performance.** The app opens fast on a mid-range phone and typing never lags.
-- Every route is `lazy`; studio tabs and slots load on demand; heavy libraries (wavesurfer.js, jsdiff) live only in the chunks that use them.
+- Every route is `lazy`; studio tabs and slots load on demand; heavy libraries (jsdiff) live only in the chunks that use them. Waveforms draw the server's peaks files on canvas (`shared/audio/peaks-waveform.tsx`) on the shared transport's clock.
 - Focusing or hovering a song card prefetches the studio chunk and the song's detail and draft queries.
-- Budgets, gzip: the sign-in route's initial JavaScript ≤ 150 KB; any route chunk ≤ 250 KB; checked by `size-limit` in `pnpm check`.
+- Budgets, gzip: the sign-in route's initial JavaScript ≤ 220 KB (the library floor, react-dom, TanStack Query with axios, zod and react-router, is about 170 KB, and react-hook-form with its zod resolver adds about 20 KB; sonner loads after first paint, so toasts stay out of it); any route chunk ≤ 250 KB; checked after `vite build` by `client/scripts/check-bundle-budgets.ts`, which follows each route's static imports in the Vite manifest.
 - Targets: home LCP ≤ 2.5 s on a mid phone over 4G; typing in a 400-bar song keeps INP ≤ 200 ms (analysis reads `deferred_draft`).
 
 **FR-UI-15 Accessibility baseline.** WCAG 2.2 AA across the app.
@@ -150,10 +150,12 @@ Out of scope: each feature's own screens (their specs), the visual design system
 
 **FR-UI-20 Credits.** `/credits` lists every data source the lyric engine ships with its licence and link, so the CC BY-SA and BSD terms are met. (lyric-engine FR-LYR-20)
 - Given the page, then it shows CMUdict (BSD-2-Clause, with its copyright notice), FrequencyWords `en_50k` (CC BY-SA 4.0), Dakshina (CC BY-SA 4.0), RUWV-NSR (CC BY 4.0), the UCI Roman Urdu Data Set (CC BY 4.0), and our Roman Urdu lexicon (CC BY-SA 4.0, adapted from those sources, with attribution), generated from `shared/data/NOTICE.md` at build time so it never drifts from the shipped data.
+- The notice is rendered as a document, never as raw Markdown and never through raw HTML: headings (one level under the page's `h1`), paragraphs, lists, bold, inline code, `https` links (bare or `[text](url)`, opening in a new tab with `rel="noopener noreferrer"`) and the table of sources (one row per source) become elements; the CMUdict notice in its fenced block is shown verbatim (line breaks kept, wrapped only to fit the screen). Anything else, HTML included, shows as text.
+- `vite build` fails when `shared/data/NOTICE.md` is missing; the dev server warns and shows a placeholder.
 - It is public (reachable signed out), linked from the avatar menu, Settings and the sign-in page footer.
 
 **FR-UI-21 Landing hand-off.** A visitor who types bars on the landing site and signs up finds them waiting in their first song. (landing FR-LAND-04, PRD §6 steps 1–3)
-- Given `/sign-up?service=write&bars=<text>&bpm=92`, when the route loader runs, then it validates the three values (`service` one of `write`, `record`, `mix`; `bars` at most 4 lines and 400 characters, line breaks as `\n`; `bpm` an integer 60–200), keeps the valid ones in `sessionStorage` under `barz:landing-intent`, and removes all three from the address with `history.replaceState` before the page renders, so they never stay in history or reach another request; invalid values are dropped silently.
+- Given `/sign-up?service=write&bars=<text>&bpm=92`, when the route loader runs, then it validates the three values (`service` one of `write`, `record`, `mix`; `bars` at most 4 lines and 400 characters, line breaks as `\n`; `bpm` an integer 60–200), keeps the valid ones in `sessionStorage` under `barz:landing-intent`, and removes all three from the address by replacing the history entry (`redirectFrom`, FR-UI-03) before the page renders, also when a signed-in artist's guard sends them on, so they never stay in history or reach another request; invalid values are dropped silently.
 - Given the intent survives sign-up, verification (in this tab) and onboarding, when `onboarding_completed` becomes true, then the client creates the first song (`POST /songs` with `brief.bpm_min` and `brief.bpm_max` set to `bpm` when given), saves the bars as one verse (`PUT /songs/{id}/draft` with `base_revision: 0`), removes the intent and opens the studio on the tab `service` names (Write, Record or Mix); without an intent, onboarding ends on the studio home.
 - Given the create fails, then the intent stays, the home shows "Your bars from the landing page are saved here" with Retry, and nothing is lost.
 - Given another user signs in on the device, then the intent is removed.
@@ -191,7 +193,7 @@ No tokens, emails or personal data beyond the artist's own lyrics (unsaved draft
 
 ## 6. Jobs and integrations
 
-No jobs. External code is limited to the stack in `CLAUDE.md` plus sonner, react-error-boundary, jsdiff (songs and ai word diffs through `shared/lib/text-diff.ts`) and size-limit (dev). No analytics, trackers or third-party scripts load in the app.
+No jobs. External code is limited to the stack in `CLAUDE.md` plus sonner, react-error-boundary, cmdk (Command) and jsdiff (songs and ai word diffs through `shared/lib/text-diff.ts`). No analytics, trackers or third-party scripts load in the app.
 
 ## 7. Rules and edge cases
 
@@ -208,7 +210,7 @@ No jobs. External code is limited to the stack in `CLAUDE.md` plus sonner, react
 ## 8. Security and limits
 
 - Auth is the HttpOnly session cookie only; JavaScript never sees a token (ADR 0003).
-- User content is rendered as text; `dangerouslySetInnerHTML` is a lint error.
+- User content is rendered as text, and no component uses `dangerouslySetInnerHTML` (the credits render the data notice as elements). Lint makes it an error once the shared ESLint config carries a rule against it.
 - External links use `rel="noopener noreferrer"`.
 - The app runs under core's CSP (core §8: `script-src 'self'` with no inline scripts, `style-src 'self' 'unsafe-inline'` because Radix positions popovers with inline `style` attributes, `connect-src 'self'`, `media-src 'self' blob:`, `worker-src 'self'`); the theme script is the file `/theme-init.js`, and the lyric engine worker, the recorder's AudioWorklet and its WAV encoder load from the app's own origin.
 - Tokens from email links are removed from the URL on arrival (FR-UI-03).
@@ -216,13 +218,13 @@ No jobs. External code is limited to the stack in `CLAUDE.md` plus sonner, react
 
 ## 9. Verification
 
-Browser journeys (`e2e/tests/e2e-ui-NN-<slug>.spec.ts`, Playwright against the running stack with the AI stub), indexed in `docs/verification/journeys.md`:
-- **E2E-UI-01 Guard, signed out.** Open `/songs/<id>/history?x=1` → sign-in with `next`; sign in → lands on that exact URL.
-- **E2E-UI-02 Guard, signed in.** Open `/sign-in` and `/sign-up` → `/`; open `/sign-in?next=/beats` → `/beats`.
+Browser journeys (`e2e/tests/e2e-ui-NN-<slug>.spec.ts`, Playwright against the running stack with the AI stub), indexed in `docs/verification/journeys.md`. Journeys get their artist from `openArtistSession` (`e2e/tests/support/session.ts`): the real auth API once `GET /me` answers 401 signed out, and until then a browser stub of `GET /me` and sign-out, so guards, redirects and the shell run either way. Steps that need the auth pages' forms (signing in through the form, a second artist clearing the landing intent) wait for the auth API.
+- **E2E-UI-01 Guard, signed out.** From `/credits`, open `/songs/<id>/history?x=1` → sign-in with `next`; Back → `/credits`, Forward → sign-in; sign in → lands on that exact URL. Two-hop chains: `/settings` → `/sign-in?next=%2Fsettings%2Faccount` and `/songs/<id>` → `/sign-in?next=%2Fsongs%2F<id>%2Fwrite`, Back → `/credits`.
+- **E2E-UI-02 Guard, signed in.** Open `/sign-in` and `/sign-up` → `/`; open `/sign-in?next=/beats` → `/beats`. Two-hop chains from `/credits`: `/sign-in?next=%2Fsettings` → `/settings/account` and `/sign-in?next=%2Fsongs%2F<id>` → `/songs/<id>/write`, Back → `/credits`.
 - **E2E-UI-03 Account states.** Unverified user → `/verify-email` from any app route; verified with onboarding not completed → `/onboarding`; after Finish, `/onboarding` → `/`; sign-up lands on `/verify-email` (auth signs the new account in).
-- **E2E-UI-04 Session ends.** Sign out everywhere from a second context; the first context's next action → toast and sign-in with `next`; sign in → back on the page; unsaved lyrics typed before are recovered.
+- **E2E-UI-04 Session ends.** Sign out everywhere from a second context; the first context's next API call (a profile save through the app's own HTTP client, until a screen makes one) → the 401 handler's toast and sign-in with `next`, no reload; sign in → back on the page; unsaved lyrics typed before are recovered.
 - **E2E-UI-05 Sign-out cleanup.** Sign out → other tab goes to sign-in; `localStorage` holds no `barz:draft:` key for the user; the back button shows no cached data.
-- **E2E-UI-06 Open redirect.** `/sign-in?next=//evil.example`, `?next=https://evil.example`, `?next=/\evil.example` → after sign-in lands on `/`.
+- **E2E-UI-06 Open redirect.** `/sign-in?next=//evil.example`, `?next=https://evil.example`, `?next=/\evil.example`, dot-segment forms (`/..//evil.example`, `/%2e%2e//evil.example`, `/.//evil.example`) and encoded backslashes (`/%5C%5Cevil.example`) → signed in, and after sign-in, lands on `/`.
 - **E2E-UI-07 Not found.** Unknown path → not-found page with the right way back, signed in and out; unknown song id → the in-shell "isn't in your studio" state.
 - **E2E-UI-08 Theme.** First visit is dark; switch to light, reload → light with no dark flash (the `<html>` class is set before the first paint); System follows an emulated `prefers-color-scheme`.
 - **E2E-UI-09 Server down.** Stop the API → each main page shows its retryable error, no blank screen; start it → Retry works.
@@ -230,13 +232,13 @@ Browser journeys (`e2e/tests/e2e-ui-NN-<slug>.spec.ts`, Playwright against the r
 - **E2E-UI-11 Keyboard and axe.** Tab through shell, home, studio, beats, profile and settings: skip link works, focus visible, dialogs trap and return focus; axe reports no serious or critical issue on each page in both themes.
 - **E2E-UI-12 Phone.** At 375 × 812: bottom bar, studio bottom tabs, no horizontal scroll on any page.
 - **E2E-UI-13 Shortcuts toggle.** Turn off single-key shortcuts → `n` on home types into nothing and opens nothing; Ctrl/Cmd shortcuts still work.
-- **E2E-UI-14 Credits.** Signed out, open `/credits` → every source in FR-UI-20 with its licence and link; the CMUdict notice text is present; the page passes axe.
-- **E2E-UI-15 Landing intent.** Open `/sign-up?service=record&bars=a%5Cnb&bpm=300` → the address bar shows `/sign-up` only; `sessionStorage` holds `service` and `bars` but not the out-of-range `bpm`; a second user signing in on the device clears it. The full hand-off from the landing site is E2E-18.
+- **E2E-UI-14 Credits.** Signed out, open `/credits` → one table row per source in FR-UI-20 with its licence, the source links with `rel="noopener noreferrer"`; the CMUdict notice equals the fenced block in `shared/data/NOTICE.md`; no raw Markdown shows; the page passes axe.
+- **E2E-UI-15 Landing intent.** From a landing page, follow `/sign-up?service=record&bars=a%5Cnb&bpm=300` → the address bar shows `/sign-up` only, the hand-off adds one history entry (`/sign-up`) and Back returns to the landing page; a signed-in unverified artist following the same link lands on `/verify-email` with one entry added and Back returns to the landing page; `sessionStorage` holds `service` and `bars` but not the out-of-range `bpm`; a second user signing in on the device clears it. The full hand-off from the landing site is E2E-18.
 
 Unit tests (Vitest, jsdom): landing-intent parsing and bounds; `toApiError` for problem, network, timeout, cancelled and contract cases; 401 single-flight; `safeNextPath`; guard decision function for every account state; retry predicate; key factories include every input; `apply-field-errors`; theme-init logic; error boundary fallback with a throwing child; chunk-reload marker; shortcut matcher with `isComposing`.
 
-Build checks in `pnpm check`: type check, lint (including `jsx-a11y` and the import boundaries), unit tests, `size-limit`.
+Build checks: `pnpm check` runs the type check, lint (jsx-a11y and the import boundaries, and no `dangerouslySetInnerHTML` once that rule is in the shared config) and unit tests; `pnpm build` checks the bundle budgets and fails without `shared/data/NOTICE.md`.
 
 ## 10. Open questions
 
-None. Decisions taken here, with reasons: React Router data mode with loaders (`ensureQueryData`) rather than middleware (stable, no future flag, and the guard reads the same cached session every page uses); theme stored per device (no server field, works before sign-in); single-key shortcuts can be turned off (WCAG 2.1.4); no remote client error logging (no third-party trackers, and the server already logs every failed API call).
+None. Decisions taken here, with reasons: React Router data mode with loaders (`queryClient.query(sessionQuery)`) rather than middleware (stable, no future flag, and the guard reads the same cached session every page uses); theme stored per device (no server field, works before sign-in); single-key shortcuts can be turned off (WCAG 2.1.4); no remote client error logging (no third-party trackers, and the server already logs every failed API call).

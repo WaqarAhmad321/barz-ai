@@ -1,0 +1,8 @@
+{
+  "checks": {
+    "ffmpeg": "ok",
+    "models": "fail",
+    "storage": "ok"
+  },
+  "status": "not_ready"
+}

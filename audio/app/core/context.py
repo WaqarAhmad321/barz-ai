@@ -8,6 +8,7 @@ from fastapi import Depends, Header, Request
 
 from app.core.deadline import Deadline
 from app.core.limiter import CallGroup, HeavyCallLimiter
+from app.core.memory import memory_admission
 from app.core.request_context import RequestContext
 from app.core.settings import Settings
 from app.core.storage import Storage
@@ -27,6 +28,17 @@ class CallContext:
     def heavy(self, group: CallGroup = "analysis") -> Iterator[None]:
         self.deadline.check("start")
         with self.limiter.slot(group):
+            yield
+
+    @contextmanager
+    def memory(self, growth_mib: float) -> Iterator[None]:
+        """Memory admission for a call predicted to grow this worker by `growth_mib`."""
+        with memory_admission(growth_mib, self.deadline) as admission:
+            self.log(
+                predicted_peak_mib=admission.predicted_peak_mib,
+                memory_lock=admission.locked,
+                memory_wait_ms=admission.waited_ms,
+            )
             yield
 
     @contextmanager

@@ -14,7 +14,7 @@ from pydantic import ValidationError
 
 from app.core.auth import PROTECTED
 from app.core.context import Context
-from app.core.errors import ServiceError
+from app.core.errors import ErrorCode, ServiceError
 from app.core.logging import JsonFormatter
 from app.core.models import ModelInfo
 from app.core.request_context import ACCESS_LOGGER_NAME
@@ -343,6 +343,13 @@ def test_failed_atomic_output_leaves_nothing(storage_dir: Path) -> None:
     with pytest.raises(RuntimeError, match=message):
         write_then_crash()
     assert os.listdir((storage_dir / KEY).parent) == []
+
+
+@pytest.mark.parametrize(
+    "code", [ErrorCode.INVALID_RANGE, ErrorCode.MIX_TOO_LONG, ErrorCode.SILENT_INPUT]
+)
+def test_dsp_input_codes_are_422(code: ErrorCode) -> None:
+    assert ServiceError(code, "detail").status == 422
 
 
 def test_short_token_is_rejected(tmp_path: Path) -> None:

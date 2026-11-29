@@ -1,49 +1,43 @@
 import path from "node:path";
-import { defineConfig, devices } from "@playwright/test";
+import { defineConfig, devices, type PlaywrightTestConfig } from "@playwright/test";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const APP_URL = "http://localhost:5173";
 const API_PORT = "3000";
 const isCi = process.env.CI === "true";
+// CI and docker-compose.e2e.yml already serve the studio and the API from their images; with this
+// flag the journeys run against that stack and nothing is started.
+const reuseRunningStack = process.env.E2E_REUSE_STACK === "true";
 
-const audioServiceToken = process.env.AUDIO_SERVICE_TOKEN;
-if (audioServiceToken === undefined || audioServiceToken === "") {
-  throw new Error(
-    "Set AUDIO_SERVICE_TOKEN to the value docker compose was started with before running pnpm e2e.",
-  );
-}
+function devServers(): NonNullable<PlaywrightTestConfig["webServer"]> {
+  const audioServiceToken = process.env.AUDIO_SERVICE_TOKEN;
+  if (audioServiceToken === undefined || audioServiceToken === "") {
+    throw new Error(
+      "Set AUDIO_SERVICE_TOKEN to the value docker compose was started with before running pnpm e2e.",
+    );
+  }
 
-// The e2e stack's settings (core section 6.1): the AI stub, the file mail transport and audio
-// fault injection, against the compose MongoDB and audio service, on a database of its own.
-const serverEnv = {
-  NODE_ENV: "development",
-  HOST: "127.0.0.1",
-  PORT: API_PORT,
-  APP_ORIGIN: APP_URL,
-  MONGODB_URI: "mongodb://localhost:27017/barz_e2e?directConnection=true",
-  STORAGE_DIR: path.join(REPO_ROOT, ".data", "storage"),
-  MAIL_TRANSPORT: "file",
-  MAIL_FROM: "BARZ AI <no-reply@barz.local>",
-  MAIL_DIR: path.join(REPO_ROOT, ".data", "mail-e2e"),
-  AI_PROVIDER: "stub",
-  AUDIO_SERVICE_URL: "http://localhost:8100",
-  AUDIO_SERVICE_TOKEN: audioServiceToken,
-  AUDIO_FAULT_INJECTION: "true",
-  LOG_LEVEL: "warn",
-};
+  // The e2e stack's settings (core section 6.1): the AI stub, the file mail transport and audio
+  // fault injection, against the compose MongoDB and audio service, on a database of its own.
+  const serverEnv = {
+    NODE_ENV: "development",
+    HOST: "127.0.0.1",
+    PORT: API_PORT,
+    APP_ORIGIN: APP_URL,
+    MONGODB_URI: "mongodb://localhost:27017/barz_e2e?directConnection=true",
+    STORAGE_DIR: path.join(REPO_ROOT, ".data", "storage"),
+    MAIL_TRANSPORT: "file",
+    MAIL_FROM: "BARZ AI <no-reply@barz.local>",
+    MAIL_DIR: path.join(REPO_ROOT, ".data", "mail-e2e"),
+    AI_PROVIDER: "stub",
+    AUDIO_SERVICE_URL: "http://localhost:8100",
+    AUDIO_SERVICE_TOKEN: audioServiceToken,
+    AUDIO_FAULT_INJECTION: "true",
+    LOG_LEVEL: "warn",
+    TRUST_PROXY_HOPS: "1",
+  };
 
-export default defineConfig({
-  testDir: "./tests",
-  fullyParallel: true,
-  forbidOnly: true,
-  retries: 0,
-  reporter: "list",
-  use: {
-    baseURL: APP_URL,
-    trace: "retain-on-failure",
-  },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  webServer: [
+  return [
     {
       command: "pnpm --filter @barz/server migrate up && pnpm --filter @barz/server serve",
       cwd: REPO_ROOT,
@@ -61,5 +55,19 @@ export default defineConfig({
       reuseExistingServer: !isCi,
       timeout: 60_000,
     },
-  ],
+  ];
+}
+
+export default defineConfig({
+  testDir: "./tests",
+  fullyParallel: true,
+  forbidOnly: true,
+  retries: 0,
+  reporter: "list",
+  use: {
+    baseURL: APP_URL,
+    trace: "retain-on-failure",
+  },
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  ...(reuseRunningStack ? {} : { webServer: devServers() }),
 });

@@ -1,0 +1,18 @@
+{
+  "code": "invalid_request",
+  "detail": "Request validation failed.",
+  "errors": {
+    "input_key": [
+      "Field required"
+    ],
+    "outputs": [
+      "Field required"
+    ],
+    "subject": [
+      "Field required"
+    ]
+  },
+  "status": 400,
+  "title": "Bad Request",
+  "type": "about:blank"
+}

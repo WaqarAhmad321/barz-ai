@@ -1,42 +1,48 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
-import { ApiError } from "@/shared/api/api-error";
+import { toApiError } from "@/shared/api/api-error";
+import { isRetryableError, messageForError } from "@/shared/api/error-message";
+import "@/shared/api/query-meta";
+import { notifyError } from "@/shared/ui/notify";
 
 const STALE_TIME_MS = 30_000;
+const GC_TIME_MS = 5 * 60_000;
 const MAX_QUERY_RETRIES = 2;
-const FALLBACK_ERROR_MESSAGE = "Something went wrong. Try again.";
 
-function errorMessage(error: unknown): string {
-  return error instanceof ApiError ? error.message : FALLBACK_ERROR_MESSAGE;
-}
-
-function shouldRetry(failureCount: number, error: unknown): boolean {
-  if (error instanceof ApiError && error.isClientError) {
-    return false;
-  }
-  return failureCount < MAX_QUERY_RETRIES;
+export function shouldRetryQuery(failureCount: number, error: unknown): boolean {
+  return failureCount < MAX_QUERY_RETRIES && isRetryableError(toApiError(error));
 }
 
 export function createQueryClient(): QueryClient {
   return new QueryClient({
     queryCache: new QueryCache({
       onError(error, query) {
-        // A first load shows its error inline; only a failed background refresh needs a toast.
-        if (query.state.data !== undefined) {
-          toast.error(errorMessage(error));
+        const apiError = toApiError(error);
+        if (query.state.data === undefined || apiError.kind === "cancelled") {
+          return;
         }
+        notifyError(query.meta?.refreshFailedMessage ?? messageForError(apiError));
       },
     }),
     mutationCache: new MutationCache({
       onError(error, _variables, _onMutateResult, mutation) {
-        if (mutation.options.onError === undefined) {
-          toast.error(errorMessage(error));
+        const apiError = toApiError(error);
+        if (mutation.meta?.errorsShownInline === true || apiError.kind === "cancelled") {
+          return;
         }
+        notifyError(apiError);
       },
     }),
     defaultOptions: {
-      queries: { staleTime: STALE_TIME_MS, retry: shouldRetry },
-      mutations: { retry: false },
+      queries: {
+        staleTime: STALE_TIME_MS,
+        gcTime: GC_TIME_MS,
+        refetchOnWindowFocus: true,
+        retry: shouldRetryQuery,
+        throwOnError: false,
+      },
+      mutations: { retry: 0 },
     },
   });
 }
+
+export const queryClient = createQueryClient();

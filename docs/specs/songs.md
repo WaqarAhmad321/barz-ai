@@ -190,7 +190,7 @@ Visual design (tokens, type, components) is in `docs/design/app-ui.md`; this sec
 
 ## 4. API
 
-All under `/api/v1`, all need a signed-in user (`require_user`); creating and changing need a verified one (`require_verified_user`). Someone else's song is 404.
+All under `/api/v1`, all need a verified user (`require_verified_user`, FR-AUTH-13). Someone else's song is 404.
 
 | Method | Path | Purpose | Success | Errors (`code`) |
 |---|---|---|---|---|

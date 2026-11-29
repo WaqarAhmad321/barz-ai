@@ -62,11 +62,11 @@ See [INTERLINKING.md](INTERLINKING.md). In short: core mounts auth's middleware 
 
 ## How it is tested
 
-Journeys `J-AUTH-01` to `J-AUTH-12` call the real endpoints in the order the client does, against a real MongoDB replica set, with the fake mailer capturing message data and a fake clock moving time for expiry and limits. They cover anonymous, owner, a second user and an unverified user. Unit tests cover the password policy, normalisation, tokens, expiry maths and cookie options. Browser journey `E2E-AUTH-01` (Playwright) signs up, reads the link from `.data/mail/`, verifies, signs out and in, resets and deletes. See [FLOWS.md](FLOWS.md).
+Journeys `J-AUTH-01` to `J-AUTH-12` call the real endpoints in the order the client does, against a real MongoDB replica set, with the fake mailer capturing message data and a fake clock moving time for expiry and limits. They cover anonymous, owner, a second user and an unverified user. Unit tests cover the password policy, normalisation, tokens, expiry maths and cookie options. Browser journey `E2E-AUTH-01` (Playwright) signs up, reads the links from `.data/mail-e2e/`, verifies, signs out and in, resets and deletes. See [FLOWS.md](FLOWS.md).
 
 ## Where the code lives
 
 - `e2e/tests/e2e-auth-01-*.spec.ts`: the browser journey.
 - `server/src/modules/auth/`: routes, controllers, services (accounts, sessions, tokens, passwords, deletion), repositories, models, DTOs, middleware, rate-limit policies, the common-password list.
-- `client/src/features/auth/`: sign-up, sign-in, verify, forgot and reset pages, account and sessions settings, the verify banner.
+- `client/src/features/auth/`: `routes/` (sign-in, sign-up, verify-email, forgot and reset password, account and sessions settings), `components/` (`AuthFrame`, `TextField` and `PasswordField`, the resend button with its countdown, the delete-account dialog), `api/` (fetchers and the `["session", "devices"]` key), `lib/` (field-error mapping, fragment token, notice state).
 - `shared/src/contracts/auth.ts`: request and response schemas.

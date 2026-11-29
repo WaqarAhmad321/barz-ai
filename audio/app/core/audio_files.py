@@ -9,12 +9,18 @@ from app.core.storage import Storage, WrittenFile, sha256_file
 
 PEAKS_PER_SECOND = 100
 PEAK_DECIMALS = 3
+PEAK_BLOCK_WINDOWS = 4096
 DITHER_SEED = 20261126
 INT16_FULL_SCALE = 32768
 INT24_FULL_SCALE = 8388608
 INT24_TO_INT32_SHIFT = 8
 FLAC_SUBTYPE_BY_DEPTH = {16: "PCM_16", 24: "PCM_24"}
 QUANTIZE_CHUNK = 1 << 20
+READ_BLOCK_FRAMES = 1 << 20
+
+
+def _unreadable() -> ServiceError:
+    return ServiceError(ErrorCode.AUDIO_UNREADABLE, "The working audio file could not be read.")
 
 
 def read_audio(path: Path) -> tuple[np.ndarray, int]:
@@ -22,15 +28,35 @@ def read_audio(path: Path) -> tuple[np.ndarray, int]:
     try:
         samples, sample_rate = sf.read(path, dtype="float32", always_2d=True)
     except (sf.LibsndfileError, RuntimeError):
-        raise ServiceError(
-            ErrorCode.AUDIO_UNREADABLE, "The working audio file could not be read."
-        ) from None
+        raise _unreadable() from None
     return samples, int(sample_rate)
 
 
+def audio_seconds(path: Path) -> float:
+    """Duration from the file's header; for the working FLACs ingest writes it is exact."""
+    try:
+        info = sf.info(path)
+    except (sf.LibsndfileError, RuntimeError):
+        raise _unreadable() from None
+    return info.frames / info.samplerate
+
+
 def read_mono(path: Path) -> tuple[np.ndarray, int]:
-    samples, sample_rate = read_audio(path)
-    return samples.mean(axis=1).astype(np.float32), sample_rate
+    """The channel average as float32, read block by block so a stereo file never sits in
+    memory whole; a file whose data disagrees with its header's frame count is unreadable."""
+    try:
+        with sf.SoundFile(path) as source:
+            mono = np.empty(source.frames, dtype=np.float32)
+            position = 0
+            for block in source.blocks(READ_BLOCK_FRAMES, dtype="float32", always_2d=True):
+                mono[position : position + block.shape[0]] = block.mean(axis=1)
+                position += block.shape[0]
+            sample_rate = int(source.samplerate)
+    except (sf.LibsndfileError, RuntimeError, ValueError):
+        raise _unreadable() from None
+    if position != mono.size:
+        raise _unreadable()
+    return mono, sample_rate
 
 
 def quantize_16_tpdf(samples: np.ndarray) -> np.ndarray:
@@ -66,14 +92,20 @@ def write_flac(samples: np.ndarray, sample_rate: int, path: Path, bit_depth: int
 
 
 def compute_peaks(samples: np.ndarray, sample_rate: int) -> list[float]:
-    """Max absolute value per 10 ms window across channels, rounded to 3 decimals."""
-    magnitude = np.abs(samples).max(axis=1) if samples.ndim == 2 else np.abs(samples)
+    """Max absolute value per 10 ms window across channels, rounded to 3 decimals; computed a
+    block of whole windows at a time."""
+    data = samples if samples.ndim == 2 else samples[:, None]
     window = sample_rate // PEAKS_PER_SECOND
-    count = -(-magnitude.size // window)
-    padded = np.zeros(count * window, dtype=np.float32)
-    padded[: magnitude.size] = magnitude
-    peaks = np.minimum(padded.reshape(count, window).max(axis=1), 1.0)
-    return [round(float(value), PEAK_DECIMALS) for value in peaks]
+    peaks = np.empty(-(-data.shape[0] // window), dtype=np.float32)
+    step = window * PEAK_BLOCK_WINDOWS
+    for start in range(0, data.shape[0], step):
+        magnitude = np.abs(data[start : start + step]).max(axis=1)
+        count = -(-magnitude.size // window)
+        padded = np.zeros(count * window, dtype=np.float32)
+        padded[: magnitude.size] = magnitude
+        first = start // window
+        peaks[first : first + count] = padded.reshape(count, window).max(axis=1)
+    return [round(float(value), PEAK_DECIMALS) for value in np.minimum(peaks, 1.0)]
 
 
 def peaks_document(samples: np.ndarray, sample_rate: int) -> dict[str, object]:

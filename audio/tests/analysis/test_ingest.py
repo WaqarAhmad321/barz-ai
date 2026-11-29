@@ -8,8 +8,10 @@ import pytest
 import soundfile as sf
 from fastapi.testclient import TestClient
 
+from app.core.settings import Settings
 from tests.fixtures import synth
 from tests.helpers import ingest_outputs, post, store
+from tests.memory import measure_call
 
 ROUTE = "/v1/ingest/audio"
 FRAMES_PER_MS = 48
@@ -291,6 +293,91 @@ def test_truncated_flac_is_unreadable_and_leaves_no_copies(
     body = {"subject": "take", "input_key": store(storage_dir, truncated), "outputs": outputs}
     assert _problem(client, headers, body) == (422, "audio_unreadable")
     assert not any((storage_dir / key).exists() for key in outputs.values())
+
+
+def _silent_flac(path: Path, seconds: float, rate: int, layout: str) -> Path:
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            f"anullsrc=r={rate}:cl={layout}",
+            "-t",
+            str(seconds),
+            "-c:a",
+            "flac",
+            str(path),
+        ],
+        check=True,
+    )
+    return path
+
+
+def test_fifteen_minute_silent_flac_is_out_of_range_with_bounded_memory(
+    settings: Settings, headers: dict[str, str], storage_dir: Path, tmp_path: Path
+) -> None:
+    source = _silent_flac(tmp_path / "long.flac", 900, 48_000, "stereo")
+    assert source.stat().st_size < 5_000_000
+    outputs = ingest_outputs("take")
+    body = {"subject": "take", "input_key": store(storage_dir, source), "outputs": outputs}
+    call = measure_call(settings, ROUTE, body, headers)
+    assert (call.status, call.body["code"]) == (422, "duration_out_of_range")
+    assert "longer than 10 min" in call.body["detail"]
+    assert call.growth_mib < 300
+    assert not any((storage_dir / key).exists() for key in outputs.values())
+
+
+def test_tiny_file_that_decodes_past_the_budget_is_refused_with_bounded_memory(
+    settings: Settings, headers: dict[str, str], storage_dir: Path, tmp_path: Path
+) -> None:
+    source = _silent_flac(tmp_path / "wide.flac", 45, 384_000, "7.1")
+    assert source.stat().st_size < 2_000_000
+    body = {
+        "subject": "beat",
+        "input_key": store(storage_dir, source),
+        "outputs": ingest_outputs("beat"),
+    }
+    call = measure_call(settings, ROUTE, body, headers)
+    assert (call.status, call.body["code"]) == (415, "unsupported_audio_format")
+    assert call.growth_mib < 600
+
+
+@pytest.mark.parametrize(("channels", "rate"), [(9, 48_000), (1, 768_000)])
+def test_too_many_channels_or_too_high_a_rate_is_refused(
+    client: TestClient,
+    headers: dict[str, str],
+    storage_dir: Path,
+    tmp_path: Path,
+    channels: int,
+    rate: int,
+) -> None:
+    source = tmp_path / "wide.wav"
+    sf.write(source, np.zeros((rate // 10, channels), dtype=np.float32), rate, subtype="PCM_16")
+    body = {
+        "subject": "take",
+        "input_key": store(storage_dir, source),
+        "outputs": ingest_outputs("take"),
+    }
+    assert _problem(client, headers, body) == (415, "unsupported_audio_format")
+
+
+def test_slightly_damaged_mp3_still_decodes(
+    client: TestClient, headers: dict[str, str], storage_dir: Path, tmp_path: Path
+) -> None:
+    mp3 = synth.ffmpeg_encode(
+        _source(tmp_path, seconds=8.0), tmp_path / "in.mp3", "-c:a", "libmp3lame", "-b:a", "192k"
+    )
+    data = bytearray(mp3.read_bytes())
+    for offset in (len(data) // 3, len(data) // 2, 2 * len(data) // 3):
+        data[offset : offset + 40] = bytes(b ^ 0xFF for b in data[offset : offset + 40])
+    damaged = tmp_path / "damaged.mp3"
+    damaged.write_bytes(bytes(data))
+    result = _ingest(client, headers, storage_dir, damaged)
+    assert abs(result["duration_ms"] - 8000) <= 300
 
 
 @pytest.mark.parametrize(("subject", "seconds"), [("take", 2.5), ("beat", 9.0)])

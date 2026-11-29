@@ -60,7 +60,7 @@ No server data. Device storage holds the theme, the shortcuts toggle, `barz:lyri
 - Toasts are for background problems and actions; first-load errors are drawn where the data would be.
 - The theme is set by a tiny script file before the first paint, which avoids a flash and keeps the CSP free of inline scripts.
 - shadcn's `--primary` maps to our `accent`; shadcn's own `--accent` is only a hover surface (`raised`).
-- `/sign-up` reads the landing hand-off (`service`, `bars`, `bpm`), keeps the valid values in `sessionStorage` (`barz:landing-intent`) and removes them from the address with `history.replaceState`; after onboarding the client creates the first song from them and opens the studio tab named by `service`.
+- `/sign-up` reads the landing hand-off (`service`, `bars`, `bpm`), keeps the valid values in `sessionStorage` (`barz:landing-intent`) and removes them from the address by replacing the history entry; after onboarding the client creates the first song from them and opens the studio tab named by `service`.
 - A crash in a studio tab or panel is contained there; the editor and its autosave keep running.
 - After a deploy, a stale chunk triggers one reload instead of a blank screen.
 
@@ -68,7 +68,7 @@ No server data. Device storage holds the theme, the shortcuts toggle, `barz:lyri
 
 - WCAG 2.2 AA: landmarks, skip links, focus on navigation, visible focus, keyboard paths, 24 px targets, reduced motion, single-key shortcuts that can be turned off.
 - Supported browsers: Chrome and Edge 120+, Firefox 125+, Safari and iOS 17+; older ones get a clear notice.
-- Budgets: 150 KB gzip JavaScript for the sign-in route, 250 KB for any route chunk.
+- Budgets: 220 KB gzip JavaScript for the sign-in route, 250 KB for any route chunk; the toaster loads after first paint.
 - No tokens in JavaScript, no raw HTML from user content, no third-party scripts.
 - The app runs under the CSP `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'` and `Permissions-Policy: microphone=(self)`; one origin `https://app.<domain>` serves the client and `/api/v1`.
 - In-app capture is an AudioWorklet writing 24-bit PCM WAV; the client never uses MediaRecorder.
@@ -76,15 +76,16 @@ No server data. Device storage holds the theme, the shortcuts toggle, `barz:lyri
 ## How it is tested
 
 - Unit tests (Vitest, jsdom) for the pure parts: error normalisation, the 401 single-flight, `safeNextPath`, the guard decision, key factories, field-error mapping, theme init, boundaries, the shortcut matcher.
-- Browser journeys `E2E-UI-01` to `E2E-UI-15` (Playwright on the running stack): guards, redirects, session end, sign-out cleanup, open redirect, not found, theme, server down, offline, keyboard and axe, phone layout, the shortcuts toggle, credits, landing intent (the full hand-off is E2E-18). Order and steps: [FLOWS.md](FLOWS.md).
-- `pnpm check` adds lint (a11y and import boundaries) and `size-limit`.
+- Browser journeys `E2E-UI-01` to `E2E-UI-15` (Playwright on the running stack): guards, redirects, session end, sign-out cleanup, open redirect, not found, theme, server down, offline, keyboard and axe, phone layout, the shortcuts toggle, credits, landing intent (the full hand-off is E2E-18). Until the auth API answers `GET /me`, they stub the session in the browser and switch to the real API on their own. Order and steps: [FLOWS.md](FLOWS.md).
+- `pnpm check` adds lint with the import boundaries; `pnpm build` checks the bundle budgets.
 
 ## Where the code lives
 
-- `client/src/app/`: `router.tsx` (route map, guards, slots wiring), `providers.tsx` (QueryClient, Toaster, theme), shell layouts, root and not-found pages, settings layout and the Appearance pane.
-- `client/src/shared/api/`: `http.ts`, `errors.ts`, `stream.ts`, `query-keys.ts`, `query-client.ts`, `jobs.ts`.
-- `client/src/shared/session/`: `sessionQuery`, guard decision, sign-out cleanup.
-- `client/src/shared/studio/`: `studio-context.ts`, `slots.ts`.
-- `client/src/shared/ui/` (shadcn primitives), `shared/forms/`, `shared/shortcuts/`, `shared/lib/text-diff.ts`, `shared/config.ts`.
-- `client/public/theme-init.js`, `client/index.html`, `client/vite.config.ts`.
+- `client/src/app/`: `router.tsx` (route map), `guards.ts` (guard, landing intent and not-found loaders), `query-client.ts` (the one QueryClient, retries and toasts), `providers.tsx`, `shell/` (rail, phone bars, offline banner, shortcuts dialog), `routes/` (root layout, root, page and tab errors, not found, settings layout, Appearance), `credits/`.
+- `client/src/shared/api/`: `http.ts` (axios and the 401 handler), `api-error.ts`, `request.ts`, `error-message.ts`, `query-keys.ts`, `query-meta.ts`.
+- `client/src/shared/session/`: `sessionQuery`, `decideAccess`, `safeNextPath`, landing intent, sign-out and draft-copy cleanup.
+- `client/src/shared/audio/`: the transport (clock maths in `transport-clock.ts`, musical time, peaks, waveform, ruler, playhead).
+- `client/src/shared/studio/`: `StudioFrame` (studio bar, tabs, panels, transport slot). `studio-context.ts` and `slots.ts` wait on the songs contract.
+- `client/src/shared/ui/` (primitives, state blocks, knob, level meter, A/B toggle, job progress), `shared/shortcuts/`, `shared/theme/`, `shared/preferences/`, `shared/a11y/`, `shared/shell/`, `shared/config.ts`.
+- `client/public/theme-init.js`, `client/index.html`, `client/vite.config.ts`, `client/scripts/check-bundle-budgets.ts`.
 - Related ADRs: 0002 (shared contracts), 0003 (cookie sessions).

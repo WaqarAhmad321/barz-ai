@@ -4,4 +4,147 @@
 
 Operations tagged `dashboard` in `docs/api/openapi.yaml`. Errors are `application/problem+json` with a `code` from core's catalogue.
 
-No endpoints yet.
+## GET /api/v1/dashboard
+
+`getDashboard`: Studio home summary
+
+Counts by status, stats, the three most recently worked-on songs and the ten newest creative events across songs. If any source fails the whole summary fails.
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `DashboardSummary` (`application/json`) | The summary. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## Schemas
+
+### ActivityItem
+
+object \| object \| object \| object \| object \| object
+
+### DashboardSummary
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `counts` | `SongCounts` | yes |  |
+| `stats` | `StudioStats` | yes |  |
+| `continue` | `SongSummary`[] | yes |  |
+| `activity` | `ActivityItem`[] | yes |  |
+
+### DraftStats
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `section_count` | integer | yes | min 0 |
+| `bar_count` | integer | yes | Non-empty bars.; min 0 |
+| `word_count` | integer | yes | min 0 |
+
+### KeyMode
+
+`"major"` \| `"minor"`
+
+### MusicalKey
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `pitch_class` | integer | yes | 0 = C, 1 = C#/Db, … 11 = B.; min 0; max 11 |
+| `mode` | `KeyMode` | yes |  |
+
+### NextStep
+
+`"describe_idea"` \| `"write_lyrics"` \| `"pick_beat"` \| `"record_take"` \| `"mix"` \| `"master"` \| `"mark_finished"` \| `null`
+
+### ObjectId
+
+A 24-character hexadecimal record id.
+
+string
+
+### SongBeat
+
+The linked beat's effective BPM and key.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `ObjectId` | yes |  |
+| `title` | string | yes |  |
+| `bpm` | number \| null | yes | min 40; max 240 |
+| `key` | `MusicalKey` | yes |  |
+| `archived_at` | string \| null (date-time) | yes | An RFC 3339 timestamp in UTC. |
+
+### SongCounts
+
+Per status for unarchived songs, plus archived and total.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `idea` | integer | yes | min 0 |
+| `writing` | integer | yes | min 0 |
+| `recording` | integer | yes | min 0 |
+| `mixing` | integer | yes | min 0 |
+| `finished` | integer | yes | min 0 |
+| `archived` | integer | yes | min 0 |
+| `total` | integer | yes | Every non-deleted song, archived included.; min 0 |
+
+### SongMilestones
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `has_main_take` | boolean | yes |  |
+| `has_mix` | boolean | yes |  |
+| `has_master` | boolean | yes |  |
+
+### SongMood
+
+`"introspective"` \| `"aggressive"` \| `"emotional"` \| `"storytelling"` \| `"experimental"` \| `"hype"` \| `"romantic"` \| `"dark"` \| `"motivational"` \| `"chill"` \| `"playful"` \| `"melancholic"`
+
+### SongStatus
+
+`"idea"` \| `"writing"` \| `"recording"` \| `"mixing"` \| `"finished"`
+
+### SongSummary
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `ObjectId` | yes |  |
+| `title` | string | yes |  |
+| `status` | `SongStatus` | yes |  |
+| `progress` | integer | yes | min 0; max 100 |
+| `next_step` | `NextStep` | yes |  |
+| `milestones` | `SongMilestones` | yes |  |
+| `stats` | `DraftStats` | yes |  |
+| `moods` | `SongMood`[] | yes |  |
+| `theme` | string \| null | yes |  |
+| `beat` | `SongBeat` | yes |  |
+| `archived_at` | string \| null (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `activity_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `created_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+| `updated_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+
+### StudioStats
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `in_progress` | integer | yes | min 0 |
+| `finished` | integer | yes | min 0 |
+| `bars_written` | integer | yes | min 0 |
+| `takes_recorded` | integer | yes | min 0 |
+| `ideas_kept` | integer | yes | min 0 |
+
+### SuggestionKind
+
+`"rewrite"` \| `"punchline"` \| `"metaphor"` \| `"continue"` \| `"hook"` \| `"chorus"` \| `"bridge"` \| `"titles"` \| `"concept"` \| `"structure"` \| `"feedback"` \| `"flow_feedback"` \| `"chat"`
+
+### TakeRole
+
+`"main"` \| `"double"` \| `"adlib"`
+
+### TakeStatus
+
+`"processing"` \| `"ready"` \| `"failed"`
+
+### VersionReason
+
+`"manual"` \| `"finished"` \| `"before_restore"` \| `"ai_accept"` \| `"take"`

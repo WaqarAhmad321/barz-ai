@@ -4,6 +4,7 @@ import librosa
 import numpy as np
 import soxr
 
+from app.analysis import spectral
 from app.analysis.beat import energy as beat_energy
 from app.analysis.beat.grid import BEATS_PER_MEASURE, Grid, score_downbeat, track_beats
 from app.analysis.beat.key import camelot, estimate_key, key_name, weighted_chroma
@@ -84,8 +85,7 @@ def run_beat_analysis(request: BeatAnalysisRequest, ctx: CallContext) -> BeatAna
         raise ServiceError(ErrorCode.DURATION_OUT_OF_RANGE, "A beat must last at least 5 s.")
     ctx.log(input_duration_ms=round(duration_s * MS))
     with ctx.step("loudness"):
-        power = loudness.k_weighted_power(samples, rate)
-        short_term = loudness.windowed_lufs(power, rate, loudness.SHORT_TERM_WINDOW_S)
+        short_term = loudness.windowed_k_weighted_lufs(samples, rate, loudness.SHORT_TERM_WINDOW_S)
         beat_loudness = BeatLoudness(
             integrated_lufs=_round_or_none(loudness.integrated_lufs(samples, rate)),
             true_peak_dbtp=round(loudness.true_peak_dbtp(samples), 2),
@@ -96,19 +96,18 @@ def run_beat_analysis(request: BeatAnalysisRequest, ctx: CallContext) -> BeatAna
     del samples
     fps = ANALYSIS_RATE / HOP
     with ctx.step("tempo"):
-        oenv = librosa.onset.onset_strength(y=mono, sr=ANALYSIS_RATE, hop_length=HOP)
+        oenv = spectral.onset_strength(mono, ANALYSIS_RATE, HOP)
         tempo = estimate_tempo(oenv, fps, request.hints.bpm)
     with ctx.step("grid"):
         grid = track_beats(oenv, ANALYSIS_RATE, HOP, tempo.bpm, mono, request.hints.bpm is not None)
     if grid.beats_s.size < BEATS_PER_MEASURE:
         raise ServiceError(ErrorCode.AUDIO_UNREADABLE, "No steady beat was found in this audio.")
     with ctx.step("key"):
-        harmonic = librosa.effects.harmonic(mono)
-        chroma = weighted_chroma(harmonic, ANALYSIS_RATE, HOP)
+        chroma = weighted_chroma(spectral.harmonic(mono), ANALYSIS_RATE, HOP)
         key = estimate_key(chroma)
     with ctx.step("downbeat"):
-        low_onset = librosa.onset.onset_strength(
-            y=mono, sr=ANALYSIS_RATE, hop_length=HOP, n_mels=LOW_ONSET_MELS, fmax=LOW_ONSET_FMAX_HZ
+        low_onset = spectral.onset_strength(
+            mono, ANALYSIS_RATE, HOP, n_mels=LOW_ONSET_MELS, fmax=LOW_ONSET_FMAX_HZ
         )
         downbeat = score_downbeat(grid.beats_s, low_onset, chroma, fps)
         phase = (downbeat.phase + request.hints.downbeat_shift) % BEATS_PER_MEASURE
@@ -119,11 +118,15 @@ def run_beat_analysis(request: BeatAnalysisRequest, ctx: CallContext) -> BeatAna
         onset_times = librosa.onset.onset_detect(
             onset_envelope=oenv, sr=ANALYSIS_RATE, hop_length=HOP, units="time"
         )
-        power_22k = loudness.k_weighted_power(mono, ANALYSIS_RATE)
         relative, energy_mean = beat_energy.measure_energy(
-            bounds, power_22k, ANALYSIS_RATE, oenv, onset_times, fps
+            bounds,
+            loudness.k_weighted_power(mono, ANALYSIS_RATE),
+            ANALYSIS_RATE,
+            oenv,
+            onset_times,
+            fps,
         )
-        spec = np.abs(librosa.stft(mono, n_fft=N_FFT, hop_length=HOP)) ** 2
+        spec = spectral.power_spectrogram(mono, N_FFT, HOP)
         freqs = librosa.fft_frequencies(sr=ANALYSIS_RATE, n_fft=N_FFT)
         vocal_room = beat_energy.vocal_band_density(spec, freqs, ANALYSIS_RATE, bounds, fps)
     with ctx.step("sections"):

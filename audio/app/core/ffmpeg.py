@@ -1,10 +1,14 @@
+import io
 import json
 import logging
+import math
 import shutil
 import subprocess
+import threading
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
+from typing import cast
 
 import numpy as np
 
@@ -25,6 +29,11 @@ STDERR_LOG_BYTES = 8192
 LOSSLESS_CODECS = frozenset({"flac", "alac", "wavpack", "tta", "ape", "truehd", "mlp"})
 DEFAULT_PROBE_TIMEOUT_S = 30.0
 DEFAULT_CODEC_TIMEOUT_S = 180.0
+MAX_CHANNELS = 8
+MAX_SAMPLE_RATE_HZ = 384_000
+READ_CHUNK_BYTES = 1 << 20
+DECODE_BUDGET_BYTES = 512 << 20
+FLOAT32_BYTES = 4
 
 
 @dataclass(frozen=True)
@@ -71,7 +80,9 @@ def _log_stderr(event: str, stderr: bytes, returncode: int) -> None:
     )
 
 
-def _run(args: list[str], *, timeout_s: float, stdin: bytes | None = None) -> tuple[int, bytes]:
+def _run(
+    args: list[str], *, timeout_s: float, stdin: bytes | memoryview | None = None
+) -> tuple[int, bytes]:
     try:
         result = subprocess.run(  # noqa: S603
             args,
@@ -151,16 +162,94 @@ def probe(path: Path, *, timeout_s: float = DEFAULT_PROBE_TIMEOUT_S) -> Probe:
     return Probe(demuxer=demuxer, format_name=format_name, audio=audio)
 
 
-def decode_to_float(
-    path: Path, probed: Probe, *, timeout_s: float = DEFAULT_CODEC_TIMEOUT_S
-) -> np.ndarray:
-    """Decodes the first audio stream at its own rate to float32, shaped (frames, channels)."""
-    if probed.audio is None or probed.audio.channels < 1:
+def _decodable(probed: Probe) -> AudioStream:
+    audio = probed.audio
+    if audio is None or audio.channels < 1:
         raise ServiceError(ErrorCode.NO_AUDIO_STREAM, "The file has no audio stream.")
+    if audio.channels > MAX_CHANNELS or audio.sample_rate > MAX_SAMPLE_RATE_HZ:
+        raise ServiceError(
+            ErrorCode.UNSUPPORTED_AUDIO_FORMAT,
+            f"The audio has {audio.channels} channels at {audio.sample_rate} Hz; this service "
+            f"reads up to {MAX_CHANNELS} channels at up to {MAX_SAMPLE_RATE_HZ // 1000} kHz.",
+        )
+    if audio.sample_rate < 1:
+        raise ServiceError(ErrorCode.AUDIO_UNREADABLE, "The audio stream has no sample rate.")
+    return audio
+
+
+def _drain(stream: io.FileIO, kept: bytearray) -> None:
+    for chunk in iter(lambda: stream.read(READ_CHUNK_BYTES), b""):
+        kept.extend(chunk[: STDERR_LOG_BYTES - len(kept)])
+
+
+def _read_capped(stream: io.FileIO, buffer: memoryview) -> int:
+    """Reads into `buffer` until EOF or until it is full; returns the bytes read."""
+    filled = 0
+    while filled < buffer.nbytes:
+        count = stream.readinto(buffer[filled : filled + READ_CHUNK_BYTES])
+        if not count:
+            break
+        filled += count
+    return filled
+
+
+def _run_into(args: list[str], buffer: np.ndarray, *, timeout_s: float) -> tuple[int, int]:
+    """Runs ffmpeg with its stdout read into `buffer` and stops it once the buffer is full,
+    so the output never takes more memory than the buffer. Returns (returncode, bytes read)."""
+    process = subprocess.Popen(  # noqa: S603
+        args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0
+    )
+    stdout, stderr = cast(io.FileIO, process.stdout), cast(io.FileIO, process.stderr)
+    kept = bytearray()
+    drainer = threading.Thread(target=_drain, args=(stderr, kept), daemon=True)
+    drainer.start()
+    expired = threading.Event()
+
+    def expire() -> None:
+        expired.set()
+        process.kill()
+
+    timer = threading.Timer(timeout_s, expire)
+    timer.start()
+    try:
+        filled = _read_capped(stdout, memoryview(buffer).cast("B"))
+        full = filled == buffer.nbytes
+        if full:
+            process.kill()
+        returncode = process.wait()
+    finally:
+        timer.cancel()
+        drainer.join()
+        stdout.close()
+        stderr.close()
+    if expired.is_set():
+        _log_stderr("ffmpeg_timeout", bytes(kept), -1)
+        raise ServiceError(
+            ErrorCode.DEADLINE_EXCEEDED, "Audio decoding or encoding ran out of time."
+        )
+    if full:
+        return 0, filled
+    if returncode != 0:
+        _log_stderr("ffmpeg_failed", bytes(kept), returncode)
+    return returncode, filled
+
+
+def decode_to_float(
+    path: Path,
+    probed: Probe,
+    *,
+    max_seconds: float,
+    timeout_s: float = DEFAULT_CODEC_TIMEOUT_S,
+) -> np.ndarray:
+    """Decodes at most `max_seconds` of the first audio stream, at its own rate and channel
+    count, to float32 shaped (frames, channels), within DECODE_BUDGET_BYTES. Lossy streams
+    decode through damaged frames; lossless ones fail on the first decoding error."""
+    audio = _decodable(probed)
+    strict = ["-xerror"] if audio.is_lossless else []
     args = [
         "ffmpeg",
         *COMMON_ARGS,
-        "-xerror",
+        *strict,
         *SAFE_INPUT_ARGS,
         "-f",
         probed.demuxer,
@@ -171,21 +260,34 @@ def decode_to_float(
         "-vn",
         "-sn",
         "-dn",
+        "-t",
+        f"{max_seconds:g}",
+        "-ac",
+        str(audio.channels),
+        "-ar",
+        str(audio.sample_rate),
         "-f",
         "f32le",
         "-acodec",
         "pcm_f32le",
         "pipe:1",
     ]
-    returncode, stdout = _run(args, timeout_s=timeout_s)
+    duration_frames = math.ceil(max_seconds * audio.sample_rate) + audio.sample_rate
+    budget_frames = DECODE_BUDGET_BYTES // (audio.channels * FLOAT32_BYTES)
+    buffer = np.empty(min(duration_frames, budget_frames) * audio.channels, dtype=np.float32)
+    returncode, filled = _run_into(args, buffer, timeout_s=timeout_s)
     if returncode != 0:
         raise ServiceError(
             ErrorCode.AUDIO_UNREADABLE, "The audio stream could not be decoded completely."
         )
-    samples = np.frombuffer(stdout, dtype="<f4")
-    channels = probed.audio.channels
-    usable = samples.size - samples.size % channels
-    return samples[:usable].reshape(-1, channels).astype(np.float32, copy=True)
+    if filled == buffer.nbytes and budget_frames < duration_frames:
+        raise ServiceError(
+            ErrorCode.UNSUPPORTED_AUDIO_FORMAT,
+            f"At {audio.channels} channels and {audio.sample_rate} Hz this audio is too large "
+            "to analyse; export it as 48 kHz stereo and upload it again.",
+        )
+    frames = filled // (audio.channels * FLOAT32_BYTES)
+    return buffer[: frames * audio.channels].reshape(frames, audio.channels)
 
 
 def encode_from_float(
@@ -219,6 +321,6 @@ def encode_from_float(
         container,
         _input_url(output),
     ]
-    returncode, _ = _run(args, timeout_s=timeout_s, stdin=frames.tobytes())
+    returncode, _ = _run(args, timeout_s=timeout_s, stdin=memoryview(frames).cast("B"))
     if returncode != 0:
         raise ServiceError(ErrorCode.INTERNAL_ERROR, "Encoding an output copy failed.")

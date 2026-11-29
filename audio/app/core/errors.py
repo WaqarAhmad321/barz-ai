@@ -8,6 +8,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 PROBLEM_JSON = "application/problem+json"
 BUSY_RETRY_AFTER_SECONDS = 5
+MEMORY_BUSY_RETRY_AFTER_SECONDS = 15
 
 
 class ErrorCode(StrEnum):
@@ -21,9 +22,11 @@ class ErrorCode(StrEnum):
     AUDIO_UNREADABLE = "audio_unreadable"
     NO_AUDIO_STREAM = "no_audio_stream"
     DURATION_OUT_OF_RANGE = "duration_out_of_range"
+    INVALID_RANGE = "invalid_range"
+    MIX_TOO_LONG = "mix_too_long"
+    SILENT_INPUT = "silent_input"
     BUSY = "busy"
     NOT_READY = "not_ready"
-    MODEL_UNAVAILABLE = "model_unavailable"
     DEADLINE_EXCEEDED = "deadline_exceeded"
     INTERNAL_ERROR = "internal_error"
 
@@ -39,9 +42,11 @@ STATUS_BY_CODE: dict[ErrorCode, int] = {
     ErrorCode.AUDIO_UNREADABLE: 422,
     ErrorCode.NO_AUDIO_STREAM: 422,
     ErrorCode.DURATION_OUT_OF_RANGE: 422,
+    ErrorCode.INVALID_RANGE: 422,
+    ErrorCode.MIX_TOO_LONG: 422,
+    ErrorCode.SILENT_INPUT: 422,
     ErrorCode.BUSY: 503,
     ErrorCode.NOT_READY: 503,
-    ErrorCode.MODEL_UNAVAILABLE: 503,
     ErrorCode.DEADLINE_EXCEEDED: 504,
     ErrorCode.INTERNAL_ERROR: 500,
 }
@@ -69,6 +74,14 @@ def busy_error() -> ServiceError:
         ErrorCode.BUSY,
         "This worker is already running a heavy call. Retry after the Retry-After delay.",
         headers={"Retry-After": str(BUSY_RETRY_AFTER_SECONDS)},
+    )
+
+
+def memory_busy_error() -> ServiceError:
+    return ServiceError(
+        ErrorCode.BUSY,
+        "Another large analysis is using this host's memory. Retry after the Retry-After delay.",
+        headers={"Retry-After": str(MEMORY_BUSY_RETRY_AFTER_SECONDS)},
     )
 
 

@@ -25,12 +25,15 @@ export interface ServerProcess {
   exited: Promise<number | null>;
 }
 
-export function startServerProcess(env: Record<string, string>): ServerProcess {
-  const child = spawn(
-    process.execPath,
-    ["--conditions=@barz/source", "--import", "tsx", "src/main.ts"],
-    { cwd: SERVER_DIR, env: { PATH: process.env.PATH ?? "", ...env }, stdio: "pipe" },
-  );
+export function startServerProcess(
+  env: Record<string, string>,
+  entry = "src/main.ts",
+): ServerProcess {
+  const child = spawn(process.execPath, ["--conditions=@barz/source", "--import", "tsx", entry], {
+    cwd: SERVER_DIR,
+    env: { PATH: process.env.PATH ?? "", ...env },
+    stdio: "pipe",
+  });
   let output = "";
   const append = (chunk: Buffer) => {
     output += chunk.toString("utf8");

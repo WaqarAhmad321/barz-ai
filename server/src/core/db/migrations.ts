@@ -45,3 +45,21 @@ export async function pendingMigrations(connection: Connection): Promise<string[
     .filter((migration) => migration.appliedAt === "PENDING")
     .map((migration) => migration.fileName);
 }
+
+export interface MigrationRoundTrip {
+  applied: string[];
+  reverted: string[];
+  reapplied: string[];
+}
+
+// Up, every down, then up again: proves each migration reverses cleanly and can run again.
+export async function migrateRoundTrip(connection: Connection): Promise<MigrationRoundTrip> {
+  const applied = await migrateUp(connection);
+  const reverted: string[] = [];
+  let step = await migrateDown(connection);
+  while (step.length > 0) {
+    reverted.push(...step);
+    step = await migrateDown(connection);
+  }
+  return { applied, reverted, reapplied: await migrateUp(connection) };
+}

@@ -1,0 +1,277 @@
+# Hand-written for BARZ AI. Licence: CC BY-SA 4.0 as part of the BARZ AI lexicon.
+# Cross-language homographs and near-homophones that open wordplay (FR-LYR-24).
+# Format: word<TAB>English meaning<TAB>Roman Urdu or Punjabi meaning<TAB>always (offered even when the language is clear) or empty.
+chain	a chain, as in a gold chain	peace, calm (chain)	always
+sun	the sun	listen (sun)	always
+son	a son	listen (sun)	always
+door	a door	far (door)	always
+main	main, the main one	I (main)	
+bat	a bat	talk, a word (baat)	
+baat	but, bat (sound-alike)	talk, a word (baat)	
+jab	a jab, a punch	when (jab)	
+par	par, the standard	on; but (par)	
+to	to	then, so (to)	
+is	is	this (is)	
+us	us	that one (us)	
+he	he	is (hai)	
+high	high	is (hai)	
+me	me	in (mein)	
+may	may	I (mai)	
+the	the	were (the)	
+do	do	two; give (do)	
+so	so	sleep (so)	
+hi	hi	only, just (hi)	
+man	a man	heart, mind (man)	
+maan	man (sound-alike)	respect; mother (maan)	
+bar	a bar; rap bars	a time, a turn (baar)	
+dam	a dam	breath, strength (dam)	
+dumb	dumb	breath, strength (dam)	
+sir	sir	head (sar)	
+pal	a pal, a friend	a moment (pal)	always
+bus	a bus	enough, that is it (bas)	always
+car	a car	do (kar)	
+mar	to mar	die; hit (mar)	
+hum	to hum	we (hum)	always
+ham	ham	we (hum)	
+tan	a tan	body (tan)	
+sang	sang	together (sang)	
+rang	rang, as in rang a bell	colour (rang)	always
+log	a log; to log	people (log)	always
+lab	a lab	lips (lab)	
+nag	to nag	a gem (nag)	
+sub	sub, under	all (sab)	
+mil	a mil, one thousand	meet, find (mil)	
+mile	a mile	met, found (mile)	
+ball	a ball	hair; strength (baal)	
+bin	a bin	without (bin)	always
+din	a din, noise	a day (din)	always
+kin	kin, family	which ones (kin)	
+cheese	cheese	a thing (cheez)	
+cheez	cheese (sound-alike)	a thing (cheez)	
+deal	a deal	heart (dil)	
+dil	deal (sound-alike)	heart (dil)	
+feel	to feel	an elephant (feel)	
+shore	a shore	noise (shor)	
+shor	shore (sound-alike)	noise (shor)	
+more	more	a peacock (mor)	
+deer	a deer	late (der)	
+dear	dear	late (der)	
+der	dear (sound-alike)	late (der)	
+share	to share	a lion; a couplet (sher)	always
+sher	share (sound-alike)	a lion; a couplet (sher)	always
+mere	mere, only	my (mere)	always
+pass	to pass	near (paas)	
+paas	pass (sound-alike)	near (paas)	
+oh	oh	that one, he (oh)	
+age	age	ahead (aage)	
+aage	age (sound-alike)	ahead (aage)	
+cash	cash	if only (kaash)	
+kaash	cash (sound-alike)	if only (kaash)	
+gun	a gun	a quality, a virtue (gun)	always
+lay	to lay	take (le)	
+say	say	from (se)	
+key	a key	of (ki)	
+bee	a bee	also (bhi)	
+shock	a shock	passion, a hobby (shauq)	
+shauq	shock (sound-alike)	passion, a hobby (shauq)	
+hack	to hack	right, truth (haq)	
+haq	hack (sound-alike)	right, truth (haq)	
+fun	fun	an art, a skill (fan)	
+fan	a fan	an art, a skill (fan)	
+tool	a tool	length, dragging on (tool)	
+rose	a rose	every day (roz)	
+roz	rose (sound-alike)	every day (roz)	
+cool	cool	all, total (kul)	
+pool	a pool	a bridge (pul)	
+pull	to pull	a bridge (pul)	
+fool	a fool	a flower (phool)	always
+phool	fool (sound-alike)	a flower (phool)	always
+maze	a maze	a table (mez)	
+seek	to seek	learn; a skewer (seekh)	
+seekh	seek (sound-alike)	learn; a skewer (seekh)	
+jam	a jam	a goblet (jaam)	
+jaam	jam (sound-alike)	a goblet (jaam)	
+gum	gum	sorrow (gham)	
+gham	gum (sound-alike)	sorrow (gham)	
+come	come	less, little (kam)	
+kam	come (sound-alike)	less, little (kam)	
+numb	numb	damp, moist (nam)	
+nam	numb (sound-alike)	damp, moist (nam)	
+cone	a cone	who (kaun)	
+kaun	cone (sound-alike)	who (kaun)	
+karam	karma (sound-alike)	grace, kindness (karam)	
+daisy	a daisy	local, our own (desi)	
+desi	daisy (sound-alike)	local, our own (desi)	
+bye	bye	brother (bhai)	
+band	a band	closed, shut (band)	always
+lai	lie, lay (sound-alike)	a rhythm, a tune (lai)	
+young	young	war (jung)	
+jung	young (sound-alike)	war (jung)	
+bas	bus (sound-alike)	enough, stop (bas)	
+dill	dill, the herb	heart (dil)	
+ban	a ban	became (ban)	
+ring	a ring	colour (rang, sound-alike)	
+gall	gall, nerve	talk, a matter (gall, Punjabi)	
+call	a call	tomorrow, yesterday (kal)	
+calm	calm	work (kaam, sound-alike)	
+chore	a chore	a thief (chor)	always
+dor	door (sound-alike)	a string, a thread (dor)	
+whoa	whoa	that one, he, she (woh)	
+mill	a mill	meet, found (mil)	
+tar	tar	wet, soaked (tar)	
+mall	a mall	goods, wealth (maal)	
+hall	a hall	state, condition (haal)	
+tall	tall	rhythm, a beat (taal)	always
+bowl	a bowl	speak (bol)	always
+goal	a goal	round (gol)	always
+mole	a mole	price, worth (mol)	
+coal	coal	open (khol, sound-alike)	
+poll	a poll	hollowness, an exposed secret (pol)	
+loot	loot	looted (lut, the same word)	
+boot	a boot	a ghost (bhoot)	always
+such	such	truth (sach)	
+bars	bars, as in rap bars	a falcon (baaz)	always
+meet	to meet	a friend (meet, Punjabi)	
+kneel	to kneel	blue (neel)	
+keel	a keel	a nail (keel)	
+tear	a tear	an arrow (teer)	
+peer	a peer	a saint; Monday (peer)	
+here	here	Heer, the beloved (heer)	
+veer	to veer	brave; brother (veer, Punjabi)	always
+maar	mar (sound-alike)	hit, kill (maar)	
+czar	a czar	weeping, in tears (zaar)	
+char	to char	four (chaar)	
+pun	a pun	betel leaf (paan)	always
+dawn	dawn	charity (daan)	
+con	a con	an ear (kaan)	always
+sauna	a sauna	gold; to sleep (sona)	
+full	full	a flower (phool, sound-alike)	
+gull	a gull	a rose (gul)	always
+done	done	a tune (dhun)	
+bun	a bun	become (ban)	
+sham	a sham	evening (shaam)	always
+shaam	sham (sound-alike)	evening (shaam)	
+ghana	Ghana	a song (gaana)	
+teen	a teen	three (teen)	always
+dean	a dean	faith (deen)	
+lean	lean	absorbed, lost in (leen)	
+chin	a chin	China; snatch (cheen)	
+been	been	a snake-charmer's pipe (been)	
+shake	to shake	a sheikh (shaikh)	
+neck	a neck	good, virtuous (nek)	always
+deck	a deck	look (dekh)	always
+tick	a tick	stay, hold on (tik)	
+lick	to lick	write (likh)	always
+beak	a beak	alms (bheek)	
+teak	teak	fine, okay (theek)	
+cheek	a cheek	a scream (cheekh)	always
+rock	a rock	stop (rok)	
+knock	to knock	a nose (naak)	
+talk	to talk	until (tak)	
+luck	luck	a hundred thousand (lakh)	always
+lakh	luck (sound-alike)	a hundred thousand (lakh)	always
+chuck	to chuck	a village block (chak, Punjabi)	
+back	back	chatter (bak)	
+pack	a pack	pure; Pakistan (pak)	always
+pak	pack (sound-alike)	pure; Pakistan (pak)	always
+rack	a rack	keep, put (rakh)	always
+rakh	rack (sound-alike)	keep, put (rakh)	
+sack	a sack	doubt (shak)	
+bet	a bet	a couplet (bait)	always
+bait	bait	a couplet (bait)	always
+set	a set	a rich trader (seth)	
+pet	a pet	a stomach (pet)	always
+rate	a rate	sand (ret)	
+mat	a mat	don't (mat)	always
+hat	a hat	move aside (hat)	always
+but	but	an idol, a beloved (but)	always
+nut	a nut	an acrobat (nat)	
+putt	to putt	son (putt, Punjabi)	always
+jut	to jut	a Jatt (jatt)	
+lot	a lot	come back (laut)	
+coat	a coat	a fort (kot)	
+moat	a moat	death (maut)	always
+must	must	carefree, high (mast)	
+dust	dust	a hand (dast)	
+host	a host	senses, consciousness (hosh)	
+wish	a wish	poison (vish)	
+kush	kush	happy (khush)	
+lane	a lane	take (len)	
+rain	rain	the night (rain, in poetry)	
+nine	nine	eyes (nain)	always
+mine	mine	I (main)	
+sign	a sign	a sage (sain)	
+buy	to buy	brother (bhai)	
+tie	a tie	settled, decided (tai)	
+die	to die	a midwife (dai)	
+shy	shy	a thing (shai)	
+guy	a guy	cows; sang (gaaye)	
+my	my	wine (mai, in poetry)	
+now	now	nine (nau)	
+wow	wow	bravo (waah)	
+go	go	a cow (gau)	
+low	low	a flame (lau)	
+law	law	a flame (lau)	
+sow	to sow	a hundred (sau)	
+saw	saw	a hundred (sau)	
+jaw	a jaw	barley (jau)	
+coy	coy	someone (koi)	
+roy	Roy	cried (roye)	
+soy	soy	slept (soye)	
+kite	a kite	cut (kaat)	
+bud	a bud	bad, evil (bad)	
+dad	a dad	praise, applause (daad)	
+card	a card	a knife (kard)	
+hard	hard	a limit (had)	
+yard	a yard	memory (yaad)	always
+guard	a guard	dust (gard)	always
+lard	lard	affection, pampering (laad)	
+core	a core	an edge, a border (kor)	
+four	four	break open (phor)	
+tore	tore	break (tor)	always
+tour	a tour	break (tor)	
+war	war	an attack, a blow (vaar)	
+fear	fear	then, again (phir)	
+cheer	to cheer	tear, rip (cheer)	
+sheer	sheer	milk (sheer)	
+gear	a gear	fall (gir)	
+pair	a pair	a foot (pair)	
+care	care	a calamity (qehar)	
+bear	a bear	enmity (bair)	
+pure	pure	full (pur)	
+sure	sure	a note, a tune (sur)	
+poor	poor	full of (pur)	
+shirt	a shirt	a condition, a bet (shart)	always
+part	a part	a lesson (paath)	
+mart	a mart	checkmate, defeat (maat)	
+cent	a cent	a saint (sant)	
+sent	sent	a saint (sant)	
+dent	a dent	teeth (daant)	
+mint	a mint	a minute (mint)	
+chant	a chant	a slap (chaanta)	
+bent	bent	divided (bant)	
+sing	to sing	a horn (seeng)	
+bang	a bang	a cannabis drink (bhang)	
+gang	a gang	the Ganges (gang)	
+tang	a tang	tight, troubled (tang)	always
+lung	a lung	a limp (lang)	
+dung	dung	stunned (dang)	
+long	long	a clove; a nose-pin (laung)	
+pill	a pill	pile in (pil)	
+hill	a hill	move, shake (hil)	always
+bill	a bill	a hole, a burrow (bil)	
+till	till	sesame; a beauty spot (til)	always
+chill	to chill	a kite, the bird (cheel)	always
+gill	a gill	wet (gilla, Punjabi)	
+sill	a sill	a grinding stone (sil)	
+doll	a doll	a bucket; sway (dol)	
+fall	fall	fruit (phal)	
+mail	mail	dirt (mail)	always
+male	male	a meeting, union (mel)	
+tail	a tail	oil (tel)	always
+tell	to tell	oil (tel)	
+bail	bail	an ox (bail)	always
+pale	pale	push (pel)	
+bell	a bell	a vine (bel)	
+hell	hell	a solution; a plough (hal)	always
+fell	fell	spread (phail)	

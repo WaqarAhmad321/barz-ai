@@ -17,7 +17,7 @@ or setup, read it as:
 |---|---|
 | `docs/design.md` (the spec) | `docs/design/landing.md` |
 | The brand | `docs/design/brand.md`; logo files in `docs/design/assets/` |
-| The app URL variable | `NEXT_PUBLIC_APP_URL` (required at build; every action lands on `${NEXT_PUBLIC_APP_URL}/signup`) |
+| The app URL variable | `NEXT_PUBLIC_APP_URL` (required at build; every action lands on `${NEXT_PUBLIC_APP_URL}/sign-up`) |
 | "Its own repo", "a standalone repo" (H1) | The `landing/` app in the monorepo (ADR 0010). It never imports from `client/`; it may import the lyric engine from `@barz/shared`. |
 | The content file (W7) | `landing/src/content/home.ts` |
 | `patterns/...` | `.claude/skills/landing-page-design/patterns/...` |
