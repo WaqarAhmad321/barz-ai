@@ -306,7 +306,19 @@ def run_take_delivery(request: TakeDeliveryRequest, ctx: CallContext) -> TakeDel
                     pronunciation=None,
                 )
             )
-    bar_start_latency = _bar_start_latency(_bar_start_offset(request, groups, grid), pocket, grid)
+    beat_relative = (
+        []
+        if grid is None
+        else [
+            located
+            for p in points
+            if p.confidence >= timing.CONFIDENT
+            and (located := _beat_relative(p, request, grid)) is not None
+        ]
+    )
+    bar_start_latency = _bar_start_latency(
+        _bar_start_offset(request, groups, grid), pocket, grid, beat_relative
+    )
     nudge, reason = _nudge(request, pocket, tightness, bar_start_latency)
     rates = [b.rate_per_s for b in bars if b.rate_per_s is not None]
     minutes = request.duration_ms / MS_PER_MINUTE
@@ -432,12 +444,9 @@ def _bar_start_offset(
         if not confident:
             continue
         first = min(confident, key=lambda p: p.time_ms)
-        located = grid.locate(first.time_ms + request.offset_ms)
-        if located is None:
-            continue
-        k, period = located
-        relative = first.time_ms + request.offset_ms - grid.beats_ms[k]
-        offsets.append(relative if relative <= period / 2 else relative - period)
+        located = _beat_relative(first, request, grid)
+        if located is not None:
+            offsets.append(_wrap(*located))
     if len(offsets) < timing.MIN_BAR_WORDS:
         return None, None
     median = float(np.median(offsets))
@@ -448,21 +457,42 @@ def _wrap(offset_ms: float, step_ms: float) -> float:
     return offset_ms - round(offset_ms / step_ms) * step_ms
 
 
+def _beat_relative(
+    point: Point, request: TakeDeliveryRequest, grid: timing.GridLines
+) -> tuple[float, float] | None:
+    """(ms after the beat before the point, that beat's length), in beat time."""
+    at = point.time_ms + request.offset_ms
+    located = grid.locate(at)
+    if located is None:
+        return None
+    k, period = located
+    return at - float(grid.beats_ms[k]), period
+
+
+def _on_beat_words(beat_relative: list[tuple[float, float]], shift_ms: float, tol_ms: float) -> int:
+    return sum(
+        abs(_wrap(relative - shift_ms, period)) <= tol_ms for relative, period in beat_relative
+    )
+
+
 def _bar_start_latency(
     bar_start: tuple[float | None, float | None],
     pocket: float | None,
     grid: timing.GridLines | None,
+    beat_relative: list[tuple[float, float]],
 ) -> float | None:
-    """The bar-start offset when it reads as latency: tight and large, agreeing with the
-    pocket on the subdivision grid, and not a whole number of steps off the beat (every bar
-    opening with a pickup a 16th early is phrasing, not a late recording)."""
+    """The bar-start offset when it reads as latency: late (latency never makes a take early,
+    so early bar starts are pickups), tight, agreeing with the pocket on the subdivision grid,
+    and putting more words on the beat than the pocket does. The grid alone can't tell a late
+    recording from bars that open a 16th after the beat; only latency also moves every word
+    the artist put on a beat."""
     start_offset, start_spread = bar_start
     if (
         start_offset is None
         or start_spread is None
         or pocket is None
         or grid is None
-        or abs(start_offset) <= timing.LATENCY_POCKET_MS
+        or start_offset <= timing.LATENCY_POCKET_MS
         or start_spread >= timing.LATENCY_TIGHTNESS_MS
     ):
         return None
@@ -470,10 +500,11 @@ def _bar_start_latency(
     steps = [beat_ms / grid.per_beat(kind) for kind in ("straight", "triplet")]
     tol = timing.tolerance_ms(steps[0])
     agrees = any(abs(_wrap(start_offset, step) - pocket) <= tol for step in steps)
-    on_a_step = any(
-        round(start_offset / step) != 0 and abs(_wrap(start_offset, step)) <= tol for step in steps
-    )
-    return start_offset if agrees and not on_a_step else None
+    if not agrees:
+        return None
+    on_beat_if_late = _on_beat_words(beat_relative, start_offset, tol)
+    on_beat_in_pocket = _on_beat_words(beat_relative, pocket, tol)
+    return start_offset if on_beat_if_late > on_beat_in_pocket else None
 
 
 def _nudge(

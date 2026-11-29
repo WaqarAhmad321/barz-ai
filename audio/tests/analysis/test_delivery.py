@@ -153,22 +153,36 @@ def test_laid_back_take_is_in_its_own_pocket(
     assert summary["suggested_nudge_ms"] is None
 
 
-def test_constant_80ms_offset_suggests_a_nudge(
-    client: TestClient, headers: dict[str, str], storage_dir: Path
+@pytest.mark.parametrize(("latency_ms", "bpm"), [(80, 90.0), (120, 90.0), (80, 140.0)])
+def test_constant_latency_suggests_a_nudge(
+    client: TestClient, headers: dict[str, str], storage_dir: Path, latency_ms: float, bpm: float
 ) -> None:
-    bars = [_bar_times(m, 80, beat_ms=60_000 / 140) for m in range(8)]
-    body = _request(storage_dir, bars, grid=_grid(bpm=140))
+    bars = [_bar_times(m, latency_ms, beat_ms=60_000 / bpm) for m in range(8)]
+    body = _request(storage_dir, bars, grid=_grid(bpm=bpm))
     summary = _deliver(client, headers, body)["summary"]
-    assert summary["suggested_nudge_ms"] == pytest.approx(-80, abs=2)
+    assert summary["suggested_nudge_ms"] == pytest.approx(-latency_ms, abs=2)
     assert summary["nudge_reason"] == "possible_latency_error"
 
 
-def test_bars_opening_with_a_pickup_a_16th_early_suggest_no_nudge(
-    client: TestClient, headers: dict[str, str], storage_dir: Path
+def _opening_off_the_downbeat(measure: int, sixteenths: int, pocket_ms: float) -> list[float]:
+    """A bar whose first word sits whole 16ths before (negative) or after the downbeat."""
+    times = _bar_times(measure, pocket_ms)
+    first = measure * 4 * BEAT_MS + sixteenths * SIXTEENTH_MS + pocket_ms
+    return [first, *times[:-1]] if sixteenths < 0 else [first, *times[1:]]
+
+
+@pytest.mark.parametrize("sixteenths", [-1, 1])
+@pytest.mark.parametrize("pocket_ms", [0.0, 30.0])
+def test_bars_opening_a_16th_off_the_downbeat_suggest_no_nudge(
+    client: TestClient,
+    headers: dict[str, str],
+    storage_dir: Path,
+    sixteenths: int,
+    pocket_ms: float,
 ) -> None:
-    bars = [[m * 4 * BEAT_MS - SIXTEENTH_MS, *_bar_times(m, 0)[:-1]] for m in range(1, 9)]
+    bars = [_opening_off_the_downbeat(m, sixteenths, pocket_ms) for m in range(1, 9)]
     summary = _deliver(client, headers, _request(storage_dir, bars))["summary"]
-    assert summary["pocket_ms"] == pytest.approx(0, abs=1)
+    assert summary["pocket_ms"] == pytest.approx(pocket_ms, abs=1)
     assert summary["suggested_nudge_ms"] is None
     assert summary["nudge_reason"] is None
 
