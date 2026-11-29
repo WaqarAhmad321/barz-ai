@@ -72,7 +72,8 @@ describe("server startup and shutdown (real process)", () => {
       const seeded = startServerProcess({ ...env, NODE_ENV: "development" }, "src/seed.ts");
       expect(await seeded.exited).toBe(0);
       expect(seeded.output()).toContain("demo data seeded");
-      expect(seeded.output()).toMatch(/"seeders":\s*\[\s*"auth",\s*"profile"\s*\]/);
+      expect(seeded.output()).toMatch(/"seeders":\s*\[\s*"auth",\s*"profile",\s*"songs"\s*\]/);
+      expect(seeded.output()).toMatch(/"song_id":"[0-9a-f]{24}"/);
 
       const refused = startServerProcess(
         {
