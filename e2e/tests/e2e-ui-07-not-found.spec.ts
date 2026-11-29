@@ -24,9 +24,9 @@ test("E2E-UI-07 an unknown address signed in goes back to the studio", async ({
 });
 
 test("E2E-UI-07 an unknown song shows the in-shell state", async ({ page, context, request }) => {
-  test.skip(!(await songsAvailable(request)), WAITS_ON_SONGS);
   const session = await openArtistSession(context, request);
   await session.signIn();
+  test.skip(!(await songsAvailable(context.request)), WAITS_ON_SONGS);
   await page.goto("/songs/65f1c0ffee0123456789abcd/write");
   await expect(page.getByText(/isn't in your studio/)).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();

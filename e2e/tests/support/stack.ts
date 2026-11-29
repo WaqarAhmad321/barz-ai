@@ -34,8 +34,9 @@ export async function authAvailable(request: APIRequestContext): Promise<boolean
   return response.status() === UNAUTHENTICATED;
 }
 
-export async function songsAvailable(request: APIRequestContext): Promise<boolean> {
-  const response = await request.get(`${API}/songs`);
+// Studio routes answer 401 before routing when signed out, so only a signed-in artist sees a 404.
+export async function songsAvailable(signedIn: APIRequestContext): Promise<boolean> {
+  const response = await signedIn.get(`${API}/songs`);
   return response.status() !== 404;
 }
 
