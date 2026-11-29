@@ -112,6 +112,9 @@ function LoadedStudio({
   });
 
   const flushDraft = useCallback(() => controller.flush(), [controller]);
+  // Edits the server hasn't confirmed yet; the confirmed draft changes only with a new snapshot.
+  const pending =
+    snapshot.kind === "saving" || !sameDraft(state.draft, controller.confirmedDraft.draft);
 
   useShortcut({
     keys: "mod+s",
@@ -209,6 +212,7 @@ function LoadedStudio({
             <>
               <SaveIndicator
                 snapshot={snapshot}
+                pending={pending}
                 onRetry={() => {
                   controller.retryNow();
                 }}
@@ -298,6 +302,9 @@ export function SongStudio({ songId, children }: { songId: string; children: Rea
     const missing = failure instanceof ApiError && failure.status === NOT_FOUND;
     return (
       <StudioFrame songId={songId}>
+        <h1 className="sr-only">
+          {missing ? "Song not found" : "Song unavailable"}
+        </h1>
         {missing ? (
           <EmptyState
             icon={FileQuestion}
@@ -327,6 +334,7 @@ export function SongStudio({ songId, children }: { songId: string; children: Rea
   if (song.data === undefined || draft.data === undefined) {
     return (
       <StudioFrame songId={songId}>
+        <h1 className="sr-only">Opening the song</h1>
         <div className="mx-auto w-full max-w-lyrics px-4 py-8 md:px-8">
           <LoadingBlock label="Opening the song" />
         </div>

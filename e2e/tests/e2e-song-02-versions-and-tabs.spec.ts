@@ -70,10 +70,11 @@ test("E2E-SONG-02 two devices edit the same bar and both texts survive", async (
   await otherDevice.close();
 });
 
-test("E2E-SONG-03 lyrics typed offline are kept on the device and recovered later", async ({
+test("E2E-SONG-03 lyrics typed offline are kept on the device and recovered on reopen", async ({
   page,
   context,
   request,
+  browser,
 }) => {
   const song = await signedInWithSong(page, context, request);
   await bar(page, 1).click();
@@ -83,16 +84,34 @@ test("E2E-SONG-03 lyrics typed offline are kept on the device and recovered late
   await context.setOffline(true);
   await bar(page, 1).fill("written while offline");
   await expect(page.getByTestId("save-indicator")).toContainText("Offline", { timeout: 10_000 });
-  await page.close();
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        for (let index = 0; index < localStorage.length; index += 1) {
+          const key = localStorage.key(index) ?? "";
+          if (
+            key.startsWith("barz:draft:") &&
+            (localStorage.getItem(key) ?? "").includes("written while offline")
+          ) {
+            return true;
+          }
+        }
+        return false;
+      }),
+    )
+    .toBe(true);
 
-  await context.setOffline(false);
-  const reopened = await context.newPage();
+  // The same device reopening the app: its storage, with the offline tab still open and silent,
+  // so no late save can reach the server first.
+  const reopenedDevice = await browser.newContext({ storageState: await context.storageState() });
+  const reopened = await reopenedDevice.newPage();
   await reopened.goto(`/songs/${song.id}/write`);
   await expect(bar(reopened, 1)).toHaveValue("written while offline");
   await expect(reopened.getByText(/Recovered unsaved lyrics/)).toBeVisible();
   await waitForSaved(reopened);
 
-  const fresh = await context.newPage();
+  const fresh = await reopenedDevice.newPage();
   await fresh.goto(`/songs/${song.id}/write`);
   await expect(bar(fresh, 1)).toHaveValue("written while offline");
+  await reopenedDevice.close();
 });

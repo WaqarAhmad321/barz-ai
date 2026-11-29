@@ -1,7 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Music, Plus, Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { SONG_SORTS, SONG_STATUSES, type ActivityItem, type SongStatus } from "@barz/shared";
 import { PageTitle } from "@/shared/a11y/page-title";
 import { ApiError } from "@/shared/api/api-error";
@@ -9,6 +9,7 @@ import { messageForError } from "@/shared/api/error-message";
 import { STATUS_LABELS } from "@/shared/lib/song-status";
 import { cn } from "@/shared/lib/utils";
 import { useSession } from "@/shared/session/session-query";
+import { readsNewSongIntent } from "@/shared/shell/intents";
 import { useShortcut } from "@/shared/shortcuts/shortcuts-context";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/empty-state";
@@ -118,7 +119,20 @@ export function StudioHomePage() {
   const [params, setParams] = useSearchParams();
   const { filters, valid } = parseHomeFilters(params);
   const [searchText, setSearchText] = useState(filters.q);
-  const [creating, setCreating] = useState(false);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [creatingHere, setCreatingHere] = useState(false);
+  // The shell's New song buttons arrive here with an intent in the navigation state.
+  const creating = creatingHere || readsNewSongIntent(location.state);
+  const setCreating = (open: boolean) => {
+    setCreatingHere(open);
+    if (!open && readsNewSongIntent(location.state)) {
+      void navigate(
+        { pathname: location.pathname, search: location.search },
+        { replace: true, state: null },
+      );
+    }
+  };
   const searchRef = useRef<HTMLInputElement>(null);
 
   const summary = useQuery(summaryQuery);
@@ -182,6 +196,7 @@ export function StudioHomePage() {
       <header className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="type-display">{name === null ? "Welcome back" : `Welcome back, ${name}`}</h1>
         <Button
+          className="hidden md:inline-flex"
           onClick={() => {
             setCreating(true);
           }}

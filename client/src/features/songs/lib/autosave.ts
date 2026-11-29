@@ -212,6 +212,7 @@ export class AutosaveController {
     this.clearTimers();
     if (this.copyTimer !== null) {
       this.clock.clearTimeout(this.copyTimer);
+      this.copyTimer = null;
     }
   }
 

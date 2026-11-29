@@ -34,15 +34,22 @@ function useNow(): number {
 
 export function SaveIndicator({
   snapshot,
+  pending,
   onRetry,
 }: {
   snapshot: SaveSnapshot;
+  pending: boolean;
   onRetry: () => void;
 }) {
   const now = useNow();
   const loud = snapshot.kind === "offline" || snapshot.kind === "error";
   return (
-    <div className="flex items-center gap-2 type-label text-ink-soft" data-testid="save-indicator">
+    <div
+      className="flex items-center gap-2 type-label text-ink-soft"
+      data-testid="save-indicator"
+      data-state={snapshot.kind}
+      data-pending={pending}
+    >
       <span aria-live={loud ? "polite" : "off"} className="flex items-center gap-1.5">
         {snapshot.kind === "saved" && (
           <>

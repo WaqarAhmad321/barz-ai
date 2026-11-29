@@ -33,6 +33,10 @@ export function bar(page: Page, number: number) {
   return page.getByRole("textbox", { name: `Bar ${String(number)}`, exact: true });
 }
 
+// Waits until every edit in the editor is confirmed by the server, not just for the word "Saved",
+// which a song shows before its first edit.
 export async function waitForSaved(page: Page): Promise<void> {
-  await expect(page.getByTestId("save-indicator")).toContainText("Saved", { timeout: 10_000 });
+  const indicator = page.getByTestId("save-indicator");
+  await expect(indicator).toHaveAttribute("data-pending", "false", { timeout: 10_000 });
+  await expect(indicator).toHaveAttribute("data-state", "saved");
 }
