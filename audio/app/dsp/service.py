@@ -38,6 +38,8 @@ FLAC_BITS = 24
 CHAIN_PREROLL_S = 3.0
 MP3_CEILING_DBTP = -0.1
 MP3_TRIM_MARGIN_DB = 0.1
+# The encoder's delay and end padding, with room to spare, so the check decode reads it all.
+MP3_PADDING_S = 1.0
 MAX_MP3_ENCODES = 3
 MP3_CODEC_ARGS = [
     "-c:a",
@@ -252,7 +254,10 @@ def _encode_mp3(
                 timeout_s=ctx.timeout_s(ENCODE_TIMEOUT_CAP_S),
             )
             decoded = decode_to_float(
-                temp, probe(temp), timeout_s=ctx.timeout_s(ENCODE_TIMEOUT_CAP_S)
+                temp,
+                probe(temp),
+                max_seconds=np.atleast_2d(x).shape[-1] / rate + MP3_PADDING_S,
+                timeout_s=ctx.timeout_s(ENCODE_TIMEOUT_CAP_S),
             )
             peak = true_peak_dbtp(np.asarray(decoded).T)
             del decoded
