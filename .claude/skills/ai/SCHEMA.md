@@ -4,4 +4,101 @@
 
 Indexes are built only by migrations in `server/migrations/`; J-CORE-14 fails when one is missing.
 
-No collections yet.
+## ai_usage
+
+`aiUsageSchema` in `server/src/modules/ai/ai.model.ts`.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `scope` | String | yes | one of `user`, `global` |
+| `owner_id` | ObjectId | no |  |
+| `period` | String | yes | one of `day`, `month` |
+| `period_start` | Date | yes |  |
+| `requests` | Number | no |  |
+| `cost_micro_usd` | Number | no |  |
+| `reservations` | Array | no |  |
+| `by_kind` | Mixed | no |  |
+| `expires_at` | Date | no |  |
+| `_id` | ObjectId | no |  |
+
+Indexes:
+
+- `{"scope":1,"owner_id":1,"period":1,"period_start":1}` (unique: true)
+- `{"expires_at":1}` (expireAfterSeconds: 0)
+
+## chat_messages
+
+`chatMessageSchema` in `server/src/modules/ai/ai.model.ts`.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `owner_id` | ObjectId | yes |  |
+| `song_id` | ObjectId | yes |  |
+| `role` | String | yes | one of `user`, `assistant`, `summary` |
+| `text` | String | no | max length 16000 |
+| `status` | String | yes | one of `complete`, `streaming`, `stopped`, `failed`, `refused`, `interrupted`, `superseded` |
+| `excluded` | Boolean | no |  |
+| `reply_to` | ObjectId | no |  |
+| `selection` | Mixed | no |  |
+| `suggestion_ids` | Array | no |  |
+| `model` | String | no |  |
+| `error_code` | String | no |  |
+| `summary_text` | String | no | max length 2500 |
+| `decisions` | Array | no |  |
+| `rejected` | Array | no |  |
+| `open_threads` | Array | no |  |
+| `covers_until_id` | ObjectId | no |  |
+| `prompt_version` | String | no |  |
+| `usage` | Embedded | no |  |
+| `cost_micro_usd` | Number | no |  |
+| `heartbeat_at` | Date | no |  |
+| `stop_requested_at` | Date | no |  |
+| `created_at` | Date | yes |  |
+| `updated_at` | Date | yes |  |
+| `_id` | ObjectId | no |  |
+
+Indexes:
+
+- `{"owner_id":1,"song_id":1,"_id":-1}`
+- `{"owner_id":1,"song_id":1,"role":1,"_id":-1}`
+- `{"song_id":1}` (unique: true, partialFilterExpression: {"status":"streaming"})
+
+## suggestions
+
+`suggestionSchema` in `server/src/modules/ai/ai.model.ts`.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `owner_id` | ObjectId | yes |  |
+| `song_id` | ObjectId | yes |  |
+| `kind` | String | yes | one of `rewrite`, `punchline`, `metaphor`, `continue`, `hook`, `chorus`, `bridge`, `titles`, `concept`, `structure`, `feedback`, `flow_feedback`, `chat` |
+| `source` | String | yes | one of `tool`, `chat`, `feedback` |
+| `chat_message_id` | ObjectId | no |  |
+| `parent_id` | ObjectId | no |  |
+| `target` | Mixed | yes |  |
+| `original` | Mixed | yes |  |
+| `base_revision` | Number | yes |  |
+| `options` | Mixed | no |  |
+| `directions` | Array | no |  |
+| `report` | Mixed | no |  |
+| `status` | String | yes | one of `pending`, `accepted`, `edited`, `rejected`, `info` |
+| `chosen_direction` | Number | no |  |
+| `final_lines` | Array | no |  |
+| `reject_reason` | String | no |  |
+| `applied_revision` | Number | no |  |
+| `decided_at` | Date | no |  |
+| `model` | String | yes |  |
+| `engine_version` | String | yes |  |
+| `repair_rounds` | Number | no |  |
+| `usage` | Embedded | no |  |
+| `cost_micro_usd` | Number | no |  |
+| `created_at` | Date | yes |  |
+| `updated_at` | Date | yes |  |
+| `_id` | ObjectId | no |  |
+
+Indexes:
+
+- `{"owner_id":1,"song_id":1,"_id":-1}`
+- `{"owner_id":1,"song_id":1,"status":1,"_id":-1}`
+- `{"owner_id":1,"song_id":1,"decided_at":-1,"_id":-1}` (partialFilterExpression: {"decided_at":{"$type":"date"}})
+- `{"owner_id":1,"status":1,"decided_at":-1,"_id":-1}`
