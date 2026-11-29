@@ -6,7 +6,7 @@ import librosa
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
 
-from app.analysis.measure import amp_to_db
+from app.analysis.measure import DIGITAL_SILENCE_DBFS, amp_to_db
 from app.analysis.spectral import centred_segment, frame_count
 
 RATE = 16_000
@@ -25,6 +25,7 @@ CLOSE_GAP_S = 0.12
 MIN_REGION_S = 0.08
 MIN_VOICED_IN_REGION_S = 0.03
 FLOOR_PERCENTILE = 10
+LOUD_PERCENTILE = 90
 QUIET_WINDOW_S = 0.5
 QUIET_WINDOW_MARGIN_DB = 1.0
 CHUNK_FRAMES = 2000
@@ -95,17 +96,38 @@ def regions_from_mask(mask: np.ndarray, close_gap: int, min_length: int) -> list
     return [r for r in merged if r.end - r.start >= min_length]
 
 
-def activity_floor_db(rms_db: np.ndarray) -> float:
-    """The 10th percentile of frame levels, or the take's quietest half second when that is
-    lower: a dense take has too few quiet frames for the percentile to reach the noise, which
-    then lands on quiet syllables and hides them from the activity mask."""
-    percentile = float(np.percentile(rms_db, FLOOR_PERCENTILE))
+def sliding_sums(values: np.ndarray, window: int) -> np.ndarray:
+    sums = np.cumsum(np.r_[0.0, values.astype(np.float64)])
+    return sums[window:] - sums[:-window]
+
+
+def quiet_level_db(rms_db: np.ndarray, audible: np.ndarray) -> float:
+    """The 10th percentile of audible frame levels, or the quietest all-audible half second
+    when that is lower: a dense take has too few quiet frames for the percentile to reach the
+    noise, which then lands on quiet syllables and hides them from the activity mask."""
+    percentile = float(np.percentile(rms_db[audible], FLOOR_PERCENTILE))
     window = round(QUIET_WINDOW_S / FRAME_S)
     if rms_db.size < window:
         return percentile
-    sums = np.cumsum(np.r_[0.0, rms_db.astype(np.float64)])
-    quietest = float(np.min(sums[window:] - sums[:-window]) / window)
+    all_audible = sliding_sums(~audible, window) == 0
+    if not all_audible.any():
+        return percentile
+    quietest = float(np.min(sliding_sums(rms_db, window)[all_audible]) / window)
     return min(percentile, quietest + QUIET_WINDOW_MARGIN_DB)
+
+
+def activity_floor_db(rms_db: np.ndarray) -> float:
+    """The noise level the activity mask measures from. Digital silence (a muted or trimmed
+    stretch) is not the room's noise, so it is left out; it stands in for the floor only when
+    the audible frames hold no stretch quieter than the voice, so there is no noise to see."""
+    audible = rms_db > DIGITAL_SILENCE_DBFS
+    if not audible.any():
+        return DIGITAL_SILENCE_DBFS
+    floor = quiet_level_db(rms_db, audible)
+    if audible.all():
+        return floor
+    loud = float(np.percentile(rms_db[audible], LOUD_PERCENTILE))
+    return floor if floor <= loud - ACTIVE_ABOVE_FLOOR_DB else DIGITAL_SILENCE_DBFS
 
 
 def yin(y16: np.ndarray) -> np.ndarray:

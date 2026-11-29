@@ -6,7 +6,13 @@ import numpy as np
 from scipy import signal
 
 from app.analysis import spectral
-from app.analysis.measure import amp_to_db, clip_runs, frame_rms, power_to_db
+from app.analysis.measure import (
+    DIGITAL_SILENCE_DBFS,
+    amp_to_db,
+    clip_runs,
+    frame_rms,
+    power_to_db,
+)
 from app.analysis.models import Status
 from app.analysis.take.frames import FRAME_S, FrameFeatures, Region
 from app.core import loudness
@@ -110,6 +116,10 @@ def noise_floor_dbfs(x: np.ndarray, frames: FrameFeatures) -> tuple[float | None
     levels = amp_to_db(frame_rms(x, size))
     centres = (np.arange(levels.size) + 0.5) * NOISE_FRAME_S
     outside = levels[~active_mask_at(frames, centres)]
+    audible = outside[outside > DIGITAL_SILENCE_DBFS]
+    # Digital silence is not the room's noise; it is the floor only when nothing else is there.
+    if audible.size * NOISE_FRAME_S >= MIN_NON_VOCAL_S:
+        outside = audible
     non_vocal_s = outside.size * NOISE_FRAME_S
     if non_vocal_s < MIN_NON_VOCAL_S:
         return None, non_vocal_s

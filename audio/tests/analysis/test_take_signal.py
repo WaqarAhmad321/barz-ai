@@ -54,6 +54,19 @@ def test_noise_floor_and_snr(
     assert {"snr_db", "noise_floor_dbfs", "level_drift_lu"} <= names
 
 
+def test_leading_digital_silence_leaves_noise_floor_and_activity_alone(
+    client: TestClient, headers: dict[str, str], storage_dir: Path, tmp_path: Path
+) -> None:
+    lead_s = 1.5
+    take = synth.synthetic_take(
+        [onset + lead_s for onset in ONSETS], seconds=8.5 + lead_s, noise_db=-55.0
+    )
+    take[: round(lead_s * SR)] = 0.0
+    result = signal(client, headers, storage_dir, tmp_path, take, label="lead-silence")
+    assert result["quality"]["noise_floor_dbfs"] == pytest.approx(-55.0, abs=1.5)
+    assert len(result["activity"]) == 5
+
+
 def test_dense_take_keeps_its_quiet_syllables_active(
     client: TestClient, headers: dict[str, str], storage_dir: Path, tmp_path: Path
 ) -> None:

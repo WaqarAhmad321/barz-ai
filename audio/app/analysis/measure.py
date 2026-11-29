@@ -5,6 +5,9 @@ from app.core.blockwise import prefix_sums, squares, window_sums
 CLIP_LEVEL = 0.999
 CLIP_MIN_RUN = 3
 SILENT_DB = -120.0
+# Below this a frame is digital silence (zeros or 16-bit dither from muting or trimming), never a
+# room or mic noise floor.
+DIGITAL_SILENCE_DBFS = -90.0
 CLIP_CHUNK_FRAMES = 1 << 20
 
 
