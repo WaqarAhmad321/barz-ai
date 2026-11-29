@@ -3,9 +3,24 @@ import path from "node:path";
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
 export const API = "/api/v1";
+const APP_ORIGIN = "http://localhost:5173";
+const OCTET_RANGE = 256;
+
+function randomOctet(): number {
+  return Math.floor(Math.random() * OCTET_RANGE);
+}
+
+// Sign-up allows 20 per IP an hour, so each helper call comes from its own address; the e2e
+// server trusts one proxy hop (playwright.config.ts) and reads it from X-Forwarded-For.
+export function writeHeaders(): Record<string, string> {
+  return {
+    Origin: APP_ORIGIN,
+    "X-Forwarded-For": `10.${randomOctet()}.${randomOctet()}.${randomOctet()}`,
+  };
+}
 const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..", "..");
 const MAIL_DIR = path.join(REPO_ROOT, ".data", "mail-e2e");
-const PASSWORD = "night-studio-bars-42";
+export const PASSWORD = "night-studio-bars-42";
 const UNAUTHENTICATED = 401;
 const MAIL_POLL_MS = 250;
 const MAIL_TIMEOUT_MS = 10_000;
@@ -19,8 +34,9 @@ export async function authAvailable(request: APIRequestContext): Promise<boolean
   return response.status() === UNAUTHENTICATED;
 }
 
-export async function songsAvailable(request: APIRequestContext): Promise<boolean> {
-  const response = await request.get(`${API}/songs`);
+// Studio routes answer 401 before routing when signed out, so only a signed-in artist sees a 404.
+export async function songsAvailable(signedIn: APIRequestContext): Promise<boolean> {
+  const response = await signedIn.get(`${API}/songs`);
   return response.status() !== 404;
 }
 
@@ -29,7 +45,7 @@ export interface Artist {
   readonly password: string;
 }
 
-function uniqueEmail(): string {
+export function uniqueEmail(): string {
   return `artist-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@barz.test`;
 }
 
@@ -49,22 +65,32 @@ function findToken(value: unknown): string | null {
   return null;
 }
 
-async function verificationToken(email: string): Promise<string> {
+export type MailedTokenTemplate = "verify_email" | "reset_password";
+
+// The mail transport names files by timestamp, so the last match is the newest link.
+export async function mailedToken(email: string, template: MailedTokenTemplate): Promise<string> {
   const deadline = Date.now() + MAIL_TIMEOUT_MS;
   while (Date.now() < deadline) {
-    const files = await readdir(MAIL_DIR).catch(() => []);
-    for (const file of files.filter((name) => name.endsWith(".json"))) {
+    const files = (await readdir(MAIL_DIR).catch(() => [])).filter((name) =>
+      name.endsWith(".json"),
+    );
+    for (const file of files.sort().reverse()) {
       const message: unknown = JSON.parse(await readFile(path.join(MAIL_DIR, file), "utf8"));
-      if (JSON.stringify(message).includes(email)) {
-        const token = findToken(message);
-        if (token !== null) {
-          return token;
-        }
+      const matches =
+        typeof message === "object" &&
+        message !== null &&
+        "template" in message &&
+        message.template === template &&
+        "to" in message &&
+        message.to === email;
+      const token = matches ? findToken(message) : null;
+      if (token !== null) {
+        return token;
       }
     }
     await new Promise((resolve) => setTimeout(resolve, MAIL_POLL_MS));
   }
-  throw new Error(`No verification email reached ${MAIL_DIR} for ${email}.`);
+  throw new Error(`No ${template} email reached ${MAIL_DIR} for ${email}.`);
 }
 
 export async function createArtist(
@@ -72,24 +98,43 @@ export async function createArtist(
   state: { verified: boolean; onboarded: boolean },
 ): Promise<Artist> {
   const artist = { email: uniqueEmail(), password: PASSWORD };
-  expect((await request.post(`${API}/auth/accounts`, { data: artist })).status()).toBe(202);
+  expect(
+    (
+      await request.post(`${API}/auth/accounts`, { data: artist, headers: writeHeaders() })
+    ).status(),
+  ).toBe(202);
   if (state.verified) {
-    const token = await verificationToken(artist.email);
-    expect((await request.post(`${API}/auth/email-verifications`, { data: { token } })).ok()).toBe(
-      true,
-    );
+    const token = await mailedToken(artist.email, "verify_email");
+    expect(
+      (
+        await request.post(`${API}/auth/email-verifications`, {
+          data: { token },
+          headers: writeHeaders(),
+        })
+      ).ok(),
+    ).toBe(true);
   }
   if (state.onboarded) {
     await signInByApi(request, artist);
-    const profile = { artist_name: "Raat Ka Raja", languages: ["roman_urdu"], genres: ["hip_hop"] };
-    expect((await request.patch(`${API}/me/profile`, { data: profile })).ok()).toBe(true);
-    await request.delete(`${API}/auth/sessions/current`);
+    const profile = {
+      artist_name: "Raat Ka Raja",
+      languages: ["roman_urdu"],
+      genres: ["desi_hip_hop"],
+    };
+    expect(
+      (await request.patch(`${API}/me/profile`, { data: profile, headers: writeHeaders() })).ok(),
+    ).toBe(true);
+    await request.delete(`${API}/auth/sessions/current`, { headers: writeHeaders() });
   }
   return artist;
 }
 
 export async function signInByApi(request: APIRequestContext, artist: Artist): Promise<void> {
-  expect((await request.post(`${API}/auth/sessions`, { data: artist })).status()).toBe(201);
+  expect(
+    (
+      await request.post(`${API}/auth/sessions`, { data: artist, headers: writeHeaders() })
+    ).status(),
+  ).toBe(201);
 }
 
 export async function signInThroughPage(page: Page, artist: Artist): Promise<void> {

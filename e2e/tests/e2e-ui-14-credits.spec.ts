@@ -28,12 +28,18 @@ test("E2E-UI-14 credits list every data source signed out", async ({ page }) => 
   await expect(page.getByRole("heading", { level: 1, name: "Credits" })).toBeVisible();
   await expect(page).toHaveTitle("Credits · BARZ AI");
 
+  const sourcesTable = page
+    .getByRole("table")
+    .filter({ has: page.getByRole("columnheader", { name: "Source", exact: true }) });
+  await expect(sourcesTable).toHaveCount(1);
   for (const [source, licence] of SOURCES) {
-    const row = page.getByRole("row").filter({ has: page.getByRole("cell", { name: source }) });
+    const row = sourcesTable
+      .getByRole("row")
+      .filter({ has: page.getByRole("cell", { name: source }) });
     await expect(row).toHaveCount(1);
     await expect(row.getByRole("cell").nth(1)).toContainText(licence);
   }
-  const sourceLink = page.getByRole("link", { name: /github\.com\/cmusphinx\/cmudict/ });
+  const sourceLink = sourcesTable.getByRole("link", { name: /github\.com\/cmusphinx\/cmudict/ });
   await expect(sourceLink).toHaveAttribute("href", "https://github.com/cmusphinx/cmudict");
   await expect(sourceLink).toHaveAttribute("rel", "noopener noreferrer");
 

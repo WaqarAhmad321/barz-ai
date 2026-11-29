@@ -1,5 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { z } from "zod";
+import { currentAccount } from "@barz/shared";
+import type { z } from "zod";
 import { toApiError } from "@/shared/api/api-error";
 import { queryKeyRoots } from "@/shared/api/query-keys";
 import { request } from "@/shared/api/request";
@@ -8,16 +9,7 @@ const UNAUTHENTICATED_STATUS = 401;
 const SESSION_STALE_MS = 60_000;
 export const SESSION_PROBE_PATH = "/me";
 
-export const sessionUser = z.object({
-  id: z.string(),
-  email: z.string(),
-  email_verified: z.boolean(),
-  profile: z.object({
-    artist_name: z.string().nullable(),
-    avatar_url: z.string().nullable(),
-    onboarding_completed: z.boolean(),
-  }),
-});
+export const sessionUser = currentAccount.omit({ created_at: true });
 export type SessionUser = z.infer<typeof sessionUser>;
 
 export async function fetchSession(signal?: AbortSignal): Promise<SessionUser | null> {

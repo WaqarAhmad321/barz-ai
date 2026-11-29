@@ -126,7 +126,7 @@ Out of scope: each feature's own screens (their specs), the visual design system
 **FR-UI-14 Code splitting and performance.** The app opens fast on a mid-range phone and typing never lags.
 - Every route is `lazy`; studio tabs and slots load on demand; heavy libraries (jsdiff) live only in the chunks that use them. Waveforms draw the server's peaks files on canvas (`shared/audio/peaks-waveform.tsx`) on the shared transport's clock.
 - Focusing or hovering a song card prefetches the studio chunk and the song's detail and draft queries.
-- Budgets, gzip: the sign-in route's initial JavaScript ≤ 200 KB (the library floor, react-dom, TanStack Query with axios, zod and react-router, is about 170 KB; sonner loads after first paint, so toasts stay out of it); any route chunk ≤ 250 KB; checked after `vite build` by `client/scripts/check-bundle-budgets.ts`, which follows each route's static imports in the Vite manifest.
+- Budgets, gzip: the sign-in route's initial JavaScript ≤ 220 KB (the library floor, react-dom, TanStack Query with axios, zod and react-router, is about 170 KB, and react-hook-form with its zod resolver adds about 20 KB; sonner loads after first paint, so toasts stay out of it); any route chunk ≤ 250 KB; checked after `vite build` by `client/scripts/check-bundle-budgets.ts`, which follows each route's static imports in the Vite manifest.
 - Targets: home LCP ≤ 2.5 s on a mid phone over 4G; typing in a 400-bar song keeps INP ≤ 200 ms (analysis reads `deferred_draft`).
 
 **FR-UI-15 Accessibility baseline.** WCAG 2.2 AA across the app.

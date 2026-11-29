@@ -12,5 +12,7 @@
 - client → auth: sign-out is `DELETE /auth/sessions/current`; `/verify-email` and `/reset-password` read the token from the URL fragment.
 - client → auth: `/sign-up` reads the landing hand-off (`service`, `bars`, `bpm`), keeps it in `sessionStorage` (`barz:landing-intent`) and removes it from the address; the landing site links to `/sign-up`.
 - client → auth: a 401 from any non-auth call ends the session client-side (`docs/specs/client.md` FR-UI-04).
-- e2e → auth: `E2E-AUTH-01` reads `verify_email` and `reset_password` links from `.data/mail/*.json`.
+- e2e → auth: `E2E-AUTH-01` reads `verify_email` and `reset_password` links from `.data/mail-e2e/*.json` (newest match by template and address); API calls from the journeys send `Origin: http://localhost:5173`.
+- seed → auth: the `auth` seeder makes `demo@barz.local` with a random password and writes it to `.data/demo-credentials.txt` (next to `STORAGE_DIR`); profile's seeder then fills the demo profile.
+- client → auth: the session probe's schema is `currentAccount` from `@barz/shared` without `created_at`.
 - shared contracts ← auth: `contracts/auth.ts` exports the request and response schemas and the password bounds used by the client forms.

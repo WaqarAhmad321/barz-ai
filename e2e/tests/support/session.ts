@@ -5,7 +5,14 @@ import {
   type Page,
   type Route,
 } from "@playwright/test";
-import { API, authAvailable, createArtist, signInByApi, signInThroughPage } from "./stack.js";
+import {
+  API,
+  authAvailable,
+  createArtist,
+  signInByApi,
+  signInThroughPage,
+  writeHeaders,
+} from "./stack.js";
 import type { Artist } from "./stack.js";
 
 export interface AccountState {
@@ -75,15 +82,26 @@ class ApiSession implements ArtistSession {
   }
 
   async completeOnboarding(): Promise<void> {
-    const profile = { artist_name: "Raat Ka Raja", languages: ["roman_urdu"], genres: ["hip_hop"] };
-    expect((await this.context.request.patch(`${API}/me/profile`, { data: profile })).ok()).toBe(
-      true,
-    );
+    const profile = {
+      artist_name: "Raat Ka Raja",
+      languages: ["roman_urdu"],
+      genres: ["desi_hip_hop"],
+    };
+    expect(
+      (
+        await this.context.request.patch(`${API}/me/profile`, {
+          data: profile,
+          headers: writeHeaders(),
+        })
+      ).ok(),
+    ).toBe(true);
   }
 
   async endEverywhere(): Promise<void> {
     await signInByApi(this.elsewhere, this.artist);
-    expect((await this.elsewhere.delete(`${API}/auth/sessions`)).ok()).toBe(true);
+    expect(
+      (await this.elsewhere.delete(`${API}/auth/sessions`, { headers: writeHeaders() })).ok(),
+    ).toBe(true);
   }
 }
 
