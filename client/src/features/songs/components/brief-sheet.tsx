@@ -115,7 +115,7 @@ function FieldShell({
         <Label htmlFor={id}>{label}</Label>
         {state === "saved" && (
           <span className="flex items-center gap-1 type-label text-ink-soft">
-            <Check className="size-3.5 text-ok" aria-hidden /> Saved
+            <Check className="size-3.5 text-success" aria-hidden /> Saved
           </span>
         )}
         {state === "saving" && <span className="type-label text-ink-soft">Saving…</span>}

@@ -39,7 +39,7 @@ function Row({ row }: { row: DiffRow }) {
     <li
       className={cn(
         "grid grid-cols-[3rem_1fr] gap-2 rounded-sm px-2 py-1",
-        row.change === "added" && "bg-ok/10",
+        row.change === "added" && "bg-success/10",
         row.change === "removed" && "bg-danger/10",
         row.change === "changed" && "bg-warning/10",
       )}
@@ -57,7 +57,8 @@ function Row({ row }: { row: DiffRow }) {
             <span
               key={`${String(index)}-${part.text}`}
               className={cn(
-                part.kind === "added" && "underline decoration-ok decoration-2 underline-offset-4",
+                part.kind === "added" &&
+                  "underline decoration-success decoration-2 underline-offset-4",
                 part.kind === "removed" && "text-ink-soft line-through decoration-danger",
               )}
             >

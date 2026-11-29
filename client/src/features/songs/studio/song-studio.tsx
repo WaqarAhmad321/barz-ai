@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import type { Draft, DraftState, SongDetail } from "@barz/shared";
 import { z } from "zod";
 import { ApiError } from "@/shared/api/api-error";
@@ -21,6 +21,7 @@ import {
   type StudioContextValue,
   type StudioSelection,
 } from "@/shared/studio/studio-context";
+import { isNewSongState } from "@/shared/studio/new-song";
 import { StudioFrame } from "@/shared/studio/studio-frame";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/empty-state";
@@ -92,8 +93,8 @@ function LoadedStudio({
   const deferredDraft = useDeferredValue(state.draft);
   const [selection, setSelection] = useState<StudioSelection | null>(null);
   const [versionOpen, setVersionOpen] = useState(false);
-  const isNew =
-    song.revision === 0 && song.brief.theme === null && initial.draft.sections.length === 0;
+  const location = useLocation();
+  const isNew = isNewSongState(location.state) && initial.draft.sections.length === 0;
   const [briefOpen, setBriefOpen] = useState(isNew);
   const [focusTheme] = useState(isNew);
 

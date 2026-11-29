@@ -11,7 +11,7 @@ import {
 } from "@/shared/ui/dropdown-menu";
 import { notifySuccess } from "@/shared/ui/notify";
 import { useUpdateSong } from "../api/use-song-mutations";
-import { STATUS_LABELS } from "../lib/status-labels";
+import { STATUS_LABELS } from "@/shared/lib/song-status";
 
 function isStatus(value: string): value is SongStatus {
   return SONG_STATUSES.some((status) => status === value);

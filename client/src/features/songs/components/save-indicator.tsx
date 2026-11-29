@@ -46,7 +46,7 @@ export function SaveIndicator({
       <span aria-live={loud ? "polite" : "off"} className="flex items-center gap-1.5">
         {snapshot.kind === "saved" && (
           <>
-            <Check className="size-4 text-ok" aria-hidden />
+            <Check className="size-4 text-success" aria-hidden />
             {relative(snapshot.saved_at, now)}
           </>
         )}

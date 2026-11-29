@@ -16,7 +16,7 @@ import { historyQuery } from "../api/songs-keys";
 import { useVersionMutations } from "../api/use-song-mutations";
 import { RestoreDialog, type RestoreTarget } from "../components/restore-dialog";
 import { REASON_LABELS } from "../components/version-labels";
-import { STATUS_LABELS } from "../lib/status-labels";
+import { STATUS_LABELS } from "@/shared/lib/song-status";
 
 const FILTERS: { label: string; types: readonly HistoryType[] }[] = [
   { label: "All", types: [] },
