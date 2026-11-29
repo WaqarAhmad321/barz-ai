@@ -17,8 +17,9 @@ from app.core.settings import Settings
 from app.core.storage import Storage
 from app.core.threads import pin_threads
 from app.dsp.routes import router as dsp_router
+from app.dsp.version import DSP_VERSION
 
-SERVICE_VERSIONS = {"analysis": ANALYZER_VERSION}
+SERVICE_VERSIONS = {"analysis": ANALYZER_VERSION, "dsp": DSP_VERSION}
 
 ModelLoader = Callable[[Settings], ModelProvider]
 

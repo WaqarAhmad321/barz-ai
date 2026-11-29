@@ -10,6 +10,7 @@
   "models": [],
   "service": "barz-audio",
   "versions": {
-    "analysis": "1.0.0"
+    "analysis": "1.0.0",
+    "dsp": "1.0.0"
   }
 }
