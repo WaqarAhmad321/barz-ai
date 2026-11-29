@@ -24,6 +24,9 @@
 
 ## Functions songs calls
 
+Modules built after songs don't get imported: they register at start with `registerBeatLibrary`, `registerHistorySource` and `registerSongDataDeleter` from `server/src/modules/songs/index.ts`, and songs calls what is registered.
+
+
 - beats `get_beat_for_owner(user_id, beat_id)` → link check on PATCH `beat_id`: unknown, foreign or deleting beat → 404 `beat_not_found`; archived or not-ready beat → 409 `beat_unavailable`.
 - beats `mark_beat_used(user_id, beat_id)` on link (sets `last_used_at`).
 - beats `get_beat_summaries(user_id, beat_ids)` → map id → `{ id, title, bpm, key, status, archived_at }` for song detail and list items.
