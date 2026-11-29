@@ -15,9 +15,9 @@ How work moves from an idea to `main` in this repo. The conventions every change
 5. **Browser journey.** If the change touches a user flow, the matching `E2E-NN` in [journeys](../verification/journeys.md) passes against the running stack.
 6. **Module skill files.** Update `SKILL.md`, `ARCHITECTURE.md`, `INTERLINKING.md`, `FLOWS.md` and `LESSONS.md` for the module; regenerate `CONTRACTS.md` and `SCHEMA.md` with `pnpm gen:docs`. A lesson learned that applies to more than one module goes in [`_LESSONS.md`](../../.claude/skills/_LESSONS.md).
 7. **Checks.** `pnpm check`, and `cd audio && uv run pytest -q` for audio changes. Run [`_QA_CHECKLIST.md`](../../.claude/skills/_QA_CHECKLIST.md) items for what changed.
-8. **Critical re-read.** Re-read the changed files as they are now, plus callers and copies of the same logic: edge cases, divergence between paths that must agree, shown versus accepted, owner scoping.
-9. **Independent review.** A reviewer who did not write the code reads the diff against the spec and the checklist and ends with `VERDICT: PASS` or `VERDICT: FIX`. On FIX, fix the findings and review again.
-10. **Merge.** After PASS, merge the lane into `main` with a fast-forward (rebase the lane on `main` first) or a merge commit when the lane has several commits worth keeping. Then push `main`. Remove the worktree and delete the lane branch.
+8. **Critical re-read.** Re-read the changed files as they are now, plus callers and copies of the same logic: divergence between paths that must agree, shown versus accepted, owner scoping, and the edge cases a real user hits.
+9. **Light review.** BARZ AI is a lab project, not a product (see `CLAUDE.md` → Depth), so the re-read above plus green tests is the review. A separate reviewer runs only when Waqar asks for one. Testing is never skipped.
+10. **Merge.** After the checks and journeys pass, merge the lane into `main` with a fast-forward (rebase the lane on `main` first) or a merge commit when the lane has several commits worth keeping. Then push `main`. Remove the worktree and delete the lane branch.
 
 ## How lanes avoid conflicts
 
