@@ -47,7 +47,8 @@ export interface Clock {
 
 export interface AutosaveOptions {
   readonly initial: Confirmed & { readonly saved_at: Date | null };
-  readonly readDraft: () => Draft;
+  // The editor's draft at start, when it differs from the confirmed one (a recovered copy).
+  readonly local?: Draft;
   readonly replaceDraft: (draft: Draft, conflictBarIds: readonly string[]) => void;
   readonly save: (
     baseRevision: number,
@@ -86,8 +87,10 @@ function describeLimit(error: ApiError): string {
 
 export class AutosaveController {
   private confirmed: Confirmed;
+  private local: Draft;
   private snapshot: SaveSnapshot;
   private readonly listeners = new Set<() => void>();
+  private readonly confirmedListeners = new Set<(confirmed: Confirmed) => void>();
   private readonly clock: Clock;
   private debounceTimer: number | null = null;
   private maxWaitTimer: number | null = null;
@@ -103,6 +106,7 @@ export class AutosaveController {
     this.options = options;
     this.clock = options.clock ?? browserClock;
     this.confirmed = { draft: options.initial.draft, revision: options.initial.revision };
+    this.local = options.local ?? options.initial.draft;
     this.snapshot = {
       kind: "saved",
       revision: options.initial.revision,
@@ -119,20 +123,34 @@ export class AutosaveController {
 
   getSnapshot = (): SaveSnapshot => this.snapshot;
 
+  // Told about every revision the server confirms, for other tabs of the same song.
+  onConfirmed(listener: (confirmed: Confirmed) => void): () => void {
+    this.confirmedListeners.add(listener);
+    return () => this.confirmedListeners.delete(listener);
+  }
+
+  private announce(confirmed: Confirmed): void {
+    this.options.onConfirmed?.(confirmed);
+    for (const listener of this.confirmedListeners) {
+      listener(confirmed);
+    }
+  }
+
   get confirmedDraft(): Confirmed {
     return this.confirmed;
   }
 
   isDirty(): boolean {
-    return !sameDraft(this.options.readDraft(), this.confirmed.draft) || this.inFlight !== null;
+    return !sameDraft(this.local, this.confirmed.draft) || this.inFlight !== null;
   }
 
-  // Called after every editor change.
-  notifyChange(): void {
+  // Called with the editor's draft after every change.
+  update(draft: Draft): void {
+    this.local = draft;
     if (this.disposed) {
       return;
     }
-    if (sameDraft(this.options.readDraft(), this.confirmed.draft)) {
+    if (sameDraft(this.local, this.confirmed.draft)) {
       if (this.inFlight === null && this.snapshot.kind === "unsaved") {
         this.set({ kind: "saved" });
       }
@@ -152,7 +170,7 @@ export class AutosaveController {
       if (this.inFlight !== null) {
         await this.inFlight;
       }
-      if (sameDraft(this.options.readDraft(), this.confirmed.draft)) {
+      if (sameDraft(this.local, this.confirmed.draft)) {
         return { revision: this.confirmed.revision };
       }
       const failure = await this.saveOnce();
@@ -164,10 +182,11 @@ export class AutosaveController {
 
   // A draft the server produced (restore, AI accept) joins the editor merged with local edits.
   adoptServer(remote: Confirmed): Draft {
-    const local = this.options.readDraft();
+    const local = this.local;
     const merged = mergeDrafts(this.confirmed.draft, local, remote.draft);
     this.confirmed = remote;
-    this.options.onConfirmed?.(remote);
+    this.announce(remote);
+    this.local = merged.draft;
     this.options.replaceDraft(merged.draft, merged.conflict_bar_ids);
     this.set({ revision: remote.revision, saved_at: new Date(this.clock.now()) });
     return merged.draft;
@@ -182,6 +201,10 @@ export class AutosaveController {
     if (this.snapshot.kind === "offline") {
       this.retryNow();
     }
+  }
+
+  resume(): void {
+    this.disposed = false;
   }
 
   dispose(): void {
@@ -245,7 +268,7 @@ export class AutosaveController {
     }
     this.copyTimer = this.clock.setTimeout(() => {
       this.copyTimer = null;
-      const local = this.options.readDraft();
+      const local = this.local;
       if (!sameDraft(local, this.confirmed.draft)) {
         this.options.writeCopy({
           base_revision: this.confirmed.revision,
@@ -261,7 +284,7 @@ export class AutosaveController {
     if (this.inFlight !== null) {
       return this.inFlight.then(() => null);
     }
-    const draft = this.options.readDraft();
+    const draft = this.local;
     if (sameDraft(draft, this.confirmed.draft)) {
       return Promise.resolve(null);
     }
@@ -272,9 +295,9 @@ export class AutosaveController {
       .save(base, draft)
       .then((saved) => {
         this.confirmed = { draft, revision: saved.revision };
-        this.options.onConfirmed?.(this.confirmed);
+        this.announce(this.confirmed);
         this.retryAttempt = 0;
-        const stillDirty = !sameDraft(this.options.readDraft(), draft);
+        const stillDirty = !sameDraft(this.local, draft);
         if (!stillDirty) {
           this.options.writeCopy(null);
         }
@@ -289,11 +312,7 @@ export class AutosaveController {
       })
       .finally(() => {
         this.inFlight = null;
-        if (
-          failure === null &&
-          !this.disposed &&
-          !sameDraft(this.options.readDraft(), this.confirmed.draft)
-        ) {
+        if (failure === null && !this.disposed && !sameDraft(this.local, this.confirmed.draft)) {
           this.scheduleSave();
         }
       });
@@ -343,13 +362,14 @@ export class AutosaveController {
   private resolveConflict(current: { revision: number; draft: Draft }, sent: Draft): void {
     if (sameDraft(current.draft, sent)) {
       this.confirmed = { draft: current.draft, revision: current.revision };
-      this.options.onConfirmed?.(this.confirmed);
+      this.announce(this.confirmed);
       this.set({ revision: current.revision, kind: "unsaved" });
       return;
     }
-    const merged = mergeDrafts(this.confirmed.draft, this.options.readDraft(), current.draft);
+    const merged = mergeDrafts(this.confirmed.draft, this.local, current.draft);
     this.confirmed = { draft: current.draft, revision: current.revision };
-    this.options.onConfirmed?.(this.confirmed);
+    this.announce(this.confirmed);
+    this.local = merged.draft;
     this.options.replaceDraft(merged.draft, merged.conflict_bar_ids);
     this.set({ revision: current.revision, merged: true, kind: "unsaved" });
   }

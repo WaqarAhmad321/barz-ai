@@ -79,7 +79,6 @@ function setup(save = vi.fn<SaveFn>(savedAt)) {
   let online = true;
   const controller = new AutosaveController({
     initial: { draft: editor, revision: 1, saved_at: null },
-    readDraft: () => editor,
     replaceDraft: (merged) => {
       editor = merged;
       replaced.push(merged);
@@ -97,7 +96,7 @@ function setup(save = vi.fn<SaveFn>(savedAt)) {
     replaced,
     type: (next: Draft) => {
       editor = next;
-      controller.notifyChange();
+      controller.update(next);
     },
     goOffline: () => {
       online = false;

@@ -1,0 +1,329 @@
+import { useQuery } from "@tanstack/react-query";
+import { FileQuestion, History, NotebookPen } from "lucide-react";
+import {
+  useCallback,
+  useDeferredValue,
+  useMemo,
+  useReducer,
+  useState,
+  type ReactNode,
+} from "react";
+import { Link } from "react-router";
+import type { Draft, DraftState, SongDetail } from "@barz/shared";
+import { z } from "zod";
+import { ApiError } from "@/shared/api/api-error";
+import { messageForError } from "@/shared/api/error-message";
+import { useSession } from "@/shared/session/session-query";
+import { useShortcut } from "@/shared/shortcuts/shortcuts-context";
+import { readStored, removeStored } from "@/shared/storage/device-storage";
+import {
+  StudioContext,
+  type StudioContextValue,
+  type StudioSelection,
+} from "@/shared/studio/studio-context";
+import { StudioFrame } from "@/shared/studio/studio-frame";
+import { Button } from "@/shared/ui/button";
+import { EmptyState } from "@/shared/ui/empty-state";
+import { ErrorState } from "@/shared/ui/error-state";
+import { LoadingBlock } from "@/shared/ui/loading-block";
+import { notifySuccess } from "@/shared/ui/notify";
+import { draftQuery, songQuery } from "../api/songs-keys";
+import { BriefSheet } from "../components/brief-sheet";
+import { SaveIndicator } from "../components/save-indicator";
+import { SongMenu } from "../components/song-menu";
+import { StatusMenu } from "../components/status-menu";
+import { TitleField } from "../components/title-field";
+import { VersionDialog } from "../components/version-dialog";
+import { editorReducer, initialEditorState } from "../editor/editor-state";
+import { deviceCopySchema, sameDraft } from "../lib/autosave";
+import { setBarText } from "../lib/editor-ops";
+import { mergeDrafts } from "../lib/merge-drafts";
+import { SongEditorContext } from "./song-editor-context";
+import { deviceCopyKey, useAutosave } from "./use-autosave";
+
+const NOT_FOUND = 404;
+
+interface StartingDraft {
+  draft: Draft;
+  recovered: boolean;
+}
+
+const storedCopy = z
+  .string()
+  .transform((text, ctx) => {
+    try {
+      const value: unknown = JSON.parse(text);
+      return value;
+    } catch {
+      ctx.addIssue({ code: "custom", message: "Not JSON." });
+      return z.NEVER;
+    }
+  })
+  .pipe(deviceCopySchema);
+
+// FR-SONG-07: a device copy the server never got is merged into what the server has.
+function startingDraft(userId: string | null, songId: string, server: DraftState): StartingDraft {
+  if (userId === null) {
+    return { draft: server.draft, recovered: false };
+  }
+  const key = deviceCopyKey(userId, songId);
+  const copy = readStored("local", key, storedCopy);
+  if (copy === null || sameDraft(copy.local_draft, server.draft)) {
+    removeStored("local", key);
+    return { draft: server.draft, recovered: false };
+  }
+  const merged = mergeDrafts(copy.base_draft, copy.local_draft, server.draft);
+  return { draft: merged.draft, recovered: !sameDraft(merged.draft, server.draft) };
+}
+
+function LoadedStudio({
+  song,
+  initial,
+  children,
+}: {
+  song: SongDetail;
+  initial: DraftState;
+  children: ReactNode;
+}) {
+  const session = useSession();
+  const userId = session?.id ?? null;
+  const [start] = useState(() => {
+    const starting = startingDraft(userId, song.id, initial);
+    if (starting.recovered) {
+      notifySuccess("Recovered unsaved lyrics from your last session.");
+    }
+    return starting;
+  });
+  const [state, dispatch] = useReducer(editorReducer, start.draft, initialEditorState);
+  const deferredDraft = useDeferredValue(state.draft);
+  const [selection, setSelection] = useState<StudioSelection | null>(null);
+  const [versionOpen, setVersionOpen] = useState(false);
+  const isNew =
+    song.revision === 0 && song.brief.theme === null && initial.draft.sections.length === 0;
+  const [briefOpen, setBriefOpen] = useState(isNew);
+  const [focusTheme] = useState(isNew);
+
+  const { controller, snapshot } = useAutosave({
+    songId: song.id,
+    userId,
+    initial: {
+      draft: initial.draft,
+      revision: initial.revision,
+      saved_at: initial.draft_updated_at === null ? null : new Date(initial.draft_updated_at),
+    },
+    startDraft: start.draft,
+    draft: state.draft,
+    dispatch,
+  });
+
+  const flushDraft = useCallback(() => controller.flush(), [controller]);
+
+  useShortcut({
+    keys: "mod+s",
+    scope: "Studio",
+    description: "Save now",
+    handler: () => {
+      controller.flush().catch(() => undefined);
+    },
+  });
+  useShortcut({
+    keys: "mod+shift+s",
+    scope: "Studio",
+    description: "Save a named version",
+    handler: () => {
+      setVersionOpen(true);
+    },
+  });
+  useShortcut({
+    keys: "b",
+    scope: "Studio",
+    description: "Open the brief",
+    handler: () => {
+      setBriefOpen(true);
+    },
+  });
+
+  const studio = useMemo<StudioContextValue>(
+    () => ({
+      song_id: song.id,
+      song,
+      draft: state.draft,
+      deferred_draft: deferredDraft,
+      revision: snapshot.revision,
+      save_state: snapshot.kind,
+      flushDraft,
+      selection,
+      setSelection,
+      adoptServerDraft: (next) => {
+        controller.adoptServer(next);
+      },
+      insertIntoBar: (barId, text, at) => {
+        const current = state.draft.sections.flatMap((s) => s.bars).find((bar) => bar.id === barId);
+        if (current !== undefined) {
+          const updated = `${current.text.slice(0, at)}${text}${current.text.slice(at)}`;
+          dispatch({
+            type: "apply",
+            draft: setBarText(state.draft, barId, updated),
+            caret: { bar_id: barId, at: at + text.length },
+          });
+        }
+      },
+      focusBar: (barId) => {
+        document
+          .querySelector<HTMLTextAreaElement>(`[data-bar-id="${CSS.escape(barId)}"]`)
+          ?.focus();
+      },
+      openPanel: () => undefined,
+    }),
+    [
+      controller,
+      deferredDraft,
+      flushDraft,
+      selection,
+      snapshot.kind,
+      snapshot.revision,
+      song,
+      state.draft,
+    ],
+  );
+
+  const editor = useMemo(
+    () => ({
+      song,
+      state,
+      dispatch,
+      autosave: controller,
+      openVersionDialog: () => {
+        setVersionOpen(true);
+      },
+      openBrief: () => {
+        setBriefOpen(true);
+      },
+    }),
+    [controller, song, state],
+  );
+
+  return (
+    <StudioContext value={studio}>
+      <SongEditorContext value={editor}>
+        <StudioFrame
+          songId={song.id}
+          title={<TitleField key={song.title} songId={song.id} title={song.title} />}
+          status={<StatusMenu song={song} />}
+          saveState={
+            <>
+              <SaveIndicator
+                snapshot={snapshot}
+                onRetry={() => {
+                  controller.retryNow();
+                }}
+              />
+              <Button
+                variant="ghost"
+                size="dense"
+                onClick={() => {
+                  setBriefOpen(true);
+                }}
+              >
+                <NotebookPen aria-hidden />
+                <span className="hidden md:inline">Brief</span>
+              </Button>
+              <Button
+                variant="ghost"
+                size="dense"
+                onClick={() => {
+                  setVersionOpen(true);
+                }}
+              >
+                <History aria-hidden />
+                <span className="hidden md:inline">Save version</span>
+              </Button>
+              <SongMenu song={song} draft={state.draft} flushDraft={flushDraft} />
+            </>
+          }
+          beat={
+            song.beat === null ? null : (
+              <span className="type-label text-ink-soft">
+                {song.beat.title}
+                {song.beat.bpm === null ? "" : ` · ${String(Math.round(song.beat.bpm))} BPM`}
+              </span>
+            )
+          }
+        >
+          {snapshot.merged && (
+            <div
+              role="status"
+              className="border-b border-line bg-raised px-4 py-2 type-label text-ink"
+            >
+              Merged changes from another tab. Bars marked “two versions” hold both texts.
+            </div>
+          )}
+          {children}
+        </StudioFrame>
+        <BriefSheet
+          song={song}
+          open={briefOpen}
+          focusTheme={focusTheme}
+          onOpenChange={setBriefOpen}
+        />
+        <VersionDialog
+          songId={song.id}
+          open={versionOpen}
+          onOpenChange={setVersionOpen}
+          flushDraft={flushDraft}
+        />
+      </SongEditorContext>
+    </StudioContext>
+  );
+}
+
+export function SongStudio({ songId, children }: { songId: string; children: ReactNode }) {
+  const song = useQuery(songQuery(songId));
+  const draft = useQuery(draftQuery(songId));
+
+  const failure = song.error ?? draft.error;
+  if (failure !== null) {
+    const missing = failure instanceof ApiError && failure.status === NOT_FOUND;
+    return (
+      <StudioFrame songId={songId}>
+        {missing ? (
+          <EmptyState
+            icon={FileQuestion}
+            title="This song isn't in your studio"
+            description="It may have been deleted, or the link is wrong."
+            action={
+              <Button asChild variant="secondary">
+                <Link to="/">Go to your songs</Link>
+              </Button>
+            }
+          />
+        ) : (
+          <ErrorState
+            title="Couldn't open this song"
+            detail={
+              failure instanceof ApiError ? messageForError(failure) : "Something went wrong."
+            }
+            onRetry={() => {
+              void song.refetch();
+              void draft.refetch();
+            }}
+          />
+        )}
+      </StudioFrame>
+    );
+  }
+  if (song.data === undefined || draft.data === undefined) {
+    return (
+      <StudioFrame songId={songId}>
+        <div className="mx-auto w-full max-w-lyrics px-4 py-8 md:px-8">
+          <LoadingBlock label="Opening the song" />
+        </div>
+      </StudioFrame>
+    );
+  }
+  return (
+    <LoadedStudio key={songId} song={song.data} initial={draft.data}>
+      {children}
+    </LoadedStudio>
+  );
+}

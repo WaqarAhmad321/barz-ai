@@ -140,6 +140,23 @@ export function mergeWithPrevious(draft: Draft, barId: string): EditResult | nul
   };
 }
 
+export function appendBar(draft: Draft, sectionId: string): EditResult {
+  const index = draft.sections.findIndex((s) => s.id === sectionId);
+  const section = draft.sections[index];
+  if (
+    section === undefined ||
+    section.bars.length >= DRAFT_BARS_PER_SECTION_MAX ||
+    barCount(draft) >= DRAFT_BARS_MAX
+  ) {
+    return { draft, caret: null };
+  }
+  const bar = { id: newDraftId(), text: "" };
+  return {
+    draft: withSection(draft, index, { ...section, bars: [...section.bars, bar] }),
+    caret: { bar_id: bar.id, at: 0 },
+  };
+}
+
 export function deleteBar(draft: Draft, barId: string): EditResult {
   const place = findBar(draft, barId);
   if (place === null) {
