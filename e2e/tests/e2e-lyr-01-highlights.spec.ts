@@ -16,16 +16,14 @@ test("E2E-LYR-01 rhyming bars light up in one family colour with a legend", asyn
   await expect(page.getByText("Loading rhyme dictionary…")).toBeHidden({ timeout: 15_000 });
   const marks = page.locator("[data-rhyme-family]");
   await expect(marks).toHaveCount(2, { timeout: 10_000 });
-  const families = await marks.evaluateAll((nodes) =>
-    nodes.map((node) => node.getAttribute("data-rhyme-family")),
-  );
+  const families = [
+    await marks.nth(0).getAttribute("data-rhyme-family"),
+    await marks.nth(1).getAttribute("data-rhyme-family"),
+  ];
   expect(new Set(families).size).toBe(1);
   await expect(marks.first()).toHaveText("aar");
   // The layer's text is transparent, so an unresolved colour would leave the underline invisible.
-  const underline = await marks
-    .first()
-    .evaluate((node) => getComputedStyle(node).textDecorationColor);
-  expect(underline).not.toBe("rgba(0, 0, 0, 0)");
+  await expect(marks.first()).not.toHaveCSS("text-decoration-color", "rgba(0, 0, 0, 0)");
   await expect(
     page.getByRole("list", { name: "Rhyme families" }).getByText("A", { exact: true }),
   ).toBeVisible();
