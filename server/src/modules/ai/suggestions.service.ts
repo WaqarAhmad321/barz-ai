@@ -1,18 +1,18 @@
-import { Types } from "mongoose";
-import type {
-  AcceptRequest,
-  AcceptResult,
-  AiTool,
-  Direction,
-  Draft,
-  RejectRequest,
-  Section,
-  Suggestion,
-  SuggestionKind,
-  SuggestionPage,
-  SuggestionStatus,
-  ToolRunRequest,
-  ToolTarget,
+import {
+  LINE_TOOLS,
+  type AcceptRequest,
+  type AcceptResult,
+  type AiTool,
+  type Direction,
+  type Draft,
+  type RejectRequest,
+  type Section,
+  type Suggestion,
+  type SuggestionKind,
+  type SuggestionPage,
+  type SuggestionStatus,
+  type ToolRunRequest,
+  type ToolTarget,
 } from "@barz/shared";
 import type { ContractTarget, RhymeContract } from "@barz/shared/engine";
 import type { z } from "zod";
@@ -46,8 +46,7 @@ import {
   type VerifiedLines,
 } from "./verify.js";
 
-const LINE_TOOLS: ReadonlySet<AiTool> = new Set(["rewrite", "punchline", "metaphor"]);
-const SECTION_TOOLS: ReadonlySet<AiTool> = new Set(["hook", "chorus", "bridge"]);
+const NEW_SECTION_TOOLS: ReadonlySet<AiTool> = new Set(["hook", "chorus", "bridge"]);
 const DEFAULT_BAR_COUNTS: Partial<Record<AiTool, number>> = {
   continue: 4,
   hook: 4,
@@ -145,7 +144,7 @@ function contractTarget(
       ...flow,
     };
   }
-  if (SECTION_TOOLS.has(tool)) {
+  if (NEW_SECTION_TOOLS.has(tool)) {
     return {
       kind: "new_section",
       section_type: tool,
@@ -749,10 +748,6 @@ export function createSuggestionsService(deps: {
         throw new ConflictError("suggestion_resolved", "This suggestion was already decided.");
       }
       return toSuggestionDto(decided, draft);
-    },
-
-    newSuggestionId(): string {
-      return new Types.ObjectId().toHexString();
     },
   };
 }
