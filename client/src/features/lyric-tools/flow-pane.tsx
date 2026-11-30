@@ -136,6 +136,25 @@ function SectionFlow({ section, title }: { section: SectionResult; title: string
           ))}
         </ul>
       )}
+      <Button
+        variant="ghost"
+        size="dense"
+        className="self-start"
+        onClick={() => {
+          studio.openPanel("cowriter", {
+            tool_request: {
+              tool: "flow_feedback",
+              target: {
+                section_id: section.id,
+                bar_ids: written.map((bar) => bar.id),
+                texts: written.map((bar) => bar.text),
+              },
+            },
+          });
+        }}
+      >
+        Ask the co-writer about this flow
+      </Button>
     </section>
   );
 }
