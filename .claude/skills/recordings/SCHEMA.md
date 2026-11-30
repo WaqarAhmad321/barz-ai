@@ -4,4 +4,47 @@
 
 Indexes are built only by migrations in `server/migrations/`; J-CORE-14 fails when one is missing.
 
-No collections yet.
+## takes
+
+`takeSchema` in `server/src/modules/recordings/takes.model.ts`.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `owner_id` | ObjectId | yes |  |
+| `song_id` | ObjectId | yes |  |
+| `beat_id` | ObjectId | no |  |
+| `lyric_version_id` | ObjectId | no |  |
+| `lyric_scope` | Mixed | no |  |
+| `source` | String | yes | one of `recorded`, `uploaded` |
+| `timing_hint` | String | no |  |
+| `take_number` | Number | yes | min 1 |
+| `name` | String | yes | min length 1; max length 80 |
+| `notes` | String | no | max length 1000 |
+| `role` | String | yes | one of `main`, `double`, `adlib` |
+| `is_best` | Boolean | no |  |
+| `status` | String | yes | one of `processing`, `ready`, `failed` |
+| `failure_code` | String | no |  |
+| `analysis_status` | String | no | one of `pending`, `running`, `ready`, `failed` |
+| `files.original_id` | ObjectId | yes |  |
+| `files.processing_id` | ObjectId | no |  |
+| `files.sync_id` | ObjectId | no |  |
+| `files.stream_id` | ObjectId | no |  |
+| `files.peaks_id` | ObjectId | no |  |
+| `duration_ms` | Number | no | min 0 |
+| `original` | Mixed | no |  |
+| `timing` | Embedded | yes |  |
+| `capture` | Mixed | no |  |
+| `idempotency_key` | String | no | max length 64 |
+| `created_at` | Date | yes |  |
+| `updated_at` | Date | yes |  |
+| `_id` | ObjectId | no |  |
+
+Indexes:
+
+- `{"owner_id":1,"song_id":1,"created_at":-1,"_id":-1}`
+- `{"owner_id":1,"created_at":-1,"_id":-1}`
+- `{"owner_id":1,"song_id":1,"role":1,"created_at":-1,"_id":-1}`
+- `{"song_id":1,"take_number":1}` (unique: true)
+- `{"owner_id":1,"song_id":1,"role":1}` (unique: true, partialFilterExpression: {"is_best":true})
+- `{"owner_id":1,"beat_id":1}`
+- `{"owner_id":1,"idempotency_key":1}` (unique: true, partialFilterExpression: {"idempotency_key":{"$type":"string"}})
