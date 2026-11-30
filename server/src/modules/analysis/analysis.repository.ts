@@ -23,6 +23,10 @@ export interface AnalysisRecord {
   error: { code: string; message: string } | null;
   created_at: Date;
   completed_at: Date | null;
+  take: Record<string, unknown> | null;
+  requested_stages: string[];
+  beat_wait_count: number;
+  stage_data: Record<string, unknown> | null;
 }
 
 interface AnalysisRow {
@@ -40,6 +44,10 @@ interface AnalysisRow {
   error: { code: string; message: string } | null;
   created_at: Date;
   completed_at: Date | null;
+  take: Record<string, unknown> | null;
+  requested_stages?: string[];
+  beat_wait_count?: number;
+  stage_data?: Record<string, unknown> | null;
 }
 
 const FIELDS = {
@@ -56,6 +64,10 @@ const FIELDS = {
   error: 1,
   created_at: 1,
   completed_at: 1,
+  take: 1,
+  requested_stages: 1,
+  beat_wait_count: 1,
+  stage_data: 1,
 } as const;
 
 function toRecord(row: AnalysisRow): AnalysisRecord {
@@ -65,6 +77,9 @@ function toRecord(row: AnalysisRow): AnalysisRecord {
     subject: { kind: row.subject.kind, id: row.subject.id.toHexString() },
     job_id: row.job_id?.toHexString() ?? null,
     data_file_id: row.data_file_id?.toHexString() ?? null,
+    requested_stages: row.requested_stages ?? [],
+    beat_wait_count: row.beat_wait_count ?? 0,
+    stage_data: row.stage_data ?? null,
   };
 }
 
@@ -90,10 +105,13 @@ export function createAnalysisRepository(db: Connection) {
       subjectId: string,
       inputs: Record<string, unknown>,
       now: Date,
+      extra: { song_id?: string; stages?: string[] } = {},
     ): Promise<AnalysisRecord> {
       const doc = await new analyses({
         owner_id: toOwnerObjectId(ownerId),
         subject: { kind, id: toOwnerObjectId(subjectId) },
+        song_id: extra.song_id === undefined ? null : toOwnerObjectId(extra.song_id),
+        requested_stages: extra.stages ?? [],
         status: "queued",
         inputs,
         created_at: now,
@@ -122,7 +140,7 @@ export function createAnalysisRepository(db: Connection) {
           },
           FIELDS,
         )
-        .sort({ created_at: -1 })
+        .sort({ created_at: -1, _id: -1 })
         .lean<AnalysisRow>();
       return row === null ? null : toRecord(row);
     },
@@ -130,7 +148,7 @@ export function createAnalysisRepository(db: Connection) {
     async findLatestReady(ownerId: string, kind: SubjectKind, subjectId: string) {
       const row = await analyses
         .findOne({ ...subjectFilter(ownerId, kind, subjectId), status: "ready" }, FIELDS)
-        .sort({ created_at: -1 })
+        .sort({ created_at: -1, _id: -1 })
         .lean<AnalysisRow>();
       return row === null ? null : toRecord(row);
     },
@@ -138,7 +156,7 @@ export function createAnalysisRepository(db: Connection) {
     async findLatest(ownerId: string, kind: SubjectKind, subjectId: string) {
       const row = await analyses
         .findOne(subjectFilter(ownerId, kind, subjectId), FIELDS)
-        .sort({ created_at: -1 })
+        .sort({ created_at: -1, _id: -1 })
         .lean<AnalysisRow>();
       return row === null ? null : toRecord(row);
     },
@@ -147,6 +165,93 @@ export function createAnalysisRepository(db: Connection) {
       await analyses.updateOne(byId(ownerId, analysisId), {
         $set: { job_id: new Types.ObjectId(jobId) },
       });
+    },
+
+    async mergeStages(
+      ownerId: string,
+      analysisId: string,
+      stages: readonly string[],
+    ): Promise<void> {
+      await analyses.updateOne(byId(ownerId, analysisId), {
+        $addToSet: { requested_stages: mongoose.trusted({ $each: [...stages] }) },
+      });
+    },
+
+    async countBeatWait(ownerId: string, analysisId: string): Promise<void> {
+      await analyses.updateOne(byId(ownerId, analysisId), {
+        $inc: { beat_wait_count: 1 },
+        $set: { status: "running", progress: { stage: "waiting_for_beat", percent: 0 } },
+      });
+    },
+
+    async setProgress(
+      ownerId: string,
+      analysisId: string,
+      stage: string,
+      percent: number,
+    ): Promise<void> {
+      await analyses.updateOne(byId(ownerId, analysisId), {
+        $set: { progress: { stage, percent } },
+      });
+    },
+
+    async saveTake(
+      ownerId: string,
+      analysisId: string,
+      result: {
+        take: Record<string, unknown>;
+        stage_data: Record<string, unknown>;
+        analyzer_version: string;
+        params_hash: string;
+        duration_ms: number;
+        data_file_id: string;
+        inputs: Record<string, unknown>;
+      },
+      now: Date,
+    ): Promise<void> {
+      await analyses.updateOne(byId(ownerId, analysisId), {
+        $set: {
+          status: "ready",
+          take: result.take,
+          stage_data: result.stage_data,
+          analyzer_version: result.analyzer_version,
+          params_hash: result.params_hash,
+          duration_ms: result.duration_ms,
+          data_file_id: new Types.ObjectId(result.data_file_id),
+          inputs: result.inputs,
+          progress: null,
+          error: null,
+          completed_at: now,
+          updated_at: now,
+        },
+      });
+    },
+
+    async latestReadyForSubjects(
+      ownerId: string,
+      kind: SubjectKind,
+      subjectIds: readonly string[],
+    ) {
+      const rows = await analyses
+        .find(
+          {
+            owner_id: toOwnerObjectId(ownerId),
+            "subject.kind": kind,
+            "subject.id": mongoose.trusted({ $in: subjectIds.map((id) => toOwnerObjectId(id)) }),
+            status: "ready",
+          },
+          FIELDS,
+        )
+        .sort({ created_at: -1, _id: -1 })
+        .lean<AnalysisRow[]>();
+      const latest = new Map<string, AnalysisRecord>();
+      for (const row of rows) {
+        const record = toRecord(row);
+        if (!latest.has(record.subject.id)) {
+          latest.set(record.subject.id, record);
+        }
+      }
+      return latest;
     },
 
     async requestRerun(ownerId: string, analysisId: string): Promise<void> {
@@ -210,16 +315,21 @@ export function createAnalysisRepository(db: Connection) {
     async prune(ownerId: string, kind: SubjectKind, subjectId: string): Promise<string[]> {
       const old = await analyses
         .find({ ...subjectFilter(ownerId, kind, subjectId), status: "ready" }, { data_file_id: 1 })
-        .sort({ created_at: -1 })
+        .sort({ created_at: -1, _id: -1 })
         .skip(KEEP_READY)
         .lean<{ _id: Types.ObjectId; data_file_id: Types.ObjectId | null }[]>();
       if (old.length === 0) {
         return [];
       }
       await analyses.deleteMany({ _id: mongoose.trusted({ $in: old.map((row) => row._id) }) });
-      return old.flatMap((row) =>
+      // A re-timed take analysis shares its data file with the run it re-timed; keep the files
+      // a remaining analysis still points at.
+      const kept = await analyses.distinct("data_file_id", subjectFilter(ownerId, kind, subjectId));
+      const inUse = new Set(kept.map((id) => String(id)));
+      const freed = old.flatMap((row) =>
         row.data_file_id === null ? [] : [row.data_file_id.toHexString()],
       );
+      return [...new Set(freed)].filter((id) => !inUse.has(id));
     },
 
     async deleteForSubject(
@@ -232,9 +342,10 @@ export function createAnalysisRepository(db: Connection) {
         .find(filter, { data_file_id: 1 })
         .lean<{ data_file_id: Types.ObjectId | null }[]>();
       await analyses.deleteMany(filter);
-      return rows.flatMap((row) =>
+      const ids = rows.flatMap((row) =>
         row.data_file_id === null ? [] : [row.data_file_id.toHexString()],
       );
+      return [...new Set(ids)];
     },
 
     async deleteAllForUser(ownerId: string): Promise<void> {

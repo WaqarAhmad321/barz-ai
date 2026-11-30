@@ -200,7 +200,43 @@ export function createTakesService(core: CoreServices, repo: TakesRepository) {
     async setAnalysisStatus(userId, id, status) {
       await repo.update(userId, id, { analysis_status: status, updated_at: core.clock.now() });
     },
+    async loadTake(userId, id) {
+      const take = await repo.find(userId, id);
+      return take === null
+        ? null
+        : {
+            song_id: take.song_id,
+            beat_id: take.beat_id,
+            role: take.role,
+            source: take.source,
+            timing_hint: take.timing_hint,
+            offset_ms: takeOffsetMs(take.timing),
+            lyric_version_id: take.lyric_version_id,
+            section_indexes: take.lyric_scope?.section_indexes ?? null,
+            processing_id: take.files.processing_id,
+            original_codec: take.original?.codec ?? null,
+            duration_ms: take.duration_ms,
+          };
+    },
+    applyMeasuredAnchor: (userId, id, anchorMs, confidence) =>
+      applyMeasuredAnchor(userId, id, anchorMs, confidence),
+    listTakeIdsForBeat: (userId, beatId) => repo.idsForBeat(userId, beatId),
   };
+
+  // The measured beat position of a `contains_beat` upload, kept only when the analysis is sure.
+  async function applyMeasuredAnchor(
+    userId: string,
+    takeId: string,
+    anchorMs: number,
+    confidence: number,
+  ) {
+    if (confidence >= MIN_CONFIDENT_ANCHOR) {
+      await repo.update(userId, takeId, {
+        beat_anchor_ms: Math.round(anchorMs),
+        updated_at: core.clock.now(),
+      });
+    }
+  }
 
   async function purge(userId: string, take: TakeRecord): Promise<void> {
     await analysis.deleteAllForSubject(userId, "take", take.id);
@@ -318,16 +354,23 @@ export function createTakesService(core: CoreServices, repo: TakesRepository) {
           : query.sort === "name"
             ? take.name
             : take.duration_ms;
+      const summaries = await analysis.takes.summaries(
+        userId,
+        items.map((take) => take.id),
+      );
       return {
-        items: items.map((take) => ({
-          ...toTakeDto(take),
-          analysis: {
-            status: take.analysis_status,
-            pocket_ms: null,
-            tightness_ms: null,
-            quality_warnings: 0,
-          },
-        })),
+        items: items.map((take) => {
+          const summary = summaries.get(take.id);
+          return {
+            ...toTakeDto(take),
+            analysis: {
+              status: take.analysis_status,
+              pocket_ms: summary?.pocket_ms ?? null,
+              tightness_ms: summary?.tightness_ms ?? null,
+              quality_warnings: summary?.quality_warnings ?? 0,
+            },
+          };
+        }),
         next_cursor:
           rows.length > query.limit && last !== undefined
             ? encodeCursor({ value: value(last), id: last.id })
@@ -387,6 +430,7 @@ export function createTakesService(core: CoreServices, repo: TakesRepository) {
       if (patch.beat_id !== undefined && patch.beat_id !== null) {
         await beatLibrary().markBeatUsed(userId, patch.beat_id);
       }
+      await analysis.takes.refresh(userId, takeId);
       return toTakeDto(saved);
     },
 
@@ -422,20 +466,7 @@ export function createTakesService(core: CoreServices, repo: TakesRepository) {
       await updateMilestone(userId, take.song_id);
     },
 
-    // The measured beat position of a `contains_beat` upload, kept only when the analysis is sure.
-    async applyMeasuredAnchor(
-      userId: string,
-      takeId: string,
-      anchorMs: number,
-      confidence: number,
-    ): Promise<void> {
-      if (confidence >= MIN_CONFIDENT_ANCHOR) {
-        await repo.update(userId, takeId, {
-          beat_anchor_ms: Math.round(anchorMs),
-          updated_at: core.clock.now(),
-        });
-      }
-    },
+    applyMeasuredAnchor,
 
     async deleteAllForSong(userId: string, songId: string): Promise<void> {
       for (const take of await repo.listForSong(userId, songId)) {

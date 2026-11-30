@@ -1,6 +1,6 @@
 # Analysis: journeys in client call order
 
-HTTP journeys live in `server/test/journeys/analysis.test.ts`; browser journeys `E2E-ANA-01` and `E2E-ANA-02` in `e2e/tests/e2e-ana-<nn>-<slug>.spec.ts`; audio service tests in `audio/tests/`.
+HTTP journeys live in `server/test/journeys/beats.test.ts` (J-ANA-01) and `server/test/journeys/analysis.takes.test.ts` (take journeys); browser journeys `E2E-ANA-01` and `E2E-ANA-02` in `e2e/tests/e2e-ana-<nn>-<slug>.spec.ts`; audio service tests in `audio/tests/`.
 
 ## J-ANA-01 Beat analysis lifecycle
 
@@ -57,7 +57,7 @@ HTTP journeys live in `server/test/journeys/analysis.test.ts`; browser journeys 
 
 ## E2E-ANA-01 Browser: the delivery map
 
-Continues E2E-REC-01: open the take's analysis → arrow keys select bars → Enter opens the drawer → Play bar starts one beat early → List view shows the same classes → a card's Limits opens → Get feedback → an item selects its bar.
+`e2e-ana-01-take-analysis.spec.ts`, on the real audio service: upload a take with lyrics over a ready beat → wait for the analysis → take page → Analysis → the map names each bar's timing → arrow keys move between bars → Enter opens the drawer with word timing, syllables and Play bar → Esc closes it → List view shows the table → a card's Limits opens. Get feedback joins when feedback is built.
 
 ## E2E-ANA-02 Browser: comparison
 

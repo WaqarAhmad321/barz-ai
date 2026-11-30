@@ -1,7 +1,7 @@
-import { expect, test, type APIRequestContext } from "@playwright/test";
-import { clickTrack, fakeMicrophoneFile, voiceLike } from "./support/audio-files.js";
+import { expect, test } from "@playwright/test";
+import { fakeMicrophoneFile, voiceLike } from "./support/audio-files.js";
 import { openArtistSession } from "./support/session.js";
-import { API, writeHeaders } from "./support/stack.js";
+import { readyBeat, songWithBeat } from "./support/takes.js";
 
 test.use({
   launchOptions: {
@@ -12,48 +12,6 @@ test.use({
     ],
   },
 });
-
-function field(body: unknown, name: string): string {
-  const value: unknown = typeof body === "object" && body !== null ? Reflect.get(body, name) : null;
-  if (typeof value !== "string") {
-    throw new Error(`The response has no ${name}.`);
-  }
-  return value;
-}
-
-async function readyBeat(request: APIRequestContext): Promise<string> {
-  const upload = await request.post(`${API}/beats`, {
-    headers: writeHeaders(),
-    multipart: {
-      file: { name: "rec-beat.wav", mimeType: "audio/wav", buffer: clickTrack(90, 20) },
-    },
-  });
-  expect(upload.status()).toBe(201);
-  const id = field(await upload.json(), "id");
-  await expect
-    .poll(
-      async () => {
-        return field(await (await request.get(`${API}/beats/${id}`)).json(), "analysis_status");
-      },
-      { timeout: 90_000, intervals: [1000] },
-    )
-    .toBe("ready");
-  return id;
-}
-
-async function songWithBeat(request: APIRequestContext, beatId: string): Promise<string> {
-  const created = await request.post(`${API}/songs`, {
-    headers: writeHeaders(),
-    data: { title: "Record me" },
-  });
-  const id = field(await created.json(), "id");
-  const linked = await request.patch(`${API}/songs/${id}`, {
-    headers: { ...writeHeaders(), "Content-Type": "application/merge-patch+json" },
-    data: JSON.stringify({ beat_id: beatId }),
-  });
-  expect(linked.status()).toBe(200);
-  return id;
-}
 
 test("E2E-REC-01 record a take over the beat, keep it and play it back", async ({
   page,

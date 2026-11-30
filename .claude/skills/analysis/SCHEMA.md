@@ -18,6 +18,9 @@ Indexes are built only by migrations in `server/migrations/`; J-CORE-14 fails wh
 | `job_id` | ObjectId | no |  |
 | `progress` | Mixed | no |  |
 | `rerun_requested` | Boolean | no |  |
+| `requested_stages` | Array | no | one of `signal`, `align`, `delivery` |
+| `beat_wait_count` | Number | no | min 0; max 20 |
+| `stage_data` | Mixed | no |  |
 | `analyzer_version` | String | no |  |
 | `params_hash` | String | no |  |
 | `inputs` | Mixed | yes |  |

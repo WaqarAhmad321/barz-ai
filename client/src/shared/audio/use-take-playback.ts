@@ -13,7 +13,7 @@ export interface PlaybackTake {
 
 // The transport timeline starts at the earliest sound: a take that starts before the beat
 // (a negative offset, during the count-in) pushes the beat later by the same amount.
-export function timelineShiftSeconds(takes: readonly { offsetMs: number }[]): number {
+function timelineShiftSeconds(takes: readonly { offsetMs: number }[]): number {
   return Math.max(0, ...takes.map((take) => -take.offsetMs / MS_PER_SECOND));
 }
 

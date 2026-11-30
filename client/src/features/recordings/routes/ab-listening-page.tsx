@@ -16,8 +16,8 @@ import { useStudio } from "@/shared/studio/studio-context";
 import { Button } from "@/shared/ui/button";
 import { LoadingBlock } from "@/shared/ui/loading-block";
 import { songBeatQuery, takeQuery } from "../api/recordings-api";
-import { useDecoded } from "../api/use-take-audio";
-import { useTakePlayback } from "../api/use-take-playback";
+import { useDecoded } from "@/shared/audio/use-decoded";
+import { useTakePlayback } from "@/shared/audio/use-take-playback";
 
 type Side = "a" | "b";
 
