@@ -3,21 +3,13 @@ import { useEffect } from "react";
 import type { BeatAnalysis } from "@barz/shared";
 import { getAudioContext } from "@/shared/audio/audio-context";
 import { useTransport } from "@/shared/audio/transport-context";
-import { clickBuffer } from "../lib/click-track";
-import { fileUrl } from "./beats-api";
+import { clickBuffer } from "@/shared/audio/click";
+import { decodeFile } from "@/shared/audio/decode";
 import { beatKeys } from "./beats-keys";
 
 const BEAT_SOURCE = "beat";
 const CLICK_SOURCE = "click";
 const CLICK_GAIN = 0.7;
-
-async function decode(fileId: string, signal: AbortSignal): Promise<AudioBuffer> {
-  const response = await fetch(fileUrl(fileId), { credentials: "include", signal });
-  if (!response.ok) {
-    throw new Error(`The beat audio answered ${String(response.status)}.`);
-  }
-  return getAudioContext().decodeAudioData(await response.arrayBuffer());
-}
 
 // The sync copy plays through the shared transport, with a click on the grid's beats beside it.
 export function useBeatPlayer(
@@ -28,7 +20,7 @@ export function useBeatPlayer(
   const transport = useTransport();
   const audio = useQuery({
     queryKey: [...beatKeys.all(), "audio", syncFileId ?? ""],
-    queryFn: ({ signal }) => decode(syncFileId ?? "", signal),
+    queryFn: ({ signal }) => decodeFile(syncFileId ?? "", signal),
     enabled: syncFileId !== null,
     staleTime: Number.POSITIVE_INFINITY,
     structuralSharing: false,

@@ -13,7 +13,6 @@ import {
 import { http } from "@/shared/api/http";
 import { request } from "@/shared/api/request";
 import { peaksDocument } from "@/shared/audio/peaks";
-import { clientConfig } from "@/shared/config";
 
 const MERGE_PATCH = { "Content-Type": "application/merge-patch+json" };
 // Uploads and AI ranking can take longer than the shared 20 s timeout.
@@ -23,11 +22,6 @@ const beatPath = (beatId: string) => `/beats/${encodeURIComponent(beatId)}`;
 
 function withSignal(signal?: AbortSignal) {
   return signal === undefined ? {} : { signal };
-}
-
-// Where the browser streams a stored file from (Range requests work for audio).
-export function fileUrl(fileId: string): string {
-  return `${clientConfig.apiBaseUrl}/files/${encodeURIComponent(fileId)}`;
 }
 
 export type BeatListParams = Readonly<Record<string, string>>;
