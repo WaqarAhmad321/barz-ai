@@ -1,5 +1,5 @@
 import { createContext, use } from "react";
-import type { Draft, SongDetail } from "@barz/shared";
+import type { AiTool, Draft, SongDetail } from "@barz/shared";
 
 export type StudioSaveState = "saved" | "unsaved" | "saving" | "offline" | "error";
 
@@ -10,7 +10,7 @@ export interface StudioSelection {
 }
 
 export interface CowriterPanelOptions {
-  readonly tool_request?: { readonly tool: string; readonly target: StudioSelection };
+  readonly tool_request?: { readonly tool: AiTool; readonly target: StudioSelection };
 }
 
 export interface FlowPanelOptions {

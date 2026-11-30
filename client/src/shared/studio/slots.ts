@@ -1,9 +1,16 @@
 import { createContext, use, type ComponentType } from "react";
+import type { AiTool } from "@barz/shared";
 
 export interface BarSlotProps {
   readonly section_id: string;
   readonly bar_id: string;
   readonly text: string;
+}
+
+// A tool another feature asked for: the panel opens with its options ready; `request_key`
+// changes with every request so the same tool can be asked for twice.
+export interface CowriterPaneProps {
+  readonly tool_request: { readonly tool: AiTool; readonly request_key: number } | null;
 }
 
 export interface FlowPaneProps {
@@ -14,13 +21,15 @@ export interface FlowPaneProps {
 
 // client FR-UI-12: features fill these without the studio importing them. `LyricAnalyzer` runs
 // beside the studio (never around the editor, which would remount it when the chunk loads); `BarDecor` draws a bar's highlights under its
-// text; `BarMeta` sits after the bar (syllables, scheme letter); `EditorLegend` heads the sheet.
+// text; `BarMeta` sits after the bar (syllables, scheme letter); `EditorLegend` heads the sheet;
+// `CowriterPane` is the co-writer side panel.
 export interface StudioSlots {
   readonly LyricAnalyzer?: ComponentType;
   readonly BarDecor?: ComponentType<BarSlotProps>;
   readonly BarMeta?: ComponentType<BarSlotProps>;
   readonly EditorLegend?: ComponentType;
   readonly FlowPane?: ComponentType<FlowPaneProps>;
+  readonly CowriterPane?: ComponentType<CowriterPaneProps>;
 }
 
 export const StudioSlotsContext = createContext<StudioSlots>({});
