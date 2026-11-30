@@ -122,7 +122,7 @@ export function createAnalysisRepository(db: Connection) {
           },
           FIELDS,
         )
-        .sort({ created_at: -1 })
+        .sort({ created_at: -1, _id: -1 })
         .lean<AnalysisRow>();
       return row === null ? null : toRecord(row);
     },
@@ -130,7 +130,7 @@ export function createAnalysisRepository(db: Connection) {
     async findLatestReady(ownerId: string, kind: SubjectKind, subjectId: string) {
       const row = await analyses
         .findOne({ ...subjectFilter(ownerId, kind, subjectId), status: "ready" }, FIELDS)
-        .sort({ created_at: -1 })
+        .sort({ created_at: -1, _id: -1 })
         .lean<AnalysisRow>();
       return row === null ? null : toRecord(row);
     },
@@ -138,7 +138,7 @@ export function createAnalysisRepository(db: Connection) {
     async findLatest(ownerId: string, kind: SubjectKind, subjectId: string) {
       const row = await analyses
         .findOne(subjectFilter(ownerId, kind, subjectId), FIELDS)
-        .sort({ created_at: -1 })
+        .sort({ created_at: -1, _id: -1 })
         .lean<AnalysisRow>();
       return row === null ? null : toRecord(row);
     },
@@ -210,7 +210,7 @@ export function createAnalysisRepository(db: Connection) {
     async prune(ownerId: string, kind: SubjectKind, subjectId: string): Promise<string[]> {
       const old = await analyses
         .find({ ...subjectFilter(ownerId, kind, subjectId), status: "ready" }, { data_file_id: 1 })
-        .sort({ created_at: -1 })
+        .sort({ created_at: -1, _id: -1 })
         .skip(KEEP_READY)
         .lean<{ _id: Types.ObjectId; data_file_id: Types.ObjectId | null }[]>();
       if (old.length === 0) {

@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { Types } from "mongoose";
+import { z } from "zod";
 import {
   aiRankedBeatList,
   beatAnalysisState,
@@ -417,5 +418,25 @@ describe("J-BEAT-09 account deletion", () => {
     expect(await ctx.db.collection("files").countDocuments({ owner_id: owner, kind: "beat" })).toBe(
       0,
     );
+  });
+});
+
+describe("J-BEAT-10 re-analysis asked for mid-run", () => {
+  it("runs once more instead of joining the running job", async () => {
+    const artist = await newArtist(ctx);
+    const beat = await readyBeat(ctx, artist);
+    const since = ctx.fakes.audio.calls.length;
+    await artist.browser.post(`/beats/${beat.id}/analysis`);
+    ctx.fakes.audio.respond("/v1/analyze/beat", async (body: unknown) => {
+      await artist.browser.post(`/beats/${beat.id}/analysis`);
+      return ctx.fakes.audio.request("/v1/analyze/beat", body, z.unknown());
+    });
+    await ctx.core.jobs.runUntilIdle();
+    const calls = ctx.fakes.audio.calls
+      .slice(since)
+      .filter((call) => call.path === "/v1/analyze/beat");
+    expect(calls).toHaveLength(3);
+    const state = await artist.browser.get(`/beats/${beat.id}/analysis`);
+    expect(state.body).toMatchObject({ status: "ready", job: null });
   });
 });

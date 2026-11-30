@@ -119,7 +119,9 @@ export function createAnalysisService(core: CoreServices, repo: AnalysisReposito
       "analyze_beat",
       { beat_id: beatId, analysis_id: created.id },
       userId,
-      { dedupe_key: `analyze_beat:${beatId}` },
+      // Keyed by the analysis, not the beat: a re-run queued by a finishing run must not be
+      // merged into that still-running job.
+      { dedupe_key: `analyze_beat:${created.id}` },
     );
     await repo.setJob(userId, created.id, job.id);
     await requireAdapter(core, "beat").setAnalysisStatus(userId, beatId, "pending");
