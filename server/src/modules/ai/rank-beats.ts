@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Brief } from "@barz/shared";
+import { keyName, type Brief, type KeyMode } from "@barz/shared";
 import { ValidationError } from "../../core/http/errors.js";
 import type { Claude } from "./claude.js";
 
@@ -8,13 +8,12 @@ const LYRIC_BARS_MAX = 32;
 const REASON_MAX = 160;
 const RANK_MAX_TOKENS = 3000;
 const RANK_TIMEOUT_MS = 60_000;
-const PITCHES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"] as const;
 
 export interface RankBeatInput {
   readonly id: string;
   readonly title: string;
   readonly bpm: number | null;
-  readonly key: { pitch_class: number; mode: string } | null;
+  readonly key: { pitch_class: number; mode: KeyMode } | null;
   readonly energy_mean: number | null;
   readonly moods: readonly string[];
   readonly genres: readonly string[];
@@ -73,10 +72,7 @@ export async function rankBeats(
   }
   const refs = new Map(beats.map((beat, index) => [`T${String(index + 1)}`, beat.id]));
   const beatLines = beats.map((beat, index) => {
-    const key =
-      beat.key === null
-        ? "key unknown"
-        : `${PITCHES[beat.key.pitch_class] ?? "?"} ${beat.key.mode}`;
+    const key = beat.key === null ? "key unknown" : keyName(beat.key);
     const tags =
       [...beat.moods, ...beat.genres, ...beat.custom_tags].map(safe).join(", ") || "no tags";
     return `T${String(index + 1)}: "${safe(beat.title)}", ${beat.bpm === null ? "BPM unknown" : `${String(Math.round(beat.bpm))} BPM`}, ${key}, energy ${beat.energy_mean === null ? "unknown" : beat.energy_mean.toFixed(2)}, tags: ${tags}`;

@@ -1,8 +1,7 @@
-import type { Brief, Draft, SongBeat, SongStatus } from "@barz/shared";
+import { keyName, type Brief, type Draft, type SongBeat, type SongStatus } from "@barz/shared";
 import type { LyricsAnalysis } from "@barz/shared/engine";
 
 const FULL_DRAFT_BARS = 120;
-const PITCH_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"] as const;
 const FORMAL_SHARE = 0.15;
 
 export interface ContextInput {
@@ -92,10 +91,7 @@ export function buildSongContext(input: ContextInput): SongContext {
   lines.push(...briefLines(song.brief));
   if (song.beat !== null) {
     const bpm = song.beat.bpm === null ? "unknown BPM" : `${String(Math.round(song.beat.bpm))} BPM`;
-    const key =
-      song.beat.key === null
-        ? ""
-        : `, key ${PITCH_NAMES[song.beat.key.pitch_class] ?? "?"} ${song.beat.key.mode}`;
+    const key = song.beat.key === null ? "" : `, key ${keyName(song.beat.key)}`;
     lines.push(`Beat: ${bpm}${key}`);
   }
   const mix = analysis.language_mix;
