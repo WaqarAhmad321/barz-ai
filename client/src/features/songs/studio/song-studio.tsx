@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { AudioLines, FileQuestion, History, NotebookPen } from "lucide-react";
+import { AudioLines, FileQuestion, History, NotebookPen, Sparkles } from "lucide-react";
 import {
   Suspense,
   useCallback,
@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { Link, useLocation } from "react-router";
-import type { Draft, DraftState, SongDetail } from "@barz/shared";
+import type { AiTool, Draft, DraftState, SongDetail } from "@barz/shared";
 import { z } from "zod";
 import { ApiError } from "@/shared/api/api-error";
 import { messageForError } from "@/shared/api/error-message";
@@ -51,11 +51,23 @@ import { deviceCopyKey, useAutosave } from "./use-autosave";
 const NOT_FOUND = 404;
 const WIDE_QUERY = "(min-width: 1280px)";
 const PANEL_KEY = "barz:studio-panel";
-const panelFlag = z.enum(["open", "closed"]);
+// "open" is the flow panel, as stored before the co-writer had a panel.
+const panelFlag = z.enum(["open", "closed", "cowriter"]);
 
-interface PanelState {
-  readonly tab: "flow" | "rhymes";
-  readonly query: string | null;
+type PanelState =
+  | {
+      readonly pane: "cowriter";
+      readonly tool_request?: { readonly tool: AiTool; readonly request_key: number };
+    }
+  | { readonly pane: "flow"; readonly tab: "flow" | "rhymes"; readonly query: string | null };
+
+const FLOW_PANEL: PanelState = { pane: "flow", tab: "flow", query: null };
+const COWRITER_PANEL: PanelState = { pane: "cowriter" };
+
+function storedPanel(flag: z.infer<typeof panelFlag> | null): PanelState | null {
+  if (flag === "cowriter") return COWRITER_PANEL;
+  if (flag === "open") return FLOW_PANEL;
+  return null;
 }
 
 interface StartingDraft {
@@ -128,14 +140,19 @@ function LoadedStudio({
 
   const flushDraft = useCallback(() => controller.flush(), [controller]);
   const caretRef = useRef<{ bar_id: string; at: number } | null>(null);
+  const toolRequestCount = useRef(0);
   const slots = useStudioSlots();
   const wide = useMediaQuery(WIDE_QUERY);
   const [panel, setPanelState] = useState<PanelState | null>(() =>
-    readStored("local", PANEL_KEY, panelFlag) === "open" ? { tab: "flow", query: null } : null,
+    storedPanel(readStored("local", PANEL_KEY, panelFlag)),
   );
   const setPanel = useCallback((next: PanelState | null) => {
     setPanelState(next);
-    writeStored("local", PANEL_KEY, next === null ? "closed" : "open");
+    writeStored(
+      "local",
+      PANEL_KEY,
+      next === null ? "closed" : next.pane === "cowriter" ? "cowriter" : "open",
+    );
   }, []);
   // Edits the server hasn't confirmed yet; the confirmed draft changes only with a new snapshot.
   const pending =
@@ -162,7 +179,15 @@ function LoadedStudio({
     scope: "Studio",
     description: "Show or hide the side panel",
     handler: () => {
-      setPanel(panel === null ? { tab: "flow", query: null } : null);
+      setPanel(panel === null ? FLOW_PANEL : null);
+    },
+  });
+  useShortcut({
+    keys: "mod+alt+k",
+    scope: "Studio",
+    description: "Show or hide the co-writer",
+    handler: () => {
+      setPanel(panel?.pane === "cowriter" ? null : COWRITER_PANEL);
     },
   });
   useShortcut({
@@ -170,7 +195,7 @@ function LoadedStudio({
     scope: "Studio",
     description: "Open the flow panel",
     handler: () => {
-      setPanel({ tab: "flow", query: null });
+      setPanel(FLOW_PANEL);
     },
   });
   useShortcut({
@@ -178,7 +203,7 @@ function LoadedStudio({
     scope: "Studio",
     description: "Find rhymes for the word at the caret",
     handler: () => {
-      setPanel({ tab: "rhymes", query: null });
+      setPanel({ pane: "flow", tab: "rhymes", query: null });
     },
   });
   useShortcut({
@@ -222,12 +247,24 @@ function LoadedStudio({
       },
       caret: () => caretRef.current,
       openPanel: (pane: "cowriter" | "flow", options?: CowriterPanelOptions | FlowPanelOptions) => {
-        if (pane !== "flow") {
+        if (pane === "cowriter") {
+          const request =
+            options !== undefined && "tool_request" in options ? options.tool_request : undefined;
+          if (request === undefined) {
+            setPanel(COWRITER_PANEL);
+            return;
+          }
+          setSelection(request.target);
+          toolRequestCount.current += 1;
+          setPanel({
+            pane: "cowriter",
+            tool_request: { tool: request.tool, request_key: toolRequestCount.current },
+          });
           return;
         }
         const flow =
           options !== undefined && ("tab" in options || "query" in options) ? options : {};
-        setPanel({ tab: flow.tab ?? "flow", query: flow.query ?? null });
+        setPanel({ pane: "flow", tab: flow.tab ?? "flow", query: flow.query ?? null });
       },
     }),
     [
@@ -263,18 +300,28 @@ function LoadedStudio({
   );
 
   const FlowPaneSlot = slots.FlowPane;
-  const panelContent =
-    FlowPaneSlot === undefined || panel === null ? null : (
+  const CowriterSlot = slots.CowriterPane;
+  const hasPanels = FlowPaneSlot !== undefined || CowriterSlot !== undefined;
+  let panelContent: ReactNode = null;
+  if (panel?.pane === "cowriter" && CowriterSlot !== undefined) {
+    panelContent = (
+      <Suspense fallback={<LoadingBlock label="Loading the co-writer" className="p-4" />}>
+        <CowriterSlot tool_request={panel.tool_request ?? null} />
+      </Suspense>
+    );
+  } else if (panel?.pane === "flow" && FlowPaneSlot !== undefined) {
+    panelContent = (
       <Suspense fallback={<LoadingBlock label="Loading the flow panel" className="p-4" />}>
         <FlowPaneSlot
           tab={panel.tab}
           query={panel.query}
           onTabChange={(tab) => {
-            setPanel({ tab, query: null });
+            setPanel({ pane: "flow", tab, query: null });
           }}
         />
       </Suspense>
     );
+  }
 
   return (
     <StudioContext value={studio}>
@@ -312,13 +359,26 @@ function LoadedStudio({
                 <History aria-hidden />
                 <span className="hidden md:inline">Save version</span>
               </Button>
-              {slots.FlowPane !== undefined && (
+              {CowriterSlot !== undefined && (
                 <Button
-                  variant={panel === null ? "ghost" : "secondary"}
+                  variant={panel?.pane === "cowriter" ? "secondary" : "ghost"}
                   size="dense"
-                  aria-pressed={panel !== null}
+                  aria-pressed={panel?.pane === "cowriter"}
                   onClick={() => {
-                    setPanel(panel === null ? { tab: "flow", query: null } : null);
+                    setPanel(panel?.pane === "cowriter" ? null : COWRITER_PANEL);
+                  }}
+                >
+                  <Sparkles aria-hidden />
+                  <span className="hidden md:inline">Co-writer</span>
+                </Button>
+              )}
+              {FlowPaneSlot !== undefined && (
+                <Button
+                  variant={panel?.pane === "flow" ? "secondary" : "ghost"}
+                  size="dense"
+                  aria-pressed={panel?.pane === "flow"}
+                  onClick={() => {
+                    setPanel(panel?.pane === "flow" ? null : FLOW_PANEL);
                   }}
                 >
                   <AudioLines aria-hidden />
@@ -328,9 +388,7 @@ function LoadedStudio({
               <SongMenu song={song} draft={state.draft} flushDraft={flushDraft} />
             </>
           }
-          rightPanel={
-            wide && panel !== null && FlowPaneSlot !== undefined ? panelContent : undefined
-          }
+          rightPanel={wide && panelContent !== null ? panelContent : undefined}
           beat={
             song.beat === null ? null : (
               <span className="type-label text-ink-soft">
@@ -372,9 +430,9 @@ function LoadedStudio({
             </Suspense>
           )}
         </StudioFrame>
-        {!wide && FlowPaneSlot !== undefined && (
+        {!wide && hasPanels && (
           <Sheet
-            open={panel !== null}
+            open={panelContent !== null}
             onOpenChange={(open) => {
               if (!open) {
                 setPanel(null);
@@ -382,7 +440,9 @@ function LoadedStudio({
             }}
           >
             <SheetContent side="right" className="w-full p-0 sm:max-w-md">
-              <SheetTitle className="sr-only">Flow and rhymes</SheetTitle>
+              <SheetTitle className="sr-only">
+                {panel?.pane === "cowriter" ? "Co-writer" : "Flow and rhymes"}
+              </SheetTitle>
               {panelContent}
             </SheetContent>
           </Sheet>

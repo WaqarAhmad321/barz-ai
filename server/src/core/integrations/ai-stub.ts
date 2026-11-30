@@ -15,6 +15,7 @@ export const STUB_TRIGGERS = {
   refusal: "[[fail:refusal]]",
   invalid: "[[fail:invalid]]",
   largeUsage: "[[usage:large]]",
+  tool: "[[tool]]",
 } as const;
 
 const SMALL_USAGE = { input: 1_200, output: 300 };
@@ -48,9 +49,16 @@ function isSchema(value: unknown): value is JsonSchema {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+// The SDK moves limits the API doesn't enforce into the description ("{maxLength: 40}"), where
+// the model reads them; the stub reads them there too.
 function numberField(schema: JsonSchema, name: string): number | undefined {
   const value = schema[name];
-  return typeof value === "number" ? value : undefined;
+  if (typeof value === "number") {
+    return value;
+  }
+  const description = typeof schema.description === "string" ? schema.description : "";
+  const hint = new RegExp(`\\b${name}: (-?\\d+(?:\\.\\d+)?)`, "u").exec(description)?.[1];
+  return hint === undefined ? undefined : Number(hint);
 }
 
 function resolveRef(root: JsonSchema, schema: JsonSchema): JsonSchema {
@@ -206,7 +214,53 @@ function splitText(text: string): string[] {
   );
 }
 
-function eventsFor(model: AiModel, id: string, prompt: string, text: string): RawEvent[] {
+interface StubToolCall {
+  id: string;
+  name: string;
+  input: unknown;
+}
+
+// With the tool trigger, the stub calls the request's first tool with an input that fits its schema.
+function toolCallFor(request: AiRequest, prompt: string, id: string): StubToolCall | null {
+  if (!prompt.includes(STUB_TRIGGERS.tool)) {
+    return null;
+  }
+  for (const tool of request.tools ?? []) {
+    if ("input_schema" in tool && isSchema(tool.input_schema)) {
+      const schema: JsonSchema = tool.input_schema;
+      return {
+        id: `toolu_${id}`,
+        name: tool.name,
+        input: exampleFor(schema, schema, `Stub ${tool.name}`),
+      };
+    }
+  }
+  return null;
+}
+
+function toolEvents(call: StubToolCall, index: number): RawEvent[] {
+  return [
+    {
+      type: "content_block_start",
+      index,
+      content_block: { type: "tool_use", id: call.id, name: call.name, input: {} },
+    },
+    {
+      type: "content_block_delta",
+      index,
+      delta: { type: "input_json_delta", partial_json: JSON.stringify(call.input) },
+    },
+    { type: "content_block_stop", index },
+  ];
+}
+
+function eventsFor(
+  model: AiModel,
+  id: string,
+  prompt: string,
+  text: string,
+  toolCall: StubToolCall | null,
+): RawEvent[] {
   const usage = usageOf(prompt);
   const refused = prompt.includes(STUB_TRIGGERS.refusal);
   const start: BetaMessage = {
@@ -251,14 +305,18 @@ function eventsFor(model: AiModel, id: string, prompt: string, text: string): Ra
       });
     }
     events.push({ type: "content_block_stop", index: 1 });
+    if (toolCall !== null) {
+      events.push(...toolEvents(toolCall, 2));
+    }
   }
+  const stopReason = refused ? "refusal" : toolCall === null ? "end_turn" : "tool_use";
   events.push(
     {
       type: "message_delta",
       context_management: null,
       delta: {
         container: null,
-        stop_reason: refused ? "refusal" : "end_turn",
+        stop_reason: stopReason,
         stop_sequence: null,
         stop_details: refused
           ? {
@@ -364,9 +422,9 @@ export function createStubAiClient(model: AiModel): AiClient {
       counter += 1;
       const prompt = lastUserText(request);
       const id = `msg_stub_${options.kind}_${String(counter).padStart(6, "0")}`;
-      const stream = BetaMessageStream.fromReadableStream(
-        toReadable(eventsFor(model, id, prompt, replyText(request, options.kind, prompt)), prompt),
-      );
+      const text = replyText(request, options.kind, prompt);
+      const events = eventsFor(model, id, prompt, text, toolCallFor(request, prompt, id));
+      const stream = BetaMessageStream.fromReadableStream(toReadable(events, prompt));
       options.signal?.addEventListener(
         "abort",
         () => {

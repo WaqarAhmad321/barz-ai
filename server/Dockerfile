@@ -36,6 +36,7 @@ COPY --from=prod-deps /repo/shared/node_modules ./shared/node_modules
 COPY --from=prod-deps /repo/server/node_modules ./server/node_modules
 COPY --from=build /repo/shared/package.json ./shared/package.json
 COPY --from=build /repo/shared/dist ./shared/dist
+COPY --from=build /repo/shared/data/dist ./shared/data/dist
 COPY --from=build /repo/server/package.json ./server/package.json
 COPY --from=build /repo/server/migrations ./server/migrations
 COPY --from=build /repo/server/dist ./server/dist

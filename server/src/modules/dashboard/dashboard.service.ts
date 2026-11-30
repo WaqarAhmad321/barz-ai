@@ -7,7 +7,7 @@ import {
 } from "@barz/shared";
 import type { CoreServices } from "../../app.js";
 import { songsModule } from "../songs/index.js";
-import { dashboardSourcesOf, type DashboardActivity } from "./links.js";
+import { dashboardSourcesOf } from "./links.js";
 
 function newestFirst(a: { at: string; id: string }, b: { at: string; id: string }): number {
   const byTime = new Date(b.at).getTime() - new Date(a.at).getTime();
@@ -26,7 +26,7 @@ export function createDashboardService(core: CoreServices) {
       songs.listRecentSongEvents(userId, { limit: ACTIVITY_ITEMS_MAX }),
       ...sources.map((source) => source.recent(userId, ACTIVITY_ITEMS_MAX)),
     ]);
-    const items: DashboardActivity[] = [
+    const items = [
       ...songEvents.map(({ song_id, event }) => ({ ...event, song_id })),
       ...others.flat(),
     ];

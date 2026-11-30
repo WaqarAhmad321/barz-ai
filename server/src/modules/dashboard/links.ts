@@ -4,7 +4,9 @@ import type { CoreServices } from "../../app.js";
 // Recordings, ai and mix plug their counts and recent events in at start, so the dashboard
 // never imports them; a module that hasn't registered contributes zero and nothing.
 
-export type DashboardActivity = Omit<ActivityItem, "song_title"> extends infer Item ? Item : never;
+// Distributes over the union, so each event kind keeps its own fields.
+type WithoutTitle<Item> = Item extends unknown ? Omit<Item, "song_title"> : never;
+export type DashboardActivity = WithoutTitle<ActivityItem>;
 
 export interface DashboardSource {
   count?: (userId: string) => Promise<number>;
