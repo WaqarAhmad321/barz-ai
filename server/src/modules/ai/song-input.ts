@@ -3,7 +3,7 @@ import type { Engine, LyricsAnalysis } from "@barz/shared/engine";
 import type { CoreServices } from "../../app.js";
 import { createProfileService } from "../profile/profile.service.js";
 import { songsModule } from "../songs/index.js";
-import { lyricEngine } from "./engine.js";
+import { lyricEngine } from "../../core/text/lyric-engine.js";
 
 export interface SongInput {
   readonly song: SongDetail;

@@ -1,7 +1,7 @@
 import type { RhymeRequest, RhymeResult } from "@barz/shared";
 import type { Engine } from "@barz/shared/engine";
 import type { Claude } from "./claude.js";
-import { lyricEngine } from "./engine.js";
+import { lyricEngine } from "../../core/text/lyric-engine.js";
 import { rhymesOutput, type RhymesOutput } from "./prompts/schemas.js";
 import { RHYMES_SPEC } from "./prompts/tools.js";
 import type { SongInput } from "./song-input.js";

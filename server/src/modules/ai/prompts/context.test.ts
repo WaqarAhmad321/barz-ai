@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Brief, Draft } from "@barz/shared";
-import { lyricEngine } from "../engine.js";
+import { lyricEngine } from "../../../core/text/lyric-engine.js";
 import { buildSongContext } from "./context.js";
 
 const DRAFT: Draft = {

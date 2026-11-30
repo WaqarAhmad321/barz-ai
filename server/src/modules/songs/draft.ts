@@ -49,7 +49,3 @@ export function contentHash(draft: Draft): string {
   ]);
   return createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
 }
-
-export function escapeRegex(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-}
