@@ -220,7 +220,9 @@ describe("J-AI-06 long conversations keep a rolling summary", () => {
     const song = await songWithDraft(artist);
     for (let turn = 0; turn < 21; turn += 1) {
       ctx.fakes.clock.advance(CHAT_LIMIT_SPACING_MS);
-      const sent = await sendChat(artist, song.id, { text: `Turn ${String(turn)}: the title is Jeet Pe` });
+      const sent = await sendChat(artist, song.id, {
+        text: `Turn ${String(turn)}: the title is Jeet Pe`,
+      });
       expect(lastEvent(parseEvents(sent.text)).event).toBe("done");
     }
     await ctx.core.jobs.runUntilIdle();
@@ -229,8 +231,12 @@ describe("J-AI-06 long conversations keep a rolling summary", () => {
       .countDocuments({ song_id: new Types.ObjectId(song.id), role: "summary" });
     expect(summaries).toBe(1);
 
-    const next = parseEvents((await sendChat(artist, song.id, { text: "What did we decide?" })).text);
-    expect(next.some((event) => event.event === "notice" && event.data.code === "summary_used")).toBe(true);
+    const next = parseEvents(
+      (await sendChat(artist, song.id, { text: "What did we decide?" })).text,
+    );
+    expect(
+      next.some((event) => event.event === "notice" && event.data.code === "summary_used"),
+    ).toBe(true);
     const page = chatMessagePage.parse(
       (await artist.browser.get(`/songs/${song.id}/chat/messages?limit=100`)).body,
     );
