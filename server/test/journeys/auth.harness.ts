@@ -177,8 +177,12 @@ export class Browser {
     filename: string,
     contentType: string,
     fields: Readonly<Record<string, string>> = {},
+    headers: Readonly<Record<string, string>> = {},
   ): Promise<ApiResponse> {
     let test = this.prepare(request(this.app).post(`${API}${path}`));
+    for (const [name, value] of Object.entries(headers)) {
+      test = test.set(name, value);
+    }
     for (const [name, value] of Object.entries(fields)) {
       test = test.field(name, value);
     }

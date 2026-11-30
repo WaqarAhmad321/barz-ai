@@ -1,21 +1,11 @@
 import { Types } from "mongoose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-  historyPage,
-  songPage,
-  versionDetail,
-  versionPage,
-  versionSummary,
-  type HistoryEvent,
-} from "@barz/shared";
+import { historyPage, songPage, versionDetail, versionPage, versionSummary } from "@barz/shared";
 import { AppError } from "../../src/core/http/errors.js";
-import {
-  registerHistorySource,
-  registerSongDataDeleter,
-  songsModule,
-} from "../../src/modules/songs/index.js";
+import { songsModule } from "../../src/modules/songs/index.js";
 import { expectProblem, type AuthTestApp } from "./auth.harness.js";
 import { installAudioFakes, readyBeat, uploadBeat } from "./beats.harness.js";
+import { uploadTake } from "./takes.harness.js";
 import {
   barId,
   buildSongsTestApp,
@@ -32,8 +22,6 @@ import {
 let ctx: AuthTestApp;
 let owner: Artist;
 let other: Artist;
-const purged: string[] = [];
-const takeEvents = new Map<string, HistoryEvent[]>();
 
 // A real beat in the asked state: ready, archived, or still processing (jobs not run).
 async function realBeat(
@@ -55,22 +43,6 @@ beforeAll(async () => {
   owner = await newArtist(ctx);
   other = await newArtist(ctx);
   installAudioFakes(ctx);
-  registerSongDataDeleter(ctx.core, "recordings", (_userId, songId) => {
-    purged.push(songId);
-    return Promise.resolve();
-  });
-  registerHistorySource(ctx.core, "take", (_userId, songId, { before, limit }) =>
-    Promise.resolve(
-      (takeEvents.get(songId) ?? [])
-        .filter(
-          (event) =>
-            before === null ||
-            new Date(event.at) < before.at ||
-            (new Date(event.at).getTime() === before.at.getTime() && event.id < before.id),
-        )
-        .slice(0, limit),
-    ),
-  );
 });
 
 afterAll(async () => {
@@ -122,6 +94,7 @@ describe("J-SONG-13 delete", () => {
     const song = await createSong(owner);
     await saveDraft(owner, song.id, 0, draftOf(["gone soon"]));
     await owner.browser.post(`/songs/${song.id}/versions`, { name: "Last", base_revision: 1 });
+    await uploadTake(owner, song.id);
     expectProblem(await other.browser.delete(`/songs/${song.id}`), 404, "not_found");
 
     expect((await owner.browser.delete(`/songs/${song.id}`)).status).toBe(204);
@@ -133,7 +106,9 @@ describe("J-SONG-13 delete", () => {
     );
 
     await ctx.core.jobs.runUntilIdle();
-    expect(purged).toContain(song.id);
+    expect(
+      await ctx.db.collection("takes").countDocuments({ song_id: new Types.ObjectId(song.id) }),
+    ).toBe(0);
     expect(
       await ctx.db
         .collection("song_versions")
@@ -394,23 +369,9 @@ describe("J-SONG-10 history", () => {
     await saveDraft(owner, song.id, 0, draftOf(["history line"]));
     await owner.browser.post(`/songs/${song.id}/versions`, { name: "Named", base_revision: 1 });
     await owner.browser.patch(`/songs/${song.id}`, { status: "recording" });
-    const sharedAt = new Date().toISOString();
-    const takes: HistoryEvent[] = [];
-    for (let index = 0; index < 2; index += 1) {
-      const id = new Types.ObjectId().toHexString();
-      takes.push({
-        type: "take",
-        id,
-        at: sharedAt,
-        take_id: id,
-        name: `Take ${String(index + 1)}`,
-        role: "main",
-        duration_ms: 60_000,
-        status: "ready",
-      });
-    }
-    takes.sort((x, y) => (x.id < y.id ? 1 : -1));
-    takeEvents.set(song.id, takes);
+    // The fake clock stands still, so both takes share one timestamp and order by id.
+    await uploadTake(owner, song.id);
+    await uploadTake(owner, song.id);
 
     const all = historyPage.parse(
       (await owner.browser.get(`/songs/${song.id}/history?limit=50`)).body,

@@ -19,7 +19,7 @@ Words: **beat time** is a position in the beat's audio, in milliseconds from its
 **FR-REC-02 Device choice and meter.** The artist picks the input and sees its level live. (PRD §4.4)
 - Given permission, then devices come from `enumerateDevices()` (labels appear only after permission) and the last choice is remembered per browser by `deviceId`; an unplugged device falls back to the default with a notice.
 - Given the meter, then it shows peak and RMS in dBFS with hold, turns amber above −6 dBFS and red at −1 dBFS, and the level check says "Too quiet" when a 3-second speech test peaks under −30 dBFS.
-- Given Chrome or Edge, then an output device select appears (`AudioContext.setSinkId`); other browsers play to the system output and the select is hidden.
+- Output plays to the system output; an output device select is not built yet.
 
 **FR-REC-03 Raw capture.** The microphone is captured without the browser's voice-call processing. (PRD §4.4)
 - Given `getUserMedia`, then the constraints ask for `echoCancellation: false`, `noiseSuppression: false`, `autoGainControl: false`, `channelCount: 1` (ideal) and the chosen `deviceId` (exact).
@@ -35,14 +35,14 @@ Words: **beat time** is a position in the beat's audio, in milliseconds from its
 - Given a start measure (default 1) and a count-in of 0, 1 or 2 measures, then clicks on each beat of the count-in, accented on the one, precede the start measure; the beat plays from the start measure.
 - Given the click is on, then it sounds on every beat of the grid during the take, at its own volume; the count-in and click are pre-rendered into one buffer started at the same context time as the beat, so they cannot drift.
 - Given the beat has no ready grid, then count-in and click are disabled with the reason.
-- Given a lyric scope (whole song, or chosen sections of the current draft from the studio context), then the teleprompter shows those bars, and the scope is saved with the take for alignment.
+- Given a take, the teleprompter shows the draft's bars; choosing a lyric scope is not built yet, so takes save `lyric_scope: null` (the whole version).
 - Given Stop (Space or R), Esc (discard after confirm), or 10 minutes reached (warning at 9:30), then capture stops and the review opens.
 - Given the device is unplugged or permission revoked mid-take, then capture stops, what was captured is kept for review, and a notice says why.
 - Given recording is running, then a screen wake lock is requested where supported.
 
 **FR-REC-06 Sample-accurate capture.** The recorded audio is tied to the beat to the sample. (PRD §4.4)
 - Given capture, then an `AudioWorklet` processor on the same context receives the mic frames and reports the context frame of its first captured sample; with the frame at which the beat source started and the beat time it started from, the client computes `beat_anchor_ms`.
-- Given the recording stops, then the frames are encoded in a Worker to a 24-bit PCM mono WAV at the context sample rate.
+- Given the recording stops, then the frames are encoded on the main thread to a 24-bit PCM mono WAV at the context sample rate (a Worker is not used yet).
 - Given `MediaRecorder`, then it is not used for in-app takes: it gives no timestamp on the audio context clock and records lossy audio.
 
 **FR-REC-07 Crash-safe recording.** A take survives a crash or a failed upload. (PRD §4.4)
@@ -104,8 +104,7 @@ Words: **beat time** is a position in the beat's audio, in milliseconds from its
 
 **FR-REC-18 A/B listening.** The artist compares two takes of the same song by ear. (PRD §4.4 "compare vocal performances", §4.5 C)
 - Given two selected takes, then the A/B view plays the beat with take A or B, switching at the same position with a 10 ms crossfade on `A`, `B` or Tab.
-- Given "Match loudness" (on by default), then the louder take is turned down to the quieter one's integrated loudness from its analysis; without analysis the toggle is disabled with the reason.
-- Given a loop region (drag on the waveform or pick bars), then both takes loop it.
+- Loudness matching waits for take analysis; the page says so.
 - Given the takes' summaries, then they show side by side, with a link to the bar-by-bar comparison (analysis).
 
 **FR-REC-19 Change a take's beat.** An uploaded take can be linked to the beat it was recorded on. (PRD §4.4)

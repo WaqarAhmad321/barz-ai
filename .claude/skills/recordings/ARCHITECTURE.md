@@ -51,11 +51,12 @@ All edges: [INTERLINKING.md](INTERLINKING.md). Songs (ownership, version pin, mi
 
 ## Tests
 
-HTTP journeys J-REC-01 to J-REC-10 in `server/test/journeys/recordings.test.ts`; client unit tests for the offset maths, latency estimate, chirp detection and WAV encoder; browser journeys E2E-REC-01 to E2E-REC-04 on Chromium, Firefox and WebKit with a fake microphone. Journeys in order: [FLOWS.md](FLOWS.md).
+HTTP journeys J-REC-01 to J-REC-11 in `server/test/journeys/recordings.test.ts` (fake audio service; a stand-in for mix's take hooks). Client unit tests for the offset maths, the beat anchor from frame numbers, the latency estimate, channel choice, the 24-bit WAV encoder, count-in and click planning, and chirp detection (a known 41 ms delay found within 1 ms). Browser journeys on Chromium with a fake microphone fed from a generated voice-like WAV: E2E-REC-01 records over a real 90 BPM beat, keeps the take, waits for real ingest, plays it and saves a nudge; E2E-REC-02 uploads two takes and opens A/B. Journeys in order: [FLOWS.md](FLOWS.md).
 
 ## Where the code lives
 
-- Server: `server/src/modules/recordings/` (routes, controller, service, repository, model, dto, `take-offset.ts`, `subject-adapter.ts`).
-- Client: `client/src/features/recordings/` (`recorder/` engine with the worklet, chirp calibration and WAV worker; `components/` record screen, takes panel, take detail, nudge, A/B).
+- Server: `server/src/modules/recordings/` (`recordings.routes.ts` with its registrations, `takes.service.ts` with the analysis adapter, `takes.repository.ts`, `takes.model.ts`, `links.ts` for mix's take hooks, `index.ts`). `takeOffsetMs` lives in `shared/src/contracts/recordings.ts`, used by both sides.
+- Client: `client/src/features/recordings/` (`api/recorder.ts` the engine: Blob-module capture worklet, microphone, count-in and click on one clock, chirp calibration; `api/` calls, saving, playback and decoding hooks; `lib/` capture maths, WAV encoder, cue planning, calibration maths and store, IndexedDB crash store; `components/` meter, calibration dialog, recovery banner; `routes/` takes list, record screen, take page, A/B).
+- Shared client audio: `client/src/shared/audio/` (transport, `decode.ts`, `click.ts`).
 - Contract: `shared/src/contracts/recordings.ts`.
 - Decisions: `docs/decisions/0006-local-disk-storage-on-a-shared-volume.md`, `0007-mongodb-backed-job-queue.md`.

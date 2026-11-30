@@ -13,22 +13,17 @@ import {
   AudioRejectedError,
   AudioUnavailableError,
 } from "../../src/core/integrations/audio-service.js";
-import { registerBeatUsageCounter } from "../../src/modules/beats/index.js";
 import { beatsModule } from "../../src/modules/beats/index.js";
 import { expectProblem, signUpAndSignIn, type AuthTestApp } from "./auth.harness.js";
 import { getBeat, installAudioFakes, readyBeat, uniqueWav, uploadBeat } from "./beats.harness.js";
+import { uploadTake } from "./takes.harness.js";
 import { buildSongsTestApp, createSong, newArtist, saveDraft } from "./songs.harness.js";
 
 let ctx: AuthTestApp;
-const protectedBeats = new Set<string>();
 
 beforeAll(async () => {
   ctx = await buildSongsTestApp();
   installAudioFakes(ctx);
-  // Recordings counts takes on a beat once it exists; here a stand-in marks protected beats.
-  registerBeatUsageCounter(ctx.core, "takes", (_userId, beatId) =>
-    Promise.resolve(protectedBeats.has(beatId) ? 1 : 0),
-  );
 });
 
 // Nothing a test queued is left to run inside the next one.
@@ -382,7 +377,8 @@ describe("J-BEAT-08 archive and delete", () => {
   it("protects beats with takes, unlinks songs, and deletes idempotently", async () => {
     const artist = await newArtist(ctx);
     const used = await readyBeat(ctx, artist);
-    protectedBeats.add(used.id);
+    const recorded = await createSong(artist, { title: "Recorded on it" });
+    await uploadTake(artist, recorded.id, { beatId: used.id });
     const blocked = await artist.browser.delete(`/beats/${used.id}`);
     expectProblem(blocked, 409, "beat_in_use");
     expect(blocked.body).toMatchObject({ usage: { takes: 1 } });
@@ -412,7 +408,8 @@ describe("J-BEAT-09 account deletion", () => {
   it("removes every beat, file and analysis even when in use", async () => {
     const artist = await newArtist(ctx);
     const beat = await readyBeat(ctx, artist);
-    protectedBeats.add(beat.id);
+    const song = await createSong(artist, { title: "Has a take" });
+    await uploadTake(artist, song.id, { beatId: beat.id });
     await beatsModule(ctx.core).beats.deleteAllForUser(artist.id);
     const owner = new Types.ObjectId(artist.id);
     expect(await ctx.db.collection("beats").countDocuments({ owner_id: owner })).toBe(0);
