@@ -40,7 +40,7 @@ TanStack Query is the only place server data lives. Each feature has a key facto
 
 ## The studio contract
 
-Inside a song, several features share one screen. The songs studio shell provides a `StudioContext` (the song, the live draft, the selection, `flushDraft`, `adoptServerDraft`, `insertIntoBar`, `openPanel`) and renders slots (co-writer pane, flow pane, per-bar highlights, bar tools, beat picker) that the router fills with lazy components from their features. Record and Mix are child routes reading the same context. Panel intents: `openPanel("cowriter", { tool_request?: { tool, target } })` opens the co-writer and runs that tool (the flow pane's "Ask the co-writer about this flow" sends `flow_feedback` on the section); `openPanel("flow", { tab?: "flow" | "rhymes", query? })` opens the flow pane, which hosts the Rhymes tab. So no feature imports another, and each still loads only when used.
+Inside a song, several features share one screen. The songs studio shell provides a `StudioContext` (the song, the live draft, the selection, `flushDraft`, `adoptServerDraft`, `insertIntoBar`, `openPanel`) and renders slots (co-writer pane with its bar tools, flow pane, per-bar highlights, beat picker) that the router fills with lazy components from their features. Record and Mix are child routes reading the same context. Panel intents: `openPanel("cowriter", { tool_request?: { tool, target } })` opens the co-writer with that tool's options ready on the target bars (the flow pane's "Ask the co-writer about this flow" sends `flow_feedback` on the section); `openPanel("flow", { tab?: "flow" | "rhymes", query? })` opens the flow pane, which hosts the Rhymes tab. So no feature imports another, and each still loads only when used.
 
 ## Data
 
