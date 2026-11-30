@@ -3,6 +3,7 @@ import type { StudioSlots } from "@/shared/studio/slots";
 
 const lyricTools = () => import("@/features/lyric-tools");
 const cowriter = () => import("@/features/cowriter");
+const beats = () => import("@/features/beats");
 
 // Every slot loads its feature's chunk the first time a studio shows it.
 export const studioSlots: StudioSlots = {
@@ -12,4 +13,5 @@ export const studioSlots: StudioSlots = {
   EditorLegend: lazy(() => lyricTools().then((module) => ({ default: module.EditorLegend }))),
   FlowPane: lazy(() => lyricTools().then((module) => ({ default: module.FlowPane }))),
   CowriterPane: lazy(() => cowriter().then((module) => ({ default: module.CowriterPane }))),
+  BeatPicker: lazy(() => beats().then((module) => ({ default: module.BeatPicker }))),
 };

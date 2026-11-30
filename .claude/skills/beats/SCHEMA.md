@@ -4,4 +4,55 @@
 
 Indexes are built only by migrations in `server/migrations/`; J-CORE-14 fails when one is missing.
 
-No collections yet.
+## beats
+
+`beatSchema` in `server/src/modules/beats/beats.model.ts`.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `owner_id` | ObjectId | yes |  |
+| `title` | String | yes | min length 1; max length 120 |
+| `producer` | String | no | max length 120 |
+| `license_note` | String | no | max length 500 |
+| `notes` | String | no | max length 2000 |
+| `status` | String | yes | one of `processing`, `ready`, `failed`, `deleting` |
+| `failure_code` | String | no |  |
+| `analysis_status` | String | no | one of `pending`, `running`, `ready`, `failed` |
+| `files.original_id` | ObjectId | yes |  |
+| `files.processing_id` | ObjectId | no |  |
+| `files.sync_id` | ObjectId | no |  |
+| `files.stream_id` | ObjectId | no |  |
+| `files.peaks_id` | ObjectId | no |  |
+| `content_sha256` | String | yes |  |
+| `duration_ms` | Number | no | min 0 |
+| `original` | Mixed | no |  |
+| `bpm_detected` | Number | no | min 40; max 240 |
+| `bpm_confidence` | Number | no | min 0; max 1 |
+| `bpm_confirmed` | Number | no | min 40; max 240 |
+| `bpm` | Number | no | min 40; max 240 |
+| `key_detected` | Embedded | no |  |
+| `key_confirmed` | Embedded | no |  |
+| `key` | Embedded | no |  |
+| `downbeat_shift` | Number | no | min 0; max 3 |
+| `grid_revision` | Number | no | min 0 |
+| `energy_mean` | Number | no | min 0; max 1 |
+| `moods` | Array | no | one of `introspective`, `aggressive`, `emotional`, `storytelling`, `experimental`, `hype`, `romantic`, `dark`, `motivational`, `chill`, `playful`, `melancholic` |
+| `genres` | Array | no | one of `desi_hip_hop`, `boom_bap`, `trap`, `drill`, `old_school`, `conscious`, `lofi`, `rnb`, `pop_rap`, `emo_rap`, `grime`, `punjabi_rap`, `sufi_fusion`, `experimental` |
+| `custom_tags` | Array | no |  |
+| `archived_at` | Date | no |  |
+| `last_used_at` | Date | no |  |
+| `created_at` | Date | yes |  |
+| `updated_at` | Date | yes |  |
+| `_id` | ObjectId | no |  |
+
+Indexes:
+
+- `{"owner_id":1,"archived_at":1,"created_at":-1,"_id":-1}`
+- `{"owner_id":1,"bpm":1,"_id":1}`
+- `{"owner_id":1,"title":1,"_id":1}` (collation: {"locale":"en","strength":2})
+- `{"owner_id":1,"duration_ms":1,"_id":1}`
+- `{"owner_id":1,"last_used_at":-1,"_id":-1}`
+- `{"owner_id":1,"moods":1}`
+- `{"owner_id":1,"genres":1}`
+- `{"owner_id":1,"custom_tags":1}`
+- `{"owner_id":1,"content_sha256":1}` (unique: true)

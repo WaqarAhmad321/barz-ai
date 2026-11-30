@@ -7,17 +7,15 @@ import {
   versionPage,
   versionSummary,
   type HistoryEvent,
-  type SongBeat,
 } from "@barz/shared";
 import { AppError } from "../../src/core/http/errors.js";
 import {
-  registerBeatLibrary,
   registerHistorySource,
   registerSongDataDeleter,
   songsModule,
-  type BeatLookup,
 } from "../../src/modules/songs/index.js";
 import { expectProblem, type AuthTestApp } from "./auth.harness.js";
+import { installAudioFakes, readyBeat, uploadBeat } from "./beats.harness.js";
 import {
   barId,
   buildSongsTestApp,
@@ -34,40 +32,29 @@ import {
 let ctx: AuthTestApp;
 let owner: Artist;
 let other: Artist;
-const beats = new Map<string, { owner: string; lookup: BeatLookup; summary: SongBeat }>();
 const purged: string[] = [];
 const takeEvents = new Map<string, HistoryEvent[]>();
 
-function fakeBeat(ownerId: string, status: BeatLookup["status"]): string {
-  const id = new Types.ObjectId().toHexString();
-  beats.set(id, {
-    owner: ownerId,
-    lookup: { status },
-    summary: { id, title: `Beat ${id.slice(-4)}`, bpm: 92, key: null, archived_at: null },
-  });
-  return id;
+// A real beat in the asked state: ready, archived, or still processing (jobs not run).
+async function realBeat(
+  artist: Artist,
+  status: "ready" | "archived" | "not_ready",
+): Promise<string> {
+  if (status === "not_ready") {
+    return (await uploadBeat(artist)).id;
+  }
+  const beat = await readyBeat(ctx, artist);
+  if (status === "archived") {
+    expect((await artist.browser.patch(`/beats/${beat.id}`, { archived: true })).status).toBe(200);
+  }
+  return beat.id;
 }
 
 beforeAll(async () => {
   ctx = await buildSongsTestApp();
   owner = await newArtist(ctx);
   other = await newArtist(ctx);
-  registerBeatLibrary(ctx.core, {
-    findBeat: (userId, beatId) => {
-      const beat = beats.get(beatId);
-      return Promise.resolve(beat?.owner === userId ? beat.lookup : null);
-    },
-    getBeatSummaries: (userId, beatIds) =>
-      Promise.resolve(
-        new Map(
-          beatIds.flatMap((beatId) => {
-            const beat = beats.get(beatId);
-            return beat?.owner === userId ? [[beatId, beat.summary] as const] : [];
-          }),
-        ),
-      ),
-    markBeatUsed: () => Promise.resolve(),
-  });
+  installAudioFakes(ctx);
   registerSongDataDeleter(ctx.core, "recordings", (_userId, songId) => {
     purged.push(songId);
     return Promise.resolve();
@@ -92,7 +79,7 @@ afterAll(async () => {
 
 describe("J-SONG-11 duplicate", () => {
   it("copies brief, draft and beat but no versions", async () => {
-    const beatId = fakeBeat(owner.id, "ready");
+    const beatId = await realBeat(owner, "ready");
     const song = await createSong(owner, { title: "Original", brief: { theme: "Roots" } });
     await saveDraft(owner, song.id, 0, draftOf(["copy me"]));
     await owner.browser.patch(`/songs/${song.id}`, { beat_id: beatId });
@@ -457,12 +444,12 @@ describe("J-SONG-10 history", () => {
 describe("J-SONG-14 beat link", () => {
   it("links the artist's ready beat and refuses others", async () => {
     const song = await createSong(owner);
-    const ready = fakeBeat(owner.id, "ready");
+    const ready = await realBeat(owner, "ready");
     const linked = songOf(await owner.browser.patch(`/songs/${song.id}`, { beat_id: ready }));
     expect(linked.beat).toMatchObject({ id: ready, bpm: 92 });
     expect(linked.next_step).toBe("describe_idea");
 
-    const foreign = fakeBeat(other.id, "ready");
+    const foreign = await realBeat(other, "ready");
     for (const beatId of [foreign, new Types.ObjectId().toHexString()]) {
       expectProblem(
         await owner.browser.patch(`/songs/${song.id}`, { beat_id: beatId }),
@@ -471,7 +458,7 @@ describe("J-SONG-14 beat link", () => {
       );
     }
     for (const status of ["archived", "not_ready"] as const) {
-      const beatId = fakeBeat(owner.id, status);
+      const beatId = await realBeat(owner, status);
       expectProblem(
         await owner.browser.patch(`/songs/${song.id}`, { beat_id: beatId }),
         409,

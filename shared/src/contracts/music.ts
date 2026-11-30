@@ -28,3 +28,31 @@ export const peakLevel = z
   .number()
   .nullable()
   .meta({ description: "Null when the signal is silent; never an infinity." });
+
+export const PITCH_NAMES = [
+  "C",
+  "C#",
+  "D",
+  "D#",
+  "E",
+  "F",
+  "F#",
+  "G",
+  "G#",
+  "A",
+  "A#",
+  "B",
+] as const;
+
+// Camelot wheel numbers by pitch class, for DJ-style key matching (8B is C major, 8A A minor).
+const CAMELOT_MAJOR = [8, 3, 10, 5, 12, 7, 2, 9, 4, 11, 6, 1] as const;
+const CAMELOT_MINOR = [5, 12, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10] as const;
+
+export function keyName(key: { pitch_class: number; mode: KeyMode }): string {
+  return `${PITCH_NAMES[key.pitch_class] ?? "?"} ${key.mode}`;
+}
+
+export function camelotCode(key: { pitch_class: number; mode: KeyMode }): string {
+  const wheel = key.mode === "major" ? CAMELOT_MAJOR : CAMELOT_MINOR;
+  return `${String(wheel[key.pitch_class] ?? "?")}${key.mode === "major" ? "B" : "A"}`;
+}

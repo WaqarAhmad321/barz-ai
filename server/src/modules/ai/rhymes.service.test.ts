@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lyricEngine } from "./engine.js";
+import { lyricEngine } from "../../core/text/lyric-engine.js";
 import { verifyRhymes } from "./rhymes.service.js";
 
 const request = { query: "jeet", filter: "all", count: 20 } as const;

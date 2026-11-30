@@ -171,6 +171,28 @@ export class Browser {
     );
   }
 
+  postFile(
+    path: string,
+    file: Buffer,
+    filename: string,
+    contentType: string,
+    fields: Readonly<Record<string, string>> = {},
+  ): Promise<ApiResponse> {
+    let test = this.prepare(request(this.app).post(`${API}${path}`));
+    for (const [name, value] of Object.entries(fields)) {
+      test = test.field(name, value);
+    }
+    return this.keep(test.attach("file", file, { filename, contentType }));
+  }
+
+  postForm(path: string, fields: Readonly<Record<string, string>>): Promise<ApiResponse> {
+    let test = this.prepare(request(this.app).post(`${API}${path}`));
+    for (const [name, value] of Object.entries(fields)) {
+      test = test.field(name, value);
+    }
+    return this.keep(test);
+  }
+
   raw(path: string): request.Test {
     return this.prepare(request(this.app).get(`${API}${path}`));
   }

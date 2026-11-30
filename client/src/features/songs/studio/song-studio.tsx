@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { AudioLines, FileQuestion, History, NotebookPen, Sparkles } from "lucide-react";
+import { AudioLines, Disc3, FileQuestion, History, NotebookPen, Sparkles } from "lucide-react";
 import {
   Suspense,
   useCallback,
@@ -13,7 +13,7 @@ import {
 import { Link, useLocation } from "react-router";
 import type { AiTool, Draft, DraftState, SongDetail } from "@barz/shared";
 import { z } from "zod";
-import { ApiError } from "@/shared/api/api-error";
+import { ApiError, toApiError } from "@/shared/api/api-error";
 import { messageForError } from "@/shared/api/error-message";
 import { useSession } from "@/shared/session/session-query";
 import { useShortcut } from "@/shared/shortcuts/shortcuts-context";
@@ -34,7 +34,9 @@ import { Sheet, SheetContent, SheetTitle } from "@/shared/ui/sheet";
 import { EmptyState } from "@/shared/ui/empty-state";
 import { ErrorState } from "@/shared/ui/error-state";
 import { LoadingBlock } from "@/shared/ui/loading-block";
+import { notifyError } from "@/shared/ui/notify";
 import { draftQuery, songQuery } from "../api/songs-keys";
+import { useUpdateSong } from "../api/use-song-mutations";
 import { BriefSheet } from "../components/brief-sheet";
 import { SaveIndicator } from "../components/save-indicator";
 import { SongMenu } from "../components/song-menu";
@@ -120,6 +122,8 @@ function LoadedStudio({
   const deferredDraft = useDeferredValue(state.draft);
   const [selection, setSelection] = useState<StudioSelection | null>(null);
   const [versionOpen, setVersionOpen] = useState(false);
+  const [beatOpen, setBeatOpen] = useState(false);
+  const updateSong = useUpdateSong(song.id);
   const location = useLocation();
   const isNew = isNewSongState(location.state) && initial.draft.sections.length === 0;
   const [briefOpen, setBriefOpen] = useState(isNew);
@@ -359,6 +363,18 @@ function LoadedStudio({
                 <History aria-hidden />
                 <span className="hidden md:inline">Save version</span>
               </Button>
+              {slots.BeatPicker !== undefined && (
+                <Button
+                  variant="ghost"
+                  size="dense"
+                  onClick={() => {
+                    setBeatOpen(true);
+                  }}
+                >
+                  <Disc3 aria-hidden />
+                  <span className="hidden md:inline">Beat</span>
+                </Button>
+              )}
               {CowriterSlot !== undefined && (
                 <Button
                   variant={panel?.pane === "cowriter" ? "secondary" : "ghost"}
@@ -444,6 +460,31 @@ function LoadedStudio({
                 {panel?.pane === "cowriter" ? "Co-writer" : "Flow and rhymes"}
               </SheetTitle>
               {panelContent}
+            </SheetContent>
+          </Sheet>
+        )}
+        {slots.BeatPicker !== undefined && (
+          <Sheet open={beatOpen} onOpenChange={setBeatOpen}>
+            <SheetContent side="right" className="w-full p-0 sm:max-w-md">
+              <SheetTitle className="sr-only">Beat</SheetTitle>
+              <Suspense fallback={<LoadingBlock label="Loading beats" className="p-4" />}>
+                <slots.BeatPicker
+                  value={song.beat?.id ?? null}
+                  onChange={(beatId) => {
+                    updateSong.mutate(
+                      { beat_id: beatId },
+                      {
+                        onError: (error) => {
+                          notifyError(toApiError(error));
+                        },
+                      },
+                    );
+                  }}
+                  onClose={() => {
+                    setBeatOpen(false);
+                  }}
+                />
+              </Suspense>
             </SheetContent>
           </Sheet>
         )}

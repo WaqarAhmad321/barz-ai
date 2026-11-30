@@ -5,6 +5,7 @@ import { createBudget } from "./budget.js";
 import { createChatRepository } from "./chat.repository.js";
 import { createChatService } from "./chat.service.js";
 import { createClaude } from "./claude.js";
+import { rankBeats, type RankBeatInput, type RankSongInput } from "./rank-beats.js";
 import { createRhymesService } from "./rhymes.service.js";
 import { createSongInputLoader } from "./song-input.js";
 import { createSuggestionsRepository, type SuggestionRecord } from "./suggestions.repository.js";
@@ -74,6 +75,9 @@ function build(core: CoreServices) {
     }),
     suggestions: createSuggestionsService({ core, claude, repo: suggestionsRepo, loadSong }),
     rhymes: createRhymesService({ claude, loadSong }),
+
+    rankBeats: (userId: string, song: RankSongInput, beats: readonly RankBeatInput[]) =>
+      rankBeats(claude, userId, song, beats),
 
     async usage(userId: string): Promise<AiUsage> {
       const state = await budget.state(userId, core.clock.now());

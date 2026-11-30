@@ -44,7 +44,8 @@ ENV STORAGE_DIR=/data/storage \
     MODEL_DIR=/models \
     HF_HUB_OFFLINE=1 \
     PATH=/app/.venv/bin:$PATH \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    NUMBA_CACHE_DIR=/tmp/numba-cache
 
 WORKDIR /app
 COPY app ./app

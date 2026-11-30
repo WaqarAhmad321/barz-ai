@@ -1,7 +1,7 @@
-import { Types } from "mongoose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { dashboardSummary, songPage } from "@barz/shared";
-import { registerBeatLibrary, songsModule } from "../../src/modules/songs/index.js";
+import { songsModule } from "../../src/modules/songs/index.js";
+import { installAudioFakes, readyBeat } from "./beats.harness.js";
 import { expectProblem, type AuthTestApp } from "./auth.harness.js";
 import {
   buildSongsTestApp,
@@ -15,17 +15,11 @@ import {
 
 let ctx: AuthTestApp;
 let other: Artist;
-const readyBeats = new Set<string>();
 
 beforeAll(async () => {
   ctx = await buildSongsTestApp();
   other = await newArtist(ctx);
-  registerBeatLibrary(ctx.core, {
-    findBeat: (_userId, beatId) =>
-      Promise.resolve(readyBeats.has(beatId) ? { status: "ready" } : null),
-    getBeatSummaries: () => Promise.resolve(new Map()),
-    markBeatUsed: () => Promise.resolve(),
-  });
+  installAudioFakes(ctx);
 });
 
 afterAll(async () => {
@@ -99,9 +93,8 @@ describe("J-DASH-03 progress steps", () => {
       draftOf(Array.from({ length: 24 }, (_, i) => `bar ${String(i)}`)),
     );
     expect(await step()).toEqual({ progress: 28, next: "pick_beat" });
-    const beatId = new Types.ObjectId().toHexString();
-    readyBeats.add(beatId);
-    await artist.browser.patch(`/songs/${song.id}`, { beat_id: beatId });
+    const beat = await readyBeat(ctx, artist);
+    await artist.browser.patch(`/songs/${song.id}`, { beat_id: beat.id });
     expect(await step()).toEqual({ progress: 38, next: "record_take" });
     const songs = songsModule(ctx.core);
     await songs.setSongMilestones(artist.id, song.id, { has_main_take: true });

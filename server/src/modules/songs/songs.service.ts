@@ -18,7 +18,8 @@ import {
 } from "@barz/shared";
 import { z } from "zod";
 import { ConflictError, NotFoundError, ValidationError } from "../../core/http/errors.js";
-import { EMPTY_DRAFT, escapeRegex, hasText } from "./draft.js";
+import { escapeRegex } from "../../core/text/regex.js";
+import { EMPTY_DRAFT, hasText } from "./draft.js";
 import { beatLibraryOf, songDataDeletersOf } from "./links.js";
 import type { Milestones } from "./progress.js";
 import { toSongDetail, toSongSummary } from "./songs.dto.js";
