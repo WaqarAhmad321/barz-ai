@@ -13,6 +13,12 @@ export interface CowriterPaneProps {
   readonly tool_request: { readonly tool: AiTool; readonly request_key: number } | null;
 }
 
+export interface BeatPickerProps {
+  readonly value: string | null;
+  readonly onChange: (beatId: string | null) => void;
+  readonly onClose: () => void;
+}
+
 export interface FlowPaneProps {
   readonly tab: "flow" | "rhymes";
   readonly query: string | null;
@@ -30,6 +36,7 @@ export interface StudioSlots {
   readonly EditorLegend?: ComponentType;
   readonly FlowPane?: ComponentType<FlowPaneProps>;
   readonly CowriterPane?: ComponentType<CowriterPaneProps>;
+  readonly BeatPicker?: ComponentType<BeatPickerProps>;
 }
 
 export const StudioSlotsContext = createContext<StudioSlots>({});
