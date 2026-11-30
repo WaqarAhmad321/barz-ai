@@ -76,6 +76,7 @@ function BeatDetail({ beatId }: { beatId: string }) {
   const updating = analysis.data?.status === "queued" || analysis.data?.status === "running";
   const inUse = beat.usage.takes > 0 || beat.usage.mixes > 0;
   const loudness = result?.loudness.integrated_lufs;
+  const peak = result?.loudness.true_peak_dbtp;
   return (
     <>
       <PageTitle parts={[beat.title, "Beats"]} />
@@ -127,7 +128,7 @@ function BeatDetail({ beatId }: { beatId: string }) {
         {beat.usage.mixes === 1 ? "mix" : "mixes"}.
         {loudness !== null &&
           loudness !== undefined &&
-          ` Loudness ${loudness.toFixed(1)} LUFS, peak ${String(result?.loudness.true_peak_dbtp.toFixed(1))} dBTP.`}
+          ` Loudness ${loudness.toFixed(1)} LUFS${peak === null || peak === undefined ? "" : `, peak ${peak.toFixed(1)} dBTP`}.`}
         {beat.original !== null &&
           ` Original ${beat.original.format.toUpperCase()}, ${String(beat.original.sample_rate_hz / 1000)} kHz.`}
       </p>
