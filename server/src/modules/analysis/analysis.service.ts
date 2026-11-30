@@ -16,8 +16,10 @@ import {
 import { JobDeferred, PermanentJobError } from "../../core/jobs/errors.js";
 import type { JobContext } from "../../core/jobs/queue.js";
 import type { AnalysisRecord, AnalysisRepository } from "./analysis.repository.js";
-import { beatAnalysisResponse, ingestResponse, type OutputFile } from "./audio-contracts.js";
+import { beatAnalysisResponse, ingestResponse } from "./audio-contracts.js";
+import { deleteFiles, recordOutput, storageKeyOf } from "./files.js";
 import { subjectAdapter, type AudioSubjectAdapter, type SubjectKind } from "./subjects.js";
+import { createTakeAnalysis } from "./take-analysis.js";
 
 const MINUTE_MS = 60_000;
 const INGEST_TIMEOUT_MS = 4 * MINUTE_MS;
@@ -67,38 +69,7 @@ function toBeatAnalysis(record: AnalysisRecord): BeatAnalysis | null {
 }
 
 export function createAnalysisService(core: CoreServices, repo: AnalysisRepository) {
-  async function storageKeyOf(userId: string, fileId: string): Promise<string> {
-    const file = await core.files.getFileForOwner(userId, fileId);
-    if (file === null) {
-      throw new PermanentJobError("input_not_found", "The audio file for this job is gone.");
-    }
-    return file.storage_key;
-  }
-
-  async function record(
-    userId: string,
-    kind: SubjectKind | "analysis",
-    output: OutputFile,
-    durationMs: number | null,
-  ) {
-    const file = await core.files.createFileRecord(userId, {
-      kind,
-      storage_key: output.key,
-      mime: output.mime,
-      ext: output.ext,
-      bytes: output.bytes,
-      sha256: output.sha256,
-      duration_ms: durationMs,
-    });
-    return file.id;
-  }
-
-  async function deleteFiles(userId: string, fileIds: readonly string[]): Promise<void> {
-    for (const fileId of fileIds) {
-      await core.files.deleteFileForOwner(userId, fileId);
-    }
-  }
-
+  const takes = createTakeAnalysis(core, repo);
   async function enqueueIngest(userId: string, kind: SubjectKind, id: string): Promise<JobRef> {
     return core.jobs.enqueue("ingest_audio", { subject: { kind, id } }, userId, {
       dedupe_key: `ingest:${kind}:${id}`,
@@ -138,7 +109,7 @@ export function createAnalysisService(core: CoreServices, repo: AnalysisReposito
     if (subject === null || subject.status === "deleting" || subject.files.processing_id !== null) {
       return;
     }
-    const inputKey = await storageKeyOf(userId, subject.files.original_id);
+    const inputKey = await storageKeyOf(core, userId, subject.files.original_id);
     const outputs = {
       processing: core.storage.newKey(kind, "flac"),
       sync: core.storage.newKey(kind, "flac"),
@@ -170,13 +141,19 @@ export function createAnalysisService(core: CoreServices, repo: AnalysisReposito
       }
       throw error;
     }
-    const processingId = await record(userId, kind, result.processing, result.duration_ms);
+    const processingId = await recordOutput(
+      core,
+      userId,
+      kind,
+      result.processing,
+      result.duration_ms,
+    );
     const syncId =
       result.sync === null
         ? processingId
-        : await record(userId, kind, result.sync, result.duration_ms);
-    const streamId = await record(userId, kind, result.stream, result.duration_ms);
-    const peaksId = await record(userId, kind, result.peaks, null);
+        : await recordOutput(core, userId, kind, result.sync, result.duration_ms);
+    const streamId = await recordOutput(core, userId, kind, result.stream, result.duration_ms);
+    const peaksId = await recordOutput(core, userId, kind, result.peaks, null);
     await adapter.applyIngest(userId, id, {
       files: {
         processing_id: processingId,
@@ -195,6 +172,8 @@ export function createAnalysisService(core: CoreServices, repo: AnalysisReposito
     });
     if (kind === "beat") {
       await enqueueBeatAnalysis(userId, id);
+    } else {
+      await takes.enqueue(userId, id, ["signal", "align", "delivery"]);
     }
   }
 
@@ -230,7 +209,7 @@ export function createAnalysisService(core: CoreServices, repo: AnalysisReposito
         "/v1/analyze/beat",
         {
           analysis_id: analysisId,
-          input_key: await storageKeyOf(userId, beat.files.processing_id),
+          input_key: await storageKeyOf(core, userId, beat.files.processing_id),
           outputs: { data: core.storage.newKey("analysis", "json") },
           hints: { bpm: hints.bpm, downbeat_shift: hints.downbeat_shift },
         },
@@ -260,7 +239,7 @@ export function createAnalysisService(core: CoreServices, repo: AnalysisReposito
       }
       throw error;
     }
-    const dataFileId = await record(userId, "analysis", result.data_file, null);
+    const dataFileId = await recordOutput(core, userId, "analysis", result.data_file, null);
     const { analyzer_version, params_hash, duration_ms } = result;
     const beatResult = {
       tempo: result.tempo,
@@ -296,7 +275,15 @@ export function createAnalysisService(core: CoreServices, repo: AnalysisReposito
       energy_mean: Math.min(1, Math.max(0, result.energy.mean)),
     });
     await adapter.setAnalysisStatus(userId, beatId, "ready");
-    await deleteFiles(userId, await repo.prune(userId, "beat", beatId));
+    await deleteFiles(core, userId, await repo.prune(userId, "beat", beatId));
+    // A new grid re-times every take on this beat that has a result; a take still waiting for
+    // the grid goes on by itself.
+    for (const takeId of (await subjectAdapter(core, "take")?.listTakeIdsForBeat?.(
+      userId,
+      beatId,
+    )) ?? []) {
+      await takes.refresh(userId, takeId);
+    }
     if (
       analysis.rerun_requested ||
       (await repo.find(userId, analysisId))?.rerun_requested === true
@@ -308,8 +295,10 @@ export function createAnalysisService(core: CoreServices, repo: AnalysisReposito
   return {
     enqueueIngest,
     enqueueBeatAnalysis,
+    takes,
 
     registerJobs(): void {
+      takes.register();
       core.jobs.register("ingest_audio", {
         payload_schema: ingestAudioJobPayload,
         concurrency: 1,
@@ -374,7 +363,7 @@ export function createAnalysisService(core: CoreServices, repo: AnalysisReposito
     },
 
     async deleteAllForSubject(userId: string, kind: SubjectKind, subjectId: string): Promise<void> {
-      await deleteFiles(userId, await repo.deleteForSubject(userId, kind, subjectId));
+      await deleteFiles(core, userId, await repo.deleteForSubject(userId, kind, subjectId));
     },
 
     async deleteAllForUser(userId: string): Promise<void> {

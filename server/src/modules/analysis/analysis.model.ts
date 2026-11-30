@@ -17,6 +17,10 @@ export const analysisSchema = new Schema(
     job_id: { type: Schema.Types.ObjectId, default: null },
     progress: parsed,
     rerun_requested: { type: Boolean, default: false },
+    requested_stages: { type: [String], enum: ["signal", "align", "delivery"], default: [] },
+    beat_wait_count: { type: Number, default: 0, min: 0, max: 20 },
+    // Signal and alignment outputs kept so a nudge or grid change can re-time without re-running them.
+    stage_data: parsed,
     analyzer_version: { type: String, default: null },
     params_hash: { type: String, default: null },
     inputs: { type: Schema.Types.Mixed, required: true },

@@ -1,6 +1,6 @@
 # Analysis: journeys in client call order
 
-HTTP journeys live in `server/test/journeys/analysis.test.ts`; browser journeys `E2E-ANA-01` and `E2E-ANA-02` in `e2e/tests/e2e-ana-<nn>-<slug>.spec.ts`; audio service tests in `audio/tests/`.
+HTTP journeys live in `server/test/journeys/beats.test.ts` (J-ANA-01) and `server/test/journeys/analysis.takes.test.ts` (take journeys); browser journeys `E2E-ANA-01` and `E2E-ANA-02` in `e2e/tests/e2e-ana-<nn>-<slug>.spec.ts`; audio service tests in `audio/tests/`.
 
 ## J-ANA-01 Beat analysis lifecycle
 

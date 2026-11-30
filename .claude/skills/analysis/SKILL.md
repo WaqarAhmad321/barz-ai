@@ -36,7 +36,7 @@ Turns beats and takes into facts a rapper and an engineer can use, and owns the 
 - Job payloads never carry `user_id`; the owner comes from the job. `delivery_feedback` is owned by ai; analysis enqueues it on request with `{ analysis_id }`.
 - Derived data files are core file kind `analysis`; copies of a beat or take keep that subject's kind.
 - Every result stores `analyzer_version`, models and inputs; `stale_reasons` and `outdated` are computed from them, never guessed.
-- One active job per subject (core `dedupe_key`); a change during a running job sets `rerun_requested` on its analysis.
+- One active run per subject (`findActive`); a change during a running run sets `rerun_requested`, and a finishing take run re-queues what its stale reasons name. Job dedupe keys name the analysis, never the subject.
 - Every metric shown has catalogue text for "What this measures" and "Limits" (spec FR-ANA-19).
 - Lyrics, digests and feedback text are never logged.
 

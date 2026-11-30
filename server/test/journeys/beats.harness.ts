@@ -3,6 +3,7 @@ import { expect } from "vitest";
 import { z } from "zod";
 import { beatDetail, beatUploaded, type BeatDetail, type BeatUploaded } from "@barz/shared";
 import { wavBytes } from "../support/fixtures.js";
+import { installTakeAnalysisFakes } from "./analysis.harness.js";
 import type { AuthTestApp } from "./auth.harness.js";
 import type { Artist } from "./songs.harness.js";
 
@@ -132,13 +133,14 @@ async function beatAnswer(ctx: AuthTestApp, body: unknown) {
   };
 }
 
-// Standing answers for ingest and beat analysis, worked out from each request, so queued jobs
+// Standing answers for ingest, beat and take analysis, worked out from each request, so queued jobs
 // from any test get a sensible answer in any order. One-off failures go through respond().
 export function installAudioFakes(ctx: AuthTestApp, durationMs = 95 * SECOND_MS): void {
   ctx.fakes.audio.always("/v1/ingest/audio", (body: unknown) =>
     ingestAnswer(ctx, body, durationMs),
   );
   ctx.fakes.audio.always("/v1/analyze/beat", (body: unknown) => beatAnswer(ctx, body));
+  installTakeAnalysisFakes(ctx);
 }
 
 export async function uploadBeat(artist: Artist, name = "Night Drive.wav"): Promise<BeatUploaded> {

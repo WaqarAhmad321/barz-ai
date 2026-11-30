@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { beatParams } from "@barz/shared";
+import { beatParams, takeAnalysisRequest, takeParams } from "@barz/shared";
 import { parseParamsOrNotFound } from "../../core/http/params.js";
 import { methodNotAllowed } from "../../core/http/problem.js";
 import { getRequestUser } from "../../core/http/session.js";
@@ -27,6 +27,20 @@ export const createAnalysisRouter: ModuleRouterFactory = (core) => {
       const userId = getRequestUser(req).id;
       const { beat_id } = parseParamsOrNotFound(beatParams, req.params);
       res.status(202).json({ job: await analysis.rerunBeat(userId, beat_id) });
+    })
+    .all(methodNotAllowed(["GET", "HEAD", "POST"]));
+  router
+    .route("/takes/:take_id/analysis")
+    .get(async (req, res) => {
+      const { take_id } = parseParamsOrNotFound(takeParams, req.params);
+      res.json(await analysis.takes.state(getRequestUser(req).id, take_id));
+    })
+    .post(rerunLimit, async (req, res) => {
+      const { take_id } = parseParamsOrNotFound(takeParams, req.params);
+      const { stages } = takeAnalysisRequest.parse(req.body ?? {});
+      res
+        .status(202)
+        .json({ job: await analysis.takes.rerun(getRequestUser(req).id, take_id, stages) });
     })
     .all(methodNotAllowed(["GET", "HEAD", "POST"]));
   return router;

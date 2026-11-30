@@ -37,6 +37,20 @@ export interface BeatSummary {
 
 export type SubjectAnalysisStatus = "pending" | "running" | "ready" | "failed";
 
+export interface TakeContext {
+  readonly song_id: string;
+  readonly beat_id: string | null;
+  readonly role: "main" | "double" | "adlib";
+  readonly source: "recorded" | "uploaded";
+  readonly timing_hint: "starts_with_beat" | "contains_beat" | "no_beat" | null;
+  readonly offset_ms: number;
+  readonly lyric_version_id: string | null;
+  readonly section_indexes: readonly number[] | null;
+  readonly processing_id: string | null;
+  readonly original_codec: string | null;
+  readonly duration_ms: number | null;
+}
+
 // What a module that owns audio gives analysis: analysis never imports beats or recordings.
 export interface AudioSubjectAdapter {
   load(userId: string, id: string): Promise<LoadedSubject | null>;
@@ -44,6 +58,16 @@ export interface AudioSubjectAdapter {
   markIngestFailed(userId: string, id: string, code: string): Promise<void>;
   setAnalysisStatus(userId: string, id: string, status: SubjectAnalysisStatus): Promise<void>;
   applyBeatAnalysis?(userId: string, id: string, summary: BeatSummary): Promise<void>;
+  // Takes only: what timing and alignment need, the measured anchor of a `contains_beat`
+  // upload, and the takes on a beat to re-time after its grid changes.
+  loadTake?(userId: string, id: string): Promise<TakeContext | null>;
+  applyMeasuredAnchor?(
+    userId: string,
+    id: string,
+    anchorMs: number,
+    confidence: number,
+  ): Promise<void>;
+  listTakeIdsForBeat?(userId: string, beatId: string): Promise<string[]>;
 }
 
 const registries = new WeakMap<CoreServices, Map<SubjectKind, AudioSubjectAdapter>>();
