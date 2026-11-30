@@ -43,3 +43,62 @@ export async function songWithBeat(request: APIRequestContext, beatId: string): 
   expect(linked.status()).toBe(200);
   return id;
 }
+
+export async function saveLyrics(
+  request: APIRequestContext,
+  songId: string,
+  lines: readonly string[],
+): Promise<void> {
+  const song: unknown = await (await request.get(`${API}/songs/${songId}`)).json();
+  const revision: unknown =
+    typeof song === "object" && song !== null ? Reflect.get(song, "revision") : null;
+  expect(typeof revision).toBe("number");
+  const saved = await request.put(`${API}/songs/${songId}/draft`, {
+    headers: writeHeaders(),
+    data: {
+      base_revision: revision,
+      draft: {
+        sections: [
+          {
+            id: "verse-e2e-01",
+            type: "verse",
+            label: "",
+            bars: lines.map((text, index) => ({ id: `verse-bar-e2e-${String(index)}`, text })),
+          },
+        ],
+      },
+    },
+  });
+  expect(saved.status()).toBe(200);
+}
+
+// Uploads a take over the beat and waits until the real audio service has analysed it.
+export async function analysedTake(
+  request: APIRequestContext,
+  songId: string,
+  beatId: string,
+  audio: Buffer,
+): Promise<string> {
+  const upload = await request.post(`${API}/songs/${songId}/takes`, {
+    headers: writeHeaders(),
+    multipart: {
+      file: { name: "verse.wav", mimeType: "audio/wav", buffer: audio },
+      metadata: JSON.stringify({
+        source: "uploaded",
+        beat_id: beatId,
+        role: "main",
+        timing_hint: "starts_with_beat",
+      }),
+    },
+  });
+  expect(upload.status()).toBe(201);
+  const takeId = field(await upload.json(), "id");
+  await expect
+    .poll(
+      async () =>
+        field(await (await request.get(`${API}/takes/${takeId}`)).json(), "analysis_status"),
+      { timeout: 240_000, intervals: [2000] },
+    )
+    .toBe("ready");
+  return takeId;
+}

@@ -61,4 +61,4 @@ HTTP journeys live in `server/test/journeys/beats.test.ts` (J-ANA-01) and `serve
 
 ## E2E-ANA-02 Browser: comparison
 
-Pick two takes → compare page → guidance lines → Play bar 3 from A, then from B.
+`e2e-ana-02-compare.spec.ts`, on the real audio service: two analysed takes over one beat → takes list → tick both → Compare delivery → What stands out and the Overall table → Play a bar from Take 1, then from Take 2 (the other take muted) → Pause.

@@ -1,8 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { voiceLike } from "./support/audio-files.js";
 import { openArtistSession } from "./support/session.js";
-import { API, writeHeaders } from "./support/stack.js";
-import { field, readyBeat, songWithBeat } from "./support/takes.js";
+import { analysedTake, readyBeat, saveLyrics, songWithBeat } from "./support/takes.js";
 
 const LYRICS = ["Raaste mushkil the par main ruka nahin", "Haar ke baad hi jeet ka maza hai"];
 
@@ -16,51 +15,8 @@ test("E2E-ANA-01 a take's delivery map, bar drawer, list view and metric cards",
   await session.signIn();
   const beatId = await readyBeat(context.request);
   const songId = await songWithBeat(context.request, beatId);
-  const song: unknown = await (await context.request.get(`${API}/songs/${songId}`)).json();
-  const revision: unknown =
-    typeof song === "object" && song !== null ? Reflect.get(song, "revision") : null;
-  expect(typeof revision).toBe("number");
-  const saved = await context.request.put(`${API}/songs/${songId}/draft`, {
-    headers: writeHeaders(),
-    data: {
-      base_revision: revision,
-      draft: {
-        sections: [
-          {
-            id: "verse-e2e-01",
-            type: "verse",
-            label: "",
-            bars: LYRICS.map((text, index) => ({ id: `verse-bar-e2e-${String(index)}`, text })),
-          },
-        ],
-      },
-    },
-  });
-  expect(saved.status()).toBe(200);
-  const upload = await context.request.post(`${API}/songs/${songId}/takes`, {
-    headers: writeHeaders(),
-    multipart: {
-      file: { name: "verse.wav", mimeType: "audio/wav", buffer: voiceLike(8) },
-      metadata: JSON.stringify({
-        source: "uploaded",
-        beat_id: beatId,
-        role: "main",
-        timing_hint: "starts_with_beat",
-      }),
-    },
-  });
-  expect(upload.status()).toBe(201);
-  const takeId = field(await upload.json(), "id");
-  await expect
-    .poll(
-      async () =>
-        field(
-          await (await context.request.get(`${API}/takes/${takeId}`)).json(),
-          "analysis_status",
-        ),
-      { timeout: 240_000, intervals: [2000] },
-    )
-    .toBe("ready");
+  await saveLyrics(context.request, songId, LYRICS);
+  const takeId = await analysedTake(context.request, songId, beatId, voiceLike(8));
 
   await page.goto(`/songs/${songId}/record/takes/${takeId}`);
   await page.getByRole("link", { name: "Analysis" }).click();

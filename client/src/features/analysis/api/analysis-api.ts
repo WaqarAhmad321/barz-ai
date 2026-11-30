@@ -5,6 +5,7 @@ import {
   jobAccepted,
   take,
   takeAnalysisState,
+  takeComparison,
   type TakeAnalysisState,
 } from "@barz/shared";
 import { queryKeyRoots } from "@/shared/api/query-keys";
@@ -18,6 +19,8 @@ const beatPath = (beatId: string) => `/beats/${encodeURIComponent(beatId)}`;
 export const analysisKeys = {
   all: () => queryKeyRoots.analysis,
   take: (takeId: string) => [...queryKeyRoots.analysis, "take", takeId] as const,
+  comparison: (takeId: string, withId: string) =>
+    [...queryKeyRoots.analysis, "comparison", takeId, withId] as const,
 };
 
 // The take, its beat and the beat's grid use the recordings and beats keys, so the features
@@ -55,6 +58,18 @@ export const beatGridQuery = (beatId: string) =>
     queryKey: beatAnalysisKey(beatId),
     queryFn: ({ signal }) =>
       request(beatAnalysisState, { method: "GET", url: `${beatPath(beatId)}/analysis`, signal }),
+  });
+
+export const comparisonQuery = (takeId: string, withId: string) =>
+  queryOptions({
+    queryKey: analysisKeys.comparison(takeId, withId),
+    queryFn: ({ signal }) =>
+      request(takeComparison, {
+        method: "GET",
+        url: `${takePath(takeId)}/analysis/comparison`,
+        params: { with: withId },
+        signal,
+      }),
   });
 
 export function reanalyseTake(takeId: string) {
