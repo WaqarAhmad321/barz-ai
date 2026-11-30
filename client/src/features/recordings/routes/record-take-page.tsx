@@ -18,7 +18,7 @@ import { z } from "zod";
 import { contextLatency, Microphone, type CapturedTake, type RecordingPlan } from "../api/recorder";
 import { songBeatAnalysisQuery, songBeatQuery } from "../api/recordings-api";
 import { useSaveTake } from "../api/use-save-take";
-import { useTakePlayback } from "../api/use-take-playback";
+import { useTakePlayback } from "@/shared/audio/use-take-playback";
 import { CalibrationDialog } from "../components/calibration-dialog";
 import { InputMeter } from "../components/input-meter";
 import { RecoveryBanner } from "../components/recovery-banner";

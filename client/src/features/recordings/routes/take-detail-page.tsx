@@ -23,8 +23,8 @@ import { Input } from "@/shared/ui/input";
 import { LoadingBlock } from "@/shared/ui/loading-block";
 import { notifyError, notifySuccess } from "@/shared/ui/notify";
 import { patchTake, recordingKeys, songBeatQuery, takeQuery } from "../api/recordings-api";
-import { useDecoded } from "../api/use-take-audio";
-import { useTakePlayback } from "../api/use-take-playback";
+import { useDecoded } from "@/shared/audio/use-decoded";
+import { useTakePlayback } from "@/shared/audio/use-take-playback";
 import { usePeaks } from "../api/use-peaks";
 
 function clampNudge(value: number): number {
