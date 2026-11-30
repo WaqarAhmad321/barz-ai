@@ -1,7 +1,13 @@
 import { Types } from "mongoose";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { take as takeSchema, takeAnalysisState, takePage, versionPage } from "@barz/shared";
+import {
+  take as takeSchema,
+  takeAnalysisState,
+  takeComparison,
+  takePage,
+  versionPage,
+} from "@barz/shared";
 import { AudioBusyError } from "../../src/core/integrations/audio-service.js";
 import { expectProblem, type AuthTestApp } from "./auth.harness.js";
 import { FAKE_TAKE } from "./analysis.harness.js";
@@ -325,5 +331,43 @@ describe("J-ANA-09 deletion mid-job", () => {
         .collection("analyses")
         .countDocuments({ "subject.id": new Types.ObjectId(created.id) }),
     ).toBe(0);
+  });
+});
+
+describe("J-ANA-06 compare two takes", () => {
+  it("compares two analysed takes of a song bar by bar", async () => {
+    const artist = await newArtist(ctx);
+    const beat = await readyBeat(ctx, artist);
+    const song = await songWithLyrics(artist);
+    const first = await recordedTake(artist, beat.id, song.id);
+    const second = await recordedTake(artist, beat.id, song.id);
+    const pending = await recordedTake(artist, beat.id, song.id);
+    const other = await recordedTake(artist, beat.id, (await songWithLyrics(artist)).id);
+    const path = (a: string, b: string) => `/takes/${a}/analysis/comparison?with=${b}`;
+    expectProblem(await artist.browser.get(path(first.id, pending.id)), 409, "analysis_not_ready");
+    await ctx.core.jobs.runUntilIdle();
+
+    const response = await artist.browser.get(path(first.id, second.id));
+    expect(response.status).toBe(200);
+    const comparison = takeComparison.parse(response.body);
+    expect(comparison).toMatchObject({
+      basis: "bars",
+      take_id: first.id,
+      with_take_id: second.id,
+      version_warning: false,
+    });
+    expect(comparison.units.map((unit) => unit.label)).toEqual(["Bar 1", "Bar 2"]);
+    expect(comparison.units[0]?.a).toMatchObject({ bar_class: "in_pocket", unclear_words: 0 });
+
+    expectProblem(await artist.browser.get(path(first.id, other.id)), 400, "different_songs");
+    expectProblem(
+      await artist.browser.get(`/takes/${first.id}/analysis/comparison`),
+      400,
+      "validation_failed",
+    );
+    const stranger = await newArtist(ctx);
+    expectProblem(await stranger.browser.get(path(first.id, second.id)), 404, "not_found");
+    expectProblem(await ctx.agent().get(path(first.id, second.id)), 401, "unauthenticated");
+    expect((await artist.browser.post(path(first.id, second.id))).status).toBe(405);
   });
 });

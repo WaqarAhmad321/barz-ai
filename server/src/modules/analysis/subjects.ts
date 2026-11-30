@@ -38,6 +38,7 @@ export interface BeatSummary {
 export type SubjectAnalysisStatus = "pending" | "running" | "ready" | "failed";
 
 export interface TakeContext {
+  readonly name: string;
   readonly song_id: string;
   readonly beat_id: string | null;
   readonly role: "main" | "double" | "adlib";

@@ -3,10 +3,11 @@ import {
   takeAnalysis,
   type JobRef,
   type TakeAnalysis,
+  type TakeComparison,
   type TakeAnalysisState,
 } from "@barz/shared";
 import type { CoreServices } from "../../app.js";
-import { ConflictError, NotFoundError } from "../../core/http/errors.js";
+import { AppError, ConflictError, NotFoundError } from "../../core/http/errors.js";
 import { AudioBusyError, AudioRejectedError } from "../../core/integrations/audio-service.js";
 import { JobDeferred, PermanentJobError } from "../../core/jobs/errors.js";
 import type { JobContext } from "../../core/jobs/queue.js";
@@ -20,6 +21,7 @@ import {
   takeSignalResponse,
   type TakeAlignResponse,
 } from "./audio-contracts.js";
+import { compareTakes } from "./comparison.js";
 import { deleteFiles, recordOutput, storageKeyOf } from "./files.js";
 import { lyricTokens } from "./lyric-tokens.js";
 import { subjectAdapter, type AudioSubjectAdapter, type TakeContext } from "./subjects.js";
@@ -634,6 +636,36 @@ export function createTakeAnalysis(core: CoreServices, repo: AnalysisRepository)
         takeId,
         stages === "delivery" ? ["delivery"] : ["signal", "align", "delivery"],
       );
+    },
+
+    async compare(userId: string, takeId: string, withId: string): Promise<TakeComparison> {
+      const [a, b] = await Promise.all([loadTake(userId, takeId), loadTake(userId, withId)]);
+      if (a === null || b === null) {
+        throw new NotFoundError();
+      }
+      if (a.song_id !== b.song_id) {
+        throw new AppError("different_songs", "Compare two takes of the same song.");
+      }
+      const [left, right] = await Promise.all([
+        repo.findLatestReady(userId, "take", takeId),
+        repo.findLatestReady(userId, "take", withId),
+      ]);
+      const analysisA = left === null ? null : toTakeAnalysis(left);
+      const analysisB = right === null ? null : toTakeAnalysis(right);
+      if (analysisA === null || analysisB === null) {
+        throw new ConflictError(
+          "analysis_not_ready",
+          "Both takes need a finished analysis. Wait for it, then compare again.",
+        );
+      }
+      return {
+        take_id: takeId,
+        with_take_id: withId,
+        ...compareTakes(
+          { name: a.name, beat_id: a.beat_id, analysis: analysisA },
+          { name: b.name, beat_id: b.beat_id, analysis: analysisB },
+        ),
+      };
     },
 
     // The list's quick facts: status, pocket, tightness and quality warnings per take.

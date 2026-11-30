@@ -205,6 +205,7 @@ export function createTakesService(core: CoreServices, repo: TakesRepository) {
       return take === null
         ? null
         : {
+            name: take.name,
             song_id: take.song_id,
             beat_id: take.beat_id,
             role: take.role,
