@@ -47,7 +47,9 @@ describe("feedback panel", () => {
     const onSelectBar = renderPanel(READY);
     expect(screen.getByText("A confident take that rushes in the second bar.")).toBeInTheDocument();
     expect(screen.getByText(/not a judgement of your art/u)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /^Bar 2 · focus\s*Wait for the snare\.$/u }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Bar 2 · focus\s*Wait for the snare\.$/u }),
+    );
     expect(onSelectBar).toHaveBeenCalledWith(1);
     expect(screen.getByRole("button", { name: "Regenerate" })).toBeEnabled();
   });
