@@ -1,5 +1,6 @@
 import {
   analyzeTakeJobPayload,
+  deliverySummary,
   feedbackResult,
   type FeedbackResult,
   type FeedbackState,
@@ -52,6 +53,23 @@ const stageData = z.object({
   written_syllables: z.record(z.string(), z.number()),
 });
 type StageData = z.infer<typeof stageData>;
+
+const PROFILE_TAKES = 20;
+const PROFILE_TAKES_MIN = 3;
+
+export interface DeliveryProfile {
+  readonly takes: number;
+  readonly delivered_rate: number;
+  readonly pocket_ms: number | null;
+}
+
+function medianOf(values: readonly number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1
+    ? (sorted[middle] ?? 0)
+    : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
+}
 
 const storedFeedback = z.object({
   status: z.enum(["queued", "running", "ready", "failed"]),
@@ -805,6 +823,28 @@ export function createTakeAnalysis(core: CoreServices, repo: AnalysisRepository)
           { name: a.name, beat_id: a.beat_id, analysis: analysisA },
           { name: b.name, beat_id: b.beat_id, analysis: analysisB },
         ),
+      };
+    },
+
+    // The artist's usual delivery from their newest 20 aligned main takes; null below 3.
+    async deliveryProfile(userId: string): Promise<DeliveryProfile | null> {
+      const summaries = (await repo.recentMainDeliveries(userId, PROFILE_TAKES)).flatMap((raw) => {
+        const parsed = deliverySummary.safeParse(raw);
+        return parsed.success ? [parsed.data] : [];
+      });
+      const rates = summaries.flatMap((summary) =>
+        summary.delivered_rate === null ? [] : [summary.delivered_rate],
+      );
+      if (rates.length < PROFILE_TAKES_MIN) {
+        return null;
+      }
+      const pockets = summaries.flatMap((summary) =>
+        summary.pocket_ms === null ? [] : [summary.pocket_ms],
+      );
+      return {
+        takes: rates.length,
+        delivered_rate: medianOf(rates),
+        pocket_ms: pockets.length === 0 ? null : medianOf(pockets),
       };
     },
 

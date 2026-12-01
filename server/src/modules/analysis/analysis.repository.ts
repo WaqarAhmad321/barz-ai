@@ -239,6 +239,34 @@ export function createAnalysisRepository(db: Connection) {
       });
     },
 
+    // Delivery summaries of the newest ready, lyric-aligned analyses of main takes, one per take.
+    async recentMainDeliveries(ownerId: string, takes: number) {
+      const rows = await analyses
+        .find(
+          {
+            owner_id: toOwnerObjectId(ownerId),
+            "subject.kind": "take",
+            status: "ready",
+            "inputs.role": "main",
+            "take.alignment.method": "ctc",
+          },
+          { subject: 1, "take.summary": 1 },
+        )
+        .sort({ created_at: -1, _id: -1 })
+        .limit(takes * KEEP_READY)
+        .lean<{ subject: { id: Types.ObjectId }; take: { summary: unknown } }[]>();
+      const seen = new Set<string>();
+      return rows
+        .filter((row) => {
+          const id = row.subject.id.toHexString();
+          if (seen.has(id)) return false;
+          seen.add(id);
+          return true;
+        })
+        .slice(0, takes)
+        .map((row) => row.take.summary);
+    },
+
     async latestReadyForSubjects(
       ownerId: string,
       kind: SubjectKind,

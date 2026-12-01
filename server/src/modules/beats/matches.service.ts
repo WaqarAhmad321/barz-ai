@@ -3,6 +3,7 @@ import type { CoreServices } from "../../app.js";
 import { ConflictError } from "../../core/http/errors.js";
 import { lyricEngine } from "../../core/text/lyric-engine.js";
 import { aiModule } from "../ai/index.js";
+import { analysisModule } from "../analysis/index.js";
 import { createProfileService } from "../profile/profile.service.js";
 import { songsModule } from "../songs/index.js";
 import type { BeatRecord, BeatsRepository } from "./beats.repository.js";
@@ -18,22 +19,26 @@ function newestFirst(a: BeatRecord, b: BeatRecord): number {
 export function createMatchesService(core: CoreServices, repo: BeatsRepository) {
   const songs = songsModule(core);
   const profiles = createProfileService(core);
+  const takeAnalysis = analysisModule(core).takes;
 
   async function songFacts(userId: string, songId: string) {
     const song = await songs.songs.get(userId, songId);
-    const [{ draft }, profile, engine] = await Promise.all([
+    const [{ draft }, profile, engine, delivery] = await Promise.all([
       songs.getDraft(userId, songId),
       profiles.getProfile(userId),
       lyricEngine(),
+      takeAnalysis.deliveryProfile(userId),
     ]);
+    // The artist's own delivered rate (median ± 1) replaces the usual band once it exists.
+    const profileRate = delivery?.delivered_rate ?? null;
     const analysis = engine.analyzeLyrics(draft, { bpm: null });
     const syllables = analysis.sections.flatMap((section) =>
       section.bars.filter((bar) => bar.text.trim() !== "").map((bar) => bar.syllables.count),
     );
     const facts: SongFacts = {
       syllables_per_bar: median(syllables),
-      // The artist's delivered rate joins when take analysis exists; until then, the usual band.
-      band: DEFAULT_FLOW_BAND,
+      band:
+        profileRate === null ? DEFAULT_FLOW_BAND : { min: profileRate - 1, max: profileRate + 1 },
       bpm_min: song.brief.bpm_min,
       bpm_max: song.brief.bpm_max,
       moods: song.brief.moods,
