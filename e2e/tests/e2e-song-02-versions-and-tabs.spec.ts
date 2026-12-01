@@ -21,7 +21,8 @@ test("E2E-SONG-04 save a version, edit, compare word changes, restore", async ({
 
   await page.getByRole("link", { name: "History" }).first().click();
   await expect(page).toHaveURL(`/songs/${song.id}/history`);
-  await expect(page.getByText("First take")).toBeVisible();
+  // The history entry, not the "Saved version" toast that can still be on screen.
+  await expect(page.getByText(/v1 First take/u)).toBeVisible();
   await page.getByRole("link", { name: "Compare with current" }).first().click();
   await expect(page.getByRole("status").filter({ hasText: "1 changed" })).toBeVisible();
   await expect(page.locator(".line-through", { hasText: "baat" })).toBeVisible();
