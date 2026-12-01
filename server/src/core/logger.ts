@@ -67,8 +67,8 @@ function keyPatternOf(error: Error): Record<string, number> | undefined {
   );
 }
 
-function scalarField(error: Error, name: string): string | number | undefined {
-  if (!(name in error)) {
+function scalarField(error: unknown, name: string): string | number | undefined {
+  if (typeof error !== "object" || error === null || !(name in error)) {
     return undefined;
   }
   const value: unknown = Reflect.get(error, name);
@@ -99,6 +99,8 @@ function serializeAt(error: unknown, depth: number): unknown {
         typeof error === "object" && error !== null
           ? Object.keys(error).slice(0, NON_ERROR_KEYS_MAX)
           : undefined,
+      inner_type: scalarField(error, "type"),
+      code: scalarField(error, "code"),
     };
   }
   return {
