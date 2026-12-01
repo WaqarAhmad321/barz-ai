@@ -150,6 +150,17 @@ jobs:
         if: hashFiles('audio/scripts/fetch_models.py') != '' && steps.models.outputs.cache-hit != 'true'
         # --keep-source also keeps the fp32 aligner the int8-versus-fp32 test compares against.
         run: uv run --locked --script scripts/fetch_models.py --out models --keep-source
+      - name: Cache the LibriSpeech test utterances
+        id: librispeech
+        if: hashFiles('audio/scripts/fetch_librispeech.py') != ''
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          # The container's HOME; the fetch script and the tests both use ~/.cache/barz-audio.
+          path: /github/home/.cache/barz-audio/librispeech
+          key: librispeech-${{ hashFiles('audio/scripts/fetch_librispeech.py') }}
+      - name: Fetch the LibriSpeech test utterances (about 15 MB read)
+        if: hashFiles('audio/scripts/fetch_librispeech.py') != '' && steps.librispeech.outputs.cache-hit != 'true'
+        run: uv run --script scripts/fetch_librispeech.py
       - name: Tests that need the real models
         if: hashFiles('audio/scripts/fetch_models.py') != ''
         run: uv run pytest -m models -q
