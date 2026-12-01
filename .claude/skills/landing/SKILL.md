@@ -17,7 +17,7 @@ The hero (Write and Record tabs), the Write section's rhyme finder, the closing 
 ## Invariants
 
 - Every rhyme mark, syllable count, pace and finder result comes from `@barz/shared/engine`. Nothing in `src/content/` places a mark by hand; when the engine disagrees with an example, change the example.
-- Engine marks are whole tokens (the engine reports `token_index`, not the rhyming letters); the colour is the family's `colour` mapped onto `rhyme-1..10` (`rhymeSlotForColour`).
+- Engine marks cover only the rhyming tail (`tail_start`, `tail_end`), as in the studio; the colour is the mark's engine `slot` (0–9) plus one, onto `rhyme-1..10`, and a mark without a slot isn't drawn (`markedBarsOf` in `src/lib/rhymes.ts`).
 - Every action lands on `${NEXT_PUBLIC_APP_URL}/sign-up` (or `/sign-in` for "Log in"), built only by `src/lib/app-links.ts`, which throws when the variable is missing. `next.config.ts` calls it too, so `next build`, `next dev` and `next start` all fail without it.
 - Forms are real `<form method="get">`; the bar box is a real `<textarea name="bars">`. With JavaScript, submit builds the URL in `app-links` (line breaks as `\n`); without it the browser submits (line breaks as `%0D%0A`).
 - All copy, links and example bars live in `src/content/home.ts`. Components hold no strings.
@@ -38,6 +38,9 @@ The hero (Write and Record tabs), the Write section's rhyme finder, the closing 
 | Page language Roman Urdu, `lang="ur-Latn"` | The visitor's own language; studio words stay English |
 | Marks in the bar box use a mirror layer behind the textarea, in one CSS grid cell, so the mirror also sizes the box | The CSS Highlight API cannot reach text inside a `<textarea>`; no JS measuring |
 | The hero box reserves the tallest example's height by stacking invisible copies of every example in the same grid cell | No layout shift at any width (A7) |
+| The Write and Record panels share one grid cell; the inactive one is `invisible` and `inert`, not `hidden` | The box keeps the taller panel's height, so a tab switch doesn't move the page |
+| The rhyme tint is a `::before` layer behind the text (`isolation: isolate` on the mark) that fades in by opacity | Animating a colour-mix percentage needs `@property`, which older browsers skip |
+| `pnpm test` copies the engine data bundle first | The engine-truth tests need the full data; on a clean checkout they would run on the rules alone |
 | Pace word from the engine's `tempo_class` at the BPM: relaxed "aaram se", quick "tez", crowded "double-time", steady none | Spec: the word comes from the engine's pace rule, else only the numbers |
 | The packs load and run in a module worker (`src/lib/engine.worker.ts`); the rules-only engine marks each keystroke on the main thread and the worker's answer replaces it bar by bar | Parsing the bundle blocks for about 250 ms on a fast machine (TBT over 1 s on a throttled phone) |
 | Social card renders from static Archivo instances (`src/app/og/*.ttf`, width 72 / 850 and 100 / 500) | `next/og` cannot read variable or woff2 fonts |
