@@ -7,10 +7,18 @@ import { analyzeBars } from "../src/lib/rhymes";
 
 const engine = createEngine(buildEngineData().data);
 
+const WORD_EDGE = /[\p{L}\p{N}]/u;
+
+// The slot of the mark on `word`: marks cover only the rhyming tail, so the mark sits inside the
+// word's span in the bar.
 function slotOf(bars: readonly AnalyzedBar[], word: string): number | undefined {
   for (const bar of bars) {
-    for (const mark of bar.marks) {
-      if (bar.text.slice(mark.start, mark.end).toLowerCase() === word) return mark.slot;
+    const text = bar.text.toLowerCase();
+    for (let at = text.indexOf(word); at !== -1; at = text.indexOf(word, at + 1)) {
+      const end = at + word.length;
+      if (WORD_EDGE.test(text[at - 1] ?? "") || WORD_EDGE.test(text[end] ?? "")) continue;
+      const mark = bar.marks.find((item) => item.start >= at && item.end <= end);
+      if (mark !== undefined) return mark.slot;
     }
   }
   return undefined;

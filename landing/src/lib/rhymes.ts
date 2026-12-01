@@ -1,4 +1,4 @@
-import type { Engine, Family, FinderOptions, LyricsAnalysis } from "@barz/shared/engine";
+import type { Engine, FinderOptions, LyricsAnalysis } from "@barz/shared/engine";
 import type { AnalyzedBar, FinderGroup, FinderGroupKind, MarkedWord, RhymeMark } from "./marks";
 
 const SECTION_ID = "verse";
@@ -16,26 +16,20 @@ function draftOf(bars: readonly string[]) {
   };
 }
 
-// The engine's colour slot (0–9, stable per vowel sound) as the landing's 1-based slot; a
-// family the engine left uncoloured gets no mark.
-function slotByFamily(analysis: LyricsAnalysis): Map<string, number | null> {
-  return new Map(analysis.families.map((family: Family) => [family.id, family.slot]));
-}
-
 export function markedBarsOf(analysis: LyricsAnalysis): AnalyzedBar[] {
-  const slots = slotByFamily(analysis);
   return analysis.sections.flatMap((section) =>
     section.bars.map((bar) => {
       const marks: RhymeMark[] = [];
       const rhymingWords: string[] = [];
       for (const mark of bar.marks) {
         const token = bar.tokens[mark.token_index];
-        const slot = slots.get(mark.family_id);
-        if (!token || slot === undefined || slot === null) continue;
+        // The engine's colour slot (0–9, stable per vowel sound) becomes the landing's 1-based
+        // slot; only the rhyming tail is marked, as in the app, and uncoloured families aren't.
+        if (!token || mark.slot === null) continue;
         marks.push({
-          start: token.start,
-          end: token.end,
-          slot: slot + 1,
+          start: mark.tail_start,
+          end: mark.tail_end,
+          slot: mark.slot + 1,
           internal: mark.role === "internal",
         });
         rhymingWords.push(token.text);
@@ -60,11 +54,20 @@ export function analyzeBars(
   return markedBarsOf(engine.analyzeLyrics(draftOf(bars), { bpm }));
 }
 
-// The app's finder groups: perfect one-syllable rhymes, close rhymes, and long (three-syllable) words.
+// The finder groups: "Pakki" perfect rhymes of one or two syllables, "Kareeb" close rhymes, and
+// "Lambi" perfect rhymes of three or more. The engine filters by one syllable count at a time, so
+// both perfect groups come from one query split by length.
+const PERFECT_POOL = 40;
+const LONG_FROM_SYLLABLES = 3;
 const GROUP_QUERIES: Readonly<Record<FinderGroupKind, FinderOptions>> = {
-  perfect: { filter: "perfect", syllables: 1, limit: FINDER_WORDS_PER_GROUP },
+  perfect: { filter: "perfect", syllables: "any", limit: PERFECT_POOL },
   close: { filter: "slant", limit: FINDER_WORDS_PER_GROUP },
-  long: { filter: "perfect", syllables: 3, limit: FINDER_WORDS_PER_GROUP },
+  long: { filter: "perfect", syllables: "any", limit: PERFECT_POOL },
+};
+const GROUP_FITS: Readonly<Record<FinderGroupKind, (syllables: number) => boolean>> = {
+  perfect: (syllables) => syllables < LONG_FROM_SYLLABLES,
+  close: () => true,
+  long: (syllables) => syllables >= LONG_FROM_SYLLABLES,
 };
 
 const GROUP_ORDER: readonly FinderGroupKind[] = ["perfect", "close", "long"];
@@ -91,7 +94,10 @@ export function finderDemo(engine: Engine, query: string): FinderDemo | null {
     const result = engine.findRhymes(query, GROUP_QUERIES[kind]);
     if (result.reason !== null) return null;
     const words: MarkedWord[] = [];
-    for (const candidate of result.candidates) {
+    const fitting = result.candidates
+      .filter((candidate) => GROUP_FITS[kind](candidate.syllables))
+      .slice(0, FINDER_WORDS_PER_GROUP);
+    for (const candidate of fitting) {
       const [marked, word] = markedPair(engine, query, candidate.text);
       if (queryWord.marks.length === 0) queryWord = marked;
       words.push(word);
