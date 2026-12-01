@@ -136,6 +136,10 @@ export class Browser {
     return this.keep(this.prepare(request(this.app).get(`${API}${path}`)));
   }
 
+  getWithHeaders(path: string, headers: Record<string, string>): Promise<ApiResponse> {
+    return this.keep(this.prepare(request(this.app).get(`${API}${path}`)).set(headers));
+  }
+
   post(path: string, body?: object, headers: Record<string, string> = {}): Promise<ApiResponse> {
     return this.keep(
       this.prepare(request(this.app).post(`${API}${path}`))

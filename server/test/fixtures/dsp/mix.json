@@ -1,0 +1,104 @@
+{
+  "beat_gain_db": 15.167,
+  "channels": 2,
+  "delay_synced": true,
+  "delay_time_ms": 666.667,
+  "dsp_version": "dsp=1.0.0;pedalboard=0.9.26;noisereduce=3.0.3;pyloudnorm=0.2.0;numpy=2.5.5;scipy=1.18.1;soxr=1.1.0;soundfile=0.14.0;libsndfile=1.2.2",
+  "duration_ms": 16250.0,
+  "measurements": {
+    "correlation": 0.818,
+    "integrated_lufs": -16.415,
+    "lra_lu": 7.644,
+    "plr_db": 16.437,
+    "sample_peak_dbfs": 0.021,
+    "short_term_max_lufs": -15.148,
+    "silent": false,
+    "true_peak_dbtp": 0.021
+  },
+  "outputs": [
+    {
+      "bytes": 6240058,
+      "key": "render/7c/7c5f5e0ffd4769b31e0253243431645d.wav",
+      "sha256": "5f04dc42b65290838e8e1dbe25b5a85af6506bf28a16a2efac979a5f38b65961"
+    },
+    {
+      "bytes": 2505787,
+      "key": "render/5a/5a6ed8fcec95086ef2928c93b49b9060.flac",
+      "sha256": "026b36b8750d283886a917a5e1e0b29ab5c62f9453a8b76fe1ac5cf223039d35"
+    },
+    {
+      "bytes": 9050,
+      "key": "render/88/88d70e5b28803f88633a3e3cd29d6964.json",
+      "sha256": "0eb60db03eae711a1b51cdb0958800d48ad2b9076496cd00b77bc687f2c281fa"
+    }
+  ],
+  "plan_hash": "e3fcf780e0c7623a1c08efa5ea40c44cfab035ee1da91d458eb71601c5ddc051",
+  "playback_gain_db": -1.022,
+  "sample_rate": 48000,
+  "stage_report": [
+    {
+      "applied": false,
+      "gain_db": null,
+      "mode": null,
+      "noise_floor_after_dbfs": null,
+      "noise_floor_before_dbfs": null,
+      "reduction_avg_db": null,
+      "reduction_max_db": null,
+      "stage": "vocal_glue"
+    },
+    {
+      "applied": true,
+      "gain_db": null,
+      "mode": null,
+      "noise_floor_after_dbfs": null,
+      "noise_floor_before_dbfs": null,
+      "reduction_avg_db": null,
+      "reduction_max_db": null,
+      "stage": "reverb"
+    },
+    {
+      "applied": true,
+      "gain_db": 666.67,
+      "mode": null,
+      "noise_floor_after_dbfs": null,
+      "noise_floor_before_dbfs": null,
+      "reduction_avg_db": null,
+      "reduction_max_db": null,
+      "stage": "delay"
+    },
+    {
+      "applied": true,
+      "gain_db": null,
+      "mode": "presence",
+      "noise_floor_after_dbfs": null,
+      "noise_floor_before_dbfs": null,
+      "reduction_avg_db": 2.2,
+      "reduction_max_db": 3.0,
+      "stage": "beat_duck"
+    }
+  ],
+  "staging": {
+    "basis": "0b948ce724a246fcb86073bafe05fc5a804acc16ce5fb4f57f6455cd628ed7c9",
+    "beat_gain_db": 15.167,
+    "main_active_db": -20.033604595522256,
+    "tracks": [
+      {
+        "auto_gain_db": 2.190404536356022,
+        "over_beat_unity_lu": -0.19040453635602184,
+        "track_id": "main1"
+      }
+    ],
+    "vocal_active_db": -20.033604595522256
+  },
+  "start_ms": 0.0,
+  "track_gains": [
+    {
+      "auto_gain_db": 2.19,
+      "effective_gain_db": 2.19,
+      "over_beat_lu": 2.0,
+      "silent": false,
+      "track_id": "main1"
+    }
+  ],
+  "variant": "processed"
+}

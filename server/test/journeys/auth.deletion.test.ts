@@ -4,6 +4,8 @@ import { Types } from "mongoose";
 import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
+import { AudioUnavailableError } from "../../src/core/integrations/audio-service.js";
+import { mixModule } from "../../src/modules/mix/index.js";
 import {
   accountOf,
   errorsOf,
@@ -73,15 +75,10 @@ describe("J-AUTH-09 delete account", () => {
     const running = new Promise<void>((resolve) => {
       releaseJob = resolve;
     });
-    ctx.core.jobs.register("render_mix", {
-      payload_schema: z.strictObject({}),
-      concurrency: 1,
-      timeout_ms: 60_000,
-      max_attempts: 1,
-      handler: async () => {
-        await running;
-        return undefined;
-      },
+    // A render of A's is held at the fake audio service until the test releases it.
+    ctx.fakes.audio.respond("/v1/dsp/chain", async () => {
+      await running;
+      return new AudioUnavailableError();
     });
     const a = await verifiedArtist(ctx, "leaving@example.com", ctx.agent("203.0.113.60"));
     const b = await verifiedArtist(ctx, "staying@example.com", ctx.agent("203.0.113.61"));
@@ -137,7 +134,34 @@ describe("J-AUTH-09 delete account", () => {
     await ctx.core.jobs.runUntilIdle();
     expect(ctx.fakes.mailer.sent.length).toBe(mailsBefore);
 
-    await ctx.core.jobs.enqueue("render_mix", {}, aId);
+    const now = ctx.fakes.clock.now();
+    const held = await mixModule(ctx.core).renderRepo.insert(aId, {
+      song_id: new Types.ObjectId().toHexString(),
+      mix_id: new Types.ObjectId().toHexString(),
+      kind: "stem",
+      track_id: null,
+      take_id: null,
+      variant: "processed",
+      range: null,
+      solo: [],
+      format: "flac24",
+      settings_hash: "held",
+      dsp_version: "test",
+      plan: { plan: {}, plan_hash: "held" },
+      mix_snapshot: null,
+      inputs: { take_file_id: String(aFiles[0]?._id) },
+      output_keys: {
+        audio: ctx.core.storage.newKey("render", "flac"),
+        listen: null,
+        peaks: ctx.core.storage.newKey("render", "json"),
+        mp3: null,
+      },
+      last_used_at: now,
+      expires_at: null,
+      created_at: now,
+      updated_at: now,
+    });
+    await ctx.core.jobs.enqueue("render_chain", { render_id: held.id }, aId);
     ctx.core.jobs.start();
     await expect.poll(() => ctx.core.jobs.countRunningForUser(aId)).toBe(1);
     const deletionRunAt = async () => {

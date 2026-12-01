@@ -78,7 +78,10 @@ export const renderSchema = new Schema(
     status: { type: String, enum: RENDER_STATUSES, required: true },
     progress: { type: Number, default: 0, min: 0, max: 100 },
     stage: { type: String, enum: [...RENDER_STAGES, null], default: null },
-    stage_detail: { type: String, default: null },
+    stems_done: { type: Number, default: null },
+    stems_total: { type: Number, default: null },
+    // Storage keys reserved for this render's outputs when it is created.
+    output_keys: { type: Schema.Types.Mixed, required: true },
     job_id: { type: Schema.Types.ObjectId, default: null },
     attempts: { type: Number, default: 0 },
     error: parsed,

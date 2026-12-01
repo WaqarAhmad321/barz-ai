@@ -155,3 +155,114 @@ export interface TrackPlanRequest {
   analysis: DspTakeAnalysis | null;
   slot: { index: number; count: number };
 }
+
+const measurements = z.strictObject({
+  integrated_lufs: z.number().nullable(),
+  short_term_max_lufs: z.number().nullable(),
+  lra_lu: z.number().nullable(),
+  true_peak_dbtp: z.number().nullable(),
+  sample_peak_dbfs: z.number().nullable(),
+  plr_db: z.number().nullable(),
+  correlation: z.number().nullable(),
+  silent: z.boolean(),
+});
+const vocalMeasurements = measurements.extend({
+  noise_floor_dbfs: z.number().nullable(),
+  sibilance_ratio_db: z.number().nullable(),
+});
+const stageReport = z.strictObject({
+  stage: z.string(),
+  applied: z.boolean(),
+  gain_db: z.number().nullable().default(null),
+  reduction_avg_db: z.number().nullable().default(null),
+  reduction_max_db: z.number().nullable().default(null),
+  noise_floor_before_dbfs: z.number().nullable().default(null),
+  noise_floor_after_dbfs: z.number().nullable().default(null),
+  mode: z.string().nullable().default(null),
+});
+const outputFile = z.strictObject({ key: z.string(), bytes: z.number().int(), sha256: z.string() });
+
+export const chainResponse = z.strictObject({
+  dsp_version: z.string(),
+  plan_hash: z.string(),
+  variant: z.enum(["processed", "bypass"]),
+  sample_rate: z.number().int(),
+  channels: z.number().int(),
+  start_ms: z.number(),
+  duration_ms: z.number(),
+  measurements: vocalMeasurements,
+  input_measurements: vocalMeasurements,
+  input_gain_db: z.number(),
+  stage_report: z.array(stageReport),
+  actions: z.array(dspAction),
+  outputs: z.array(outputFile),
+});
+export type ChainResponse = z.infer<typeof chainResponse>;
+
+const mixStaging = z.looseObject({ basis: z.string() });
+
+export const mixResponse = z.strictObject({
+  dsp_version: z.string(),
+  plan_hash: z.string(),
+  variant: z.enum(["processed", "bypass"]),
+  sample_rate: z.number().int(),
+  channels: z.number().int(),
+  start_ms: z.number(),
+  duration_ms: z.number(),
+  measurements,
+  playback_gain_db: z.number(),
+  beat_gain_db: z.number().nullable(),
+  track_gains: z.array(
+    z.strictObject({
+      track_id: z.string(),
+      auto_gain_db: z.number().nullable(),
+      effective_gain_db: z.number(),
+      over_beat_lu: z.number().nullable(),
+      silent: z.boolean(),
+    }),
+  ),
+  delay_time_ms: z.number(),
+  delay_synced: z.boolean(),
+  staging: mixStaging,
+  stage_report: z.array(stageReport),
+  outputs: z.array(outputFile),
+});
+export type MixResponse = z.infer<typeof mixResponse>;
+
+export const masterResponse = z.strictObject({
+  dsp_version: z.string(),
+  plan_hash: z.string(),
+  sample_rate: z.number().int(),
+  channels: z.number().int(),
+  duration_ms: z.number(),
+  measurements,
+  master_result: z.strictObject({
+    target_lufs: z.number(),
+    achieved_lufs: z.number().nullable(),
+    target_reached: z.boolean(),
+    gain_db: z.number(),
+    limiter_peak_reduction_db: z.number(),
+    clipper_db: z.number(),
+    passes: z.number().int(),
+    ceiling_dbtp: z.number(),
+    true_peak_dbtp: z.number().nullable(),
+  }),
+  stage_report: z.array(stageReport),
+  mp3: z
+    .strictObject({
+      true_peak_dbtp: z.number().nullable(),
+      trim_db: z.number(),
+      encodes: z.number().int(),
+    })
+    .nullable(),
+  outputs: z.array(outputFile),
+});
+export type MasterResponse = z.infer<typeof masterResponse>;
+
+// A mix plan is built by the server from stored settings and hashed by the service.
+export const mixPlanResponse = z.strictObject({
+  kind: z.literal("mix"),
+  dsp_version: z.string(),
+  plan: z.record(z.string(), z.unknown()),
+  plan_hash: z.string(),
+});

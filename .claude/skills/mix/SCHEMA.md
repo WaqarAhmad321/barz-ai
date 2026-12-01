@@ -53,7 +53,9 @@ Indexes:
 | `status` | String | yes | one of `queued`, `running`, `ready`, `failed`, `superseded` |
 | `progress` | Number | no | min 0; max 100 |
 | `stage` | String | no |  |
-| `stage_detail` | String | no |  |
+| `stems_done` | Number | no |  |
+| `stems_total` | Number | no |  |
+| `output_keys` | Mixed | yes |  |
 | `job_id` | ObjectId | no |  |
 | `attempts` | Number | no |  |
 | `error` | Mixed | no |  |

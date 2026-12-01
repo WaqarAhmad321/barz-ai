@@ -60,7 +60,17 @@ function slotOf(roles: readonly TakeRole[], index: number) {
   return { index: same.indexOf(index), count: same.length };
 }
 
-export function createMixService(core: CoreServices, repo: MixRepository, dsp: DspInfo) {
+export interface MixEvents {
+  // A new mix: its stems start rendering at once, so the first full mix is quick.
+  created(userId: string, mix: MixRecord): Promise<void>;
+}
+
+export function createMixService(
+  core: CoreServices,
+  repo: MixRepository,
+  dsp: DspInfo,
+  events: MixEvents,
+) {
   const songs = songsModule(core);
   const takes = recordingsModule(core).takes;
   const analysis = analysisModule(core).takes;
@@ -291,6 +301,7 @@ export function createMixService(core: CoreServices, repo: MixRepository, dsp: D
           created_at: now,
           updated_at: now,
         });
+        await events.created(userId, mix);
         return await dto(userId, mix);
       } catch (error) {
         if (error instanceof MixExistsError) {

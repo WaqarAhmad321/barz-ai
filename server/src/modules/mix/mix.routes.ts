@@ -4,12 +4,14 @@ import {
   ifMatchHeader,
   mixCreateRequest,
   mixPatch,
+  renderParams,
+  renderRequest,
   songParams,
   trackCreateRequest,
   trackParams,
   trackPatch,
 } from "@barz/shared";
-import { AppError } from "../../core/http/errors.js";
+import { AppError, ConflictError } from "../../core/http/errors.js";
 import { parseParamsOrNotFound } from "../../core/http/params.js";
 import { methodNotAllowed } from "../../core/http/problem.js";
 import { getRequestUser } from "../../core/http/session.js";
@@ -18,8 +20,12 @@ import type { ModuleRouterFactory } from "../index.js";
 import { registerMixTakeHooks } from "../recordings/index.js";
 import { registerSongDataDeleter } from "../songs/index.js";
 import { mixModule } from "./index.js";
+import type { RenderRecord } from "./renders.repository.js";
+import { renderDto } from "./renders.service.js";
 
 const QUOTED_REVISION = /^"(\d+)"$/u;
+const MINUTE_MS = 60 * 1000;
+const RENDER_POLICY = { name: "mix_render", limit: 30, window_ms: MINUTE_MS };
 
 // Every change names the revision it was based on in If-Match; without one it's 428.
 function revisionOf(req: Request): number {
@@ -37,7 +43,17 @@ function revisionOf(req: Request): number {
 const mixPath = (songId: string) => `${API_BASE_PATH}/songs/${songId}/mix`;
 
 export const createMixRouter: ModuleRouterFactory = (core) => {
-  const { mixes } = mixModule(core);
+  const { mixes, renders } = mixModule(core);
+  renders.registerJobs();
+  const renderLimit = core.rateLimit(RENDER_POLICY, { key: (req) => getRequestUser(req).id });
+
+  async function renderBody(userId: string, render: RenderRecord) {
+    const current =
+      render.kind === "master" ? await renders.currentSnapshot(userId, render.song_id) : null;
+    const changed =
+      current !== null && JSON.stringify(current) !== JSON.stringify(render.mix_snapshot);
+    return renderDto(render, changed);
+  }
   registerMixTakeHooks(core, {
     countMixesUsingTake: (userId, takeId) => mixes.countMixesUsingTake(userId, takeId),
     removeTakeFromMix: (userId, takeId) => mixes.removeTakeFromMix(userId, takeId),
@@ -112,6 +128,49 @@ export const createMixRouter: ModuleRouterFactory = (core) => {
       res.json(await mixes.rerunAuto(getRequestUser(req).id, song_id, revision, track_id));
     })
     .all(methodNotAllowed(["POST"]));
+
+  router
+    .route("/songs/:song_id/mix/renders")
+    .post(renderLimit, async (req, res) => {
+      const userId = getRequestUser(req).id;
+      const { song_id } = parseParamsOrNotFound(songParams, req.params);
+      const body = renderRequest.parse(req.body);
+      const { render, job } = await renders.request(userId, song_id, body);
+      const dto = await renderBody(userId, render);
+      if (job === null) {
+        res.json(dto);
+        return;
+      }
+      res.status(202).location(`${API_BASE_PATH}/renders/${render.id}`).json({ render: dto, job });
+    })
+    .all(methodNotAllowed(["POST"]));
+
+  router
+    .route("/renders/:render_id")
+    .get(async (req, res) => {
+      const userId = getRequestUser(req).id;
+      const { render_id } = parseParamsOrNotFound(renderParams, req.params);
+      res.json(await renderBody(userId, await renders.get(userId, render_id)));
+    })
+    .all(methodNotAllowed(["GET", "HEAD"]));
+
+  router
+    .route("/renders/:render_id/download")
+    .get(async (req, res) => {
+      const userId = getRequestUser(req).id;
+      const { render_id } = parseParamsOrNotFound(renderParams, req.params);
+      const render = await renders.get(userId, render_id);
+      if (render.status !== "ready" || render.files.audio === null) {
+        throw new ConflictError(
+          "render_not_ready",
+          "This render isn't ready yet. Wait for it to finish, then download.",
+        );
+      }
+      await core.files.sendFile(req, res, userId, render.files.audio, {
+        attachment_name: await renders.downloadName(userId, render),
+      });
+    })
+    .all(methodNotAllowed(["GET", "HEAD"]));
 
   return router;
 };

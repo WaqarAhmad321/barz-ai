@@ -178,6 +178,23 @@ export function createMixRepository(db: Connection) {
       await mixes.updateOne(bySong(ownerId, songId), { $set: set });
     },
 
+    // A full mix's measured staging and per-track auto gains; the artist's settings stay as set.
+    async setStaging(
+      ownerId: string,
+      songId: string,
+      staging: Record<string, unknown>,
+      gains: readonly { track_id: string; auto_gain_db: number | null }[],
+    ): Promise<void> {
+      await mixes.updateOne(bySong(ownerId, songId), { $set: { staging } });
+      for (const gain of gains) {
+        if (!Types.ObjectId.isValid(gain.track_id)) continue;
+        await mixes.updateOne(
+          { ...bySong(ownerId, songId), "tracks._id": new Types.ObjectId(gain.track_id) },
+          { $set: { "tracks.$.auto_gain_db": gain.auto_gain_db } },
+        );
+      }
+    },
+
     async countUsingTake(ownerId: string, takeId: string): Promise<number> {
       return mixes.countDocuments({
         owner_id: toOwnerObjectId(ownerId),
