@@ -1,6 +1,5 @@
 import type { Engine, Family, FinderOptions, LyricsAnalysis } from "@barz/shared/engine";
 import type { AnalyzedBar, FinderGroup, FinderGroupKind, MarkedWord, RhymeMark } from "./marks";
-import { RHYME_SLOT_COUNT } from "./marks";
 
 const SECTION_ID = "verse";
 const FINDER_WORDS_PER_GROUP = 5;
@@ -17,28 +16,26 @@ function draftOf(bars: readonly string[]) {
   };
 }
 
-export function rhymeSlotForColour(colour: number): number {
-  return (colour % RHYME_SLOT_COUNT) + 1;
-}
-
-function colourByFamily(analysis: LyricsAnalysis): Map<string, number> {
-  return new Map(analysis.families.map((family: Family) => [family.id, family.colour]));
+// The engine's colour slot (0–9, stable per vowel sound) as the landing's 1-based slot; a
+// family the engine left uncoloured gets no mark.
+function slotByFamily(analysis: LyricsAnalysis): Map<string, number | null> {
+  return new Map(analysis.families.map((family: Family) => [family.id, family.slot]));
 }
 
 export function markedBarsOf(analysis: LyricsAnalysis): AnalyzedBar[] {
-  const colours = colourByFamily(analysis);
+  const slots = slotByFamily(analysis);
   return analysis.sections.flatMap((section) =>
     section.bars.map((bar) => {
       const marks: RhymeMark[] = [];
       const rhymingWords: string[] = [];
       for (const mark of bar.marks) {
         const token = bar.tokens[mark.token_index];
-        const colour = colours.get(mark.family_id);
-        if (!token || colour === undefined) continue;
+        const slot = slots.get(mark.family_id);
+        if (!token || slot === undefined || slot === null) continue;
         marks.push({
           start: token.start,
           end: token.end,
-          slot: rhymeSlotForColour(colour),
+          slot: slot + 1,
           internal: mark.role === "internal",
         });
         rhymingWords.push(token.text);
