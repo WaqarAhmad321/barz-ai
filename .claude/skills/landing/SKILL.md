@@ -10,29 +10,37 @@ The public front door. A visitor types their own bars, sees their rhymes light u
 
 Always load the `landing-page-design` skill too: its `RULES.md` applies in full, and the spec's project rules win on conflict.
 
+## What the page holds
+
+The hero (Write and Record tabs), the Write section's rhyme finder, the closing bar box, the footer and `/credits`. The finder renders only when the engine data bundle is in `public/engine/` (it needs the packs), and its nav link follows it. The co-writer, Record and Mix sections and the hero's Mix tab are built only once `src/content/demo/` holds the owner's real take, beat and a captured co-writer reply.
+
 ## Invariants
 
-- Every rhyme mark, syllable count and finder result comes from `@barz/shared` (the lyric engine). Nothing in `src/content/` places a mark by hand; when the engine disagrees with an example, change the example.
-- Every action lands on `${NEXT_PUBLIC_APP_URL}/sign-up` (or `/sign-in` for "Log in"), built only by `src/lib/app-links.ts`, which throws at build time when the variable is missing.
-- Forms are real `<form method="get">`; the bar box is a real `<textarea>`. The page works without JavaScript.
+- Every rhyme mark, syllable count, pace and finder result comes from `@barz/shared/engine`. Nothing in `src/content/` places a mark by hand; when the engine disagrees with an example, change the example.
+- Engine marks are whole tokens (the engine reports `token_index`, not the rhyming letters); the colour is the family's `colour` mapped onto `rhyme-1..10` (`rhymeSlotForColour`).
+- Every action lands on `${NEXT_PUBLIC_APP_URL}/sign-up` (or `/sign-in` for "Log in"), built only by `src/lib/app-links.ts`, which throws when the variable is missing. `next.config.ts` calls it too, so `next build`, `next dev` and `next start` all fail without it.
+- Forms are real `<form method="get">`; the bar box is a real `<textarea name="bars">`. With JavaScript, submit builds the URL in `app-links` (line breaks as `\n`); without it the browser submits (line breaks as `%0D%0A`).
 - All copy, links and example bars live in `src/content/home.ts`. Components hold no strings.
-- The accent fills the main action only; rhyme colours appear only on rhyme marks; the `rec` red never appears.
-- Content is visible by default; motion uses `gsap.from()` inside `matchMedia("(prefers-reduced-motion: no-preference)")` and plays once.
-- Demos built on real audio (delivery map, before/after, the Mix tab) and the co-writer suggestion use captured real output in `src/content/demo/`. They are never mocked; without the material they are left out of the build.
-- Audio never autoplays; before/after is level-matched from the stored loudness measurements.
-- Never imports from `client/`, never edits `client/` or `server/`.
+- Kashi blue (`bg-kashi`) fills the main action only: the hero panel's button and the closing button. Rhyme colours appear only on rhyme marks; the `rec` red never appears; no glows.
+- Content is visible by default; motion uses `gsap.from()` inside `matchMedia("(prefers-reduced-motion: no-preference)")` and plays once. The hero typing plays each example once and stops on the first.
+- Never imports from `client/`, never edits `client/`, `server/` or `shared/`.
 
 ## Settled decisions
 
 | Decision | Why |
 |---|---|
 | Separate Next.js app on Vercel (ADR 0010, ADR 0011) | Follows the kit as written; the studio stays a Vite SPA |
-| Hero tabs Write / Record / Mix in the owner's words | Kit P6, W4 |
-| One question "Bars adhoore?", one song "Wohi Log" through every demo | Kit P1, P4 |
+| Port 3100 for `dev` and `start` | The API owns 3000; the Vite client owns 5173 |
+| Next resolves `@barz/shared/engine` through the package export's `default` (the compiled `shared/dist/engine/`), built by `pnpm prepare:shared` before dev and build | Turbopack ignores the `@barz/source` condition and does not map the engine's `.js` imports to `.ts` sources |
+| The engine data bundle is copied into `public/engine/` by `scripts/copy-engine-data.mjs`; without one the page builds on the rules alone | The browser fetches its own copy after first paint, cached immutable by its hashed name |
+| Hero tabs Write / Record in the owner's words; Mix waits for real audio | Kit P6, W4; spec "never mocked" |
+| One question "Bars adhoore?", one song "Wohi Log" | Kit P1, P4 |
 | Page language Roman Urdu, `lang="ur-Latn"` | The visitor's own language; studio words stay English |
-| No photos, no illustrations, no glows | No real photos exist; the product is the picture; light only from things that are on |
-| Engine and lexicon load lazily after first paint (≤ 250 KB gzipped) | Keeps LCP on the headline text |
-| Marks in the bar box use a mirror layer behind the textarea | The CSS Highlight API cannot reach text inside a `<textarea>` |
+| Marks in the bar box use a mirror layer behind the textarea, in one CSS grid cell, so the mirror also sizes the box | The CSS Highlight API cannot reach text inside a `<textarea>`; no JS measuring |
+| The hero box reserves the tallest example's height by stacking invisible copies of every example in the same grid cell | No layout shift at any width (A7) |
+| Pace word from the engine's `tempo_class` at the BPM: relaxed "aaram se", quick "tez", crowded "double-time", steady none | Spec: the word comes from the engine's pace rule, else only the numbers |
+| The packs load and run in a module worker (`src/lib/engine.worker.ts`); the rules-only engine marks each keystroke on the main thread and the worker's answer replaces it bar by bar | Parsing the bundle blocks for about 250 ms on a fast machine (TBT over 1 s on a throttled phone) |
+| Social card renders from static Archivo instances (`src/app/og/*.ttf`, width 72 / 850 and 100 / 500) | `next/og` cannot read variable or woff2 fonts |
 
 ## Read next
 
@@ -50,15 +58,15 @@ Always load the `landing-page-design` skill too: its `RULES.md` applies in full,
 
 ```bash
 pnpm --filter @barz/landing lint
-pnpm --filter @barz/landing exec tsc --noEmit
-pnpm --filter @barz/landing test        # content and engine-truth tests, app-links
+pnpm --filter @barz/landing typecheck
+pnpm --filter @barz/landing test        # J-LAND-12..14, typing, tap tempo
 NEXT_PUBLIC_APP_URL=http://localhost:5173 pnpm --filter @barz/landing build
+NEXT_PUBLIC_APP_URL=http://localhost:5173 pnpm --filter @barz/landing e2e   # starts next start on 3100
 NEXT_PUBLIC_APP_URL=http://localhost:5173 pnpm --filter @barz/landing start &
-node .claude/skills/landing-page-design/patterns/test-like-a-user.mjs http://localhost:3000 \
+CHROME_PATH=/usr/bin/chromium node .claude/skills/landing-page-design/patterns/test-like-a-user.mjs http://localhost:3100 \
   --widths 360,390,1440 --schemes light,dark \
-  --sections "Bars adhoore|Spelling alag|Co-writer|Beat pe bolo|Wohi take|Agla bar" --out landing/.shots
+  --sections "Bars adhoore|Spelling alag|Agla bar" --out landing/.shots
 # again with --reduced-motion, then look at every screenshot
-pnpm --filter @barz/landing e2e         # Playwright journeys J-LAND-*
 ```
 
 Then run the `design-reviewer` agent with the spec, the screenshots and the base commit.

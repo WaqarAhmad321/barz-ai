@@ -1,0 +1,4 @@
+/.next/
+/public/engine/
+/.shots/
+next-env.d.ts
