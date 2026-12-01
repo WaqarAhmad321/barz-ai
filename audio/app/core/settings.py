@@ -11,7 +11,10 @@ MAX_RENDER_CONCURRENCY = 8
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=None, extra="ignore", frozen=True)
+    # A rejected value is often a secret, so validation errors never echo what was entered.
+    model_config = SettingsConfigDict(
+        env_file=None, extra="ignore", frozen=True, hide_input_in_errors=True
+    )
 
     audio_service_token: SecretStr = Field(min_length=MIN_TOKEN_LENGTH)
     storage_dir: Path

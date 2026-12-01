@@ -357,6 +357,13 @@ def test_short_token_is_rejected(tmp_path: Path) -> None:
         Settings(audio_service_token="short", storage_dir=tmp_path, model_dir=tmp_path)
 
 
+def test_a_rejected_token_never_appears_in_the_error(tmp_path: Path) -> None:
+    rejected = "not-long-enough-but-secret"
+    with pytest.raises(ValidationError) as caught:
+        Settings(audio_service_token=rejected, storage_dir=tmp_path, model_dir=tmp_path)
+    assert rejected not in str(caught.value)
+
+
 def test_relative_paths_are_rejected(tmp_path: Path) -> None:
     with pytest.raises(ValidationError):
         Settings(audio_service_token=TEST_TOKEN, storage_dir=Path("data"), model_dir=tmp_path)
