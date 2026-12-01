@@ -86,7 +86,14 @@ function serializeCause(cause: unknown, depth: number): unknown {
 // writeErrors[].op, errorResponse, ValidatorError.value and their messages.
 function serializeAt(error: unknown, depth: number): unknown {
   if (!(error instanceof Error)) {
-    return { type: "NonError", value_type: typeof error };
+    // The constructor's name only: a thrown value's fields may hold personal data.
+    const maker: unknown =
+      typeof error === "object" && error !== null ? Reflect.get(error, "constructor") : undefined;
+    return {
+      type: "NonError",
+      value_type: typeof error,
+      constructor_name: typeof maker === "function" ? maker.name : undefined,
+    };
   }
   return {
     type: error.name,
