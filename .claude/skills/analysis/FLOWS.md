@@ -48,7 +48,11 @@ HTTP journeys live in `server/test/journeys/beats.test.ts` (J-ANA-01) and `serve
 
 ## J-ANA-10 Audio service failures
 
-1. Fake service answers 503 busy (deferred, no attempt used), 504 and connection refused (retried, then a clear failure code), 422 (permanent); the client never sees a 5xx.
+1. Fake service answers 503 busy (deferred, no attempt used; J-ANA-03), 504 and connection refused (retried, then a clear failure code), 422 (permanent: the take's analysis is `failed`, the page answers 200, and Re-analyse runs it again); the client never sees a 5xx.
+
+## J-ANA-11 Delivery profile for beat matching
+
+1. Three lyric-aligned main takes analysed (ad-libs and re-timed copies of one take don't add to the count) → `takes.deliveryProfile` gives the median delivered rate and pocket → `GET /songs/{song_id}/beat-matches` scores flow fit against that rate ± 1.
 
 ## Audio service tests (`cd audio && uv run pytest -q`)
 
@@ -57,8 +61,8 @@ HTTP journeys live in `server/test/journeys/beats.test.ts` (J-ANA-01) and `serve
 
 ## E2E-ANA-01 Browser: the delivery map
 
-`e2e-ana-01-take-analysis.spec.ts`, on the real audio service: upload a take with lyrics over a ready beat → wait for the analysis → take page → Analysis → the map names each bar's timing → arrow keys move between bars → Enter opens the drawer with word timing, syllables and Play bar → Esc closes it → List view shows the table → a card's Limits opens. Get feedback joins when feedback is built.
+`e2e-ana-01-take-analysis.spec.ts`, on the real audio service: upload a take with lyrics over a ready beat → wait for the analysis → take page → Analysis → the map names each bar's timing → arrow keys move between bars → Enter opens the drawer with word timing, syllables and Play bar → Esc closes it → List view shows the table → a card's Limits opens → Get feedback writes guidance (stub AI) → Regenerate is offered. An item selecting its bar is covered by the feedback panel component test, since the stub names no real bar.
 
 ## E2E-ANA-02 Browser: comparison
 
-Pick two takes → compare page → guidance lines → Play bar 3 from A, then from B.
+`e2e-ana-02-compare.spec.ts`, on the real audio service: two analysed takes over one beat → takes list → tick both → Compare delivery → What stands out and the Overall table → Play a bar from Take 1, then from Take 2 (the other take muted) → Pause.

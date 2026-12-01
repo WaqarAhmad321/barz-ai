@@ -27,6 +27,7 @@ export interface AnalysisRecord {
   requested_stages: string[];
   beat_wait_count: number;
   stage_data: Record<string, unknown> | null;
+  feedback: Record<string, unknown> | null;
 }
 
 interface AnalysisRow {
@@ -48,6 +49,7 @@ interface AnalysisRow {
   requested_stages?: string[];
   beat_wait_count?: number;
   stage_data?: Record<string, unknown> | null;
+  feedback?: Record<string, unknown> | null;
 }
 
 const FIELDS = {
@@ -68,6 +70,7 @@ const FIELDS = {
   requested_stages: 1,
   beat_wait_count: 1,
   stage_data: 1,
+  feedback: 1,
 } as const;
 
 function toRecord(row: AnalysisRow): AnalysisRecord {
@@ -80,6 +83,7 @@ function toRecord(row: AnalysisRow): AnalysisRecord {
     requested_stages: row.requested_stages ?? [],
     beat_wait_count: row.beat_wait_count ?? 0,
     stage_data: row.stage_data ?? null,
+    feedback: row.feedback ?? null,
   };
 }
 
@@ -167,6 +171,14 @@ export function createAnalysisRepository(db: Connection) {
       });
     },
 
+    async setFeedback(
+      ownerId: string,
+      analysisId: string,
+      feedback: Record<string, unknown>,
+    ): Promise<void> {
+      await analyses.updateOne(byId(ownerId, analysisId), { $set: { feedback } });
+    },
+
     async mergeStages(
       ownerId: string,
       analysisId: string,
@@ -225,6 +237,34 @@ export function createAnalysisRepository(db: Connection) {
           updated_at: now,
         },
       });
+    },
+
+    // Delivery summaries of the newest ready, lyric-aligned analyses of main takes, one per take.
+    async recentMainDeliveries(ownerId: string, takes: number) {
+      const rows = await analyses
+        .find(
+          {
+            owner_id: toOwnerObjectId(ownerId),
+            "subject.kind": "take",
+            status: "ready",
+            "inputs.role": "main",
+            "take.alignment.method": "ctc",
+          },
+          { subject: 1, "take.summary": 1 },
+        )
+        .sort({ created_at: -1, _id: -1 })
+        .limit(takes * KEEP_READY)
+        .lean<{ subject: { id: Types.ObjectId }; take: { summary: unknown } }[]>();
+      const seen = new Set<string>();
+      return rows
+        .filter((row) => {
+          const id = row.subject.id.toHexString();
+          if (seen.has(id)) return false;
+          seen.add(id);
+          return true;
+        })
+        .slice(0, takes)
+        .map((row) => row.take.summary);
     },
 
     async latestReadyForSubjects(

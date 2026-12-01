@@ -5,7 +5,7 @@ const MS_PER_SECOND = 1000;
 export const peaksDocument = z.object({
   version: z.number().int(),
   peaks_per_second: z.number().int().positive(),
-  duration_ms: z.number().int().min(0),
+  duration_ms: z.number().min(0),
   data: z.array(z.number().min(0).max(1)),
 });
 export type PeaksDocument = z.infer<typeof peaksDocument>;

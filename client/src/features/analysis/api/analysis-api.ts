@@ -5,6 +5,9 @@ import {
   jobAccepted,
   take,
   takeAnalysisState,
+  takeComparison,
+  feedbackState,
+  type FeedbackState,
   type TakeAnalysisState,
 } from "@barz/shared";
 import { queryKeyRoots } from "@/shared/api/query-keys";
@@ -18,6 +21,9 @@ const beatPath = (beatId: string) => `/beats/${encodeURIComponent(beatId)}`;
 export const analysisKeys = {
   all: () => queryKeyRoots.analysis,
   take: (takeId: string) => [...queryKeyRoots.analysis, "take", takeId] as const,
+  feedback: (takeId: string) => [...queryKeyRoots.analysis, "feedback", takeId] as const,
+  comparison: (takeId: string, withId: string) =>
+    [...queryKeyRoots.analysis, "comparison", takeId, withId] as const,
 };
 
 // The take, its beat and the beat's grid use the recordings and beats keys, so the features
@@ -56,6 +62,34 @@ export const beatGridQuery = (beatId: string) =>
     queryFn: ({ signal }) =>
       request(beatAnalysisState, { method: "GET", url: `${beatPath(beatId)}/analysis`, signal }),
   });
+
+export const comparisonQuery = (takeId: string, withId: string) =>
+  queryOptions({
+    queryKey: analysisKeys.comparison(takeId, withId),
+    queryFn: ({ signal }) =>
+      request(takeComparison, {
+        method: "GET",
+        url: `${takePath(takeId)}/analysis/comparison`,
+        params: { with: withId },
+        signal,
+      }),
+  });
+
+function writing(state: Pick<FeedbackState, "status"> | undefined): boolean {
+  return state?.status === "queued" || state?.status === "running";
+}
+
+export const feedbackQuery = (takeId: string) =>
+  queryOptions({
+    queryKey: analysisKeys.feedback(takeId),
+    queryFn: ({ signal }) =>
+      request(feedbackState, { method: "GET", url: `${takePath(takeId)}/feedback`, signal }),
+    refetchInterval: (query) => (writing(query.state.data) ? POLL_MS : false),
+  });
+
+export function requestFeedback(takeId: string) {
+  return request(jobAccepted, { method: "POST", url: `${takePath(takeId)}/feedback` });
+}
 
 export function reanalyseTake(takeId: string) {
   return request(jobAccepted, {

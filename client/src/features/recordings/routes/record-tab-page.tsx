@@ -154,6 +154,13 @@ export function RecordTabPage() {
               <Link to={`/songs/${songId}/record/ab?a=${first}&b=${second}`}>Compare A/B</Link>
             </Button>
           )}
+          {first !== undefined && second !== undefined && (
+            <Button asChild variant="secondary">
+              <Link to={`/songs/${songId}/record/compare?a=${first}&b=${second}`}>
+                Compare delivery
+              </Link>
+            </Button>
+          )}
           <Button asChild>
             <Link to={`/songs/${songId}/record/new`}>
               <Circle aria-hidden />

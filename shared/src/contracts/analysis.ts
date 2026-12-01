@@ -584,6 +584,9 @@ export const takeComparison = z
         z.object({
           index: count,
           label: z.string(),
+          ref: barRef.nullable().meta({ description: "The lyric bar, on the `bars` basis." }),
+          occurrence: z.number().int().min(1).nullable(),
+          measure: z.number().int().nullable().meta({ description: "On the `measures` basis." }),
           a: unitDelivery.nullable(),
           b: unitDelivery.nullable(),
           tighter: z.enum(["a", "b", "tie"]),

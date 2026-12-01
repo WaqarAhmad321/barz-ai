@@ -9,8 +9,6 @@ import { messageForError } from "@/shared/api/error-message";
 import { resumeAudioContext } from "@/shared/audio/audio-context";
 import { useTransport, useTransportState } from "@/shared/audio/transport-context";
 import { TransportProvider } from "@/shared/audio/transport-provider";
-import { useDecoded } from "@/shared/audio/use-decoded";
-import { useTakePlayback } from "@/shared/audio/use-take-playback";
 import { useShortcut } from "@/shared/shortcuts/shortcuts-context";
 import { useStudio } from "@/shared/studio/studio-context";
 import { Button } from "@/shared/ui/button";
@@ -26,39 +24,21 @@ import {
   isRunning,
   reanalyseTake,
   takeAnalysisQuery,
-  takeBeatQuery,
 } from "../api/analysis-api";
+import { useBarPlayback } from "../api/use-bar-playback";
+import { Banner } from "../components/banner";
 import { BarDrawer } from "../components/bar-drawer";
 import { DeliveryMap } from "../components/delivery-map";
 import { DeliveryTable } from "../components/delivery-table";
+import { FeedbackPanel } from "../components/feedback-panel";
 import { MetricCards } from "../components/metric-cards";
-import {
-  fallbackNote,
-  offsetOf,
-  PROGRESS_STEPS,
-  rowSpan,
-  stageLabel,
-  staleNote,
-  type PerformedBar,
-} from "../lib/delivery";
+import { fallbackNote, offsetOf, PROGRESS_STEPS, stageLabel, staleNote } from "../lib/delivery";
 
-const MS_PER_SECOND = 1000;
 const ROLE_LABELS: Record<Take["role"], string> = {
   main: "Main",
   double: "Double",
   adlib: "Ad-lib",
 };
-
-function Banner({ children }: { readonly children: React.ReactNode }) {
-  return (
-    <p
-      role="status"
-      className="rounded-md border border-line bg-surface px-3 py-2 type-body text-ink"
-    >
-      {children}
-    </p>
-  );
-}
 
 function Progress({ state }: { readonly state: TakeAnalysisState }) {
   const stage = state.progress?.stage ?? "signal";
@@ -73,50 +53,6 @@ function Progress({ state }: { readonly state: TakeAnalysisState }) {
       fraction={state.progress === null ? null : state.progress.percent / 100}
     />
   );
-}
-
-// Plays a bar from one beat before it, or loops it, on the shared transport.
-function useBarPlayback(take: Take, analysis: TakeAnalysis, beats: readonly number[]) {
-  const transport = useTransport();
-  const beat = useQuery({ ...takeBeatQuery(take.beat_id ?? ""), enabled: take.beat_id !== null });
-  const beatAudio = useDecoded(beat.data?.files.sync_id ?? null);
-  const takeAudio = useDecoded(take.files.sync_id);
-  const offsetMs = takeOffsetMs(take.timing);
-  const takes = useMemo(
-    () =>
-      takeAudio.data === undefined
-        ? []
-        : [{ id: take.id, buffer: takeAudio.data, offsetMs, gain: 1, muted: false }],
-    [take.id, takeAudio.data, offsetMs],
-  );
-  const { shiftSeconds } = useTakePlayback(beatAudio.data ?? null, 0.8, takes);
-  const ready =
-    takeAudio.data !== undefined && (take.beat_id === null || beatAudio.data !== undefined);
-  const wordsOffset = analysis.words.length > 0 ? offsetOf(analysis.words) : offsetMs;
-
-  function region(bar: PerformedBar) {
-    const span = rowSpan(bar, wordsOffset, beats);
-    const preRoll = span.beatMs ?? 0;
-    return {
-      start: Math.max(0, (span.startMs - preRoll) / MS_PER_SECOND + shiftSeconds),
-      end: span.endMs / MS_PER_SECOND + shiftSeconds,
-    };
-  }
-
-  return {
-    ready,
-    play: (bar: PerformedBar) => {
-      transport.setLoop(null);
-      transport.seek(region(bar).start);
-      void resumeAudioContext().then(() => transport.play());
-    },
-    loop: (bar: PerformedBar) => {
-      const { start, end } = region(bar);
-      transport.setLoop({ start, end });
-      transport.seek(start);
-      void resumeAudioContext().then(() => transport.play());
-    },
-  };
 }
 
 function Result({
@@ -135,7 +71,8 @@ function Result({
   const [view, setView] = useState<"map" | "list">("map");
   const [selected, setSelected] = useState(0);
   const [open, setOpen] = useState<number | null>(null);
-  const playback = useBarPlayback(take, analysis, beats);
+  const entries = useMemo(() => [{ take, analysis }], [take, analysis]);
+  const playback = useBarPlayback(take.beat_id, entries, beats);
   const offsetMs = analysis.words.length > 0 ? offsetOf(analysis.words) : takeOffsetMs(take.timing);
   const selectedBar = analysis.bars[selected];
   const openBar = open === null ? null : (analysis.bars[open] ?? null);
@@ -160,7 +97,7 @@ function Result({
     description: "Loop the selected bar",
     enabled: playback.ready && selectedBar !== undefined,
     handler: () => {
-      if (selectedBar !== undefined) playback.loop(selectedBar);
+      if (selectedBar !== undefined) playback.loop(take.id, selectedBar);
     },
   });
 
@@ -222,6 +159,14 @@ function Result({
         )}
       </section>
       <MetricCards analysis={analysis} />
+      <FeedbackPanel
+        takeId={take.id}
+        analysis={analysis}
+        onSelectBar={(index) => {
+          setSelected(index);
+          setOpen(index);
+        }}
+      />
       <BarDrawer
         analysis={analysis}
         bar={openBar}
@@ -230,8 +175,12 @@ function Result({
         onClose={() => {
           setOpen(null);
         }}
-        onPlay={playback.play}
-        onLoop={playback.loop}
+        onPlay={(bar) => {
+          playback.play(take.id, bar);
+        }}
+        onLoop={(bar) => {
+          playback.loop(take.id, bar);
+        }}
       />
     </div>
   );

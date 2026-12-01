@@ -10,7 +10,7 @@
 - analysis `register_audio_subject("beat", adapter)` → at startup; analysis calls back through the adapter only.
 - analysis `enqueue_ingest(user_id, { kind: "beat", id })` → after upload and on Retry processing.
 - analysis `enqueue_beat_analysis(user_id, beat_id, { reason })` → on `bpm_confirmed` or `downbeat_shift` change.
-- analysis `get_delivery_profile(user_id)` → flow fit target band.
+- analysis `takes.deliveryProfile(user_id)` → flow fit target band: the artist's median delivered rate ± 1 syllable a second, or the usual 4–6 band below 3 aligned main takes.
 - analysis `delete_all_for_subject(user_id, { kind: "beat", id })` → on beat delete and account deletion.
 - songs `get_song_for_owner`, `get_draft` → brief (moods, BPM range) and lyrics for matching.
 - songs `count_songs_by_beat(user_id, beat_ids)` → freshness and the `usage.songs` count.

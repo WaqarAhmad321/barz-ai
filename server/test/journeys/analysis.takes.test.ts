@@ -1,8 +1,17 @@
 import { Types } from "mongoose";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { take as takeSchema, takeAnalysisState, takePage, versionPage } from "@barz/shared";
-import { AudioBusyError } from "../../src/core/integrations/audio-service.js";
+import {
+  beatMatchList,
+  feedbackState,
+  take as takeSchema,
+  takeAnalysisState,
+  takeComparison,
+  takePage,
+  versionPage,
+} from "@barz/shared";
+import { AudioBusyError, AudioRejectedError } from "../../src/core/integrations/audio-service.js";
+import { analysisModule } from "../../src/modules/analysis/index.js";
 import { expectProblem, type AuthTestApp } from "./auth.harness.js";
 import { FAKE_TAKE } from "./analysis.harness.js";
 import { installAudioFakes, readyBeat, uploadBeat } from "./beats.harness.js";
@@ -325,5 +334,167 @@ describe("J-ANA-09 deletion mid-job", () => {
         .collection("analyses")
         .countDocuments({ "subject.id": new Types.ObjectId(created.id) }),
     ).toBe(0);
+  });
+});
+
+describe("J-ANA-06 compare two takes", () => {
+  it("compares two analysed takes of a song bar by bar", async () => {
+    const artist = await newArtist(ctx);
+    const beat = await readyBeat(ctx, artist);
+    const song = await songWithLyrics(artist);
+    const first = await recordedTake(artist, beat.id, song.id);
+    const second = await recordedTake(artist, beat.id, song.id);
+    const pending = await recordedTake(artist, beat.id, song.id);
+    const other = await recordedTake(artist, beat.id, (await songWithLyrics(artist)).id);
+    const path = (a: string, b: string) => `/takes/${a}/analysis/comparison?with=${b}`;
+    expectProblem(await artist.browser.get(path(first.id, pending.id)), 409, "analysis_not_ready");
+    await ctx.core.jobs.runUntilIdle();
+
+    const response = await artist.browser.get(path(first.id, second.id));
+    expect(response.status).toBe(200);
+    const comparison = takeComparison.parse(response.body);
+    expect(comparison).toMatchObject({
+      basis: "bars",
+      take_id: first.id,
+      with_take_id: second.id,
+      version_warning: false,
+    });
+    expect(comparison.units.map((unit) => unit.label)).toEqual(["Bar 1", "Bar 2"]);
+    expect(comparison.units[0]?.a).toMatchObject({ bar_class: "in_pocket", unclear_words: 0 });
+
+    expectProblem(await artist.browser.get(path(first.id, other.id)), 400, "different_songs");
+    expectProblem(
+      await artist.browser.get(`/takes/${first.id}/analysis/comparison`),
+      400,
+      "validation_failed",
+    );
+    const stranger = await newArtist(ctx);
+    expectProblem(await stranger.browser.get(path(first.id, second.id)), 404, "not_found");
+    expectProblem(await ctx.agent().get(path(first.id, second.id)), 401, "unauthenticated");
+    expect((await artist.browser.post(path(first.id, second.id))).status).toBe(405);
+  });
+});
+
+describe("J-ANA-07 AI feedback", () => {
+  it("queues feedback once, saves it and shows it for the latest analysis", async () => {
+    const artist = await newArtist(ctx);
+    const beat = await readyBeat(ctx, artist);
+    const song = await songWithLyrics(artist);
+    const created = await recordedTake(artist, beat.id, song.id);
+    const path = `/takes/${created.id}/feedback`;
+    expectProblem(await artist.browser.post(path), 409, "analysis_not_ready");
+    await ctx.core.jobs.runUntilIdle();
+    expect(feedbackState.parse((await artist.browser.get(path)).body)).toMatchObject({
+      status: "none",
+      feedback: null,
+    });
+
+    const first = await artist.browser.post(path);
+    expect(first.status).toBe(202);
+    const again = await artist.browser.post(path);
+    expect(again.body).toEqual(first.body);
+    expect(feedbackState.parse((await artist.browser.get(path)).body).status).toBe("queued");
+    await ctx.core.jobs.runUntilIdle();
+
+    const ready = feedbackState.parse((await artist.browser.get(path)).body);
+    expect(ready).toMatchObject({ status: "ready", job: null, failure: null });
+    expect(ready.feedback?.summary.length).toBeGreaterThan(0);
+    // The stub names no real bar, so its items are dropped.
+    expect(ready.feedback?.items).toEqual([]);
+    const call = ctx.fakes.ai.calls.at(-1);
+    expect(call?.options.kind).toBe("delivery_feedback");
+    expect(JSON.stringify(call?.request.messages)).toContain("Raaste mushkil the");
+
+    const stranger = await newArtist(ctx);
+    expectProblem(await stranger.browser.get(path), 404, "not_found");
+    expectProblem(await stranger.browser.post(path), 404, "not_found");
+    expectProblem(await ctx.agent().get(path), 401, "unauthenticated");
+    expect((await artist.browser.put(path, {})).status).toBe(405);
+  });
+
+  it("refuses when the AI is off and records a malformed answer as failed", async () => {
+    const artist = await newArtist(ctx);
+    const beat = await readyBeat(ctx, artist);
+    const song = await createSong(artist, { title: "Broken" });
+    await saveDraft(
+      artist,
+      song.id,
+      song.revision,
+      draftOf(["[[fail:invalid]] Raaste mushkil the"]),
+    );
+    const created = await recordedTake(artist, beat.id, song.id);
+    await ctx.core.jobs.runUntilIdle();
+    const path = `/takes/${created.id}/feedback`;
+
+    ctx.fakes.ai.available = false;
+    try {
+      expectProblem(await artist.browser.post(path), 503, "ai_unavailable");
+    } finally {
+      ctx.fakes.ai.available = true;
+    }
+    expect((await artist.browser.post(path)).status).toBe(202);
+    await ctx.core.jobs.runUntilIdle();
+    expect(feedbackState.parse((await artist.browser.get(path)).body)).toMatchObject({
+      status: "failed",
+      feedback: null,
+      failure: { code: "ai_invalid_output" },
+    });
+  });
+});
+
+describe("J-ANA-11 delivery profile for beat matching", () => {
+  it("uses the artist's own delivered rate once three aligned main takes exist", async () => {
+    const artist = await newArtist(ctx);
+    const beat = await readyBeat(ctx, artist);
+    const song = await songWithLyrics(artist);
+    const takes = analysisModule(ctx.core).takes;
+    const flowScore = async () => {
+      const list = beatMatchList.parse(
+        (await artist.browser.get(`/songs/${song.id}/beat-matches`)).body,
+      );
+      return list.items[0]?.components.find((component) => component.name === "flow")?.score;
+    };
+    const first = await recordedTake(artist, beat.id, song.id);
+    await recordedTake(artist, beat.id, song.id);
+    await uploadTake(artist, song.id, { beatId: beat.id, role: "adlib" });
+    await ctx.core.jobs.runUntilIdle();
+    expect(await takes.deliveryProfile(artist.id)).toBeNull();
+    const before = await flowScore();
+
+    await artist.browser.patch(`/takes/${first.id}`, { nudge_ms: 5 });
+    await recordedTake(artist, beat.id, song.id);
+    await ctx.core.jobs.runUntilIdle();
+    expect(await takes.deliveryProfile(artist.id)).toEqual({
+      takes: 3,
+      delivered_rate: 4,
+      pocket_ms: FAKE_TAKE.pocketMs,
+    });
+    expect(await flowScore()).toBeGreaterThan(before ?? 0);
+  });
+});
+
+describe("J-ANA-10 audio service failures on a take", () => {
+  it("fails cleanly on a refused file and analyses again when asked", async () => {
+    const artist = await newArtist(ctx);
+    const beat = await readyBeat(ctx, artist);
+    const song = await songWithLyrics(artist);
+    ctx.fakes.audio.respond(
+      "/v1/analyze/take/signal",
+      new AudioRejectedError("audio_unreadable", 422),
+    );
+    const created = await recordedTake(artist, beat.id, song.id);
+    await ctx.core.jobs.runUntilIdle();
+    const failed = await artist.browser.get(`/takes/${created.id}/analysis`);
+    expect(failed.status).toBe(200);
+    expect(takeAnalysisState.parse(failed.body)).toMatchObject({
+      status: "failed",
+      analysis: null,
+    });
+    const take = takeSchema.parse((await artist.browser.get(`/takes/${created.id}`)).body);
+    expect(take.analysis_status).toBe("failed");
+
+    expect((await artist.browser.post(`/takes/${created.id}/analysis`)).status).toBe(202);
+    await ctx.core.jobs.runUntilIdle();
+    expect((await analysisOf(artist, created.id)).status).toBe("ready");
   });
 });

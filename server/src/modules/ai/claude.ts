@@ -128,7 +128,10 @@ export function createClaude(core: CoreServices, budget: Budget) {
   }
 
   return {
-    available: client.available,
+    // Read live, so a client that goes offline is seen at once.
+    get available() {
+      return client.available;
+    },
     model: client.model,
     provider: client.provider,
     charged,

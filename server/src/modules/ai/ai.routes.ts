@@ -2,6 +2,7 @@ import { Router, type RequestHandler } from "express";
 import { methodNotAllowed } from "../../core/http/problem.js";
 import { findRequestUser } from "../../core/http/session.js";
 import { clientIpKey } from "../../core/rate-limit/rate-limit.middleware.js";
+import { analysisModule, registerFeedbackGate } from "../analysis/index.js";
 import { registerUserDataDeleter } from "../auth/user-data.js";
 import { registerDashboardSource } from "../dashboard/links.js";
 import type { ModuleRouterFactory } from "../index.js";
@@ -9,6 +10,7 @@ import { registerHistorySource, registerSongDataDeleter } from "../songs/index.j
 import { createAiController } from "./ai.controller.js";
 import { aiModule } from "./index.js";
 import { registerChatSummaryJob } from "./summary.job.js";
+import { feedbackGate, registerDeliveryFeedbackJob } from "./delivery-feedback.job.js";
 
 const MINUTE_MS = 60 * 1000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
@@ -34,6 +36,8 @@ export const createAiRouter: ModuleRouterFactory = (core) => {
   const controller = createAiController(module);
 
   registerChatSummaryJob(core, { chat: module.chatRepo, claude: module.claude });
+  registerDeliveryFeedbackJob(core, { claude: module.claude, takes: analysisModule(core).takes });
+  registerFeedbackGate(core, feedbackGate(core, module.claude, module.budget));
   registerHistorySource(core, "suggestion", (userId, songId, page) =>
     module.listSuggestionsForSong(userId, songId, page),
   );

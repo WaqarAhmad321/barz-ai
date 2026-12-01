@@ -15,7 +15,7 @@
 
 ## Calls into analysis
 
-- beats → `register_audio_subject("beat")`, `enqueue_ingest`, `enqueue_beat_analysis`, `get_delivery_profile`, `delete_all_for_subject`.
+- beats → `register_audio_subject("beat")`, `enqueue_ingest`, `enqueue_beat_analysis`, `takes.deliveryProfile` (median delivered rate and pocket over the newest 20 lyric-aligned main takes, one result per take; null below 3), `delete_all_for_subject`.
 - recordings → `registerAudioSubject("take")`, `enqueueIngest`, `takes.refresh` after every take edit, `takes.summaries` for the takes list, `deleteAllForSubject`.
 - mix → `get_latest_analysis(user_id, subject)` → loudness, peaks, noise floor, sibilance, plosives, vocal room, key for auto settings.
 - ai (`delivery_feedback` handler) → `get_analysis_for_owner`, `build_feedback_digest(user_id, analysis_id)` (returns `{ analysis, lyrics, analyzer_version, feedback_status }` or null), `save_feedback(user_id, analysis_id, result)`; analysis enqueues the job, ai runs it with `ai.delivery_feedback(user_id, digest, lyrics)`.
