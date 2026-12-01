@@ -175,14 +175,20 @@
   /* Archivo: baseline at 0.878em, cap height 0.686em. The tint runs from the cap line to the
      underline, and the underline sits just under the baseline at every size. */
   .rhyme {
-    --rhyme-tint: var(--rhyme-tint-percent);
     position: relative;
+    isolation: isolate;
+  }
+
+  /* The tint is its own layer behind the text, so it fades in by opacity in every browser. */
+  .rhyme::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: 0.15em;
+    height: 0.85em;
+    z-index: -1;
     border-radius: var(--radius-xs);
-    background: linear-gradient(
-        color-mix(in srgb, var(--rhyme) var(--rhyme-tint), transparent),
-        color-mix(in srgb, var(--rhyme) var(--rhyme-tint), transparent)
-      )
-      0 0.15em / 100% 0.85em no-repeat;
+    background: color-mix(in srgb, var(--rhyme) var(--rhyme-tint-percent), transparent);
   }
 
   .rhyme-line {
@@ -194,9 +200,9 @@
     background: var(--rhyme);
   }
 
-  .rhyme[data-script="urdu"] {
-    background-position: 0 0;
-    background-size: 100% 100%;
+  .rhyme[data-script="urdu"]::before {
+    top: 0;
+    height: 100%;
   }
 
   .rhyme[data-script="urdu"] > .rhyme-line {
@@ -265,20 +271,14 @@
   }
 }
 
-@property --rhyme-tint {
-  syntax: "<percentage>";
-  inherits: false;
-  initial-value: 0%;
-}
-
 @keyframes rhyme-tint-in {
   from {
-    --rhyme-tint: 0%;
+    opacity: 0;
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  [data-fresh] {
+  [data-fresh]::before {
     animation: rhyme-tint-in 120ms ease-out;
   }
   [data-fresh] > .rhyme-line {

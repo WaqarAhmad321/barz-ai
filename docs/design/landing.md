@@ -45,7 +45,7 @@ One question, **"Bars adhoore?"** (Unfinished bars?), answered by the studio fin
 
 - Follow `RULES.md` in full; these add to it and win on conflict.
 - **Kashi blue means the main action** and nothing else: the hero tab's button and the closing button.
-- **Rhyme colours are data.** Each colour marks one rhyme family and appears only on rhyme marks and the rhyme finder. They come from the engine in slot order, so the demos mostly show `rhyme-1` (gold) and `rhyme-2` (sky). This replaces the kit's single motif colour: rhymes are the core metaphor, and they come in families.
+- **Rhyme colours are data.** Each colour marks one rhyme family and appears only on rhyme marks and the rhyme finder. They come from the engine, which gives each rhyme sound a stable slot by its vowel (so `-aar` has the same colour in every demo), and only the rhyming part of a word is marked, as in the app. This replaces the kit's single motif colour: rhymes are the core metaphor, and they come in families.
 - **Every mark is computed.** Rhyme marks, syllable counts and finder results are produced by `@barz/shared` at build time or in the browser. Nothing in the content file places a mark by hand. When the engine disagrees with an example, the example changes, never the marks.
 - **The logo's gold is `rhyme-1`.** The mark shows two bars that rhyme, so it uses the first rhyme colour; there is no separate logo colour.
 - **No glows anywhere**, in either mode. In the booth the only light comes from things that are on: the rhyme marks and the one button.
@@ -104,7 +104,7 @@ Archivo for everything in Latin script; Noto Nastaliq Urdu loads only if a visit
 | Bar box and demo lyrics | Archivo 100%, 500, line height 160% | 24px | 19px |
 | Data (syllables, BPM, LUFS) | Archivo 85%, 500, tabular figures | 14px | 13px |
 | UI, tabs and buttons | Archivo 100%, 600 | 16px | 15px |
-| Urdu-script bars | Noto Nastaliq Urdu 400, line height 230% | 26px | 21px |
+| Urdu-script bars | Noto Nastaliq Urdu 400, line height 230% (the whole bar box switches once any line has Urdu script, since a text field has one line height) | 26px | 21px |
 
 The hero headline breaks after the question on purpose: "Bars adhoore?" / "Poore karo." at every width.
 
@@ -124,7 +124,7 @@ The hero headline breaks after the question on purpose: "Bars adhoore?" / "Poore
   - **Record:** label "Beat ka BPM" over a number field (60 to 200) and a "Tap" button for tap tempo; under it each bar from Write with its syllables per beat at that tempo, in the format "Bar 1 · <n> syllables · <n÷4> har beat", computed live. The pace word next to it ("aaram se", "tez", "double-time") comes from the engine's pace rule; if the engine has none, only the number shows. Then "Record karo".
   - **Mix:** play/pause, a "Pehle / Baad" switch and the waveform of the real "Wohi Log" take; "Dono ek jitni awaaz pe" (both at the same loudness) as a quiet note. Then "Mix karo".
 - **Bar box:** a real `<textarea>` in a `<form method="get">`, `surface`, 1px `control` border that turns `ink` on focus, 20px radius. Up to 4 lines. A mirror layer behind the transparent textarea draws the rhyme marks and, in a right gutter, each line's syllable count; the mirror uses the textarea's exact font, padding, width and `white-space: pre-wrap`, so marks sit under the right letters. It reserves the tallest example's height (A7). Typed Urdu script switches that line to Nastaliq, right to left.
-- **Rhyme finder demo:** the word "yaar" in a field-like chip, and the engine's results under it in three groups, "Pakki", "Kareeb", "Lambi" (perfect, close, multi-syllable), each result's rhyming part marked in gold, the same family as "yaar". It mirrors the app's finder.
+- **Rhyme finder demo:** the word "yaar" in a field-like chip, and the engine's results under it in three groups, "Pakki" (perfect, one or two syllables), "Kareeb" (close) and "Lambi" (perfect, three or more syllables), each result's rhyming part marked in the same colour as "yaar", its family. It mirrors the app's finder.
 - **Suggestion card demo:** the app's card ([app-ui.md → Suggestion card](app-ui.md#custom-components)): "Punch up · bar 3", the original with removed words struck in `ink-faint`, the proposal with added words on `raised`, the engine's check on the captured proposal (format: "<before> → <after> syllables · rhyme B qaim"), and Accept / Edit / Reject. Accept works: the verse above updates and its marks recompute. Nothing leaves the page.
 - **Delivery map demo:** the app's map for the four bars of the real take, a play button that plays the take with the playhead moving across the map, and one plain note per bar.
 - **Mix demo:** the before and after waveforms (real peaks), the "Pehle / Baad" switch, play/pause, and the loudness of each in the format "Pehle <n> LUFS · Baad <n> LUFS", read from the measurements stored with the clips, never typed.
@@ -158,7 +158,7 @@ Expected engine result (the content test asserts it): bars 1 and 2 rhyme (**yaar
 Hero typing examples, in order (each a couplet; spread across themes, no place names):
 
 - "Gira tha jab, koi na bana mera yaar / Aaj wohi log kehte, bhai tu toh hai star" (yaar / star: Roman Urdu with English)
-- "Raat bhar jaage, notebook mein har baat / Subah tak verse tayyar, chai ke saath" (raat / baat / saath: one sound, two spellings)
+- "Raat ko jaag ke likhi dil ki baat / Subah verse tayyar, chai ke saath" (raat / baat / saath: one sound, two spellings; raat / jaag an internal rhyme)
 - "Mic pe aaya to mohalle mein shor / Ek verse aur, crowd maange once more" (shor / more: across languages)
 - "Khwab dekhe the, ab chahiye jawaab / Likh raha hoon apni kismat ki kitaab" (khwab / jawaab / kitaab: "a" and "aa" sound the same)
 

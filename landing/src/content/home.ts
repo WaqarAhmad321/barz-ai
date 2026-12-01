@@ -27,7 +27,7 @@ export const hero = {
   tabsLabel: "Studio",
   examples: [
     ["Gira tha jab, koi na bana mera yaar", "Aaj wohi log kehte, bhai tu toh hai star"],
-    ["Raat bhar jaage, notebook mein har baat", "Subah tak verse tayyar, chai ke saath"],
+    ["Raat ko jaag ke likhi dil ki baat", "Subah verse tayyar, chai ke saath"],
     ["Mic pe aaya to mohalle mein shor", "Ek verse aur, crowd maange once more"],
     ["Khwab dekhe the, ab chahiye jawaab", "Likh raha hoon apni kismat ki kitaab"],
   ],
