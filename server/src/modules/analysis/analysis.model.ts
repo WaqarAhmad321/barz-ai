@@ -21,6 +21,8 @@ export const analysisSchema = new Schema(
     beat_wait_count: { type: Number, default: 0, min: 0, max: 20 },
     // Signal and alignment outputs kept so a nudge or grid change can re-time without re-running them.
     stage_data: parsed,
+    // The AI feedback on this result: status, job and the saved result.
+    feedback: parsed,
     analyzer_version: { type: String, default: null },
     params_hash: { type: String, default: null },
     inputs: { type: Schema.Types.Mixed, required: true },

@@ -1,5 +1,8 @@
 import {
   analyzeTakeJobPayload,
+  feedbackResult,
+  type FeedbackResult,
+  type FeedbackState,
   takeAnalysis,
   type JobRef,
   type TakeAnalysis,
@@ -22,6 +25,7 @@ import {
   type TakeAlignResponse,
 } from "./audio-contracts.js";
 import { compareTakes } from "./comparison.js";
+import { buildFeedbackDigest, feedbackGate, keepKnownBars } from "./feedback.js";
 import { deleteFiles, recordOutput, storageKeyOf } from "./files.js";
 import { lyricTokens } from "./lyric-tokens.js";
 import { subjectAdapter, type AudioSubjectAdapter, type TakeContext } from "./subjects.js";
@@ -48,6 +52,29 @@ const stageData = z.object({
   written_syllables: z.record(z.string(), z.number()),
 });
 type StageData = z.infer<typeof stageData>;
+
+const storedFeedback = z.object({
+  status: z.enum(["queued", "running", "ready", "failed"]),
+  job_id: z.string().nullable(),
+  result: feedbackResult.nullable(),
+  created_at: z.string().nullable(),
+});
+type StoredFeedback = z.infer<typeof storedFeedback>;
+
+function feedbackOf(record: AnalysisRecord): StoredFeedback | null {
+  const parsed = storedFeedback.safeParse(record.feedback);
+  return parsed.success ? parsed.data : null;
+}
+
+const NO_FEEDBACK: FeedbackState = {
+  status: "none",
+  analysis_id: null,
+  job: null,
+  feedback: null,
+  model: null,
+  failure: null,
+  created_at: null,
+};
 
 interface BeatInput {
   readonly inputKey: string;
@@ -636,6 +663,119 @@ export function createTakeAnalysis(core: CoreServices, repo: AnalysisRepository)
         takeId,
         stages === "delivery" ? ["delivery"] : ["signal", "align", "delivery"],
       );
+    },
+
+    // Queues AI feedback on the newest ready analysis; one job per analysis at a time.
+    async requestFeedback(userId: string, takeId: string): Promise<JobRef> {
+      if ((await loadTake(userId, takeId)) === null) {
+        throw new NotFoundError();
+      }
+      const ready = await repo.findLatestReady(userId, "take", takeId);
+      if (ready === null || toTakeAnalysis(ready) === null) {
+        throw new ConflictError(
+          "analysis_not_ready",
+          "Feedback needs a finished analysis. Wait for it, then ask again.",
+        );
+      }
+      const current = feedbackOf(ready);
+      if (
+        current !== null &&
+        current.job_id !== null &&
+        (current.status === "queued" || current.status === "running")
+      ) {
+        return { id: current.job_id, status: current.status };
+      }
+      await feedbackGate(core)?.(userId);
+      const job = await core.jobs.enqueue("delivery_feedback", { analysis_id: ready.id }, userId, {
+        dedupe_key: `delivery_feedback:${ready.id}`,
+      });
+      await repo.setFeedback(userId, ready.id, {
+        status: "queued",
+        job_id: job.id,
+        result: current?.result ?? null,
+        created_at: current?.created_at ?? null,
+      });
+      return job;
+    },
+
+    async feedbackState(userId: string, takeId: string): Promise<FeedbackState> {
+      if ((await loadTake(userId, takeId)) === null) {
+        throw new NotFoundError();
+      }
+      const ready = await repo.findLatestReady(userId, "take", takeId);
+      if (ready === null) {
+        return NO_FEEDBACK;
+      }
+      const stored = feedbackOf(ready);
+      if (stored === null) {
+        return { ...NO_FEEDBACK, analysis_id: ready.id };
+      }
+      const result = stored.result;
+      const active = stored.status === "queued" || stored.status === "running";
+      return {
+        status: stored.status,
+        analysis_id: ready.id,
+        job:
+          active && stored.job_id !== null
+            ? { id: stored.job_id, status: stored.status === "running" ? "running" : "queued" }
+            : null,
+        feedback: result?.status === "ready" ? result.feedback : null,
+        model: result?.status === "ready" ? result.model : null,
+        failure:
+          stored.status === "failed" && result?.status === "failed"
+            ? {
+                code: result.code,
+                ...(result.resets_at === undefined ? {} : { resets_at: result.resets_at }),
+              }
+            : null,
+        created_at: stored.created_at,
+      };
+    },
+
+    // What the feedback job sends the AI, or null when the analysis is gone or not ready.
+    async feedbackInput(userId: string, analysisId: string): Promise<{ digest: string } | null> {
+      const record = await repo.find(userId, analysisId);
+      if (record?.status !== "ready" || record.subject.kind !== "take") {
+        return null;
+      }
+      const analysis = toTakeAnalysis(record);
+      const take = await loadTake(userId, record.subject.id);
+      if (analysis === null || take === null) {
+        return null;
+      }
+      const draft =
+        take.lyric_version_id === null
+          ? null
+          : (await songs.getDraft(userId, take.song_id, { version_id: take.lyric_version_id }))
+              .draft;
+      return { digest: buildFeedbackDigest(analysis, take, draft) };
+    },
+
+    async markFeedbackRunning(userId: string, analysisId: string): Promise<void> {
+      const record = await repo.find(userId, analysisId);
+      const current = record === null ? null : feedbackOf(record);
+      if (current !== null) {
+        await repo.setFeedback(userId, analysisId, { ...current, status: "running" });
+      }
+    },
+
+    // Saves the job's result; items pointing at bars the analysis lacks are dropped.
+    async saveFeedback(userId: string, analysisId: string, result: FeedbackResult): Promise<void> {
+      const record = await repo.find(userId, analysisId);
+      const analysis = record === null ? null : toTakeAnalysis(record);
+      if (analysis === null) {
+        return;
+      }
+      const saved: FeedbackResult =
+        result.status === "ready"
+          ? { ...result, feedback: keepKnownBars(result.feedback, analysis) }
+          : result;
+      await repo.setFeedback(userId, analysisId, {
+        status: saved.status,
+        job_id: null,
+        result: saved,
+        created_at: core.clock.now().toISOString(),
+      });
     },
 
     async compare(userId: string, takeId: string, withId: string): Promise<TakeComparison> {

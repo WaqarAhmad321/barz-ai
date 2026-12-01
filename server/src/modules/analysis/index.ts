@@ -2,6 +2,7 @@ import type { CoreServices } from "../../app.js";
 import { createAnalysisRepository } from "./analysis.repository.js";
 import { createAnalysisService, type AnalysisService } from "./analysis.service.js";
 
+export { registerFeedbackGate } from "./feedback.js";
 export { registerAudioSubject } from "./subjects.js";
 export type { AudioSubjectAdapter, BeatSummary, IngestApplied, LoadedSubject } from "./subjects.js";
 

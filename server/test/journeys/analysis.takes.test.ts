@@ -2,6 +2,7 @@ import { Types } from "mongoose";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
+  feedbackState,
   take as takeSchema,
   takeAnalysisState,
   takeComparison,
@@ -369,5 +370,72 @@ describe("J-ANA-06 compare two takes", () => {
     expectProblem(await stranger.browser.get(path(first.id, second.id)), 404, "not_found");
     expectProblem(await ctx.agent().get(path(first.id, second.id)), 401, "unauthenticated");
     expect((await artist.browser.post(path(first.id, second.id))).status).toBe(405);
+  });
+});
+
+describe("J-ANA-07 AI feedback", () => {
+  it("queues feedback once, saves it and shows it for the latest analysis", async () => {
+    const artist = await newArtist(ctx);
+    const beat = await readyBeat(ctx, artist);
+    const song = await songWithLyrics(artist);
+    const created = await recordedTake(artist, beat.id, song.id);
+    const path = `/takes/${created.id}/feedback`;
+    expectProblem(await artist.browser.post(path), 409, "analysis_not_ready");
+    await ctx.core.jobs.runUntilIdle();
+    expect(feedbackState.parse((await artist.browser.get(path)).body)).toMatchObject({
+      status: "none",
+      feedback: null,
+    });
+
+    const first = await artist.browser.post(path);
+    expect(first.status).toBe(202);
+    const again = await artist.browser.post(path);
+    expect(again.body).toEqual(first.body);
+    expect(feedbackState.parse((await artist.browser.get(path)).body).status).toBe("queued");
+    await ctx.core.jobs.runUntilIdle();
+
+    const ready = feedbackState.parse((await artist.browser.get(path)).body);
+    expect(ready).toMatchObject({ status: "ready", job: null, failure: null });
+    expect(ready.feedback?.summary.length).toBeGreaterThan(0);
+    // The stub names no real bar, so its items are dropped.
+    expect(ready.feedback?.items).toEqual([]);
+    const call = ctx.fakes.ai.calls.at(-1);
+    expect(call?.options.kind).toBe("delivery_feedback");
+    expect(JSON.stringify(call?.request.messages)).toContain("Raaste mushkil the");
+
+    const stranger = await newArtist(ctx);
+    expectProblem(await stranger.browser.get(path), 404, "not_found");
+    expectProblem(await stranger.browser.post(path), 404, "not_found");
+    expectProblem(await ctx.agent().get(path), 401, "unauthenticated");
+    expect((await artist.browser.put(path, {})).status).toBe(405);
+  });
+
+  it("refuses when the AI is off and records a malformed answer as failed", async () => {
+    const artist = await newArtist(ctx);
+    const beat = await readyBeat(ctx, artist);
+    const song = await createSong(artist, { title: "Broken" });
+    await saveDraft(
+      artist,
+      song.id,
+      song.revision,
+      draftOf(["[[fail:invalid]] Raaste mushkil the"]),
+    );
+    const created = await recordedTake(artist, beat.id, song.id);
+    await ctx.core.jobs.runUntilIdle();
+    const path = `/takes/${created.id}/feedback`;
+
+    ctx.fakes.ai.available = false;
+    try {
+      expectProblem(await artist.browser.post(path), 503, "ai_unavailable");
+    } finally {
+      ctx.fakes.ai.available = true;
+    }
+    expect((await artist.browser.post(path)).status).toBe(202);
+    await ctx.core.jobs.runUntilIdle();
+    expect(feedbackState.parse((await artist.browser.get(path)).body)).toMatchObject({
+      status: "failed",
+      feedback: null,
+      failure: { code: "ai_invalid_output" },
+    });
   });
 });

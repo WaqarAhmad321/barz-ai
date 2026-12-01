@@ -27,6 +27,7 @@ export interface AnalysisRecord {
   requested_stages: string[];
   beat_wait_count: number;
   stage_data: Record<string, unknown> | null;
+  feedback: Record<string, unknown> | null;
 }
 
 interface AnalysisRow {
@@ -48,6 +49,7 @@ interface AnalysisRow {
   requested_stages?: string[];
   beat_wait_count?: number;
   stage_data?: Record<string, unknown> | null;
+  feedback?: Record<string, unknown> | null;
 }
 
 const FIELDS = {
@@ -68,6 +70,7 @@ const FIELDS = {
   requested_stages: 1,
   beat_wait_count: 1,
   stage_data: 1,
+  feedback: 1,
 } as const;
 
 function toRecord(row: AnalysisRow): AnalysisRecord {
@@ -80,6 +83,7 @@ function toRecord(row: AnalysisRow): AnalysisRecord {
     requested_stages: row.requested_stages ?? [],
     beat_wait_count: row.beat_wait_count ?? 0,
     stage_data: row.stage_data ?? null,
+    feedback: row.feedback ?? null,
   };
 }
 
@@ -165,6 +169,14 @@ export function createAnalysisRepository(db: Connection) {
       await analyses.updateOne(byId(ownerId, analysisId), {
         $set: { job_id: new Types.ObjectId(jobId) },
       });
+    },
+
+    async setFeedback(
+      ownerId: string,
+      analysisId: string,
+      feedback: Record<string, unknown>,
+    ): Promise<void> {
+      await analyses.updateOne(byId(ownerId, analysisId), { $set: { feedback } });
     },
 
     async mergeStages(

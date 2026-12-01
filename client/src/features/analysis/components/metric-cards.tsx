@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { TakeAnalysis } from "@barz/shared";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
-import { METRIC_CATALOGUE, type MetricKey } from "../metric-catalogue";
+import { METRIC_CATALOGUE, type MetricKey } from "@barz/shared";
 import { barTitle } from "../lib/delivery";
 
 function count(value: number, noun: string): string {
