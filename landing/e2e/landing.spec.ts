@@ -138,11 +138,16 @@ test("J-LAND-03 the Record tab keeps the bars", async ({ page }) => {
 
   const writeTab = page.getByRole("tab", { name: "Write" });
   const recordTab = page.getByRole("tab", { name: "Record" });
+  const panelBox = page.locator("[role=tabpanel]").first().locator("..");
+  const writeHeight = (await panelBox.boundingBox())?.height;
   await writeTab.focus();
   await page.keyboard.press("ArrowRight");
   await expect(recordTab).toBeFocused();
   await expect(recordTab).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("tabpanel", { name: "Record" })).toBeVisible();
+  await expect(page.getByRole("tabpanel", { name: "Write" })).toBeHidden();
+  // The hero box keeps one height across tabs, so the page below doesn't jump.
+  expect((await panelBox.boundingBox())?.height).toBe(writeHeight);
 
   // The BPM comes from the taps' own event times, so compare against those, not the test's clock.
   await page.evaluate(() => {

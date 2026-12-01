@@ -88,12 +88,15 @@ export function HeroTabs({ tracks, engineDataUrl }: HeroTabsProps) {
         })}
       </div>
 
-      <div className="panel-shadow mt-3 rounded-[20px] border border-line bg-surface p-4 md:p-6">
+      {/* Both panels share one grid cell and the inactive one is only made invisible, so the box
+          keeps the taller panel's height and the page below doesn't jump on a tab switch. */}
+      <div className="panel-shadow mt-3 grid rounded-[20px] border border-line bg-surface p-4 md:p-6">
         <div
           role="tabpanel"
           id={panelId("write")}
           aria-labelledby={tabId("write")}
-          hidden={active !== "write"}
+          inert={active !== "write"}
+          className={panelClass(active === "write")}
         >
           <form
             method="get"
@@ -127,13 +130,18 @@ export function HeroTabs({ tracks, engineDataUrl }: HeroTabsProps) {
           role="tabpanel"
           id={panelId("record")}
           aria-labelledby={tabId("record")}
-          hidden={active !== "record"}
+          inert={active !== "record"}
+          className={panelClass(active === "record")}
         >
           <RecordPanel bars={bars} engineDataUrl={engineDataUrl} />
         </div>
       </div>
     </div>
   );
+}
+
+function panelClass(shown: boolean): string {
+  return shown ? "min-w-0 [grid-area:1/1]" : "invisible min-w-0 [grid-area:1/1]";
 }
 
 function useExampleTyping(tracks: readonly ExampleTrack[], paused: boolean) {
