@@ -1,1 +1,151 @@
-{"kind":"track","dsp_version":"dsp=1.0.0;pedalboard=0.9.26;noisereduce=3.0.3;pyloudnorm=0.2.0;numpy=2.5.5;scipy=1.18.1;soxr=1.1.0;soundfile=0.14.0;libsndfile=1.2.2","preset":"trap","plan":{"input":{"trim_db":0.0},"hum":{"enabled":true,"fundamental_hz":50,"depth_db":-30.0},"denoise":{"enabled":true,"amount":0.6},"high_pass":{"enabled":true,"cutoff_hz":78.0},"plosive":{"enabled":true,"depth_db":10.0},"breath":{"enabled":true,"depth_db":6.0,"regions":[{"start_ms":2400.0,"end_ms":2750.0}]},"gate":{"enabled":true,"threshold_db":-48.5,"ratio":3.0},"eq_corrective":{"enabled":true,"bells":[{"freq_hz":315.0,"gain_db":-2.8933333333333326,"q":1.4}]},"compressor":{"enabled":true,"peak_threshold_db":-11.0,"peak_ratio":5.0,"peak_attack_ms":2.0,"peak_release_ms":60.0,"leveler_threshold_db":-26.0,"leveler_ratio":2.5,"leveler_attack_ms":20.0,"leveler_release_ms":200.0,"makeup_db":5.4399999999999995},"parallel":{"enabled":true,"threshold_db":-30.0,"blend_db":-18.0},"eq_tone":{"enabled":true,"warmth_hz":200.0,"warmth_db":0.0,"presence_hz":4500.0,"presence_db":6.0,"air_hz":10000.0,"air_db":6.0},"de_ess":{"enabled":true,"low_hz":4340.0,"high_hz":9920.0,"threshold_rel_db":-9.0,"ratio":5.0,"depth_db":10.0},"color":{"enabled":false,"low_pass_hz":null,"bit_depth":null},"saturation":{"enabled":true,"drive_db":6.0,"bias":0.0,"mix":0.3},"double":{"enabled":false,"amount":0.0},"output":{"ceiling_db":-1.0}},"plan_hash":"4fb397fa6e68911654d2c9730d329241ce643aa29038d94d0a4041bc187487c7","sends":{"reverb_db":-24.0,"delay_db":-24.0},"level_offset_lu":1.0,"macros":{"clean":50,"presence":50,"warmth":50,"air":50,"de_ess":50,"space":50,"punch":50,"thicken":0},"actions":[{"code":"input_gain","measured":-27.5,"unit":"LUFS","setting":"input.gain_db","value":7.5},{"code":"denoise","measured":33.0,"unit":"dB","setting":"denoise.amount","value":0.6},{"code":"gate","measured":-58.0,"unit":"dBFS","setting":"gate.threshold_db","value":-48.5},{"code":"hum","measured":-60.0,"unit":"dBFS","setting":"hum.fundamental_hz","value":50.0},{"code":"high_pass","measured":104.0,"unit":"Hz","setting":"high_pass.cutoff_hz","value":78.0},{"code":"plosive","measured":5.0,"unit":"per_minute","setting":"plosive.depth_db","value":10.0},{"code":"breath","measured":1.0,"unit":"count","setting":"breath.depth_db","value":6.0},{"code":"eq_mud","measured":4.133,"unit":"dB","setting":"eq_corrective.bells","value":-2.893},{"code":"presence","measured":-5.2,"unit":"dB","setting":"eq_tone.presence_db","value":6.0},{"code":"air","measured":-9.433,"unit":"dB","setting":"eq_tone.air_db","value":6.0},{"code":"de_ess","measured":-5.0,"unit":"dB","setting":"de_ess.threshold_rel_db","value":-9.0},{"code":"dynamics","measured":17.0,"unit":"dB","setting":"compressor.peak_threshold_db","value":-11.0},{"code":"input_clipped","measured":0.001,"unit":"ratio","setting":null,"value":null}],"default_pan":0.0}
+{
+  "kind": "track",
+  "dsp_version": "dsp=1.0.0;pedalboard=0.9.26;noisereduce=3.0.3;pyloudnorm=0.2.0;numpy=2.5.5;scipy=1.18.1;soxr=1.1.0;soundfile=0.14.0;libsndfile=1.2.2",
+  "preset": "trap",
+  "plan": {
+    "input": { "trim_db": 0.0 },
+    "hum": { "enabled": true, "fundamental_hz": 50, "depth_db": -30.0 },
+    "denoise": { "enabled": true, "amount": 0.6 },
+    "high_pass": { "enabled": true, "cutoff_hz": 78.0 },
+    "plosive": { "enabled": true, "depth_db": 10.0 },
+    "breath": {
+      "enabled": true,
+      "depth_db": 6.0,
+      "regions": [{ "start_ms": 2400.0, "end_ms": 2750.0 }]
+    },
+    "gate": { "enabled": true, "threshold_db": -48.5, "ratio": 3.0 },
+    "eq_corrective": {
+      "enabled": true,
+      "bells": [{ "freq_hz": 315.0, "gain_db": -2.8933333333333326, "q": 1.4 }]
+    },
+    "compressor": {
+      "enabled": true,
+      "peak_threshold_db": -11.0,
+      "peak_ratio": 5.0,
+      "peak_attack_ms": 2.0,
+      "peak_release_ms": 60.0,
+      "leveler_threshold_db": -26.0,
+      "leveler_ratio": 2.5,
+      "leveler_attack_ms": 20.0,
+      "leveler_release_ms": 200.0,
+      "makeup_db": 5.4399999999999995
+    },
+    "parallel": { "enabled": true, "threshold_db": -30.0, "blend_db": -18.0 },
+    "eq_tone": {
+      "enabled": true,
+      "warmth_hz": 200.0,
+      "warmth_db": 0.0,
+      "presence_hz": 4500.0,
+      "presence_db": 6.0,
+      "air_hz": 10000.0,
+      "air_db": 6.0
+    },
+    "de_ess": {
+      "enabled": true,
+      "low_hz": 4340.0,
+      "high_hz": 9920.0,
+      "threshold_rel_db": -9.0,
+      "ratio": 5.0,
+      "depth_db": 10.0
+    },
+    "color": { "enabled": false, "low_pass_hz": null, "bit_depth": null },
+    "saturation": { "enabled": true, "drive_db": 6.0, "bias": 0.0, "mix": 0.3 },
+    "double": { "enabled": false, "amount": 0.0 },
+    "output": { "ceiling_db": -1.0 }
+  },
+  "plan_hash": "4fb397fa6e68911654d2c9730d329241ce643aa29038d94d0a4041bc187487c7",
+  "sends": { "reverb_db": -24.0, "delay_db": -24.0 },
+  "level_offset_lu": 1.0,
+  "macros": {
+    "clean": 50,
+    "presence": 50,
+    "warmth": 50,
+    "air": 50,
+    "de_ess": 50,
+    "space": 50,
+    "punch": 50,
+    "thicken": 0
+  },
+  "actions": [
+    {
+      "code": "input_gain",
+      "measured": -27.5,
+      "unit": "LUFS",
+      "setting": "input.gain_db",
+      "value": 7.5
+    },
+    {
+      "code": "denoise",
+      "measured": 33.0,
+      "unit": "dB",
+      "setting": "denoise.amount",
+      "value": 0.6
+    },
+    {
+      "code": "gate",
+      "measured": -58.0,
+      "unit": "dBFS",
+      "setting": "gate.threshold_db",
+      "value": -48.5
+    },
+    {
+      "code": "hum",
+      "measured": -60.0,
+      "unit": "dBFS",
+      "setting": "hum.fundamental_hz",
+      "value": 50.0
+    },
+    {
+      "code": "high_pass",
+      "measured": 104.0,
+      "unit": "Hz",
+      "setting": "high_pass.cutoff_hz",
+      "value": 78.0
+    },
+    {
+      "code": "plosive",
+      "measured": 5.0,
+      "unit": "per_minute",
+      "setting": "plosive.depth_db",
+      "value": 10.0
+    },
+    {
+      "code": "breath",
+      "measured": 1.0,
+      "unit": "count",
+      "setting": "breath.depth_db",
+      "value": 6.0
+    },
+    {
+      "code": "eq_mud",
+      "measured": 4.133,
+      "unit": "dB",
+      "setting": "eq_corrective.bells",
+      "value": -2.893
+    },
+    {
+      "code": "presence",
+      "measured": -5.2,
+      "unit": "dB",
+      "setting": "eq_tone.presence_db",
+      "value": 6.0
+    },
+    { "code": "air", "measured": -9.433, "unit": "dB", "setting": "eq_tone.air_db", "value": 6.0 },
+    {
+      "code": "de_ess",
+      "measured": -5.0,
+      "unit": "dB",
+      "setting": "de_ess.threshold_rel_db",
+      "value": -9.0
+    },
+    {
+      "code": "dynamics",
+      "measured": 17.0,
+      "unit": "dB",
+      "setting": "compressor.peak_threshold_db",
+      "value": -11.0
+    },
+    { "code": "input_clipped", "measured": 0.001, "unit": "ratio", "setting": null, "value": null }
+  ],
+  "default_pan": 0.0
+}

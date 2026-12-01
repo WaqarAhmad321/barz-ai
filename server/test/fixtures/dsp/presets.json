@@ -1,1 +1,397 @@
-{"dsp_version":"dsp=1.0.0;pedalboard=0.9.26;noisereduce=3.0.3;pyloudnorm=0.2.0;numpy=2.5.5;scipy=1.18.1;soxr=1.1.0;soundfile=0.14.0;libsndfile=1.2.2","styles":["clean","trap","drill","boom_bap","lofi"],"presets":[{"id":"clean","name":"Clean","description":"Natural and clear: gentle control, a little air, a small room.","kind":"style","macro_defaults":{"main":{"clean":50,"presence":50,"warmth":50,"air":50,"de_ess":50,"space":50,"punch":50,"thicken":0},"double":{"clean":50,"presence":50,"warmth":50,"air":50,"de_ess":50,"space":50,"punch":50,"thicken":60},"adlib":{"clean":50,"presence":50,"warmth":50,"air":50,"de_ess":50,"space":50,"punch":50,"thicken":0}}},{"id":"trap","name":"Trap","description":"Upfront and bright, with a dotted-eighth echo that ducks under the words.","kind":"style","macro_defaults":{"main":{"clean":50,"presence":50,"warmth":50,"air":50,"de_ess":50,"space":50,"punch":50,"thicken":0},"double":{"clean":50,"presence":50,"warmth":50,"air":50,"de_ess":50,"space":50,"punch":50,"thicken":60},"adlib":{"clean":50,"presence":50,"warmth":50,"air":50,"de_ess":50,"space":50,"punch":50,"thicken":0}}},{"id":"drill","name":"Drill","description":"Hard and forward: tight control, mid bite and a ducked eighth delay.","kind":"style","macro_defaults":{"main":{"clean":50,"presence":50,"warmth":50,"air":50,"de_ess":50,"space":50,"punch":50,"thicken":0},"double":{"clean":50,"presence":50,"warmth":50,"air":50,"de_ess":50,"space":50,"punch":50,"thicken":60},"adlib":{"clean":50,"presence":50,"warmth":50,"air":50,"de_ess":50,"space":50,"punch":50,"thicken":0}}},{"id":"boom_bap","name":"Boom-bap","description":"Warm and punchy with tape-like grit and a roomy quarter echo.","kind":"style","macro_defaults":{"main":{"clean":50,"presence":50,"warmth":50,"air":50,"de_ess":50,"space":50,"punch":50,"thicken":0},"double":{"clean":50,"presence":50,"warmth":50,"air":50,"de_ess":50,"space":50,"punch":50,"thicken":60},"adlib":{"clean":50,"presence":50,"warmth":50,"air":50,"de_ess":50,"space":50,"punch":50,"thicken":0}}},{"id":"lofi","name":"Lo-fi","description":"Dusty and soft: rolled-off top, 12-bit grit and a hall that sits back.","kind":"style","macro_defaults":{"main":{"clean":50,"presence":50,"warmth":50,"air":50,"de_ess":50,"space":50,"punch":50,"thicken":0},"double":{"clean":50,"presence":50,"warmth":50,"air":50,"de_ess":50,"space":50,"punch":50,"thicken":60},"adlib":{"clean":50,"presence":50,"warmth":50,"air":50,"de_ess":50,"space":50,"punch":50,"thicken":0}}},{"id":"phone_radio","name":"Phone/Radio","description":"A narrow, crunchy band like a phone line or an old radio.","kind":"track","macro_defaults":{"main":{"clean":50,"presence":50,"warmth":50,"air":50,"de_ess":50,"space":50,"punch":50,"thicken":0},"double":{"clean":50,"presence":50,"warmth":50,"air":50,"de_ess":50,"space":50,"punch":50,"thicken":60},"adlib":{"clean":50,"presence":50,"warmth":50,"air":50,"de_ess":50,"space":50,"punch":50,"thicken":0}}},{"id":"adlib_hype","name":"Ad-lib hype","description":"Bright, squashed and wide, with a big ducked echo.","kind":"track","macro_defaults":{"main":{"clean":50,"presence":50,"warmth":50,"air":50,"de_ess":50,"space":50,"punch":50,"thicken":0},"double":{"clean":50,"presence":50,"warmth":50,"air":50,"de_ess":50,"space":50,"punch":50,"thicken":60},"adlib":{"clean":50,"presence":50,"warmth":50,"air":50,"de_ess":50,"space":50,"punch":50,"thicken":0}}}],"default_presets":{"clean":{"main":"clean","double":"clean","adlib":"adlib_hype"},"trap":{"main":"trap","double":"trap","adlib":"adlib_hype"},"drill":{"main":"drill","double":"drill","adlib":"adlib_hype"},"boom_bap":{"main":"boom_bap","double":"boom_bap","adlib":"adlib_hype"},"lofi":{"main":"lofi","double":"lofi","adlib":"adlib_hype"}},"macros":["clean","presence","warmth","air","de_ess","space","punch","thicken"],"macro_baseline":50,"style_buses":{"clean":{"vocal_glue":50.0,"reverb":{"type":"room","predelay_ms":20.0,"size":0.45,"damping":0.55,"tone_hz":8000.0},"delay":{"note":"1/4","ms":250.0,"bpm":null,"feedback":0.3,"tone_hz":6000.0,"wide":true,"duck":0.0}},"trap":{"vocal_glue":50.0,"reverb":{"type":"tight","predelay_ms":10.0,"size":0.25,"damping":0.7,"tone_hz":8000.0},"delay":{"note":"1/8d","ms":250.0,"bpm":null,"feedback":0.3,"tone_hz":6000.0,"wide":true,"duck":60.0}},"drill":{"vocal_glue":50.0,"reverb":{"type":"tight","predelay_ms":10.0,"size":0.25,"damping":0.7,"tone_hz":8000.0},"delay":{"note":"1/8","ms":250.0,"bpm":null,"feedback":0.3,"tone_hz":6000.0,"wide":true,"duck":70.0}},"boom_bap":{"vocal_glue":50.0,"reverb":{"type":"room","predelay_ms":20.0,"size":0.45,"damping":0.55,"tone_hz":8000.0},"delay":{"note":"1/4","ms":250.0,"bpm":null,"feedback":0.3,"tone_hz":6000.0,"wide":true,"duck":0.0}},"lofi":{"vocal_glue":50.0,"reverb":{"type":"hall","predelay_ms":35.0,"size":0.75,"damping":0.45,"tone_hz":8000.0},"delay":{"note":"1/4","ms":250.0,"bpm":null,"feedback":0.3,"tone_hz":6000.0,"wide":true,"duck":0.0}}},"targets":[{"target":"streaming","target_lufs":-14.0,"ceiling_dbtp":-1.0},{"target":"apple","target_lufs":-16.0,"ceiling_dbtp":-1.0},{"target":"loud","target_lufs":-11.0,"ceiling_dbtp":-2.0},{"target":"club","target_lufs":-9.0,"ceiling_dbtp":-2.0}],"master":{"target":"streaming","target_lufs":-14.0,"ceiling_dbtp":-1.0,"tilt_db":0.0,"low_db":0.0,"air_db":0.0,"glue":30.0,"width":0.0,"mono_bass_hz":120,"clipper":"auto","output_rate":44100}}
+{
+  "dsp_version": "dsp=1.0.0;pedalboard=0.9.26;noisereduce=3.0.3;pyloudnorm=0.2.0;numpy=2.5.5;scipy=1.18.1;soxr=1.1.0;soundfile=0.14.0;libsndfile=1.2.2",
+  "styles": ["clean", "trap", "drill", "boom_bap", "lofi"],
+  "presets": [
+    {
+      "id": "clean",
+      "name": "Clean",
+      "description": "Natural and clear: gentle control, a little air, a small room.",
+      "kind": "style",
+      "macro_defaults": {
+        "main": {
+          "clean": 50,
+          "presence": 50,
+          "warmth": 50,
+          "air": 50,
+          "de_ess": 50,
+          "space": 50,
+          "punch": 50,
+          "thicken": 0
+        },
+        "double": {
+          "clean": 50,
+          "presence": 50,
+          "warmth": 50,
+          "air": 50,
+          "de_ess": 50,
+          "space": 50,
+          "punch": 50,
+          "thicken": 60
+        },
+        "adlib": {
+          "clean": 50,
+          "presence": 50,
+          "warmth": 50,
+          "air": 50,
+          "de_ess": 50,
+          "space": 50,
+          "punch": 50,
+          "thicken": 0
+        }
+      }
+    },
+    {
+      "id": "trap",
+      "name": "Trap",
+      "description": "Upfront and bright, with a dotted-eighth echo that ducks under the words.",
+      "kind": "style",
+      "macro_defaults": {
+        "main": {
+          "clean": 50,
+          "presence": 50,
+          "warmth": 50,
+          "air": 50,
+          "de_ess": 50,
+          "space": 50,
+          "punch": 50,
+          "thicken": 0
+        },
+        "double": {
+          "clean": 50,
+          "presence": 50,
+          "warmth": 50,
+          "air": 50,
+          "de_ess": 50,
+          "space": 50,
+          "punch": 50,
+          "thicken": 60
+        },
+        "adlib": {
+          "clean": 50,
+          "presence": 50,
+          "warmth": 50,
+          "air": 50,
+          "de_ess": 50,
+          "space": 50,
+          "punch": 50,
+          "thicken": 0
+        }
+      }
+    },
+    {
+      "id": "drill",
+      "name": "Drill",
+      "description": "Hard and forward: tight control, mid bite and a ducked eighth delay.",
+      "kind": "style",
+      "macro_defaults": {
+        "main": {
+          "clean": 50,
+          "presence": 50,
+          "warmth": 50,
+          "air": 50,
+          "de_ess": 50,
+          "space": 50,
+          "punch": 50,
+          "thicken": 0
+        },
+        "double": {
+          "clean": 50,
+          "presence": 50,
+          "warmth": 50,
+          "air": 50,
+          "de_ess": 50,
+          "space": 50,
+          "punch": 50,
+          "thicken": 60
+        },
+        "adlib": {
+          "clean": 50,
+          "presence": 50,
+          "warmth": 50,
+          "air": 50,
+          "de_ess": 50,
+          "space": 50,
+          "punch": 50,
+          "thicken": 0
+        }
+      }
+    },
+    {
+      "id": "boom_bap",
+      "name": "Boom-bap",
+      "description": "Warm and punchy with tape-like grit and a roomy quarter echo.",
+      "kind": "style",
+      "macro_defaults": {
+        "main": {
+          "clean": 50,
+          "presence": 50,
+          "warmth": 50,
+          "air": 50,
+          "de_ess": 50,
+          "space": 50,
+          "punch": 50,
+          "thicken": 0
+        },
+        "double": {
+          "clean": 50,
+          "presence": 50,
+          "warmth": 50,
+          "air": 50,
+          "de_ess": 50,
+          "space": 50,
+          "punch": 50,
+          "thicken": 60
+        },
+        "adlib": {
+          "clean": 50,
+          "presence": 50,
+          "warmth": 50,
+          "air": 50,
+          "de_ess": 50,
+          "space": 50,
+          "punch": 50,
+          "thicken": 0
+        }
+      }
+    },
+    {
+      "id": "lofi",
+      "name": "Lo-fi",
+      "description": "Dusty and soft: rolled-off top, 12-bit grit and a hall that sits back.",
+      "kind": "style",
+      "macro_defaults": {
+        "main": {
+          "clean": 50,
+          "presence": 50,
+          "warmth": 50,
+          "air": 50,
+          "de_ess": 50,
+          "space": 50,
+          "punch": 50,
+          "thicken": 0
+        },
+        "double": {
+          "clean": 50,
+          "presence": 50,
+          "warmth": 50,
+          "air": 50,
+          "de_ess": 50,
+          "space": 50,
+          "punch": 50,
+          "thicken": 60
+        },
+        "adlib": {
+          "clean": 50,
+          "presence": 50,
+          "warmth": 50,
+          "air": 50,
+          "de_ess": 50,
+          "space": 50,
+          "punch": 50,
+          "thicken": 0
+        }
+      }
+    },
+    {
+      "id": "phone_radio",
+      "name": "Phone/Radio",
+      "description": "A narrow, crunchy band like a phone line or an old radio.",
+      "kind": "track",
+      "macro_defaults": {
+        "main": {
+          "clean": 50,
+          "presence": 50,
+          "warmth": 50,
+          "air": 50,
+          "de_ess": 50,
+          "space": 50,
+          "punch": 50,
+          "thicken": 0
+        },
+        "double": {
+          "clean": 50,
+          "presence": 50,
+          "warmth": 50,
+          "air": 50,
+          "de_ess": 50,
+          "space": 50,
+          "punch": 50,
+          "thicken": 60
+        },
+        "adlib": {
+          "clean": 50,
+          "presence": 50,
+          "warmth": 50,
+          "air": 50,
+          "de_ess": 50,
+          "space": 50,
+          "punch": 50,
+          "thicken": 0
+        }
+      }
+    },
+    {
+      "id": "adlib_hype",
+      "name": "Ad-lib hype",
+      "description": "Bright, squashed and wide, with a big ducked echo.",
+      "kind": "track",
+      "macro_defaults": {
+        "main": {
+          "clean": 50,
+          "presence": 50,
+          "warmth": 50,
+          "air": 50,
+          "de_ess": 50,
+          "space": 50,
+          "punch": 50,
+          "thicken": 0
+        },
+        "double": {
+          "clean": 50,
+          "presence": 50,
+          "warmth": 50,
+          "air": 50,
+          "de_ess": 50,
+          "space": 50,
+          "punch": 50,
+          "thicken": 60
+        },
+        "adlib": {
+          "clean": 50,
+          "presence": 50,
+          "warmth": 50,
+          "air": 50,
+          "de_ess": 50,
+          "space": 50,
+          "punch": 50,
+          "thicken": 0
+        }
+      }
+    }
+  ],
+  "default_presets": {
+    "clean": { "main": "clean", "double": "clean", "adlib": "adlib_hype" },
+    "trap": { "main": "trap", "double": "trap", "adlib": "adlib_hype" },
+    "drill": { "main": "drill", "double": "drill", "adlib": "adlib_hype" },
+    "boom_bap": { "main": "boom_bap", "double": "boom_bap", "adlib": "adlib_hype" },
+    "lofi": { "main": "lofi", "double": "lofi", "adlib": "adlib_hype" }
+  },
+  "macros": ["clean", "presence", "warmth", "air", "de_ess", "space", "punch", "thicken"],
+  "macro_baseline": 50,
+  "style_buses": {
+    "clean": {
+      "vocal_glue": 50.0,
+      "reverb": {
+        "type": "room",
+        "predelay_ms": 20.0,
+        "size": 0.45,
+        "damping": 0.55,
+        "tone_hz": 8000.0
+      },
+      "delay": {
+        "note": "1/4",
+        "ms": 250.0,
+        "bpm": null,
+        "feedback": 0.3,
+        "tone_hz": 6000.0,
+        "wide": true,
+        "duck": 0.0
+      }
+    },
+    "trap": {
+      "vocal_glue": 50.0,
+      "reverb": {
+        "type": "tight",
+        "predelay_ms": 10.0,
+        "size": 0.25,
+        "damping": 0.7,
+        "tone_hz": 8000.0
+      },
+      "delay": {
+        "note": "1/8d",
+        "ms": 250.0,
+        "bpm": null,
+        "feedback": 0.3,
+        "tone_hz": 6000.0,
+        "wide": true,
+        "duck": 60.0
+      }
+    },
+    "drill": {
+      "vocal_glue": 50.0,
+      "reverb": {
+        "type": "tight",
+        "predelay_ms": 10.0,
+        "size": 0.25,
+        "damping": 0.7,
+        "tone_hz": 8000.0
+      },
+      "delay": {
+        "note": "1/8",
+        "ms": 250.0,
+        "bpm": null,
+        "feedback": 0.3,
+        "tone_hz": 6000.0,
+        "wide": true,
+        "duck": 70.0
+      }
+    },
+    "boom_bap": {
+      "vocal_glue": 50.0,
+      "reverb": {
+        "type": "room",
+        "predelay_ms": 20.0,
+        "size": 0.45,
+        "damping": 0.55,
+        "tone_hz": 8000.0
+      },
+      "delay": {
+        "note": "1/4",
+        "ms": 250.0,
+        "bpm": null,
+        "feedback": 0.3,
+        "tone_hz": 6000.0,
+        "wide": true,
+        "duck": 0.0
+      }
+    },
+    "lofi": {
+      "vocal_glue": 50.0,
+      "reverb": {
+        "type": "hall",
+        "predelay_ms": 35.0,
+        "size": 0.75,
+        "damping": 0.45,
+        "tone_hz": 8000.0
+      },
+      "delay": {
+        "note": "1/4",
+        "ms": 250.0,
+        "bpm": null,
+        "feedback": 0.3,
+        "tone_hz": 6000.0,
+        "wide": true,
+        "duck": 0.0
+      }
+    }
+  },
+  "targets": [
+    { "target": "streaming", "target_lufs": -14.0, "ceiling_dbtp": -1.0 },
+    { "target": "apple", "target_lufs": -16.0, "ceiling_dbtp": -1.0 },
+    { "target": "loud", "target_lufs": -11.0, "ceiling_dbtp": -2.0 },
+    { "target": "club", "target_lufs": -9.0, "ceiling_dbtp": -2.0 }
+  ],
+  "master": {
+    "target": "streaming",
+    "target_lufs": -14.0,
+    "ceiling_dbtp": -1.0,
+    "tilt_db": 0.0,
+    "low_db": 0.0,
+    "air_db": 0.0,
+    "glue": 30.0,
+    "width": 0.0,
+    "mono_bass_hz": 120,
+    "clipper": "auto",
+    "output_rate": 44100
+  }
+}
