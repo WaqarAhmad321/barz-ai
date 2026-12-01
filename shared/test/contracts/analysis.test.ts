@@ -17,10 +17,10 @@ import {
   takeTempo,
   wordTiming,
 } from "../../src/contracts/analysis.js";
-import alignGolden from "./golden/analyze_take_align.json" with { type: "json" };
-import beatGolden from "./golden/analyze_beat.json" with { type: "json" };
-import deliveryGolden from "./golden/analyze_take_delivery.json" with { type: "json" };
-import signalGolden from "./golden/analyze_take_signal.json" with { type: "json" };
+import alignGolden from "../../../audio/tests/golden/analyze_take_align.json" with { type: "json" };
+import beatGolden from "../../../audio/tests/golden/analyze_beat.json" with { type: "json" };
+import deliveryGolden from "../../../audio/tests/golden/analyze_take_delivery.json" with { type: "json" };
+import signalGolden from "../../../audio/tests/golden/analyze_take_signal.json" with { type: "json" };
 
 const ID = "65f1c0ffee0123456789abcd";
 const DATA_FILE_ID = "65f1c0ffee0123456789abce";

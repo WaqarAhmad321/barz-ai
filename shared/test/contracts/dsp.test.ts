@@ -7,9 +7,9 @@ import {
   stageReport,
   stemMeasurements,
 } from "../../src/contracts/mix.js";
-import chainGolden from "./golden/dsp_chain.json" with { type: "json" };
-import masterGolden from "./golden/dsp_master.json" with { type: "json" };
-import mixGolden from "./golden/dsp_mix.json" with { type: "json" };
+import chainGolden from "../../../audio/tests/golden/dsp_chain.json" with { type: "json" };
+import masterGolden from "../../../audio/tests/golden/dsp_master.json" with { type: "json" };
+import mixGolden from "../../../audio/tests/golden/dsp_mix.json" with { type: "json" };
 
 const goldenSchema = z.record(z.string(), z.unknown());
 
