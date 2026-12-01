@@ -3,6 +3,10 @@ import path from "node:path";
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
 export const API = "/api/v1";
+// Setup calls (accounts, sign-in, profiles) go straight to the API, not through the web tier: the
+// CI stack's Caddy replaces X-Forwarded-For, so every test would count as one address against the
+// per-address auth limits. Cookies ignore the port, so a session made here reaches pages on :5173.
+export const SETUP_API = "http://localhost:3000/api/v1";
 const APP_ORIGIN = "http://localhost:5173";
 const OCTET_RANGE = 256;
 
@@ -100,14 +104,14 @@ export async function createArtist(
   const artist = { email: uniqueEmail(), password: PASSWORD };
   expect(
     (
-      await request.post(`${API}/auth/accounts`, { data: artist, headers: writeHeaders() })
+      await request.post(`${SETUP_API}/auth/accounts`, { data: artist, headers: writeHeaders() })
     ).status(),
   ).toBe(202);
   if (state.verified) {
     const token = await mailedToken(artist.email, "verify_email");
     expect(
       (
-        await request.post(`${API}/auth/email-verifications`, {
+        await request.post(`${SETUP_API}/auth/email-verifications`, {
           data: { token },
           headers: writeHeaders(),
         })
@@ -122,9 +126,11 @@ export async function createArtist(
       genres: ["desi_hip_hop"],
     };
     expect(
-      (await request.patch(`${API}/me/profile`, { data: profile, headers: writeHeaders() })).ok(),
+      (
+        await request.patch(`${SETUP_API}/me/profile`, { data: profile, headers: writeHeaders() })
+      ).ok(),
     ).toBe(true);
-    await request.delete(`${API}/auth/sessions/current`, { headers: writeHeaders() });
+    await request.delete(`${SETUP_API}/auth/sessions/current`, { headers: writeHeaders() });
   }
   return artist;
 }
@@ -132,7 +138,7 @@ export async function createArtist(
 export async function signInByApi(request: APIRequestContext, artist: Artist): Promise<void> {
   expect(
     (
-      await request.post(`${API}/auth/sessions`, { data: artist, headers: writeHeaders() })
+      await request.post(`${SETUP_API}/auth/sessions`, { data: artist, headers: writeHeaders() })
     ).status(),
   ).toBe(201);
 }
@@ -145,15 +151,6 @@ export async function signInThroughPage(page: Page, artist: Artist): Promise<voi
 
 // No screen calls a protected endpoint yet, so a journey sends one through the app's own axios
 // instance and its 401 handling, which the Vite dev server serves at this module URL.
-const APP_HTTP_MODULE = "/src/shared/api/http.ts";
-
-export async function saveProfileFromApp(page: Page): Promise<void> {
-  await page.evaluate(
-    `import(${JSON.stringify(APP_HTTP_MODULE)}).then(({ http }) =>
-      http.patch("/me/profile", {}).then(() => undefined, () => undefined))`,
-  );
-}
-
 export async function setTheme(page: Page, choice: "dark" | "light" | "system"): Promise<void> {
   await page.evaluate(`window.localStorage.setItem("barz:theme", ${JSON.stringify(choice)})`);
 }

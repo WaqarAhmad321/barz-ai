@@ -1,5 +1,5 @@
 import { expect, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test";
-import { API, writeHeaders } from "./stack.js";
+import { SETUP_API, writeHeaders } from "./stack.js";
 import { openArtistSession } from "./session.js";
 
 export interface CreatedSong {
@@ -14,7 +14,7 @@ export async function signedInWithSong(
 ): Promise<CreatedSong> {
   const session = await openArtistSession(context, request);
   await session.signIn();
-  const response = await context.request.post(`${API}/songs`, {
+  const response = await context.request.post(`${SETUP_API}/songs`, {
     data: { title, brief: { theme: "A journey test" } },
     headers: writeHeaders(),
   });

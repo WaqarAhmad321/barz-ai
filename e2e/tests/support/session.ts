@@ -7,6 +7,7 @@ import {
 } from "@playwright/test";
 import {
   API,
+  SETUP_API,
   authAvailable,
   createArtist,
   signInByApi,
@@ -89,7 +90,7 @@ class ApiSession implements ArtistSession {
     };
     expect(
       (
-        await this.context.request.patch(`${API}/me/profile`, {
+        await this.context.request.patch(`${SETUP_API}/me/profile`, {
           data: profile,
           headers: writeHeaders(),
         })
@@ -100,7 +101,7 @@ class ApiSession implements ArtistSession {
   async endEverywhere(): Promise<void> {
     await signInByApi(this.elsewhere, this.artist);
     expect(
-      (await this.elsewhere.delete(`${API}/auth/sessions`, { headers: writeHeaders() })).ok(),
+      (await this.elsewhere.delete(`${SETUP_API}/auth/sessions`, { headers: writeHeaders() })).ok(),
     ).toBe(true);
   }
 }
