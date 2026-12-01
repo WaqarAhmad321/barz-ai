@@ -59,6 +59,6 @@ Journeys `J-PROF-01` to `J-PROF-05` and the browser journey `E2E-PROF-01` run th
 ## Where the code lives
 
 - `server/src/modules/profile/`: routes, controller, service, avatar processing, repository, model, DTO.
-- `client/src/features/profile/`: onboarding wizard, profile page, avatar picker, chips.
+- `client/src/features/profile/`: `routes/` (onboarding wizard, profile page), `components/` (avatar picker, language and genre pickers, custom entries, field groups), `api/` (fetchers, the `["profile", "me"]` key, `useSaveProfile`), `lib/` (form schema and patch, server-error mapping, onboarding draft, first song from the landing hand-off).
 - `e2e/tests/e2e-prof-01-*.spec.ts`: the browser journey.
 - `shared/src/contracts/profile.ts`: schemas, bounds, and the `GENRES` and `LANGUAGES` lists.

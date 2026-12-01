@@ -36,3 +36,4 @@
 ## Contracts used
 
 - `shared/src/contracts/dashboard.ts` (summary), `shared/src/contracts/songs.ts` (song summary, list query, `SONG_STATUSES`).
+- recordings, ai, mix → `registerDashboardSource(core, name, { count?, recent })` (`server/src/modules/dashboard/links.ts`) → their counts and recent events join the summary; the dashboard never imports them.

@@ -31,11 +31,36 @@ The master runs tone, glue and width, then searches for the gain that hits the l
 
 ## How a render happens
 
-The client PATCHes settings, then POSTs a render request. The server resolves the full plan (`resolve_plan`), hashes it and looks it up. A ready render with that hash is returned at once. Otherwise the server stores the render with its plan and queues a job (core jobs, [ADR 0007](../../../docs/decisions/0007-mongodb-backed-job-queue.md)).
+The client PATCHes settings. On every track change the server sends the track's preset, macros, overrides, bypass, role and stored analysis to the audio service's `POST /v1/dsp/plan`, which resolves the chain plan (preset < auto < macro < override), runs the auto engineer and returns the plan with its hash; the server stores them. A render request combines the stored plan hashes with the render's file ids, range, variant and format into its cache key and looks it up. A ready render with that hash is returned at once. Otherwise the server stores the render with its plan and queues a job (core jobs, [ADR 0007](../../../docs/decisions/0007-mongodb-backed-job-queue.md)).
 
 The worker calls the audio service with storage keys and the plan. The service reads inputs from the shared volume ([ADR 0006](../../../docs/decisions/0006-local-disk-storage-on-a-shared-volume.md)), writes outputs atomically to the keys it was given, and returns measurements as JSON. The client polls `/renders/{id}` for status, progress and stage, then streams the files.
 
 Previews render a 5–60 s range. Extra pre-roll and post-roll, grid-aligned starts and absolute-time chunking make a preview the same audio as the final render. Compare pairs are a processed render and a bypass render, played together and switched with a 20 ms crossfade at matched loudness.
+
+## The audio service as built
+
+The mix module calls `POST /v1/dsp/plan` to resolve and hash plans and `GET /v1/dsp/presets` for the preset catalogue; job workers call `/v1/dsp/chain`, `/v1/dsp/mix` and `/v1/dsp/master` with storage keys, a resolved plan and its `plan_hash` (a mismatch is 422 `plan_hash_mismatch`); `GET /v1/dsp/version` gives the `dsp_version` that is part of every cache key. Outputs go only to `render` keys. Each call takes one of the worker's render slots (503 `busy` when they're taken), checks the caller's deadline between read, render, measure, write and encode, and writes its outputs atomically.
+
+| File in `audio/app/dsp/` | Does |
+|---|---|
+| `models.py` | Request and response models, the chain plan with every bound, `STAGE_ORDER` |
+| `routes.py`, `service.py` | Thin endpoints; file reads, conform, writes, MP3 encode-and-check |
+| `audio_io.py` | FLAC/WAV-only reads, soxr conform to 48 kHz, float WAV work files |
+| `chain.py` | The 16 stages in order, the stage report, the safety limiter |
+| `dynamic_band.py` | De-ess, plosive, beat ducking, ducked echoes |
+| `denoise.py` | Quiet-frame profile, noisereduce on absolute 2^19-sample chunks |
+| `saturation.py`, `double.py` | 4x oversampled asymmetric tanh; two LFO-modulated voices |
+| `mix.py` | Placement, gain staging by 400 ms blocks, pan, linked glue, streamed reverb and delay returns, ducking, reusable staging; stems read in chunks into float32 window buses |
+| `master.py` | Subsonic, mono bass, tilt, shelves, linked glue, width, clipper (residual only), gain search from where limiting starts, true-peak correction |
+| `meters.py`, `range.py`, `filters.py`, `timeline.py` | Loudness and true peak, render windows, filters, sample maths |
+| `presets.py`, `auto.py`, `resolve.py`, `hashing.py`, `plan.py` | The only implementation of presets, macros, auto rules, plan resolution and the settings hash, served by `/v1/dsp/plan` and `/v1/dsp/presets` |
+| `version.py`, `errors.py` | `dsp_version`; the DSP-only problem codes `invalid_range`, `mix_too_long`, `silent_input`, `plan_hash_mismatch` (422) |
+
+A range preview renders a window that starts on the 4096-sample grid, 3–10 s before the range, and ends 1 s after it, then trims to the range. Input gain, the noise profile, auto gains and the bus detector levels are computed from the full-length inputs, or taken from stored `staging` whose `basis` (a hash of every plan input staging depends on) matches the plan, so the preview nulls against the full render (−60 dB or better, usually bit-identical). With staging, a mix preview reads only its window from each stem; a basis mismatch is 422 `staging_stale`.
+
+Memory: a call stays within 1.5 GB at 10 minutes. Loudness is measured from K-weighted energy summed per sub-block while filtering in chunks; zero-phase filters, oversampled stages, the doubler and `dynamic_band`'s gain work block by block; the chain runs one stage at a time; the mix reads stems in chunks into float32 buses that cover only the window, one bus at a time, and streams the reverb and delay returns through pedalboard with `reset=False` (bit-identical to one call).
+
+Measured on one core: a 3-minute stem renders in about 7.5 s (9.2 s with the doubler), a 15 s preview in 1.2 s, a full mix of six cached stems in 6.4 s, six stems from scratch, three at a time, plus the mix in 37 s, and a 3-minute master in 9.3 s.
 
 ## Data
 
@@ -65,7 +90,7 @@ It reads songs, takes, beats and analyses through their services, asks ai for th
 
 - Audio: known-answer pytest on generated signals (levels, spectra, de-ess band energy, LUFS ±0.5 LU, true-peak ceilings, range-against-full nulls, determinism) and performance tests.
 - Server: unit tests for the auto engineer, plan resolution and hashing; HTTP journeys J-MIX-01..15 with fakes only at the audio-service and AI edges.
-- Browser: E2E-MIX-01 (enhance → mix → master → export, also keyboard-only) and E2E-MIX-02 (playback formats in three engines).
+- Browser: E2E-MIX-01 (`e2e-mix-01-mix-and-master.spec.ts`, on the real audio service: create → style → preview → before and after → full mix → master → WAV and MP3 export, then the main steps by keyboard). E2E-MIX-02 (playback formats in three engines) is not written yet: only Chromium is installed for the browser tests.
 - A human listening checklist on real recordings (spec §9).
 - Journeys in client order are in [FLOWS.md](FLOWS.md).
 
@@ -74,7 +99,7 @@ It reads songs, takes, beats and analyses through their services, asks ai for th
 | Part | Path |
 |---|---|
 | API, services, jobs, presets, auto engineer, plan and hash | `server/src/modules/mix/` |
-| Mixer UI, compare player, export dialog, feedback panel | `client/src/features/mix/` |
+| Mixer UI (`routes/mix-tab-page.tsx`), strips, advanced and notes drawers, export dialog (`components/`), editing with If-Match and 300 ms batching (`api/use-mix-editor.ts`), before-and-after player (`api/use-compare-player.ts`), preview pairs (`api/use-previews.ts`) | `client/src/features/mix/` |
 | Request and response contracts with parameter bounds | `shared/src/contracts/mix.ts` |
-| DSP: conform, chain stages, mix, master, meters, range, peaks, API | `audio/app/dsp/` |
+| DSP: conform, chain stages, mix, master, meters, range, API (see the table above) | `audio/app/dsp/` |
 | Tests | `audio/tests/dsp/`, `server/test/journeys/mix.test.ts`, `e2e/tests/e2e-mix-*.spec.ts` |

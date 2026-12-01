@@ -85,6 +85,7 @@ export const AUTO_ACTION_CODES = [
   "denoise",
   "denoise_fallback",
   "noisy_room",
+  "gate",
   "hum",
   "high_pass",
   "plosive",
@@ -141,7 +142,7 @@ export const CHAIN_BOUNDS = {
   plosive: { depth_db: { min: 0, max: 12, unit: "dB" } },
   breath: { depth_db: { min: 0, max: 15, unit: "dB" } },
   gate: {
-    threshold_db: { min: -80, max: 0, unit: "dB" },
+    threshold_db: { min: -80, max: -20, unit: "dB" },
     ratio: { min: 1, max: 4, unit: ":1" },
   },
   eq_corrective: {

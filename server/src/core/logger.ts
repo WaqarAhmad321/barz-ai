@@ -67,8 +67,8 @@ function keyPatternOf(error: Error): Record<string, number> | undefined {
   );
 }
 
-function scalarField(error: Error, name: string): string | number | undefined {
-  if (!(name in error)) {
+function scalarField(error: unknown, name: string): string | number | undefined {
+  if (typeof error !== "object" || error === null || !(name in error)) {
     return undefined;
   }
   const value: unknown = Reflect.get(error, name);
@@ -82,11 +82,26 @@ function serializeCause(cause: unknown, depth: number): unknown {
   return serializeAt(cause, depth + 1);
 }
 
+const NON_ERROR_KEYS_MAX = 10;
+
 // An allowlist: database errors copy document values (emails, password hashes) into keyValue,
 // writeErrors[].op, errorResponse, ValidatorError.value and their messages.
 function serializeAt(error: unknown, depth: number): unknown {
   if (!(error instanceof Error)) {
-    return { type: "NonError", value_type: typeof error };
+    // Its constructor and field names only: a thrown value's fields may hold personal data.
+    const maker: unknown =
+      typeof error === "object" && error !== null ? Reflect.get(error, "constructor") : undefined;
+    return {
+      type: "NonError",
+      value_type: typeof error,
+      constructor_name: typeof maker === "function" ? maker.name : undefined,
+      keys:
+        typeof error === "object" && error !== null
+          ? Object.keys(error).slice(0, NON_ERROR_KEYS_MAX)
+          : undefined,
+      inner_type: scalarField(error, "type"),
+      code: scalarField(error, "code"),
+    };
   }
   return {
     type: error.name,

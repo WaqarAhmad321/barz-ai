@@ -7,7 +7,8 @@ Each flow lists the calls in the order the client makes them, and the journey te
 1. After verifying, `GET /me` shows `profile.artist_name: null` and `onboarding_completed: false`; the guard opens `/onboarding`.
 2. Steps (1 artist name, 2 languages and genres, 3 picture and bio) keep answers in `sessionStorage`. Picking a picture calls `PUT /me/avatar` at once → 200 with `avatar_url`.
 3. Finish sends one `PATCH /me/profile` with `artist_name`, `languages`, `genres`, custom entries and `bio` → 200.
-4. The client invalidates `profile` and `session`; `GET /me` shows the name and `onboarding_completed: true`; the guard opens the studio home (or the first song made from the landing hand-off).
+4. The client sets the profile cache and invalidates `session`; `GET /me` shows the name and `onboarding_completed: true`. With a landing hand-off it then makes the first song (`POST /songs`, `PUT /songs/{id}/draft` with `base_revision: 0`) and opens the tab `service` names; otherwise it opens the studio home. If the song can't be made, a toast says so and the artist lands on the home with the hand-off kept.
+5. "Skip" on step 3 finishes with the same PATCH minus `bio`.
 
 ## Edit the profile (J-PROF-02)
 

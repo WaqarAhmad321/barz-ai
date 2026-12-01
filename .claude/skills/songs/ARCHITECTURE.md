@@ -53,8 +53,9 @@ Walk-through:
 - **recordings** pins the lyrics a take was sung against with `snapshot_version(take)` and reports takes through `set_song_milestones({ has_main_take })`.
 - **mix** reports mixes and masters through `set_song_milestones({ has_mix, has_master })`. Status runs `idea → writing → recording → mixing → finished`.
 - **beats** owns the beat a song points at; songs checks ownership and readiness on link (404 `beat_not_found` for an unknown or foreign beat, 409 `beat_unavailable` for an archived or not-ready one) and calls beats `mark_beat_used`. Beats asks songs `count_songs_by_beat`; a beat used only by songs can be deleted, and beats then calls `clear_beat_references` to unlink it.
-- **History** reads suggestions (`list_suggestions_for_song`), takes (`list_takes_for_song`) and renders (`list_renders_for_song`) from ai, recordings and mix through one contract, `(user_id, song_id, { before: { at, id } | null, limit })`, and merges them with versions and status changes.
-- **Delete** runs the `purge_song` job (concurrency 2, 2 minutes, 5 attempts) that calls `mix.delete_all_for_song`, `recordings.delete_all_for_song` and `ai.delete_all_for_song`.
+- **Plug-in points:** modules built after songs register with it at start (`registerBeatLibrary`, `registerHistorySource`, `registerSongDataDeleter` in `links.ts`), so songs never imports them; until one registers, its part is empty (no beats to link, no takes in history).
+- **History** reads suggestions, takes and renders from ai, recordings and mix through one registered contract, `(user_id, song_id, { before: { at, id } | null, limit })`, and merges them with versions and status changes.
+- **Delete** runs the `purge_song` job (concurrency 2, 2 minutes, 5 attempts) that calls the registered deleters in order mix, recordings, ai, then removes versions and leaves a 30-day tombstone.
 - **Export:** the song menu's "Download lyrics (.txt)" builds the text file in the browser from the draft; no server call.
 - **Client:** the studio shell provides the studio context and slots (`docs/specs/client.md` FR-UI-12) that co-writer, lyric tools, recordings, mix and the beat picker plug into.
 
@@ -83,8 +84,9 @@ Walk-through:
 
 ## Where the code lives
 
-- `server/src/modules/songs/`: routes, controllers, services (`songs`, `versions`, `history`), repositories, models, DTOs, `draft.ts` (bounds, NFC, stats, hash, search text), `apply-change.ts`, `progress.ts`, the purge job, and `index.ts` (the functions other modules may call).
-- `client/src/features/songs/`: song API (`api/`), pure logic (`lib/merge-drafts.ts`, `lib/diff-drafts.ts`, `lib/draft-ids.ts`), History, version and compare routes; `index.ts` is the surface the studio imports.
-- `client/src/features/studio/`: the studio layout, header, brief sheet, Write tab editor, selection toolbar, autosave controller (`lib/autosave-machine.ts`) and editor reducer.
-- `shared/src/contracts/songs.ts`: request and response schemas, limits and vocabularies (`SONG_STATUSES`, `SECTION_TYPES`, `SONG_MOODS`, `SONG_LANGUAGES`, `DRAFT_LIMITS`).
+- `server/src/modules/songs/`: routes, controller, `songs.service.ts` (create, list, edit, autosave, copy, delete, purge job, milestones), `versions.service.ts` (snapshots, named versions, restore), `history.service.ts`, `suggestions.ts` (`apply_suggestion`), repositories, models, DTOs, `draft.ts` (stats, hash, search text), `progress.ts` (progress, next step, automatic status), `song-state.ts` (derived fields shared by every write), `links.ts` (the registries other modules plug into), and `index.ts` (`songsModule(core)`, the functions other modules may call).
+- `client/src/features/songs/`: song API and mutations (`api/`), pure logic (`lib/merge-drafts.ts`, `lib/diff-drafts.ts`, `lib/editor-ops.ts`, `lib/autosave.ts`), the editor (`editor/`), the studio provider (`studio/song-studio.tsx`, `studio/use-autosave.ts`), header parts and dialogs (`components/`), and the Write, History, version and compare routes; `index.ts` is the surface the studio imports.
+- `client/src/features/studio/`: the studio route layout, which wraps the tabs in the songs studio.
+- `client/src/shared/studio/studio-context.ts` (the contract every in-song feature reads) and `client/src/shared/lib/text-diff.ts` (`diffBarWords`).
+- `shared/src/contracts/songs.ts` and `song-history.ts`: request and response schemas, limits and vocabularies.
 - Related ADRs: 0002 (shared contracts), 0005 (Roman Urdu and English first), 0007 (job queue).

@@ -78,6 +78,7 @@ export interface TestAppOptions {
   env?: Record<string, string>;
   mailer?: (config: AppConfig, clock: Clock) => Mailer;
   hooks?: Omit<AppHooks, "sessionLoader">;
+  sessions?: "harness" | "auth";
 }
 
 function cookieValue(req: Request): string | null {
@@ -91,14 +92,16 @@ function cookieValue(req: Request): string | null {
   return null;
 }
 
-// Stands in for auth's session loader until auth lands; journeys sign in with createUser().
+// By default a harness session loader stands in for auth's, and journeys sign in with
+// createUser(); `sessions: "auth"` mounts auth's real loader, so journeys sign in through the API.
 export async function buildTestApp(options: TestAppOptions = {}): Promise<TestApp> {
-  const storageDir = await mkdtemp(join(tmpdir(), "barz-storage-"));
+  const rootDir = await mkdtemp(join(tmpdir(), "barz-test-"));
+  const storageDir = join(rootDir, "storage");
   const config = parseConfig(
     testEnv({
       MONGODB_URI: testDatabaseUri(uniqueDatabaseName()),
       STORAGE_DIR: storageDir,
-      MAIL_DIR: join(storageDir, "mail"),
+      MAIL_DIR: join(rootDir, "mail"),
       ...options.env,
     }),
   );
@@ -111,6 +114,7 @@ export async function buildTestApp(options: TestAppOptions = {}): Promise<TestAp
     clock: new FakeClock(),
   };
   const sessions = new Map<string, SessionUser>();
+  const useAuthSessions = options.sessions === "auth";
   const app = createApp(
     {
       config,
@@ -125,10 +129,14 @@ export async function buildTestApp(options: TestAppOptions = {}): Promise<TestAp
     },
     {
       ...options.hooks,
-      sessionLoader: (req) => {
-        const token = cookieValue(req);
-        return Promise.resolve(token === null ? null : (sessions.get(token) ?? null));
-      },
+      ...(useAuthSessions
+        ? {}
+        : {
+            sessionLoader: (req: Request) => {
+              const token = cookieValue(req);
+              return Promise.resolve(token === null ? null : (sessions.get(token) ?? null));
+            },
+          }),
     },
   );
   return {
@@ -139,6 +147,9 @@ export async function buildTestApp(options: TestAppOptions = {}): Promise<TestAp
     fakes,
     storageDir,
     createUser({ verified = true } = {}) {
+      if (useAuthSessions) {
+        throw new Error("createUser needs the harness session loader; sign in through the API.");
+      }
       const id = new Types.ObjectId().toHexString();
       const token = randomBytes(16).toString("hex");
       sessions.set(token, { id, email_verified: verified });
@@ -155,7 +166,7 @@ export async function buildTestApp(options: TestAppOptions = {}): Promise<TestAp
         await db.dropDatabase();
       }
       await db.close();
-      await rm(storageDir, { recursive: true, force: true });
+      await rm(rootDir, { recursive: true, force: true });
     },
   };
 }

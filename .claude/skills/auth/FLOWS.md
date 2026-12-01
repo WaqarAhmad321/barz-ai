@@ -9,7 +9,7 @@ Each flow lists the calls in the order the client makes them, and the journey te
 3. `/verify-email` shows "Check your inbox"; `POST /auth/verification-emails` resends (202, `resend_available_at`).
 4. The artist opens the link; the page posts `POST /auth/email-verifications` `{ token }` → 200.
 5. `GET /me` → `email_verified: true` and `profile.onboarding_completed: false`; the guard moves on to onboarding.
-6. A landing visitor arrives on `/sign-up?service=…&bars=…&bpm=…`; the page keeps the valid values in `sessionStorage` (`barz:landing-intent`), strips them from the address with `history.replaceState`, and after onboarding the client creates the first song from them.
+6. A landing visitor arrives on `/sign-up?service=…&bars=…&bpm=…`; the page keeps the valid values in `sessionStorage` (`barz:landing-intent`), strips them from the address (the route loader, client FR-UI-21), and after onboarding the client creates the first song from them.
 
 ## Sign in and out (J-AUTH-02, J-AUTH-03, J-AUTH-11)
 
@@ -52,12 +52,12 @@ Each flow lists the calls in the order the client makes them, and the journey te
 ## Delete account (J-AUTH-09)
 
 1. `POST /me/deletion` `{ password }` → 202 `scheduled` and the cookie cleared.
-2. The client shows "Your account is being deleted"; sign-in answers 401.
+2. The client clears its cache and goes to sign-in with the notice "Your account is being deleted"; sign-in answers 401.
 3. 15 minutes later the `delete_account` job removes every module's data and the files, sends `account_deleted`, and deletes the user.
 4. The email can sign up again.
 
 ## Browser round trip (E2E-AUTH-01)
 
-1. Sign up, read the verification link from `MAIL_DIR`, open it (`#token=`), land on onboarding.
+1. Sign up, read the verification link from `.data/mail-e2e/`, open it (`#token=`), land on onboarding.
 2. Sign out, sign in; forgot password, reset, sign in with the new password.
 3. Change the password in `/settings/account`; delete the account.

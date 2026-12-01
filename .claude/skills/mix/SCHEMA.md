@@ -4,4 +4,89 @@
 
 Indexes are built only by migrations in `server/migrations/`; J-CORE-14 fails when one is missing.
 
-No collections yet.
+## mixes
+
+`mixSchema` in `server/src/modules/mix/mix.model.ts`.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `owner_id` | ObjectId | yes |  |
+| `song_id` | ObjectId | yes |  |
+| `revision` | Number | yes | min 0 |
+| `style` | String | yes | one of `clean`, `trap`, `drill`, `boom_bap`, `lofi` |
+| `beat` | Mixed | yes |  |
+| `tracks` | Array | no |  |
+| `buses` | Mixed | yes |  |
+| `master` | Mixed | yes |  |
+| `feedback` | Mixed | yes |  |
+| `staging` | Mixed | no |  |
+| `created_at` | Date | yes |  |
+| `updated_at` | Date | yes |  |
+| `_id` | ObjectId | no |  |
+
+Indexes:
+
+- `{"owner_id":1,"song_id":1}` (unique: true)
+- `{"owner_id":1,"tracks.take_id":1}`
+
+## renders
+
+`renderSchema` in `server/src/modules/mix/mix.model.ts`.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `owner_id` | ObjectId | yes |  |
+| `song_id` | ObjectId | yes |  |
+| `mix_id` | ObjectId | yes |  |
+| `kind` | String | yes | one of `stem`, `mix`, `master` |
+| `track_id` | ObjectId | no |  |
+| `take_id` | ObjectId | no |  |
+| `variant` | String | yes | one of `processed`, `bypass` |
+| `range` | Mixed | no |  |
+| `solo` | Array | no |  |
+| `format` | String | yes | one of `flac24`, `wav_f32`, `wav24`, `mp3_320` |
+| `settings_hash` | String | yes |  |
+| `dsp_version` | String | yes |  |
+| `plan` | Mixed | yes |  |
+| `mix_snapshot` | Mixed | no |  |
+| `inputs` | Mixed | yes |  |
+| `status` | String | yes | one of `queued`, `running`, `ready`, `failed`, `superseded` |
+| `progress` | Number | no | min 0; max 100 |
+| `stage` | String | no |  |
+| `stems_done` | Number | no |  |
+| `stems_total` | Number | no |  |
+| `output_keys` | Mixed | yes |  |
+| `job_id` | ObjectId | no |  |
+| `attempts` | Number | no |  |
+| `error` | Mixed | no |  |
+| `files` | Mixed | no |  |
+| `sample_rate` | Number | no |  |
+| `channels` | Number | no |  |
+| `duration_ms` | Number | no |  |
+| `playback_gain_db` | Number | no |  |
+| `measurements` | Mixed | no |  |
+| `input_measurements` | Mixed | no |  |
+| `stage_report` | Mixed | no |  |
+| `master_result` | Mixed | no |  |
+| `track_gains` | Mixed | no |  |
+| `staging` | Mixed | no |  |
+| `beat_id` | ObjectId | no |  |
+| `in_history` | Boolean | no |  |
+| `finished_at` | Date | no |  |
+| `keep` | Boolean | no |  |
+| `last_used_at` | Date | yes |  |
+| `expires_at` | Date | no |  |
+| `created_at` | Date | yes |  |
+| `updated_at` | Date | yes |  |
+| `_id` | ObjectId | no |  |
+
+Indexes:
+
+- `{"owner_id":1,"settings_hash":1}` (unique: true)
+- `{"owner_id":1,"song_id":1,"kind":1,"created_at":-1,"_id":-1}`
+- `{"owner_id":1,"song_id":1,"finished_at":-1,"_id":-1}` (partialFilterExpression: {"in_history":true})
+- `{"owner_id":1,"finished_at":-1,"_id":-1}` (partialFilterExpression: {"in_history":true})
+- `{"owner_id":1,"beat_id":1}` (partialFilterExpression: {"in_history":true})
+- `{"expires_at":1}` (partialFilterExpression: {"expires_at":{"$type":"date"}})
+- `{"owner_id":1,"last_used_at":1}`
+- `{"owner_id":1,"take_id":1}`

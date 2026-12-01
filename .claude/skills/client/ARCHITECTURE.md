@@ -40,7 +40,7 @@ TanStack Query is the only place server data lives. Each feature has a key facto
 
 ## The studio contract
 
-Inside a song, several features share one screen. The songs studio shell provides a `StudioContext` (the song, the live draft, the selection, `flushDraft`, `adoptServerDraft`, `insertIntoBar`, `openPanel`) and renders slots (co-writer pane, flow pane, per-bar highlights, bar tools, beat picker) that the router fills with lazy components from their features. Record and Mix are child routes reading the same context. Panel intents: `openPanel("cowriter", { tool_request?: { tool, target } })` opens the co-writer and runs that tool (the flow pane's "Ask the co-writer about this flow" sends `flow_feedback` on the section); `openPanel("flow", { tab?: "flow" | "rhymes", query? })` opens the flow pane, which hosts the Rhymes tab. So no feature imports another, and each still loads only when used.
+Inside a song, several features share one screen. The songs studio shell provides a `StudioContext` (the song, the live draft, the selection, `flushDraft`, `adoptServerDraft`, `insertIntoBar`, `openPanel`) and renders slots (co-writer pane with its bar tools, flow pane, per-bar highlights, beat picker) that the router fills with lazy components from their features. Record and Mix are child routes reading the same context. Panel intents: `openPanel("cowriter", { tool_request?: { tool, target } })` opens the co-writer with that tool's options ready on the target bars (the flow pane's "Ask the co-writer about this flow" sends `flow_feedback` on the section); `openPanel("flow", { tab?: "flow" | "rhymes", query? })` opens the flow pane, which hosts the Rhymes tab. So no feature imports another, and each still loads only when used.
 
 ## Data
 
@@ -68,7 +68,7 @@ No server data. Device storage holds the theme, the shortcuts toggle, `barz:lyri
 
 - WCAG 2.2 AA: landmarks, skip links, focus on navigation, visible focus, keyboard paths, 24 px targets, reduced motion, single-key shortcuts that can be turned off.
 - Supported browsers: Chrome and Edge 120+, Firefox 125+, Safari and iOS 17+; older ones get a clear notice.
-- Budgets: 200 KB gzip JavaScript for the sign-in route, 250 KB for any route chunk; the toaster loads after first paint.
+- Budgets: 220 KB gzip JavaScript for the sign-in route, 250 KB for any route chunk; the toaster loads after first paint.
 - No tokens in JavaScript, no raw HTML from user content, no third-party scripts.
 - The app runs under the CSP `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'` and `Permissions-Policy: microphone=(self)`; one origin `https://app.<domain>` serves the client and `/api/v1`.
 - In-app capture is an AudioWorklet writing 24-bit PCM WAV; the client never uses MediaRecorder.

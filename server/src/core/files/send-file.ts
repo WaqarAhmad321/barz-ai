@@ -1,3 +1,4 @@
+import type { Readable, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { Request, Response } from "express";
 import { AppError } from "../http/errors.js";
@@ -6,6 +7,7 @@ import type { FileRecord } from "./files.repository.js";
 
 const UNSATISFIABLE = -1;
 const PREMATURE_CLOSE = "ERR_STREAM_PREMATURE_CLOSE";
+const UNABLE_TO_PIPE = "ERR_STREAM_UNABLE_TO_PIPE";
 
 export interface SendFileOptions {
   attachment_name?: string;
@@ -66,8 +68,23 @@ function fallbackName(file: FileRecord): string {
   return `barz-${file.kind}-${file.id}.${file.ext}`;
 }
 
-function isPrematureClose(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === PREMATURE_CLOSE;
+// The client hung up before or during the transfer: nothing to answer and nothing to log.
+const CLIENT_GONE_CODES: ReadonlySet<unknown> = new Set([PREMATURE_CLOSE, UNABLE_TO_PIPE]);
+
+function isClientGone(error: unknown): boolean {
+  return (
+    typeof error === "object" && error !== null && CLIENT_GONE_CODES.has(Reflect.get(error, "code"))
+  );
+}
+
+export async function sendBody(source: Readable, destination: Writable): Promise<void> {
+  try {
+    await pipeline(source, destination);
+  } catch (error) {
+    if (!isClientGone(error)) {
+      throw error;
+    }
+  }
 }
 
 export interface SendStoredFileInput {
@@ -124,11 +141,5 @@ export async function sendStoredFile(input: SendStoredFileInput): Promise<void> 
     res.end();
     return;
   }
-  try {
-    await pipeline(storage.open(file.storage_key, range), res);
-  } catch (error) {
-    if (!isPrematureClose(error)) {
-      throw error;
-    }
-  }
+  await sendBody(storage.open(file.storage_key, range), res);
 }

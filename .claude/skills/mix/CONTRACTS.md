@@ -363,7 +363,7 @@ Named `<song title> (Master).wav` or `.mp3`; Range, If-Range and If-None-Match w
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `code` | `"input_gain"` \| `"denoise"` \| `"denoise_fallback"` \| `"noisy_room"` \| `"hum"` \| `"high_pass"` \| `"plosive"` \| `"breath"` \| `"eq_mud"` \| `"eq_box"` \| `"eq_harsh"` \| `"presence"` \| `"air"` \| `"de_ess"` \| `"dynamics"` \| `"input_clipped"` \| `"recorded_too_quiet"` | yes |  |
+| `code` | `"input_gain"` \| `"denoise"` \| `"denoise_fallback"` \| `"noisy_room"` \| `"gate"` \| `"hum"` \| `"high_pass"` \| `"plosive"` \| `"breath"` \| `"eq_mud"` \| `"eq_box"` \| `"eq_harsh"` \| `"presence"` \| `"air"` \| `"de_ess"` \| `"dynamics"` \| `"input_clipped"` \| `"recorded_too_quiet"` | yes |  |
 | `measured` | number \| null | yes |  |
 | `unit` | string | yes |  |
 | `setting` | string | yes |  |

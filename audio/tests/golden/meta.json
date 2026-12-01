@@ -1,0 +1,16 @@
+{
+  "ffmpeg_version": "7.1",
+  "limits": {
+    "analysis_calls_per_worker": 1,
+    "max_input_duration_ms": 600000,
+    "render_calls_per_worker": 2,
+    "threads_per_worker": 2,
+    "workers": 2
+  },
+  "models": [],
+  "service": "barz-audio",
+  "versions": {
+    "analysis": "1.0.0",
+    "dsp": "1.0.0"
+  }
+}

@@ -39,9 +39,7 @@ None stored. The reads and the indexes they rely on are listed in `docs/specs/da
 ## Connections
 
 - songs: `list_for_dashboard`, `get_song_stats`, `get_song_titles`, `list_recent_song_events`, and the `GET /songs` / `POST /songs` endpoints the screen calls.
-- recordings: `count_takes_for_user`, `list_recent_takes_for_user`.
-- ai: `count_kept_suggestions_for_user`, `list_recent_kept_suggestions_for_user`.
-- mix: `list_recent_renders_for_user` (renders carry `finished_at` and `in_history`; only ready full mixes and masters appear).
+- recordings, ai and mix register a source with `registerDashboardSource(core, "takes" | "suggestions" | "renders", { count?, recent })` (`server/src/modules/dashboard/links.ts`); an unregistered source counts 0 and adds no activity.
 - Client: the session query (greeting), the shared query roots (`dashboard`, `songs`) for invalidation. Every edge: [INTERLINKING.md](INTERLINKING.md).
 
 ## Key decisions
@@ -68,6 +66,7 @@ None stored. The reads and the indexes they rely on are listed in `docs/specs/da
 
 ## Where the code lives
 
-- `server/src/modules/dashboard/`: route, controller, `dashboard.service.ts` (the parallel reads and the activity merge), DTO.
-- `client/src/features/dashboard/`: the home route, its API fetchers (`GET /dashboard`, `GET /songs`, `POST /songs`, card actions) and key factory on the `dashboard` root, the library, continue cards, chips, quick-create dialog, activity list.
+- `server/src/modules/dashboard/`: the route, `dashboard.service.ts` (the parallel reads and the activity merge, each item checked against the contract) and `links.ts` (the source registry).
+- `client/src/features/dashboard/`: the home route, its API fetchers and query options (`api/`), URL filter parsing and page joining (`lib/home-filters.ts`), quick create (`lib/quick-create.ts`, `components/quick-create.tsx`), and the song card with its menu.
+- `client/src/shared/lib/song-status.ts`: status names and lines shared with the studio.
 - `shared/src/contracts/dashboard.ts`: the summary response schema; list items reuse `shared/src/contracts/songs.ts`.

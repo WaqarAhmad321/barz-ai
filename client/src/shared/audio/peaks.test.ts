@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { peaksDocument, resamplePeaks } from "./peaks";
+import { peaksDocument, peaksDurationSeconds, resamplePeaks } from "./peaks";
 import { barCount, secondsAtOffset, seekTarget, stepSeconds } from "./waveform-geometry";
 
 describe("peaks", () => {
@@ -11,6 +11,14 @@ describe("peaks", () => {
       data: [0.1, 0.9],
     });
     expect(parsed.data).toEqual([0.1, 0.9]);
+    // The service writes the exact length (frames / rate) to the microsecond.
+    const fractional = peaksDocument.parse({
+      version: 1,
+      peaks_per_second: 100,
+      duration_ms: 8000.023,
+      data: [0.1],
+    });
+    expect(peaksDurationSeconds(fractional)).toBeCloseTo(8.000023, 6);
     expect(() =>
       peaksDocument.parse({ version: 1, peaks_per_second: 100, duration_ms: 20, data: [1.5] }),
     ).toThrow();

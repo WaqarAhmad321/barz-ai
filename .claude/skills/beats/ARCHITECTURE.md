@@ -48,11 +48,12 @@ Every edge is listed in [INTERLINKING.md](INTERLINKING.md). In short: core for u
 
 ## Tests
 
-HTTP journeys J-BEAT-01 to J-BEAT-09 in `server/test/journeys/beats.test.ts` (fake audio service and fake AI at the edge), unit tests for the sniffer, tag rules, effective values and scoring, and the browser journey E2E-BEAT-01. Detection accuracy is tested in the audio service (`docs/specs/analysis.md` §9). Journeys in order: [FLOWS.md](FLOWS.md).
+HTTP journeys J-BEAT-01 to J-BEAT-09 in `server/test/journeys/beats.test.ts`: the audio fake answers ingest and beat analysis from each request (writing the files it names), so jobs left from one test can't take another's answers; a stand-in counter marks beats with takes until recordings registers the real one. Unit tests for the scoring rules, effective values and file-name titles (`matching.test.ts`), and tap tempo, filters and key names on the client. Browser journey E2E-BEAT-01 runs against the real audio service. Journeys in order: [FLOWS.md](FLOWS.md).
 
 ## Where the code lives
 
-- Server: `server/src/modules/beats/` (`beats.routes.ts`, `.controller.ts`, `.service.ts`, `.repository.ts`, `.model.ts`, `.dto.ts`, `matching.ts`, `subject-adapter.ts`).
-- Client: `client/src/features/beats/` (library, detail, tap tempo, tag editor, `BeatPicker` slot).
-- Contract: `shared/src/contracts/beats.ts`.
+- Server: `server/src/modules/beats/` (`beats.routes.ts`, `beats.service.ts` with the analysis adapter and the songs beat library, `beats.repository.ts`, `beats.model.ts`, `matching.ts` scoring rules, `matches.service.ts`, `links.ts` for the takes and mixes usage counters, `index.ts`).
+- Analysis it relies on: `server/src/modules/analysis/` (`analysis.service.ts` ingest and beat analysis jobs, `subjects.ts` adapters, `audio-contracts.ts`).
+- Client: `client/src/features/beats/` (`routes/` library and beat page, `components/` cards, timeline, tempo and key panels, details and tags, `BeatPicker` slot; `api/` calls, uploads queue, beat player; `lib/` tap tempo, filters, click track).
+- Contract: `shared/src/contracts/beats.ts`; key names and Camelot codes in `shared/src/contracts/music.ts`.
 - Decisions: `docs/decisions/0006-local-disk-storage-on-a-shared-volume.md`, `0007-mongodb-backed-job-queue.md`, `0009-dsp-with-pedalboard-pyloudnorm-and-librosa.md`.

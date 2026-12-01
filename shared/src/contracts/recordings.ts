@@ -368,3 +368,12 @@ export const recordingsEndpoints: RouteConfig[] = [
     error_notes: { 409: "`take_in_mix`: remove it from the mix first." },
   }),
 ];
+
+// The beat time of a take's first sample; the one place this sum is made, on both sides.
+export function takeOffsetMs(timing: {
+  beat_anchor_ms: number;
+  latency_ms: number;
+  nudge_ms: number;
+}): number {
+  return timing.beat_anchor_ms - timing.latency_ms + timing.nudge_ms;
+}

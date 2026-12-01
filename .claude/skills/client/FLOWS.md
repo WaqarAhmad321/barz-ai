@@ -100,5 +100,5 @@ Test: E2E-UI-14.
 
 ## Studio panel intents
 
-1. A feature calls `openPanel("cowriter", { tool_request })` to open the co-writer and run a tool, or `openPanel("flow", { tab, query })` to open the flow pane on the Flow or Rhymes tab.
+1. A feature calls `openPanel("cowriter", { tool_request })` to open the co-writer with a tool ready on its target, or `openPanel("flow", { tab, query })` to open the flow pane on the Flow or Rhymes tab.
 2. The flow pane's "Ask the co-writer about this flow" sends `flow_feedback` on the section through the co-writer intent.

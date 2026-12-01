@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rename, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import nodemailer from "nodemailer";
 import type { AppConfig } from "../../config.js";
@@ -85,10 +85,12 @@ function fileMailer(mail: AppConfig["mail"], clock: Clock): Mailer {
       const base = join(dir, `${stamp}-${message.template}-${randomBytes(6).toString("hex")}`);
       await mkdir(dir, { recursive: true });
       await writeFile(`${base}.eml`, info.message);
+      // Written under a temporary name and renamed, so a reader never sees half a file.
       await writeFile(
-        `${base}.json`,
+        `${base}.json.tmp`,
         `${JSON.stringify({ template: message.template, to, subject: rendered.subject, data: message.data }, null, 2)}\n`,
       );
+      await rename(`${base}.json.tmp`, `${base}.json`);
     },
   };
 }

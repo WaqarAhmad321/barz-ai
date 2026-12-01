@@ -39,6 +39,8 @@ How they run, what is faked and how AI behaves without paid calls: [strategy.md]
 
 The demo journey from PRD §10. It is the one journey that must always pass; it is the viva demo.
 
+It runs as `e2e/tests/e2e-01-full-creative-flow.spec.ts` on the real audio service and the stub AI provider. With Chrome's fake microphone the calibration chirps can't come back, so step 13 checks that calibration runs and reports, not that it passes; the double in step 16 is uploaded through the API.
+
 | # | Step | Expected |
 |---|---|---|
 | 1 | Open the app signed out and choose sign up. Enter an email and a password; submit. | The app asks the artist to check their email. No studio access yet. |

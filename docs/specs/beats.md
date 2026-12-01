@@ -89,18 +89,17 @@ Words: a **measure** is a musical bar of the beat (four beats in 4/4); a **bar**
 
 **Beat library** (`/beats`). Cards in a grid (list view on narrow screens): title, producer, effective BPM (a check mark when confirmed, "~" when detected), key with Camelot code, duration, mood and genre chips, a mini waveform from peaks, play button. One page-level player; starting another beat stops the first.
 - Loading: card skeletons. Empty: "Upload your first beat", the formats and limits, a drop zone. Error: problem `detail` with Retry. No match for filters: "No beats match", with Clear filters.
-- Filters panel: BPM range slider plus "include half and double time", key and mode select, mood, genre and tag chips, search box, archived toggle, sort select. Filters live in the URL query so a reload keeps them.
+- Filters panel: BPM from and to plus "include half and double time", key and mode select, mood and genre chips, a search box that also matches custom tags, archived toggle, sort select. Filters live in the URL query so a reload keeps them.
 - Upload: button and drag and drop over the page; several files queue, two upload at a time, each with progress, cancel and its own error (`file_too_large`, `unsupported_audio_format`, `quota_exceeded`, `duplicate_beat` → "Already in your library", with Open).
 - Processing cards show a spinner and "Processing" or "Analysing"; failed cards show the reason and Delete, plus Retry for `ingest_failed`.
 
 **Beat detail** (`/beats/{beat_id}`). Waveform with beat lines, numbered measures and a sections band (letters A, B, C by repeat group, shaded by energy); energy curve below; transport with click toggle.
 - BPM panel: detected BPM, confidence, candidate chips (for example 70 and 140) that set the field, Tap button, ×2, ÷2, number field, Confirm and Clear. Saving shows "Updating grid…" until the new analysis lands.
-- "Fix the one": click a beat line, then "Make this the 1", or shift buttons; measure numbers move at once (optimistic) and settle when the grid job finishes.
+- "Fix the one": a select shifts the measure start by 0 to 3 beats; the measure numbers update when the grid job finishes.
 - Key panel: detected key, confidence, the runner-up (often the relative major or minor), Camelot code, a select to set the key, Clear.
 - Facts: duration, loudness (LUFS, true peak), sample rate and format of the original.
 - Details form (title, producer, licence note, notes) and the tag editor with allowlist chips and custom tag input with suggestions.
 - "Used in": songs (links), take count, mix count. Archive, Delete (disabled with the reason while in use), Re-analyse (shown when the analysis failed or is outdated).
-- Keyboard: Space play or pause, T tap, M click on or off, D ×2, H ÷2, Enter confirm, ← and → previous or next measure.
 
 **Beat picker** (the studio's `BeatPicker` slot, props `{ value, onChange, onClose }`, client FR-UI studio slots). The current beat card with play; "Find a beat" opens Matches: ranked list with score and component chips (for example "Flow fit 92: your 16-syllable bars run at 5.3 syllables a second at 95 BPM"), play, "Use this beat"; "Rank with AI" adds the AI order and reasons and notes that it uses the AI budget; a Library tab browses all beats with the same filters.
 
@@ -162,7 +161,7 @@ Retention: a beat lives until the artist deletes it or their account. Delete rem
 
 1. **Magic bytes decide the type.** Core's sniffer checks the bytes against the `beat` allowlist (`wav`, `aif`, `flac`, `mp3`, `m4a`, `aac`, `ogg`, `opus`, `webm`); the file name and the client MIME type are ignored. A file can pass the sniff and still fail ingest (`no_audio_stream` for a video-only MP4, `audio_unreadable` for a truncated file).
 2. **Effective values.** `bpm` and `key` are recomputed in the same update that changes the detected or confirmed value, through one function (`beats.service.effective_values`).
-3. **Flow fit.** Median written syllables per non-empty bar `s` from `analyzeLyrics`; at effective BPM `b`, one bar per measure gives a rate `r = s × b / 240` syllables per second, and a half-time reading gives `r / 2`; the better of the two is scored. The target band is the artist's delivered rate from `get_delivery_profile` (median ± 1 syllable per second) when they have at least 3 analysed main takes, else 4.0 to 6.0. Inside the band scores 100, falling linearly to 0 at 2 syllables per second outside it. The reason names the numbers.
+3. **Flow fit.** Median written syllables per non-empty bar `s` from `analyzeLyrics`; at effective BPM `b`, one bar per measure gives a rate `r = s × b / 240` syllables per second, and a half-time reading gives `r / 2`; the better of the two is scored. The target band is 4.0 to 6.0 syllables per second; the artist's delivered rate from `get_delivery_profile` (median ± 1) replaces it once take analysis exists. Inside the band scores 100, falling linearly to 0 at 2 syllables per second outside it. The reason names the numbers.
 4. **Tempo fit.** The brief's `bpm_min`/`bpm_max`: 100 when the effective BPM, its half or its double is inside, falling linearly to 0 at 15 BPM outside; no range is neutral.
 5. **Mood fit.** Share of the brief's moods found in the beat's moods (both `SONG_MOODS`), 0 to 100; no brief mood or no beat mood is neutral.
 6. **Energy fit.** The brief's moods set a target energy (aggressive, hype: 0.8; motivational, dark, playful, experimental, storytelling: 0.55; introspective, emotional, romantic, melancholic, chill: 0.3; several moods average) compared with `energy_mean`; distance 0 scores 100, distance 0.5 scores 0.

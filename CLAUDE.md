@@ -4,6 +4,8 @@ An AI songwriting and recording studio for Pakistani Urdu-English rappers: write
 
 Owner: Waqar Ahmad. It is his semester project and a portfolio piece: everything works for real (no mock screens, no static data), and every part must be explainable in a viva.
 
+**Depth: a lab web project, not a product.** Every feature must work, and testing is mandatory: unit tests, API journeys and browser journeys for each flow you touch, all green before a merge. Reviews are light (a self re-read of the diff plus those tests), with no separate reviewer agent unless Waqar asks for one. Don't hunt deep edge cases or harden security past the specs: fix what breaks a real flow, and leave rare-input and tuning work (memory predictions, unusual sample rates) out unless it does.
+
 ## Layout
 
 | Folder | What | Stack |

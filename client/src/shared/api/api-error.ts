@@ -128,17 +128,27 @@ export function toApiError(error: unknown): ApiError {
     return transportError(error);
   }
   const retryAfterHeader: unknown = error.response.headers["retry-after"];
+  return apiErrorFromResponse(error.response.status, error.response.data, retryAfterHeader, error);
+}
+
+// A problem+json response read by any transport (axios, or fetch for event streams).
+export function apiErrorFromResponse(
+  status: number,
+  body: unknown,
+  retryAfterHeader: unknown,
+  cause: unknown,
+): ApiError {
   const retryAfterSeconds = retryAfterSecondsFrom(retryAfterHeader, Date.now());
-  const problem = problemDetails.safeParse(error.response.data);
+  const problem = problemDetails.safeParse(body);
   if (!problem.success) {
     return new ApiError({
       kind: "http",
-      status: error.response.status,
+      status,
       title: "Unexpected response",
       detail: "Something went wrong on our side. Try again.",
       code: "unexpected_response",
       retryAfterSeconds,
-      cause: error,
+      cause,
     });
   }
   return new ApiError({
@@ -150,6 +160,6 @@ export function toApiError(error: unknown): ApiError {
     fieldErrors: problem.data.errors,
     retryAfterSeconds,
     problem: problem.data,
-    cause: error,
+    cause,
   });
 }

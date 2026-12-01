@@ -13,15 +13,15 @@
 - core rate limiter → 60 take uploads an hour per user (429 `rate_limited`).
 - analysis `register_audio_subject("take", adapter)` → at startup.
 - analysis `enqueue_ingest(user_id, { kind: "take", id })` → after create and on Retry processing.
-- analysis `enqueue_take_analysis(user_id, take_id, { stages })` → `delivery` on nudge; `align` + `delivery` on lyric version, scope or role change; all on beat change.
-- analysis `get_analysis_summaries(user_id, subjects)` → summary chips in the takes list.
+- analysis `takes.refresh(user_id, take_id)` → after every PATCH; analysis queues `delivery` for a nudge, `align` + `delivery` for a lyric version, scope or role change, and all stages for a beat change.
+- analysis `takes.summaries(user_id, take_ids)` → pocket, tightness and quality warnings in the takes list.
 - analysis `delete_all_for_subject(user_id, { kind: "take", id })` → on take delete.
 - mix `count_mixes_using_take(user_id, take_id)` → delete guard (409 `take_in_mix`); then `mix.remove_take_from_mix(user_id, take_id)` after the delete (drops the take's stem renders and any track that raced in).
 
 ## Calls into recordings
 
 - beats → `count_takes_for_beat(user_id, beat_id)` (beat delete guard, usage).
-- analysis (through the adapter) → `load` (offset, beat, lyric version, scope, role), `apply_ingest`, `mark_ingest_failed`, `set_analysis_status`, `apply_detected_offset`, `list_take_ids_for_beat`.
+- analysis (through the adapter) → `load`, `applyIngest`, `markIngestFailed`, `setAnalysisStatus`, `loadTake` (offset, beat, lyric version, scope, role, codec), `applyMeasuredAnchor` (kept at confidence ≥ 0.8), `listTakeIdsForBeat`.
 - mix → `get_take_for_owner(user_id, take_id)` (with `offset_ms`), `list_takes_for_song(user_id, song_id, { before, limit })`.
 - songs history → `list_takes_for_song(user_id, song_id, { before, limit })` (takes by `created_at`, `before` is `{ at, id }` or null).
 - dashboard → `count_takes_for_user(user_id)`, `list_recent_takes_for_user(user_id, { limit })`.

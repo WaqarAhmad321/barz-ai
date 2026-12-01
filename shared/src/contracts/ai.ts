@@ -136,7 +136,7 @@ const DRAFTING_KIND_MAX = 32;
 const NOTICE_DETAIL_MAX = 300;
 const MODEL_NAME_MAX = 64;
 
-const LINE_TOOLS: ReadonlySet<AiTool> = new Set(["rewrite", "punchline", "metaphor"]);
+export const LINE_TOOLS: ReadonlySet<AiTool> = new Set(["rewrite", "punchline", "metaphor"]);
 const FLOW_TOOLS: ReadonlySet<AiTool> = new Set([
   "rewrite",
   "continue",
@@ -144,8 +144,8 @@ const FLOW_TOOLS: ReadonlySet<AiTool> = new Set([
   "chorus",
   "bridge",
 ]);
-const SECTION_TOOLS: ReadonlySet<AiTool> = new Set(["continue", "flow_feedback"]);
-const TARGET_BAR_LIMITS: Partial<Record<AiTool, number>> = {
+export const SECTION_TOOLS: ReadonlySet<AiTool> = new Set(["continue", "flow_feedback"]);
+export const TARGET_BAR_LIMITS: Partial<Record<AiTool, number>> = {
   rewrite: 8,
   punchline: 4,
   metaphor: 4,

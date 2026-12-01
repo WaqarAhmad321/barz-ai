@@ -4,4 +4,40 @@
 
 Indexes are built only by migrations in `server/migrations/`; J-CORE-14 fails when one is missing.
 
-No collections yet.
+## analyses
+
+`analysisSchema` in `server/src/modules/analysis/analysis.model.ts`.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `owner_id` | ObjectId | yes |  |
+| `subject.kind` | String | yes | one of `beat`, `take` |
+| `subject.id` | ObjectId | yes |  |
+| `song_id` | ObjectId | no |  |
+| `status` | String | yes | one of `queued`, `running`, `ready`, `failed`, `cancelled` |
+| `job_id` | ObjectId | no |  |
+| `progress` | Mixed | no |  |
+| `rerun_requested` | Boolean | no |  |
+| `requested_stages` | Array | no | one of `signal`, `align`, `delivery` |
+| `beat_wait_count` | Number | no | min 0; max 20 |
+| `stage_data` | Mixed | no |  |
+| `feedback` | Mixed | no |  |
+| `analyzer_version` | String | no |  |
+| `params_hash` | String | no |  |
+| `inputs` | Mixed | yes |  |
+| `beat` | Mixed | no |  |
+| `take` | Mixed | no |  |
+| `duration_ms` | Number | no |  |
+| `data_file_id` | ObjectId | no |  |
+| `error` | Mixed | no |  |
+| `started_at` | Date | no |  |
+| `completed_at` | Date | no |  |
+| `created_at` | Date | yes |  |
+| `updated_at` | Date | yes |  |
+| `_id` | ObjectId | no |  |
+
+Indexes:
+
+- `{"owner_id":1,"subject.kind":1,"subject.id":1,"created_at":-1}`
+- `{"owner_id":1,"song_id":1}`
+- `{"job_id":1}`
