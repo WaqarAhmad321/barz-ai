@@ -32,6 +32,7 @@ import { renderDto } from "./renders.service.js";
 const QUOTED_REVISION = /^"(\d+)"$/u;
 const MINUTE_MS = 60 * 1000;
 const RENDER_POLICY = { name: "mix_render", limit: 30, window_ms: MINUTE_MS };
+const FEEDBACK_POLICY = { name: "mix_feedback", limit: 6, window_ms: 60 * MINUTE_MS };
 
 // Every change names the revision it was based on in If-Match; without one it's 428.
 function revisionOf(req: Request): number {
@@ -72,8 +73,12 @@ function decodeRenderCursor(cursor: string | undefined): { at: Date; id: string 
 }
 
 export const createMixRouter: ModuleRouterFactory = (core) => {
-  const { mixes, renders } = mixModule(core);
+  const { mixes, renders, feedback } = mixModule(core);
   renders.registerJobs();
+  feedback.register();
+  const feedbackLimit = core.rateLimit(FEEDBACK_POLICY, {
+    key: (req) => `${getRequestUser(req).id}:${String(req.params.song_id)}`,
+  });
   const renderLimit = core.rateLimit(RENDER_POLICY, { key: (req) => getRequestUser(req).id });
 
   async function renderBody(userId: string, render: RenderRecord) {
@@ -232,6 +237,14 @@ export const createMixRouter: ModuleRouterFactory = (core) => {
       res.status(204).end();
     })
     .all(methodNotAllowed(["GET", "HEAD", "PATCH", "DELETE"]));
+
+  router
+    .route("/songs/:song_id/mix/feedback")
+    .post(feedbackLimit, async (req, res) => {
+      const { song_id } = parseParamsOrNotFound(songParams, req.params);
+      res.status(202).json({ job: await feedback.request(getRequestUser(req).id, song_id) });
+    })
+    .all(methodNotAllowed(["POST"]));
 
   router
     .route("/songs/:song_id/mix/restore")

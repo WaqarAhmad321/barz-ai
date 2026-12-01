@@ -796,3 +796,51 @@ describe("J-MIX-12 retention sweep", () => {
     expect((await renderOf(artist, master.id)).status).toBe("ready");
   });
 });
+
+describe("J-MIX-14 engineer feedback", () => {
+  it("follows a full mix, drops suggestions for unknown controls, and keeps the facts without AI", async () => {
+    const artist = await newArtist(ctx);
+    const { song } = await readyMix(artist);
+    expectProblem(
+      await artist.browser.post(`/songs/${song.id}/mix/feedback`),
+      409,
+      "no_full_render",
+    );
+
+    const full = renderQueued.parse((await requestRender(artist, song.id, { kind: "mix" })).body);
+    await ctx.core.jobs.runUntilIdle();
+    const after = await getMix(artist, song.id);
+    expect(after.feedback).toMatchObject({
+      status: "ready",
+      render_id: full.render.id,
+      ai_notes: "ok",
+    });
+    const codes = after.feedback.items.map((item) => item.code);
+    expect(codes).toEqual(expect.arrayContaining(["denoise", "de_ess"]));
+    const denoise = after.feedback.items.find((item) => item.code === "denoise");
+    expect(denoise).toMatchObject({ group: "done" });
+    expect(denoise?.before).not.toBeNull();
+    // The stub AI names no real control, so its suggestions are dropped before storing.
+    expect(after.feedback.items.filter((item) => item.group === "suggestion")).toEqual([]);
+    const aiCall = ctx.fakes.ai.calls.at(-1);
+    expect(aiCall?.options.kind).toBe("mix_advice");
+
+    ctx.fakes.ai.available = false;
+    try {
+      const asked = await artist.browser.post(`/songs/${song.id}/mix/feedback`);
+      expect(asked.status).toBe(202);
+      await ctx.core.jobs.runUntilIdle();
+    } finally {
+      ctx.fakes.ai.available = true;
+    }
+    const offline = await getMix(artist, song.id);
+    expect(offline.feedback).toMatchObject({ status: "ready", ai_notes: "unavailable" });
+    expect(offline.feedback.items.length).toBeGreaterThan(0);
+
+    // Six requests an hour per song, the refused and offline ones above included.
+    for (let index = 0; index < 4; index += 1) {
+      expect((await artist.browser.post(`/songs/${song.id}/mix/feedback`)).status).toBe(202);
+    }
+    expectProblem(await artist.browser.post(`/songs/${song.id}/mix/feedback`), 429, "rate_limited");
+  });
+});

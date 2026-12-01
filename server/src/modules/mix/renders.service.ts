@@ -91,11 +91,17 @@ function settingsHash(parts: readonly unknown[]): string {
 const invalidRange = () =>
   new AppError("invalid_range", "Pick 5 to 60 seconds inside the song, then try again.");
 
+export interface RenderEvents {
+  // A full mix or a master is ready: the engineer notes follow it.
+  finished(userId: string, render: RenderRecord): Promise<void>;
+}
+
 export function createRenderService(
   core: CoreServices,
   mixes: MixRepository,
   renders: RendersRepository,
   dsp: DspInfo,
+  events: RenderEvents,
 ) {
   const songs = songsModule(core);
   const takes = recordingsModule(core).takes;
@@ -615,9 +621,10 @@ export function createRenderService(
       in_history: history,
       beat_id: typeof render.inputs.beat_id === "string" ? render.inputs.beat_id : null,
     });
-    if (history) {
+    if (history && finished !== null) {
       await keepStaging(userId, render, response.staging, response.track_gains);
       await updateMilestones(userId, render.song_id);
+      await events.finished(userId, finished);
     }
     return finished;
   }
@@ -689,6 +696,7 @@ export function createRenderService(
       beat_id: full.beat_id,
     });
     await updateMilestones(userId, render.song_id);
+    if (finished !== null) await events.finished(userId, finished);
     return finished;
   }
 

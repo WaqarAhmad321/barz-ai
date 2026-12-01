@@ -169,7 +169,13 @@ export function mixDto(
     tracks: mix.tracks.map((track) => trackDto(track, takes.get(track.take_id))),
     buses: mix.buses,
     master: mix.master,
-    feedback: mix.feedback,
+    feedback: {
+      ...mix.feedback,
+      generated_at:
+        mix.feedback.generated_at instanceof Date
+          ? mix.feedback.generated_at.toISOString()
+          : (mix.feedback.generated_at ?? null),
+    },
     created_at: mix.created_at.toISOString(),
     updated_at: mix.updated_at.toISOString(),
   });
