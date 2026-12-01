@@ -145,10 +145,11 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: audio/models
-          key: audio-models-${{ hashFiles('audio/scripts/fetch_models.py', 'audio/scripts/fetch_models.py.lock') }}
+          key: audio-models-with-reference-${{ hashFiles('audio/scripts/fetch_models.py', 'audio/scripts/fetch_models.py.lock') }}
       - name: Fetch, export and quantise the audio models
         if: hashFiles('audio/scripts/fetch_models.py') != '' && steps.models.outputs.cache-hit != 'true'
-        run: uv run --locked --script scripts/fetch_models.py --out models
+        # --keep-source also keeps the fp32 aligner the int8-versus-fp32 test compares against.
+        run: uv run --locked --script scripts/fetch_models.py --out models --keep-source
       - name: Tests that need the real models
         if: hashFiles('audio/scripts/fetch_models.py') != ''
         run: uv run pytest -m models -q
