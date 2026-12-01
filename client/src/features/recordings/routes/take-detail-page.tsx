@@ -25,7 +25,7 @@ import { notifyError, notifySuccess } from "@/shared/ui/notify";
 import { patchTake, recordingKeys, songBeatQuery, takeQuery } from "../api/recordings-api";
 import { useDecoded } from "@/shared/audio/use-decoded";
 import { useTakePlayback } from "@/shared/audio/use-take-playback";
-import { usePeaks } from "../api/use-peaks";
+import { usePeaks } from "@/shared/audio/use-peaks";
 
 function clampNudge(value: number): number {
   return Math.max(-TAKE_NUDGE_MAX_MS, Math.min(TAKE_NUDGE_MAX_MS, Math.round(value)));
