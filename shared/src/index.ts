@@ -14,3 +14,4 @@ export * from "./contracts/recordings.js";
 export * from "./contracts/analysis.js";
 export * from "./contracts/metric-catalogue.js";
 export * from "./contracts/mix.js";
+export * from "./contracts/mix-controls.js";

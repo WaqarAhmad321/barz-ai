@@ -6920,6 +6920,7 @@ components:
             - denoise
             - denoise_fallback
             - noisy_room
+            - gate
             - hum
             - high_pass
             - plosive

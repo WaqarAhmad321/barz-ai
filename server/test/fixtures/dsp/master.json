@@ -1,0 +1,72 @@
+{
+  "channels": 2,
+  "dsp_version": "dsp=1.0.0;pedalboard=0.9.26;noisereduce=3.0.3;pyloudnorm=0.2.0;numpy=2.5.5;scipy=1.18.1;soxr=1.1.0;soundfile=0.14.0;libsndfile=1.2.2",
+  "duration_ms": 12000.0,
+  "master_result": {
+    "achieved_lufs": -14.0,
+    "ceiling_dbtp": -1.0,
+    "clipper_db": 0.0,
+    "gain_db": 18.9,
+    "limiter_peak_reduction_db": 0.0,
+    "passes": 2,
+    "target_lufs": -14.0,
+    "target_reached": true,
+    "true_peak_dbtp": -1.009
+  },
+  "measurements": {
+    "correlation": 0.99,
+    "integrated_lufs": -14.0,
+    "lra_lu": 3.489,
+    "plr_db": 12.991,
+    "sample_peak_dbfs": -1.009,
+    "short_term_max_lufs": -12.482,
+    "silent": false,
+    "true_peak_dbtp": -1.009
+  },
+  "mp3": {
+    "encodes": 1,
+    "trim_db": 0.0,
+    "true_peak_dbtp": -1.045
+  },
+  "outputs": [
+    {
+      "bytes": 3175292,
+      "key": "render/c0/c09bec50cab8348e387fa5faf80fe000.wav",
+      "sha256": "2b4cdf1b9b30efc9f22e3aaa953db5a252f6f8cf925bf93d576ab769726436ac"
+    },
+    {
+      "bytes": 7155,
+      "key": "render/7c/7cddfd866477e40a6b5b6e5fc42a5364.json",
+      "sha256": "827f71031383ad9abad1cee7c3efb1cdf9ecd27021d8aadcbc8073709cb4dbff"
+    },
+    {
+      "bytes": 482803,
+      "key": "render/d2/d213f3a595226b6fdb56d1134b1d407a.mp3",
+      "sha256": "fcce9ccd8cb05166887119e7acee5cee873866d1fb9aceaac2da50fc51e4e014"
+    }
+  ],
+  "plan_hash": "d000e7e99d4bfe9582ac84933c393bd6cea3138a82fb90f9bcbeb1d78be3d44e",
+  "sample_rate": 44100,
+  "stage_report": [
+    {
+      "applied": true,
+      "gain_db": -32.08,
+      "mode": null,
+      "noise_floor_after_dbfs": null,
+      "noise_floor_before_dbfs": null,
+      "reduction_avg_db": 0.38,
+      "reduction_max_db": 1.88,
+      "stage": "glue"
+    },
+    {
+      "applied": false,
+      "gain_db": null,
+      "mode": null,
+      "noise_floor_after_dbfs": null,
+      "noise_floor_before_dbfs": null,
+      "reduction_avg_db": null,
+      "reduction_max_db": null,
+      "stage": "clipper"
+    }
+  ]
+}

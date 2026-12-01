@@ -2,6 +2,7 @@ import { Types } from "mongoose";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
   dashboardSummary,
+  mix as mixContract,
   historyPage,
   songDetail,
   take as takeSchema,
@@ -10,27 +11,18 @@ import {
   versionPage,
 } from "@barz/shared";
 import { AudioUnavailableError } from "../../src/core/integrations/audio-service.js";
-import { recordingsModule, registerMixTakeHooks } from "../../src/modules/recordings/index.js";
+import { recordingsModule } from "../../src/modules/recordings/index.js";
 import { expectProblem, signUpAndSignIn, type AuthTestApp } from "./auth.harness.js";
 import { installAudioFakes, readyBeat } from "./beats.harness.js";
+import { installMixFakes } from "./mix.harness.js";
 import { buildSongsTestApp, createSong, draftOf, newArtist, saveDraft } from "./songs.harness.js";
 import { postTake, recordedMetadata, uploadedMetadata, uploadTake } from "./takes.harness.js";
 
 let ctx: AuthTestApp;
-const takesInMixes = new Set<string>();
-const removedFromMixes: string[] = [];
-
 beforeAll(async () => {
   ctx = await buildSongsTestApp();
   installAudioFakes(ctx);
-  // Mix plugs in later; a stand-in marks takes a mix uses.
-  registerMixTakeHooks(ctx.core, {
-    countMixesUsingTake: (_userId, takeId) => Promise.resolve(takesInMixes.has(takeId) ? 1 : 0),
-    removeTakeFromMix: (_userId, takeId) => {
-      removedFromMixes.push(takeId);
-      return Promise.resolve();
-    },
-  });
+  installMixFakes(ctx);
 });
 
 afterEach(async () => {
@@ -309,16 +301,27 @@ describe("J-REC-08 delete", () => {
     const artist = await newArtist(ctx);
     const song = await createSong(artist);
     const inMix = await uploadTake(artist, song.id);
-    takesInMixes.add(inMix.id);
+    await ctx.core.jobs.runUntilIdle();
+    const created = await artist.browser.post(`/songs/${song.id}/mix`, { take_ids: [inMix.id] });
+    expect(created.status).toBe(201);
+    const mix = mixContract.parse(created.body);
     expectProblem(await artist.browser.delete(`/takes/${inMix.id}`), 409, "take_in_mix");
-    takesInMixes.delete(inMix.id);
+    const track = mix.tracks[0]?.id ?? "";
+    expect(
+      (
+        await artist.browser.delete(`/songs/${song.id}/mix/tracks/${track}`, {
+          "If-Match": `"${String(mix.revision)}"`,
+        })
+      ).status,
+    ).toBe(204);
 
     const other = await newArtist(ctx);
     expect((await other.browser.delete(`/takes/${inMix.id}`)).status).toBe(204);
     expect((await artist.browser.get(`/takes/${inMix.id}`)).status).toBe(200);
     await ctx.core.jobs.runUntilIdle();
     expect((await artist.browser.delete(`/takes/${inMix.id}`)).status).toBe(204);
-    expect(removedFromMixes).toContain(inMix.id);
+    const after = mixContract.parse((await artist.browser.get(`/songs/${song.id}/mix`)).body);
+    expect(after.tracks).toEqual([]);
     expectProblem(await artist.browser.get(`/takes/${inMix.id}`), 404, "not_found");
     expect((await artist.browser.delete(`/takes/${inMix.id}`)).status).toBe(204);
     expect(
