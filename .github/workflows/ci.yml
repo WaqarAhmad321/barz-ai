@@ -35,6 +35,8 @@ jobs:
           path: ~/.cache/mongodb-binaries
           key: mongodb-binaries-8.0.38-${{ runner.os }}-${{ runner.arch }}
       - run: pnpm install --frozen-lockfile
+      - name: Install Chromium for the shared package's browser tests
+        run: pnpm --filter @barz/shared exec playwright install --with-deps chromium
       - run: pnpm check
       - run: pnpm build
       - name: Generated docs are up to date
@@ -112,6 +114,13 @@ jobs:
     name: ruff and pytest (audio service)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # The production image's system (Debian 13, Python 3.12) and its ffmpeg 7.1: decoding rules
+    # differ between ffmpeg versions, and the tests must judge the one that ships.
+    container:
+      image: ghcr.io/astral-sh/uv:python3.12-trixie-slim
+    env:
+      UV_LINK_MODE: copy
+      UV_CACHE_DIR: /tmp/uv-cache
     defaults:
       run:
         working-directory: audio
@@ -119,14 +128,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - name: Install ffmpeg and libsndfile, as the production image does
+        run: apt-get update && apt-get install --yes --no-install-recommends ffmpeg libsndfile1
+      - name: Cache the uv downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          working-directory: audio
-          enable-cache: true
-          cache-dependency-glob: audio/uv.lock
+          path: /tmp/uv-cache
+          key: uv-trixie-${{ hashFiles('audio/uv.lock') }}
       - run: uv sync --locked
-      - name: Install ffmpeg (the service decodes and probes real files with it)
-        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends ffmpeg
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pytest -q
