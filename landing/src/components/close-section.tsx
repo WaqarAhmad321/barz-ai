@@ -44,7 +44,6 @@ export function CloseSection({ engineDataUrl }: { engineDataUrl: string | null }
             value={bars}
             onValueChange={setBars}
             analysis={live.analysis}
-            sharpening={live.sharpening}
             onFirstFocus={live.load}
             placeholder={barBox.placeholder}
             action={<PrimaryButton>{closeSection.action}</PrimaryButton>}

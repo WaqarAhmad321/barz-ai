@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { NoticeDocument } from "../../components/notice-document";
+import { parseNoticeMarkdown } from "../../lib/notice-markdown";
 import { Container } from "@/components/container";
 import { SiteFooter } from "@/components/site-footer";
 import { Wordmark } from "@/components/wordmark";
@@ -30,7 +32,10 @@ function CreditRow({ name, by, licence, licenceUrl, sourceUrl }: CreditRowProps)
       <p className="ui text-ink-soft">
         <span className="sr-only">{credits.licenceLabel}: </span>
         {licenceUrl ? (
-          <a href={licenceUrl} className="underline underline-offset-4 hover:text-ink">
+          <a
+            href={licenceUrl}
+            className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-ink"
+          >
             {licence}
           </a>
         ) : (
@@ -40,7 +45,7 @@ function CreditRow({ name, by, licence, licenceUrl, sourceUrl }: CreditRowProps)
       <p className="ui">
         <a
           href={sourceUrl}
-          className="inline-flex min-h-11 items-center text-ink-soft underline underline-offset-4 hover:text-ink md:min-h-0"
+          className="inline-flex min-h-11 items-center text-ink-soft underline underline-offset-4 hover:text-ink"
         >
           {credits.sourceLabel}
         </a>
@@ -105,11 +110,8 @@ export default function CreditsPage() {
           {notice ? (
             <div className="mt-14">
               <h2 className="ui text-ink">{credits.noticeHeading}</h2>
-              <div
-                lang="en"
-                className="data mt-4 rounded-2xl border border-line bg-surface p-5 whitespace-pre-wrap text-ink-soft md:p-8"
-              >
-                {notice}
+              <div lang="en" className="mt-4 rounded-2xl border border-line bg-surface p-5 md:p-8">
+                <NoticeDocument blocks={parseNoticeMarkdown(notice)} />
               </div>
             </div>
           ) : null}

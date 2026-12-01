@@ -58,7 +58,6 @@ export const verse = [
 export const barBox = {
   placeholder: "Pehla bar yahan likho",
   cut: "4 bars aur 400 characters tak jaate hain. Baqi hata diye.",
-  sharpening: "Rhymes aur pakki ho rahi hain…",
   syllablesLabel: "syllables",
 };
 

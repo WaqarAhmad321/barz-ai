@@ -23,7 +23,6 @@ interface BarBoxProps {
   value: string;
   onValueChange: (value: string) => void;
   analysis: readonly MarkedBar[] | null;
-  sharpening: boolean;
   onFirstFocus: () => void;
   placeholder: string;
   action: ReactNode;
@@ -42,7 +41,6 @@ export function BarBox({
   value,
   onValueChange,
   analysis,
-  sharpening,
   onFirstFocus,
   placeholder,
   action,
@@ -78,9 +76,7 @@ export function BarBox({
     if (example && !example.stopped) example.onStop();
   };
 
-  const notes = [cut ? barBox.cut : null, sharpening && value ? barBox.sharpening : null].filter(
-    (note) => note !== null,
-  );
+  const notes = [cut ? barBox.cut : null].filter((note) => note !== null);
 
   return (
     <div className="min-w-0">

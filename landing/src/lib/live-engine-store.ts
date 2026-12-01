@@ -15,10 +15,9 @@ export interface PackedEngine {
 interface EngineState {
   rules: LiveEngine | null;
   packed: PackedEngine | null;
-  sharpening: boolean;
 }
 
-const SERVER_STATE: EngineState = { rules: null, packed: null, sharpening: false };
+const SERVER_STATE: EngineState = { rules: null, packed: null };
 let state: EngineState = SERVER_STATE;
 let started = false;
 const listeners = new Set<() => void>();
@@ -56,13 +55,12 @@ function startWorker(dataUrl: string) {
     if (!isEngineResponse(response)) return;
     switch (response.type) {
       case "ready":
-        publish({ packed, sharpening: false });
+        publish({ packed });
         return;
       case "failed":
         console.warn(
           `Rhyme data did not load; rhymes stay on the rules alone. ${response.message}`,
         );
-        publish({ sharpening: false });
         worker.terminate();
         return;
       case "result":
@@ -76,7 +74,7 @@ function startWorker(dataUrl: string) {
 
 async function start(dataUrl: string | null) {
   const { createRulesEngine } = await import("./live-engine");
-  publish({ rules: createRulesEngine(), sharpening: dataUrl !== null });
+  publish({ rules: createRulesEngine() });
   if (dataUrl !== null) startWorker(dataUrl);
 }
 
@@ -160,5 +158,5 @@ export function useBarAnalysis(dataUrl: string | null, text: string, bpm: number
     });
   }, [packedResult, rulesBars, key]);
 
-  return { analysis, sharpening: live.sharpening, load: live.load };
+  return { analysis, load: live.load };
 }
