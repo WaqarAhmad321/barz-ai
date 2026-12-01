@@ -2,6 +2,7 @@ import { Types } from "mongoose";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
+  beatMatchList,
   feedbackState,
   take as takeSchema,
   takeAnalysisState,
@@ -9,7 +10,8 @@ import {
   takePage,
   versionPage,
 } from "@barz/shared";
-import { AudioBusyError } from "../../src/core/integrations/audio-service.js";
+import { AudioBusyError, AudioRejectedError } from "../../src/core/integrations/audio-service.js";
+import { analysisModule } from "../../src/modules/analysis/index.js";
 import { expectProblem, type AuthTestApp } from "./auth.harness.js";
 import { FAKE_TAKE } from "./analysis.harness.js";
 import { installAudioFakes, readyBeat, uploadBeat } from "./beats.harness.js";
@@ -437,5 +439,62 @@ describe("J-ANA-07 AI feedback", () => {
       feedback: null,
       failure: { code: "ai_invalid_output" },
     });
+  });
+});
+
+describe("J-ANA-11 delivery profile for beat matching", () => {
+  it("uses the artist's own delivered rate once three aligned main takes exist", async () => {
+    const artist = await newArtist(ctx);
+    const beat = await readyBeat(ctx, artist);
+    const song = await songWithLyrics(artist);
+    const takes = analysisModule(ctx.core).takes;
+    const flowScore = async () => {
+      const list = beatMatchList.parse(
+        (await artist.browser.get(`/songs/${song.id}/beat-matches`)).body,
+      );
+      return list.items[0]?.components.find((component) => component.name === "flow")?.score;
+    };
+    const first = await recordedTake(artist, beat.id, song.id);
+    await recordedTake(artist, beat.id, song.id);
+    await uploadTake(artist, song.id, { beatId: beat.id, role: "adlib" });
+    await ctx.core.jobs.runUntilIdle();
+    expect(await takes.deliveryProfile(artist.id)).toBeNull();
+    const before = await flowScore();
+
+    await artist.browser.patch(`/takes/${first.id}`, { nudge_ms: 5 });
+    await recordedTake(artist, beat.id, song.id);
+    await ctx.core.jobs.runUntilIdle();
+    expect(await takes.deliveryProfile(artist.id)).toEqual({
+      takes: 3,
+      delivered_rate: 4,
+      pocket_ms: FAKE_TAKE.pocketMs,
+    });
+    expect(await flowScore()).toBeGreaterThan(before ?? 0);
+  });
+});
+
+describe("J-ANA-10 audio service failures on a take", () => {
+  it("fails cleanly on a refused file and analyses again when asked", async () => {
+    const artist = await newArtist(ctx);
+    const beat = await readyBeat(ctx, artist);
+    const song = await songWithLyrics(artist);
+    ctx.fakes.audio.respond(
+      "/v1/analyze/take/signal",
+      new AudioRejectedError("audio_unreadable", 422),
+    );
+    const created = await recordedTake(artist, beat.id, song.id);
+    await ctx.core.jobs.runUntilIdle();
+    const failed = await artist.browser.get(`/takes/${created.id}/analysis`);
+    expect(failed.status).toBe(200);
+    expect(takeAnalysisState.parse(failed.body)).toMatchObject({
+      status: "failed",
+      analysis: null,
+    });
+    const take = takeSchema.parse((await artist.browser.get(`/takes/${created.id}`)).body);
+    expect(take.analysis_status).toBe("failed");
+
+    expect((await artist.browser.post(`/takes/${created.id}/analysis`)).status).toBe(202);
+    await ctx.core.jobs.runUntilIdle();
+    expect((await analysisOf(artist, created.id)).status).toBe("ready");
   });
 });

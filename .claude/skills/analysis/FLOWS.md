@@ -48,7 +48,11 @@ HTTP journeys live in `server/test/journeys/beats.test.ts` (J-ANA-01) and `serve
 
 ## J-ANA-10 Audio service failures
 
-1. Fake service answers 503 busy (deferred, no attempt used), 504 and connection refused (retried, then a clear failure code), 422 (permanent); the client never sees a 5xx.
+1. Fake service answers 503 busy (deferred, no attempt used; J-ANA-03), 504 and connection refused (retried, then a clear failure code), 422 (permanent: the take's analysis is `failed`, the page answers 200, and Re-analyse runs it again); the client never sees a 5xx.
+
+## J-ANA-11 Delivery profile for beat matching
+
+1. Three lyric-aligned main takes analysed (ad-libs and re-timed copies of one take don't add to the count) → `takes.deliveryProfile` gives the median delivered rate and pocket → `GET /songs/{song_id}/beat-matches` scores flow fit against that rate ± 1.
 
 ## Audio service tests (`cd audio && uv run pytest -q`)
 
