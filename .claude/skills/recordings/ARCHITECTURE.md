@@ -56,7 +56,7 @@ HTTP journeys J-REC-01 to J-REC-11 in `server/test/journeys/recordings.test.ts` 
 ## Where the code lives
 
 - Server: `server/src/modules/recordings/` (`recordings.routes.ts` with its registrations, `takes.service.ts` with the analysis adapter, `takes.repository.ts`, `takes.model.ts`, `links.ts` for mix's take hooks, `index.ts`). `takeOffsetMs` lives in `shared/src/contracts/recordings.ts`, used by both sides.
-- Client: `client/src/features/recordings/` (`api/recorder.ts` the engine: Blob-module capture worklet, microphone, count-in and click on one clock, chirp calibration; `api/` calls, saving, playback and decoding hooks; `lib/` capture maths, WAV encoder, cue planning, calibration maths and store, IndexedDB crash store; `components/` meter, calibration dialog, recovery banner; `routes/` takes list, record screen, take page, A/B).
+- Client: `client/src/features/recordings/` (`api/recorder.ts` the engine: capture worklet loaded from `client/public/capture-processor.js`, microphone, count-in and click on one clock, chirp calibration; `api/` calls, saving, playback and decoding hooks; `lib/` capture maths, WAV encoder, cue planning, calibration maths and store, IndexedDB crash store; `components/` meter, calibration dialog, recovery banner; `routes/` takes list, record screen, take page, A/B).
 - Shared client audio: `client/src/shared/audio/` (transport, `decode.ts`, `click.ts`).
 - Contract: `shared/src/contracts/recordings.ts`.
 - Decisions: `docs/decisions/0006-local-disk-storage-on-a-shared-volume.md`, `0007-mongodb-backed-job-queue.md`.

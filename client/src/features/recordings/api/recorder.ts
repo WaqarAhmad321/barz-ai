@@ -14,26 +14,8 @@ const MS_PER_SECOND = 1000;
 const START_LEAD_SECONDS = 0.15;
 const CALIBRATION_TAIL_SECONDS = 0.6;
 
-// The capture processor posts each render quantum with the context frame it starts at. It is a
-// Blob module so the app needs no separate worklet build step.
-const CAPTURE_PROCESSOR = `
-class BarzCapture extends AudioWorkletProcessor {
-  constructor() {
-    super();
-    this.on = false;
-    this.port.onmessage = (event) => { this.on = event.data === "start"; };
-  }
-  process(inputs) {
-    const input = inputs[0];
-    if (this.on && input && input.length > 0) {
-      const channels = input.map((channel) => channel.slice());
-      this.port.postMessage({ frame: currentFrame, channels }, channels.map((channel) => channel.buffer));
-    }
-    return true;
-  }
-}
-registerProcessor("barz-capture", BarzCapture);
-`;
+// A same-origin file (client/public): the production CSP refuses worklet modules from blob: URLs.
+const CAPTURE_PROCESSOR_URL = `${import.meta.env.BASE_URL}capture-processor.js`;
 
 const loaded = new WeakSet<BaseAudioContext>();
 
@@ -41,15 +23,8 @@ async function loadProcessor(context: AudioContext): Promise<void> {
   if (loaded.has(context)) {
     return;
   }
-  const url = URL.createObjectURL(
-    new Blob([CAPTURE_PROCESSOR], { type: "application/javascript" }),
-  );
-  try {
-    await context.audioWorklet.addModule(url);
-    loaded.add(context);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  await context.audioWorklet.addModule(CAPTURE_PROCESSOR_URL);
+  loaded.add(context);
 }
 
 interface CaptureMessage {
