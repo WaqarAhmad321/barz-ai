@@ -46,5 +46,5 @@ Every edge between mix and the rest of the system, one per line.
 
 ## Client
 
-- `client/src/features/mix/` imports only `client/src/shared/` (UI, http, wavesurfer wrapper) and `@barz/shared` contracts. It links to the recordings route for "Record a take"; it never imports another feature.
+- `client/src/features/mix/` imports only `client/src/shared/` (UI, http, the peaks waveform, the shared audio context) and `@barz/shared` contracts, including `controlPatch` to apply a suggestion. It links to the recordings route for "Record a take"; it never imports another feature.
 - Playback and waveform files stream from core `/files/{file_id}`.

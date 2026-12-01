@@ -90,7 +90,7 @@ It reads songs, takes, beats and analyses through their services, asks ai for th
 
 - Audio: known-answer pytest on generated signals (levels, spectra, de-ess band energy, LUFS ±0.5 LU, true-peak ceilings, range-against-full nulls, determinism) and performance tests.
 - Server: unit tests for the auto engineer, plan resolution and hashing; HTTP journeys J-MIX-01..15 with fakes only at the audio-service and AI edges.
-- Browser: E2E-MIX-01 (enhance → mix → master → export, also keyboard-only) and E2E-MIX-02 (playback formats in three engines).
+- Browser: E2E-MIX-01 (`e2e-mix-01-mix-and-master.spec.ts`, on the real audio service: create → style → preview → before and after → full mix → master → WAV and MP3 export, then the main steps by keyboard). E2E-MIX-02 (playback formats in three engines) is not written yet: only Chromium is installed for the browser tests.
 - A human listening checklist on real recordings (spec §9).
 - Journeys in client order are in [FLOWS.md](FLOWS.md).
 
@@ -99,7 +99,7 @@ It reads songs, takes, beats and analyses through their services, asks ai for th
 | Part | Path |
 |---|---|
 | API, services, jobs, presets, auto engineer, plan and hash | `server/src/modules/mix/` |
-| Mixer UI, compare player, export dialog, feedback panel | `client/src/features/mix/` |
+| Mixer UI (`routes/mix-tab-page.tsx`), strips, advanced and notes drawers, export dialog (`components/`), editing with If-Match and 300 ms batching (`api/use-mix-editor.ts`), before-and-after player (`api/use-compare-player.ts`), preview pairs (`api/use-previews.ts`) | `client/src/features/mix/` |
 | Request and response contracts with parameter bounds | `shared/src/contracts/mix.ts` |
 | DSP: conform, chain stages, mix, master, meters, range, API (see the table above) | `audio/app/dsp/` |
 | Tests | `audio/tests/dsp/`, `server/test/journeys/mix.test.ts`, `e2e/tests/e2e-mix-*.spec.ts` |

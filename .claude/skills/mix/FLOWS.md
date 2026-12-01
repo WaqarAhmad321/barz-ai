@@ -60,7 +60,7 @@ Journeys in the order the client calls the API. Every journey also runs as anony
 Files: `e2e/tests/e2e-mix-<nn>-<slug>.spec.ts`.
 
 - **E2E-MIX-01**: open, auto values, Trap style, preview, A/B with the level-match readout, full mix, Streaming master, export WAV and MP3, downloads checked. The same flow is repeated keyboard-only.
-- **E2E-MIX-02**: FLAC, WAV 24-bit and MP3 renders play in Chromium, Firefox and WebKit.
+- **E2E-MIX-02**: FLAC, WAV 24-bit and MP3 renders play in Chromium, Firefox and WebKit. Not written yet: the browser tests only have Chromium installed.
 
 ## Audio service calls (`X-Audio-Token`, `X-Request-Id`, `X-Deadline-Ms`)
 
