@@ -36,6 +36,11 @@ beforeAll(async () => {
   storageDir = await mkdtemp(join(tmpdir(), "barz-storage-"));
   silentSmtp = createServer((socket) => {
     smtpSockets.push(socket);
+    // The app hangs up on this never-answering server when it shuts down; that reset is the
+    // point of the test, and anything else still fails it.
+    socket.on("error", (error: NodeJS.ErrnoException) => {
+      if (error.code !== "ECONNRESET") throw error;
+    });
     socket.write(SMTP_GREETING);
   });
   silentSmtp.listen(0, "127.0.0.1");
