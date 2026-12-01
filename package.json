@@ -10,7 +10,8 @@
   "scripts": {
     "dev": "pnpm --parallel -r dev",
     "build": "pnpm -r build",
-    "lint": "eslint . --max-warnings=0 && prettier --check .",
+    "lint": "pnpm lint:code && prettier --check .",
+    "lint:code": "for part in eslint.config.js client server shared e2e landing; do eslint \"$part\" --max-warnings=0 || exit 1; done",
     "format": "prettier --write .",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
