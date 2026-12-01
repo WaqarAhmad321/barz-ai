@@ -1,5 +1,7 @@
 **/node_modules
 **/dist
+# The lyric engine's data bundle is committed and read at run time.
+!shared/data/dist
 **/coverage
 **/.turbo
 **/*.tsbuildinfo
