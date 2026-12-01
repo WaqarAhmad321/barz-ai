@@ -33,6 +33,7 @@ function merge(target: unknown, patch: unknown): unknown {
 }
 
 type Pending = { kind: "mix"; patch: MixPatch } | { kind: "track"; patch: TrackPatch };
+type Unsaved = readonly (readonly [target: string, change: Pending])[];
 
 function showLocally(mix: Mix, target: string, pending: Pending): Mix {
   const shown =
@@ -48,16 +49,35 @@ function showLocally(mix: Mix, target: string, pending: Pending): Mix {
   return parsed.success ? parsed.data : mix;
 }
 
+// The mix as the artist sees it: the server's copy with every edit not yet saved on top, oldest
+// first, so a reload that lands mid-edit never moves a fader back.
+function showUnsaved(mix: Mix, unsaved: Unsaved): Mix {
+  return unsaved.reduce((shown, [target, change]) => showLocally(shown, target, change), mix);
+}
+
 // Edits show at once and reach the server after 300 ms of quiet, with the revision they were
 // based on; when another change got there first, the edit is sent again on the fresh mix.
 export function useMixEditor(songId: string, onSaved: () => void) {
   const queryClient = useQueryClient();
+  const mixKey = mixKeys.mix(songId);
   const pending = useRef(new Map<string, Pending>());
+  const inFlight = useRef(new Map<string, Pending>());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [saving, setSaving] = useState(false);
+  const [unsaved, setUnsaved] = useState<Unsaved>([]);
+
+  function publishUnsaved(): void {
+    setUnsaved([...inFlight.current.entries(), ...pending.current.entries()]);
+  }
+
+  // A reload already on its way holds the mix from before this edit; cancelling it keeps it from
+  // landing over a newer save.
+  function cancelReloads(): Promise<void> {
+    return queryClient.cancelQueries({ queryKey: mixKey });
+  }
 
   function current(): Mix | null {
-    return queryClient.getQueryData<Mix | null>(mixKeys.mix(songId)) ?? null;
+    return queryClient.getQueryData<Mix | null>(mixKey) ?? null;
   }
 
   async function send(target: string, change: Pending, retried = false): Promise<void> {
@@ -68,21 +88,17 @@ export function useMixEditor(songId: string, onSaved: () => void) {
         change.kind === "mix"
           ? await patchMix(songId, mix.revision, change.patch)
           : await patchTrack(songId, mix.revision, target, change.patch);
-      queryClient.setQueryData<Mix | null>(mixKeys.mix(songId), () =>
-        [...pending.current.entries()].reduce(
-          (shown, [key, next]) => showLocally(shown, key, next),
-          saved,
-        ),
-      );
+      await cancelReloads();
+      queryClient.setQueryData<Mix | null>(mixKey, saved);
     } catch (error) {
       const problem = toApiError(error);
       if (problem.status === CONFLICT && problem.code === "revision_conflict" && !retried) {
-        await queryClient.refetchQueries({ queryKey: mixKeys.mix(songId) });
+        await queryClient.refetchQueries({ queryKey: mixKey });
         await send(target, change, true);
         return;
       }
       notifyError(problem);
-      await queryClient.invalidateQueries({ queryKey: mixKeys.mix(songId) });
+      await queryClient.invalidateQueries({ queryKey: mixKey });
     }
   }
 
@@ -90,9 +106,12 @@ export function useMixEditor(songId: string, onSaved: () => void) {
     timer.current = null;
     const batch = [...pending.current.entries()];
     pending.current.clear();
+    for (const [target, change] of batch) inFlight.current.set(target, change);
     try {
       for (const [target, change] of batch) {
         await send(target, change);
+        if (inFlight.current.get(target) === change) inFlight.current.delete(target);
+        publishUnsaved();
       }
     } finally {
       setSaving(pending.current.size > 0);
@@ -120,9 +139,8 @@ export function useMixEditor(songId: string, onSaved: () => void) {
             patch: trackPatchContract.parse(merge(before?.patch ?? {}, change.patch)),
           };
     pending.current.set(target, merged);
-    queryClient.setQueryData<Mix | null>(mixKeys.mix(songId), (mix) =>
-      mix === undefined || mix === null ? mix : showLocally(mix, target, change),
-    );
+    publishUnsaved();
+    void cancelReloads();
     setSaving(true);
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
@@ -132,6 +150,7 @@ export function useMixEditor(songId: string, onSaved: () => void) {
 
   return {
     saving,
+    shown: (mix: Mix) => showUnsaved(mix, unsaved),
     editMix: (patch: MixPatch) => {
       queue("mix", { kind: "mix", patch });
     },

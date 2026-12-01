@@ -114,7 +114,7 @@ function Lane({
 }
 
 function Mixer({
-  mix,
+  mix: serverMix,
   presets,
   takes,
   songId,
@@ -128,7 +128,7 @@ function Mixer({
 }) {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>("enhance");
-  const [selected, setSelected] = useState<string | null>(mix.tracks[0]?.id ?? null);
+  const [selected, setSelected] = useState<string | null>(serverMix.tracks[0]?.id ?? null);
   const [soloed, setSoloed] = useState<readonly string[]>([]);
   const [loopRange, setLoopRange] = useState<TimeRange | null>(null);
   const [playheadMs, setPlayheadMs] = useState(0);
@@ -141,13 +141,16 @@ function Mixer({
   const autoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previews = usePreviews(songId);
   const player = useComparePlayer(previews.a, previews.b);
-  const beat = useQuery({ ...mixBeatQuery(mix.beat_id ?? ""), enabled: mix.beat_id !== null });
+  const beat = useQuery({
+    ...mixBeatQuery(serverMix.beat_id ?? ""),
+    enabled: serverMix.beat_id !== null,
+  });
   const fullMix = useQuery({ ...renderQuery(fullMixId ?? ""), enabled: fullMixId !== null });
   const master = useQuery({ ...renderQuery(masterId ?? ""), enabled: masterId !== null });
   const nameOf = (takeId: string) => takes.get(takeId)?.name ?? "Deleted take";
   const lengthMs = Math.max(
     beat.data?.duration_ms ?? 0,
-    ...mix.tracks.map(
+    ...serverMix.tracks.map(
       (track) =>
         (takes.get(track.take_id)?.duration_ms ?? 0) +
         Math.max(0, takes.get(track.take_id)?.offset_ms ?? 0),
@@ -175,6 +178,7 @@ function Mixer({
     if (autoTimer.current !== null) clearTimeout(autoTimer.current);
     autoTimer.current = setTimeout(preview, AUTO_PREVIEW_AFTER_SAVE_MS);
   });
+  const mix = editor.shown(serverMix);
 
   const render = useMutation({
     mutationFn: (kind: "mix" | "master") =>
