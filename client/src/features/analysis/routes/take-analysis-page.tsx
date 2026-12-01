@@ -30,6 +30,7 @@ import { Banner } from "../components/banner";
 import { BarDrawer } from "../components/bar-drawer";
 import { DeliveryMap } from "../components/delivery-map";
 import { DeliveryTable } from "../components/delivery-table";
+import { FeedbackPanel } from "../components/feedback-panel";
 import { MetricCards } from "../components/metric-cards";
 import { fallbackNote, offsetOf, PROGRESS_STEPS, stageLabel, staleNote } from "../lib/delivery";
 
@@ -158,6 +159,14 @@ function Result({
         )}
       </section>
       <MetricCards analysis={analysis} />
+      <FeedbackPanel
+        takeId={take.id}
+        analysis={analysis}
+        onSelectBar={(index) => {
+          setSelected(index);
+          setOpen(index);
+        }}
+      />
       <BarDrawer
         analysis={analysis}
         bar={openBar}

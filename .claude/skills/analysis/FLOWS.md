@@ -57,7 +57,7 @@ HTTP journeys live in `server/test/journeys/beats.test.ts` (J-ANA-01) and `serve
 
 ## E2E-ANA-01 Browser: the delivery map
 
-`e2e-ana-01-take-analysis.spec.ts`, on the real audio service: upload a take with lyrics over a ready beat → wait for the analysis → take page → Analysis → the map names each bar's timing → arrow keys move between bars → Enter opens the drawer with word timing, syllables and Play bar → Esc closes it → List view shows the table → a card's Limits opens. Get feedback joins when feedback is built.
+`e2e-ana-01-take-analysis.spec.ts`, on the real audio service: upload a take with lyrics over a ready beat → wait for the analysis → take page → Analysis → the map names each bar's timing → arrow keys move between bars → Enter opens the drawer with word timing, syllables and Play bar → Esc closes it → List view shows the table → a card's Limits opens → Get feedback writes guidance (stub AI) → Regenerate is offered. An item selecting its bar is covered by the feedback panel component test, since the stub names no real bar.
 
 ## E2E-ANA-02 Browser: comparison
 

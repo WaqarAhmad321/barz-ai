@@ -5,7 +5,7 @@ import { analysedTake, readyBeat, saveLyrics, songWithBeat } from "./support/tak
 
 const LYRICS = ["Raaste mushkil the par main ruka nahin", "Haar ke baad hi jeet ka maza hai"];
 
-test("E2E-ANA-01 a take's delivery map, bar drawer, list view and metric cards", async ({
+test("E2E-ANA-01 a take's delivery map, bar drawer, list view, metric cards and feedback", async ({
   page,
   context,
   request,
@@ -46,4 +46,9 @@ test("E2E-ANA-01 a take's delivery map, bar drawer, list view and metric cards",
   await expect(timing.getByText("Recording quality")).toBeVisible();
   await timing.getByText("Limits").first().click();
   await expect(timing.getByText(/uncalibrated latency shifts it/u)).toBeVisible();
+
+  const feedback = page.getByRole("region", { name: "Feedback" });
+  await feedback.getByRole("button", { name: "Get feedback" }).click();
+  await expect(feedback.getByText(/not a judgement of your art/u)).toBeVisible({ timeout: 30_000 });
+  await expect(feedback.getByRole("button", { name: "Regenerate" })).toBeEnabled();
 });
