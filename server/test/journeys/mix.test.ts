@@ -1,7 +1,11 @@
+import { Types } from "mongoose";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
+  dashboardSummary,
+  historyPage,
   mix as mixContract,
   mixPresets,
+  renderPage,
   render as renderContract,
   renderQueued,
   songDetail,
@@ -9,13 +13,16 @@ import {
   type Render,
 } from "@barz/shared";
 import { AudioUnavailableError } from "../../src/core/integrations/audio-service.js";
-import { expectProblem, type AuthTestApp } from "./auth.harness.js";
+import { mixModule } from "../../src/modules/mix/index.js";
+import { buildAuthTestApp, expectProblem, type AuthTestApp } from "./auth.harness.js";
 import { installAudioFakes, readyBeat } from "./beats.harness.js";
 import { installMixFakes } from "./mix.harness.js";
 import { buildSongsTestApp, createSong, newArtist, type Artist } from "./songs.harness.js";
 import { uploadTake } from "./takes.harness.js";
 
 let ctx: AuthTestApp;
+
+const HOUR_MS = 60 * 60 * 1000;
 
 beforeAll(async () => {
   ctx = await buildSongsTestApp();
@@ -25,6 +32,8 @@ beforeAll(async () => {
 
 afterEach(async () => {
   await ctx.core.jobs.runUntilIdle();
+  // Sign-ups are limited per hour, and this file signs up more artists than that.
+  ctx.fakes.clock.advance(HOUR_MS);
 });
 
 afterAll(async () => {
@@ -560,5 +569,230 @@ describe("J-MIX-11 supersede and plan snapshots", () => {
     expect(JSON.stringify(mixCalls[0]?.body)).toContain('"gain_trim_db":-3');
     expect((await renderOf(artist, newer.render.id)).status).toBe("ready");
     expect(edited.revision).toBe(1);
+  });
+});
+
+describe("J-MIX-10 render rate limit", () => {
+  it("answers the 31st render request in a minute with 429 and its headers", async () => {
+    const artist = await newArtist(ctx);
+    const { song, mix } = await readyMix(artist);
+    const body = { kind: "stem", track_id: mix.tracks[0]?.id };
+    for (let index = 0; index < 30; index += 1) {
+      expect((await requestRender(artist, song.id, body)).status).toBe(200);
+    }
+    const limited = await requestRender(artist, song.id, body);
+    expectProblem(limited, 429, "rate_limited");
+    expect(limited.headers["retry-after"]).toBeDefined();
+    ctx.fakes.clock.advance(61_000);
+  });
+});
+
+async function masterOf(artist: Artist, songId: string): Promise<Render> {
+  const queued = renderQueued.parse((await requestRender(artist, songId, { kind: "master" })).body);
+  await ctx.core.jobs.runUntilIdle();
+  return renderOf(artist, queued.render.id);
+}
+
+describe("J-MIX-12 history, keep, restore and deletion", () => {
+  it("lists masters, keeps one, restores its settings and deletes renders idempotently", async () => {
+    const artist = await newArtist(ctx);
+    const { song, mix } = await readyMix(artist);
+    const first = await masterOf(artist, song.id);
+    const changed = mixContract.parse(
+      (
+        await artist.browser.patch(
+          `/songs/${song.id}/mix`,
+          { style: "drill", master: { target: "club" } },
+          ifMatch(mix),
+        )
+      ).body,
+    );
+    const second = await masterOf(artist, song.id);
+    expect(second.target).toBe("club");
+
+    const list = renderPage.parse(
+      (await artist.browser.get(`/songs/${song.id}/mix/renders?kind=master&limit=1`)).body,
+    );
+    expect(list.items.map((item) => item.id)).toEqual([second.id]);
+    expect(list.next_cursor).not.toBeNull();
+    const next = renderPage.parse(
+      (
+        await artist.browser.get(
+          `/songs/${song.id}/mix/renders?kind=master&limit=1&cursor=${encodeURIComponent(list.next_cursor ?? "")}`,
+        )
+      ).body,
+    );
+    expect(next.items.map((item) => item.id)).toEqual([first.id]);
+
+    const kept = await artist.browser.patch(`/renders/${first.id}`, { keep: true });
+    expect(renderContract.parse(kept.body).keep).toBe(true);
+    expect((await renderOf(artist, first.id)).settings_changed).toBe(true);
+
+    const restored = await artist.browser.post(
+      `/songs/${song.id}/mix/restore`,
+      { render_id: first.id },
+      ifMatch(changed),
+    );
+    expect(restored.status).toBe(200);
+    expect(mixContract.parse(restored.body)).toMatchObject({
+      revision: changed.revision + 1,
+      style: "clean",
+      master: { target: "streaming" },
+    });
+    expectProblem(
+      await artist.browser.post(`/songs/${song.id}/mix/restore`, { render_id: first.id }),
+      428,
+      "revision_required",
+    );
+
+    const events = historyPage.parse(
+      (await artist.browser.get(`/songs/${song.id}/history?limit=50`)).body,
+    );
+    expect(
+      events.items.filter((event) => event.type === "render").map((event) => event.id),
+    ).toEqual(expect.arrayContaining([first.id, second.id]));
+
+    expect((await artist.browser.delete(`/renders/${second.id}`)).status).toBe(204);
+    expect((await artist.browser.delete(`/renders/${second.id}`)).status).toBe(204);
+    expectProblem(await artist.browser.get(`/renders/${second.id}`), 404, "not_found");
+
+    expect((await artist.browser.delete(`/songs/${song.id}`)).status).toBe(204);
+    await ctx.core.jobs.runUntilIdle();
+    const owner = new Types.ObjectId(artist.id);
+    expect(
+      await ctx.db
+        .collection("renders")
+        .countDocuments({ owner_id: owner, song_id: new Types.ObjectId(song.id) }),
+    ).toBe(0);
+    expect(await ctx.db.collection("mixes").countDocuments({ owner_id: owner })).toBe(0);
+    expect(
+      await ctx.db.collection("files").countDocuments({ owner_id: owner, kind: "render" }),
+    ).toBe(0);
+  });
+});
+
+describe("J-MIX-13 take deleted", () => {
+  it("drops the take's track and stems, and refuses a stale restore", async () => {
+    const artist = await newArtist(ctx);
+    const { song, mix } = await readyMix(artist, ["main", "double"]);
+    const master = await masterOf(artist, song.id);
+    const double = mix.tracks.find((track) => track.role === "double");
+    const removed = mixContract.parse(
+      (
+        await artist.browser.delete(
+          `/songs/${song.id}/mix/tracks/${double?.id ?? ""}`,
+          ifMatch(mix),
+        )
+      ).status === 204
+        ? (await artist.browser.get(`/songs/${song.id}/mix`)).body
+        : {},
+    );
+    expect((await artist.browser.delete(`/takes/${double?.take_id ?? ""}`)).status).toBe(204);
+    await ctx.core.jobs.runUntilIdle();
+    expect(
+      await ctx.db
+        .collection("renders")
+        .countDocuments({ take_id: new Types.ObjectId(double?.take_id ?? "") }),
+    ).toBe(0);
+    const stale = await artist.browser.post(
+      `/songs/${song.id}/mix/restore`,
+      { render_id: master.id },
+      ifMatch(removed),
+    );
+    expectProblem(stale, 409, "take_missing");
+    expect(stale.body).toMatchObject({ take_missing_track_ids: [double?.id] });
+  });
+});
+
+describe("J-MIX-15 quota full", () => {
+  it("evicts previews first, then refuses with 413 and queues nothing", async () => {
+    const small = await buildAuthTestApp({ STORAGE_QUOTA_BYTES: String(10 * 1024 * 1024) });
+    try {
+      installAudioFakes(small);
+      installMixFakes(small);
+      const artist = await newArtist(small);
+      const beat = await readyBeat(small, artist);
+      const song = await createSong(artist, { title: "Big" });
+      await artist.browser.patch(`/songs/${song.id}`, { beat_id: beat.id });
+      await uploadTake(artist, song.id, { beatId: beat.id });
+      await small.core.jobs.runUntilIdle();
+      expect((await artist.browser.post(`/songs/${song.id}/mix`, {})).status).toBe(201);
+      await small.core.jobs.runUntilIdle();
+      const jobsBefore = await small.db.collection("jobs").countDocuments({ type: "render_mix" });
+      const refused = await artist.browser.post(`/songs/${song.id}/mix/renders`, { kind: "mix" });
+      expectProblem(refused, 413, "quota_exceeded");
+      expect(await small.db.collection("jobs").countDocuments({ type: "render_mix" })).toBe(
+        jobsBefore,
+      );
+    } finally {
+      await small.close();
+    }
+  });
+});
+
+describe("J-MIX-16 service functions", () => {
+  it("pages history without gaps and counts only the owner's mixes", async () => {
+    const artist = await newArtist(ctx);
+    const { song, beat, mix } = await readyMix(artist);
+    for (let index = 0; index < 3; index += 1) {
+      const response = await requestRender(artist, song.id, {
+        kind: "master",
+        format: index % 2 === 0 ? "wav24" : "mp3_320",
+      });
+      expect(response.status).toBe(202);
+      await ctx.core.jobs.runUntilIdle();
+      await artist.browser.patch(
+        `/songs/${song.id}/mix`,
+        { master: { glue: 40 + index } },
+        ifMatch(await getMix(artist, song.id)),
+      );
+    }
+    const { renders } = mixModule(ctx.core);
+    const all = await renders.history(artist.id, song.id, { before: null, limit: 50 });
+    const seen: string[] = [];
+    let before: { at: Date; id: string } | null = null;
+    for (;;) {
+      const page = await renders.history(artist.id, song.id, { before, limit: 2 });
+      if (page.length === 0) break;
+      seen.push(...page.map((event) => event.id));
+      const last = page.at(-1);
+      before = last === undefined ? null : { at: new Date(last.at), id: last.id };
+    }
+    expect(seen).toEqual(all.map((event) => event.id));
+    expect(new Set(seen).size).toBe(seen.length);
+
+    const recent = await renders.recent(artist.id, 20);
+    expect(recent.every((event) => event.song_id === song.id)).toBe(true);
+    expect(
+      await mixModule(ctx.core).mixes.countMixesUsingTake(artist.id, mix.tracks[0]?.take_id ?? ""),
+    ).toBe(1);
+    expect(await renders.countMixesUsingBeat(artist.id, beat.id)).toBe(1);
+    const stranger = await newArtist(ctx);
+    expect(await renders.countMixesUsingBeat(stranger.id, beat.id)).toBe(0);
+    expect(
+      await mixModule(ctx.core).mixes.countMixesUsingTake(
+        stranger.id,
+        mix.tracks[0]?.take_id ?? "",
+      ),
+    ).toBe(0);
+    expectProblem(await artist.browser.delete(`/beats/${beat.id}`), 409, "beat_in_use");
+
+    const summary = dashboardSummary.parse((await artist.browser.get("/dashboard")).body);
+    expect(summary.activity.some((item) => item.type === "render")).toBe(true);
+  });
+});
+
+describe("J-MIX-12 retention sweep", () => {
+  it("deletes previews unused for a day and keeps the master", async () => {
+    const artist = await newArtist(ctx);
+    const { song } = await readyMix(artist);
+    const preview = renderQueued.parse(
+      (await requestRender(artist, song.id, { kind: "mix", range: RANGE })).body,
+    );
+    const master = await masterOf(artist, song.id);
+    ctx.fakes.clock.advance(25 * 60 * 60 * 1000);
+    await mixModule(ctx.core).renders.sweep();
+    expectProblem(await artist.browser.get(`/renders/${preview.render.id}`), 404, "not_found");
+    expect((await renderOf(artist, master.id)).status).toBe("ready");
   });
 });

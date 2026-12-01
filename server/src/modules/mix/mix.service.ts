@@ -1,5 +1,13 @@
 import type { Mix, MixCreateRequest, MixPatch, MixPresets, Take, TrackPatch } from "@barz/shared";
-import { CHAIN_BOUNDS, MACROS, MIX_BOUNDS, MIX_TRACKS_MAX } from "@barz/shared";
+import {
+  CHAIN_BOUNDS,
+  MACROS,
+  MIX_BOUNDS,
+  MIX_STYLES,
+  MIX_TRACKS_MAX,
+  PRESET_IDS,
+} from "@barz/shared";
+import { z } from "zod";
 import type { CoreServices } from "../../app.js";
 import { AppError, ConflictError, NotFoundError, ValidationError } from "../../core/http/errors.js";
 import { AudioRejectedError } from "../../core/integrations/audio-service.js";
@@ -7,7 +15,13 @@ import { analysisModule } from "../analysis/index.js";
 import { recordingsModule } from "../recordings/index.js";
 import { songsModule } from "../songs/index.js";
 import { dspAnalysisInput } from "./analysis-input.js";
-import { trackPlanResponse, type TrackPlanRequest } from "./dsp-client.js";
+import {
+  chainPlan,
+  dspAction,
+  trackPlanResponse,
+  type DspTakeAnalysis,
+  type TrackPlanRequest,
+} from "./dsp-client.js";
 import type { DspInfo } from "./dsp-info.js";
 import {
   applyMasterPatch,
@@ -33,6 +47,53 @@ import {
 } from "./mix.repository.js";
 
 const ROLES: readonly TakeRole[] = ["main", "double", "adlib"];
+
+// A master's stored snapshot of the mix settings it was rendered with.
+const restoredSettings = z.object({
+  style: z.enum(MIX_STYLES),
+  beat: z.record(z.string(), z.unknown()),
+  buses: z.record(z.string(), z.unknown()),
+  master: z.record(z.string(), z.unknown()),
+  tracks: z.array(
+    z.object({
+      id: z.string(),
+      take_id: z.string(),
+      role: z.enum(["main", "double", "adlib"]),
+      preset: z.enum(PRESET_IDS).nullable(),
+      macros: z.record(z.string(), z.number()),
+      overrides: z.record(z.string(), z.record(z.string(), z.unknown())),
+      bypass: z.record(z.string(), z.boolean()),
+      gain_trim_db: z.number(),
+      auto_level: z.boolean(),
+      pan: z.number(),
+      mute: z.boolean(),
+      nudge_ms: z.number(),
+      clip: z.object({ start_ms: z.number(), end_ms: z.number() }).nullable(),
+      sends: z.object({ reverb_db: z.number().nullable(), delay_db: z.number().nullable() }),
+      auto: z.object({
+        analysis_id: z.string().nullable(),
+        analyzer_version: z.string().nullable(),
+        actions: z.array(dspAction),
+        status: z.enum(["ready", "waiting"]),
+        input: z
+          .custom<DspTakeAnalysis>((value) => value === null || typeof value === "object")
+          .nullable(),
+      }),
+      auto_gain_db: z.number().nullable(),
+      auto_gain_stem_hash: z.string().nullable(),
+      resolved: z.object({
+        preset: z.enum(PRESET_IDS),
+        plan: chainPlan,
+        plan_hash: z.string(),
+        level_offset_lu: z.number(),
+        macros: z.record(z.string(), z.number()),
+        sends: z.object({ reverb_db: z.number().nullable(), delay_db: z.number().nullable() }),
+        default_pan: z.number(),
+        dsp_version: z.string(),
+      }),
+    }),
+  ),
+});
 const PLAN_TIMEOUT_MS = 10_000;
 
 const MACRO_TEXT: Record<(typeof MACROS)[number], { name: string; description: string }> = {
@@ -467,6 +528,42 @@ export function createMixService(
         ),
       );
       return dto(userId, await write(userId, mix, revision, { tracks }));
+    },
+
+    // Puts back the settings a master was rendered with; the revision goes up and nothing is deleted.
+    async restore(
+      userId: string,
+      songId: string,
+      revision: number,
+      snapshot: Record<string, unknown> | null,
+    ): Promise<Mix> {
+      const mix = await requireMix(userId, songId);
+      const parsed = restoredSettings.safeParse(snapshot);
+      if (!parsed.success) {
+        throw new ValidationError(
+          { render_id: ["Pick a master of this song to restore."] },
+          "That render has no settings to restore.",
+        );
+      }
+      const available = await songTakes(userId, songId);
+      const missing = parsed.data.tracks.filter((track) => !available.has(track.take_id));
+      if (missing.length > 0) {
+        throw new AppError(
+          "take_missing",
+          "A take this master used was deleted, so its settings can't come back as they were.",
+          { extensions: { take_missing_track_ids: missing.map((track) => track.id) } },
+        );
+      }
+      return dto(
+        userId,
+        await write(userId, mix, revision, {
+          style: parsed.data.style,
+          beat: parsed.data.beat,
+          buses: parsed.data.buses,
+          master: parsed.data.master,
+          tracks: parsed.data.tracks,
+        }),
+      );
     },
 
     async deleteAllForSong(userId: string, songId: string): Promise<void> {

@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   render as renderContract,
   renderJobPayload,
+  renderSweepJobPayload,
   type JobRef,
   type Render,
   type RenderRequest,
@@ -64,6 +65,18 @@ const FILE_TYPES = {
 } as const;
 
 const JOB_TYPES = { stem: "render_chain", mix: "render_mix", master: "render_master" } as const;
+const SWEEP_BATCH = 200;
+const MASTERS_KEPT = 5;
+const MASTER_LIFETIME_MS = 30 * DAY_MS;
+const PREVIEWS_KEPT = 40;
+
+// Rough output size per second of audio, to check the quota before queueing (spec §5 sizes).
+const BYTES_PER_SECOND: Record<RenderKind, number> = {
+  stem: 160_000,
+  mix: 560_000,
+  master: 310_000,
+};
+const PREVIEW_BYTES_PER_SECOND = 170_000;
 
 const stemIds = z.array(z.string()).catch([]);
 
@@ -715,8 +728,129 @@ export function createRenderService(
     }
   }
 
+  async function deleteRender(userId: string, render: RenderRecord): Promise<void> {
+    const removed = await renders.remove(userId, render.id);
+    if (removed === null) return;
+    for (const fileId of [removed.files.audio, removed.files.listen, removed.files.peaks]) {
+      if (fileId !== null) await core.files.deleteFileForOwner(userId, fileId);
+    }
+    if (removed.in_history) {
+      await updateMilestones(userId, removed.song_id).catch(() => undefined);
+    }
+  }
+
+  function estimateBytes(render: RenderRecord, lengthMs: number): number {
+    const seconds =
+      (render.range === null ? lengthMs : render.range.end_ms - render.range.start_ms) / SECOND_MS;
+    const rate = render.range === null ? BYTES_PER_SECOND[render.kind] : PREVIEW_BYTES_PER_SECOND;
+    return Math.ceil(seconds * rate);
+  }
+
+  // Frees space by deleting least-used previews, then stems and mixes, until the render fits;
+  // a render that still doesn't fit is 413 and nothing is queued.
+  async function makeRoom(userId: string, bytes: number): Promise<void> {
+    try {
+      await core.files.checkQuota(userId, bytes);
+      return;
+    } catch (error) {
+      if (!(error instanceof AppError && error.code === "quota_exceeded")) throw error;
+    }
+    for (const victim of await renders.evictable(userId)) {
+      await deleteRender(userId, victim);
+      try {
+        await core.files.checkQuota(userId, bytes);
+        return;
+      } catch (error) {
+        if (!(error instanceof AppError && error.code === "quota_exceeded")) throw error;
+      }
+    }
+    await core.files.checkQuota(userId, bytes);
+  }
+
+  async function lengthOf(userId: string, render: RenderRecord): Promise<number> {
+    if (render.kind === "stem") {
+      const take = render.take_id === null ? null : await takes.get(userId, render.take_id);
+      return take?.duration_ms ?? 0;
+    }
+    const mix = await mixes.find(userId, render.song_id);
+    if (mix === null) return 0;
+    const song = await songs.getSongForOwner(userId, render.song_id);
+    const songTakes = new Map(
+      (await takes.listForSong(userId, render.song_id)).map((t) => [t.id, t]),
+    );
+    const beat = await beatOf(userId, song.beat_id);
+    return songLengthMs(mix, songTakes, beat?.duration_ms ?? null);
+  }
+
+  async function sweep(): Promise<void> {
+    const now = core.clock.now();
+    const touched = new Set<string>();
+    const drop = async (render: RenderRecord & { owner_id: string }) => {
+      await deleteRender(render.owner_id, render);
+      touched.add(`${render.owner_id}:${render.song_id}`);
+    };
+    for (const render of await renders.expired(now, SWEEP_BATCH)) {
+      await drop(render);
+    }
+    const bySong = new Map<string, (RenderRecord & { owner_id: string })[]>();
+    const group = (list: (RenderRecord & { owner_id: string })[]) => {
+      bySong.clear();
+      for (const render of list) {
+        const key = `${render.owner_id}:${render.song_id}`;
+        bySong.set(key, [...(bySong.get(key) ?? []), render]);
+      }
+      return [...bySong.values()];
+    };
+    for (const masters of group(await renders.retained("master"))) {
+      for (const master of masters.slice(MASTERS_KEPT)) {
+        const old =
+          (master.finished_at?.getTime() ?? now.getTime()) < now.getTime() - MASTER_LIFETIME_MS;
+        if (!master.keep && old) await drop(master);
+      }
+    }
+    for (const previews of group(await renders.retained("preview"))) {
+      for (const preview of previews.slice(PREVIEWS_KEPT)) {
+        if (preview.status !== "queued" && preview.status !== "running") await drop(preview);
+      }
+    }
+    for (const key of touched) {
+      const [userId = "", songId = ""] = key.split(":");
+      await updateMilestones(userId, songId).catch(() => undefined);
+    }
+  }
+
+  function historyEvent(render: RenderRecord) {
+    const result = render.master_result;
+    const achieved = result === null ? null : result.achieved_lufs;
+    return {
+      type: "render" as const,
+      id: render.id,
+      at: (render.finished_at ?? render.updated_at).toISOString(),
+      render_id: render.id,
+      kind: render.kind === "master" ? ("master" as const) : ("mix" as const),
+      target: render.kind === "master" ? renderDto(render, false).target : null,
+      achieved_lufs:
+        typeof achieved === "number"
+          ? achieved
+          : render.kind === "mix" && typeof render.measurements?.integrated_lufs === "number"
+            ? render.measurements.integrated_lufs
+            : null,
+    };
+  }
+
   return {
     registerJobs(): void {
+      core.jobs.register("render_sweep", {
+        payload_schema: renderSweepJobPayload,
+        concurrency: 1,
+        timeout_ms: 10 * 60 * SECOND_MS,
+        max_attempts: 3,
+        async handler() {
+          await sweep();
+          return undefined;
+        },
+      });
+      core.onStart(() => core.jobs.schedule("render_sweep", { every_ms: HOUR_MS }));
       const group = { name: "render", limit: core.config.mix.renderConcurrency };
       for (const type of Object.values(JOB_TYPES)) {
         core.jobs.register(type, {
@@ -760,6 +894,9 @@ export function createRenderService(
       } else {
         render = await masterRenderFor(userId, mix, body.format ?? "wav24");
       }
+      if (render.status !== "ready" || render.dsp_version !== (await dsp.version())) {
+        await makeRoom(userId, estimateBytes(render, await lengthOf(userId, render)));
+      }
       const queued = await queue(userId, render);
       if (render.range !== null && queued.job !== null) {
         await renders.supersedeQueuedPreviews(queued.render, userId, core.clock.now());
@@ -786,6 +923,69 @@ export function createRenderService(
         }
       }
     },
+
+    async list(
+      userId: string,
+      songId: string,
+      kind: RenderKind | undefined,
+      before: { at: Date; id: string } | null,
+      limit: number,
+    ): Promise<RenderRecord[]> {
+      await requireMix(userId, songId);
+      return renders.listForSong(userId, songId, kind, before, limit);
+    },
+
+    async setKeep(userId: string, renderId: string, keep: boolean): Promise<RenderRecord> {
+      const updated = await renders.update(userId, renderId, {
+        keep,
+        updated_at: core.clock.now(),
+      });
+      if (updated === null) throw new NotFoundError();
+      return updated;
+    },
+
+    async remove(userId: string, renderId: string): Promise<void> {
+      const render = await renders.find(userId, renderId);
+      if (render !== null) await deleteRender(userId, render);
+    },
+
+    async removeTake(userId: string, takeId: string): Promise<void> {
+      for (const render of await renders.listForTake(userId, takeId)) {
+        await deleteRender(userId, render);
+      }
+    },
+
+    async deleteAllForSong(userId: string, songId: string): Promise<void> {
+      for (const render of await renders.listForSongAll(userId, songId)) {
+        await deleteRender(userId, render);
+      }
+    },
+
+    async deleteAllForUser(userId: string): Promise<void> {
+      for (const render of await renders.listForUserAll(userId)) {
+        await deleteRender(userId, render);
+      }
+    },
+
+    async history(
+      userId: string,
+      songId: string,
+      page: { before: { at: Date; id: string } | null; limit: number },
+    ) {
+      return (await renders.history(userId, songId, page.before, page.limit)).map(historyEvent);
+    },
+
+    async recent(userId: string, limit: number) {
+      return (await renders.history(userId, null, null, limit)).map((render) => ({
+        ...historyEvent(render),
+        song_id: render.song_id,
+      }));
+    },
+
+    countMixesUsingBeat: (userId: string, beatId: string) =>
+      renders.countMixesUsingBeat(userId, beatId),
+
+    sweep,
 
     async get(userId: string, renderId: string): Promise<RenderRecord> {
       const render = await renders.find(userId, renderId);

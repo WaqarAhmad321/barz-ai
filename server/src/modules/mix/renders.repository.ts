@@ -262,6 +262,86 @@ export function createRendersRepository(db: Connection) {
       return rows.map(toRecord);
     },
 
+    // Ready full mixes and masters of a song, newest finished first, strictly before `before`.
+    async history(
+      ownerId: string,
+      songId: string | null,
+      before: { at: Date; id: string } | null,
+      limit: number,
+    ): Promise<RenderRecord[]> {
+      const filter: Record<string, unknown> = {
+        ...owner(ownerId),
+        ...(songId === null ? {} : { song_id: toOwnerObjectId(songId) }),
+        in_history: true,
+        ...(before === null
+          ? {}
+          : {
+              $or: [
+                { finished_at: mongoose.trusted({ $lt: before.at }) },
+                {
+                  finished_at: before.at,
+                  _id: mongoose.trusted({ $lt: toOwnerObjectId(before.id) }),
+                },
+              ],
+            }),
+      };
+      const rows = await renders
+        .find(filter)
+        .sort({ finished_at: -1, _id: -1 })
+        .limit(limit)
+        .lean<RenderRow[]>();
+      return rows.map(toRecord);
+    },
+
+    // Mixes with a kept full mix or master rendered on the beat.
+    async countMixesUsingBeat(ownerId: string, beatId: string): Promise<number> {
+      const ids = await renders.distinct("mix_id", {
+        ...owner(ownerId),
+        beat_id: toOwnerObjectId(beatId),
+        in_history: true,
+      });
+      return ids.length;
+    },
+
+    async expired(now: Date, limit: number): Promise<(RenderRecord & { owner_id: string })[]> {
+      const rows = await renders
+        .find({ expires_at: mongoose.trusted({ $lt: now }), keep: false })
+        .limit(limit)
+        .lean<(RenderRow & { owner_id: Id })[]>();
+      return rows.map((row) => ({ ...toRecord(row), owner_id: row.owner_id.toHexString() }));
+    },
+
+    // Masters and previews of every song, newest first, for the retention rules.
+    async retained(kind: "master" | "preview"): Promise<(RenderRecord & { owner_id: string })[]> {
+      const filter: Record<string, unknown> =
+        kind === "master"
+          ? { kind: "master", in_history: true }
+          : { range: mongoose.trusted({ $type: "object" }) };
+      const rows = await renders
+        .find(filter)
+        .sort({ song_id: 1, created_at: -1, _id: -1 })
+        .lean<(RenderRow & { owner_id: Id })[]>();
+      return rows.map((row) => ({ ...toRecord(row), owner_id: row.owner_id.toHexString() }));
+    },
+
+    // What quota eviction may delete first: previews, then stems and mixes, least used first.
+    async evictable(ownerId: string): Promise<RenderRecord[]> {
+      const rows = await renders
+        .find({
+          ...owner(ownerId),
+          kind: mongoose.trusted({ $in: ["stem", "mix"] }),
+          keep: false,
+          status: mongoose.trusted({ $in: ["ready", "failed", "superseded"] }),
+        })
+        .sort({ last_used_at: 1, _id: 1 })
+        .lean<RenderRow[]>();
+      const records = rows.map(toRecord);
+      return [
+        ...records.filter((render) => render.range !== null),
+        ...records.filter((render) => render.range === null),
+      ];
+    },
+
     async remove(ownerId: string, id: string): Promise<RenderRecord | null> {
       const row = await renders.findOneAndDelete(byId(ownerId, id)).lean<RenderRow>();
       return row === null ? null : toRecord(row);

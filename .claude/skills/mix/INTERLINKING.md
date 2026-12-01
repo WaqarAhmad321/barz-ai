@@ -20,13 +20,12 @@ Every edge between mix and the rest of the system, one per line.
 
 ## Provides (others call mix)
 
-- songs → `list_renders_for_song(user_id, song_id, { before, limit })`: ready full mixes and masters by `finished_at` for the song's creative history (`before` is `{ at, id }` or null).
-- dashboard → `list_recent_renders_for_user(user_id, { limit })`.
-- beats → `count_mixes_using_beat(user_id, beat_id)`: mixes with a kept full mix or master rendered on the beat (delete guard).
-- recordings → `count_mixes_using_take(user_id, take_id)`: mixes with a track on the take (409 `take_in_mix` guard).
-- songs → `delete_all_for_song(user_id, song_id)`: removes the mix, renders and render files; idempotent.
-- auth → `delete_all_for_user(user_id)`: removes every mix, render and render file of the user; idempotent.
-- recordings → `remove_take_from_mix(user_id, take_id)`: after a take is deleted, removes the take's stem renders and any track that raced in.
+- songs → history source `render` (`renders.history(user_id, song_id, { before, limit })`): ready full mixes and masters by `finished_at` for the song's creative history (`before` is `{ at, id }` or null).
+- dashboard → source `renders` (`renders.recent(user_id, limit)`).
+- beats → usage counter `mixes` (`renders.countMixesUsingBeat`): mixes with a kept full mix or master rendered on the beat (delete guard).
+- recordings → `registerMixTakeHooks`: `countMixesUsingTake` (409 `take_in_mix` guard) and `removeTakeFromMix` (drops the take's stem renders and any track that raced in).
+- songs → song data deleter `mix`: removes the song's renders, their files and the mix; idempotent.
+- auth → user data deleter `mix`: removes every render, render file and mix of the user; idempotent.
 
 ## Audio service (`audio/app/dsp/`)
 

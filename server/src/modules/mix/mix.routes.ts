@@ -4,21 +4,27 @@ import {
   ifMatchHeader,
   mixCreateRequest,
   mixPatch,
+  renderListQuery,
   renderParams,
+  renderPatch,
   renderRequest,
+  restoreMixRequest,
   songParams,
   trackCreateRequest,
   trackParams,
   trackPatch,
 } from "@barz/shared";
-import { AppError, ConflictError } from "../../core/http/errors.js";
+import { z } from "zod";
+import { AppError, ConflictError, ValidationError } from "../../core/http/errors.js";
 import { parseParamsOrNotFound } from "../../core/http/params.js";
 import { methodNotAllowed } from "../../core/http/problem.js";
 import { getRequestUser } from "../../core/http/session.js";
 import { registerUserDataDeleter } from "../auth/user-data.js";
 import type { ModuleRouterFactory } from "../index.js";
 import { registerMixTakeHooks } from "../recordings/index.js";
-import { registerSongDataDeleter } from "../songs/index.js";
+import { registerBeatUsageCounter } from "../beats/index.js";
+import { registerDashboardSource } from "../dashboard/links.js";
+import { registerHistorySource, registerSongDataDeleter } from "../songs/index.js";
 import { mixModule } from "./index.js";
 import type { RenderRecord } from "./renders.repository.js";
 import { renderDto } from "./renders.service.js";
@@ -42,6 +48,29 @@ function revisionOf(req: Request): number {
 
 const mixPath = (songId: string) => `${API_BASE_PATH}/songs/${songId}/mix`;
 
+const renderCursor = z.object({ at: z.iso.datetime(), id: z.string().regex(/^[0-9a-f]{24}$/u) });
+
+function encodeRenderCursor(cursor: { at: Date; id: string }): string {
+  return Buffer.from(JSON.stringify({ at: cursor.at.toISOString(), id: cursor.id })).toString(
+    "base64url",
+  );
+}
+
+function decodeRenderCursor(cursor: string | undefined): { at: Date; id: string } | null {
+  if (cursor === undefined) return null;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
+  } catch {
+    // An unreadable cursor is the same as a forged one.
+  }
+  const parsed = renderCursor.safeParse(raw);
+  if (!parsed.success) {
+    throw new ValidationError({ cursor: ["Must be a cursor returned by a previous page."] });
+  }
+  return { at: new Date(parsed.data.at), id: parsed.data.id };
+}
+
 export const createMixRouter: ModuleRouterFactory = (core) => {
   const { mixes, renders } = mixModule(core);
   renders.registerJobs();
@@ -56,10 +85,28 @@ export const createMixRouter: ModuleRouterFactory = (core) => {
   }
   registerMixTakeHooks(core, {
     countMixesUsingTake: (userId, takeId) => mixes.countMixesUsingTake(userId, takeId),
-    removeTakeFromMix: (userId, takeId) => mixes.removeTakeFromMix(userId, takeId),
+    async removeTakeFromMix(userId, takeId) {
+      await renders.removeTake(userId, takeId);
+      await mixes.removeTakeFromMix(userId, takeId);
+    },
   });
-  registerSongDataDeleter(core, "mix", (userId, songId) => mixes.deleteAllForSong(userId, songId));
-  registerUserDataDeleter(core, "mix", (userId) => mixes.deleteAllForUser(userId));
+  registerSongDataDeleter(core, "mix", async (userId, songId) => {
+    await renders.deleteAllForSong(userId, songId);
+    await mixes.deleteAllForSong(userId, songId);
+  });
+  registerUserDataDeleter(core, "mix", async (userId) => {
+    await renders.deleteAllForUser(userId);
+    await mixes.deleteAllForUser(userId);
+  });
+  registerHistorySource(core, "render", (userId, songId, page) =>
+    renders.history(userId, songId, page),
+  );
+  registerDashboardSource(core, "renders", {
+    recent: (userId, limit) => renders.recent(userId, limit),
+  });
+  registerBeatUsageCounter(core, "mixes", (userId, beatId) =>
+    renders.countMixesUsingBeat(userId, beatId),
+  );
 
   const router = Router();
   router
@@ -143,7 +190,23 @@ export const createMixRouter: ModuleRouterFactory = (core) => {
       }
       res.status(202).location(`${API_BASE_PATH}/renders/${render.id}`).json({ render: dto, job });
     })
-    .all(methodNotAllowed(["POST"]));
+    .get(async (req, res) => {
+      const userId = getRequestUser(req).id;
+      const { song_id } = parseParamsOrNotFound(songParams, req.params);
+      const query = renderListQuery.parse(req.query);
+      const before = decodeRenderCursor(query.cursor);
+      const page = await renders.list(userId, song_id, query.kind, before, query.limit + 1);
+      const items = page.slice(0, query.limit);
+      const last = items.at(-1);
+      res.json({
+        items: await Promise.all(items.map((render) => renderBody(userId, render))),
+        next_cursor:
+          page.length > query.limit && last !== undefined
+            ? encodeRenderCursor({ at: last.created_at, id: last.id })
+            : null,
+      });
+    })
+    .all(methodNotAllowed(["GET", "HEAD", "POST"]));
 
   router
     .route("/renders/:render_id")
@@ -152,7 +215,37 @@ export const createMixRouter: ModuleRouterFactory = (core) => {
       const { render_id } = parseParamsOrNotFound(renderParams, req.params);
       res.json(await renderBody(userId, await renders.get(userId, render_id)));
     })
-    .all(methodNotAllowed(["GET", "HEAD"]));
+    .patch(async (req, res) => {
+      const userId = getRequestUser(req).id;
+      const { render_id } = parseParamsOrNotFound(renderParams, req.params);
+      const { keep } = renderPatch.parse(req.body);
+      const render =
+        keep === undefined
+          ? await renders.get(userId, render_id)
+          : await renders.setKeep(userId, render_id, keep);
+      res.json(await renderBody(userId, render));
+    })
+    .delete(async (req, res) => {
+      const userId = getRequestUser(req).id;
+      const { render_id } = parseParamsOrNotFound(renderParams, req.params);
+      await renders.remove(userId, render_id);
+      res.status(204).end();
+    })
+    .all(methodNotAllowed(["GET", "HEAD", "PATCH", "DELETE"]));
+
+  router
+    .route("/songs/:song_id/mix/restore")
+    .post(async (req, res) => {
+      const userId = getRequestUser(req).id;
+      const { song_id } = parseParamsOrNotFound(songParams, req.params);
+      const revision = revisionOf(req);
+      const { render_id } = restoreMixRequest.parse(req.body);
+      const master = await renders.get(userId, render_id);
+      const snapshot =
+        master.kind === "master" && master.song_id === song_id ? master.mix_snapshot : null;
+      res.json(await mixes.restore(userId, song_id, revision, snapshot));
+    })
+    .all(methodNotAllowed(["POST"]));
 
   router
     .route("/renders/:render_id/download")
