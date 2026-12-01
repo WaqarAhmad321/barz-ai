@@ -113,7 +113,8 @@ jobs:
   audio:
     name: ruff and pytest (audio service)
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # A cold run exports and quantises the aligner before the model tests; later runs hit the cache.
+    timeout-minutes: 30
     # The production image's system (Debian 13, Python 3.12) and its ffmpeg 7.1: decoding rules
     # differ between ffmpeg versions, and the tests must judge the one that ships.
     container:
