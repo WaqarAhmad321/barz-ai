@@ -78,6 +78,7 @@ export async function analysedTake(
   songId: string,
   beatId: string,
   audio: Buffer,
+  role: "main" | "double" | "adlib" = "main",
 ): Promise<string> {
   const upload = await request.post(`${API}/songs/${songId}/takes`, {
     headers: writeHeaders(),
@@ -86,7 +87,7 @@ export async function analysedTake(
       metadata: JSON.stringify({
         source: "uploaded",
         beat_id: beatId,
-        role: "main",
+        role,
         timing_hint: "starts_with_beat",
       }),
     },
