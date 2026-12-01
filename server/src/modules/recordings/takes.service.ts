@@ -379,6 +379,11 @@ export function createTakesService(core: CoreServices, repo: TakesRepository) {
       };
     },
 
+    // Every take of a song, for mix to pick tracks from and to read roles and offsets.
+    async listForSong(userId: string, songId: string): Promise<Take[]> {
+      return (await repo.listForSong(userId, songId)).map(toTakeDto);
+    },
+
     async get(userId: string, takeId: string): Promise<Take> {
       return toTakeDto(await requireTake(userId, takeId));
     },

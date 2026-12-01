@@ -85,6 +85,7 @@ export const AUTO_ACTION_CODES = [
   "denoise",
   "denoise_fallback",
   "noisy_room",
+  "gate",
   "hum",
   "high_pass",
   "plosive",

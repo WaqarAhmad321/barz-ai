@@ -25,6 +25,7 @@ interface Reply {
 
 const replies = new Map<string, Reply>();
 const seenHeaders: IncomingHttpHeaders[] = [];
+const seenMethods: string[] = [];
 let stub: Server;
 let client: AudioClient;
 const clock = new FakeClock(new Date("2026-11-26T10:00:00.000Z"));
@@ -32,6 +33,7 @@ const clock = new FakeClock(new Date("2026-11-26T10:00:00.000Z"));
 beforeAll(async () => {
   stub = createServer((req, res) => {
     seenHeaders.push(req.headers);
+    seenMethods.push(req.method ?? "");
     const reply = replies.get(req.url ?? "") ?? { status: 404, body: { code: "not_found" } };
     setTimeout(() => {
       res.writeHead(reply.status, { "Content-Type": "application/json", ...reply.headers });
@@ -78,6 +80,15 @@ describe("J-CORE-15 audio-service client", () => {
     expect(headers?.["x-request-id"]).toBe("req-audio-0001");
     expect(headers?.["x-job-id"]).toBe("job-1");
     expect(headers?.["x-deadline-ms"]).toBe(String(clock.now().getTime() + 1_000));
+  });
+
+  it("makes a GET without a body when asked", async () => {
+    replies.set("/v1/dsp/version", { status: 200, body: { bpm: 90 } });
+    expect(await client.request("/v1/dsp/version", undefined, tempo, { method: "GET" })).toEqual({
+      bpm: 90,
+    });
+    expect(seenMethods.at(-1)).toBe("GET");
+    expect(seenHeaders.at(-1)?.["content-type"]).toBeUndefined();
   });
 
   it("turns 503 busy with Retry-After into AudioBusyError with the wait", async () => {

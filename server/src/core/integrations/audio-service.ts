@@ -11,6 +11,8 @@ const BUSY_STATUS = 503;
 const MS_PER_SECOND = 1_000;
 
 export interface AudioRequestOptions {
+  // GET calls send no body; everything else is a JSON POST.
+  method?: "GET" | "POST";
   timeoutMs?: number;
   requestId?: string;
   jobId?: string;
@@ -113,8 +115,9 @@ export function createAudioClient({ audio, clock, logger }: AudioClientDeps): Au
   return {
     async request(path, body, schema, options = {}) {
       const timeoutMs = options.timeoutMs ?? audio.timeoutMs;
+      const get = options.method === "GET";
       const headers: Record<string, string> = {
-        "Content-Type": "application/json",
+        ...(get ? {} : { "Content-Type": "application/json" }),
         Accept: "application/json",
         "X-Audio-Token": audio.token,
         "X-Request-Id": options.requestId ?? randomUUID(),
@@ -125,7 +128,7 @@ export function createAudioClient({ audio, clock, logger }: AudioClientDeps): Au
       }
       const response = await send(
         path,
-        { method: "POST", headers, body: JSON.stringify(body) },
+        get ? { method: "GET", headers } : { method: "POST", headers, body: JSON.stringify(body) },
         timeoutMs,
       );
       if (response.status === BUSY_STATUS) {

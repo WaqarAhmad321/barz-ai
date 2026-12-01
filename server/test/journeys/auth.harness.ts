@@ -136,24 +136,29 @@ export class Browser {
     return this.keep(this.prepare(request(this.app).get(`${API}${path}`)));
   }
 
-  post(path: string, body?: object): Promise<ApiResponse> {
-    return this.keep(this.prepare(request(this.app).post(`${API}${path}`)).send(body));
+  post(path: string, body?: object, headers: Record<string, string> = {}): Promise<ApiResponse> {
+    return this.keep(
+      this.prepare(request(this.app).post(`${API}${path}`))
+        .set(headers)
+        .send(body),
+    );
   }
 
   put(path: string, body?: object): Promise<ApiResponse> {
     return this.keep(this.prepare(request(this.app).put(`${API}${path}`)).send(body));
   }
 
-  patch(path: string, body: object): Promise<ApiResponse> {
+  patch(path: string, body: object, headers: Record<string, string> = {}): Promise<ApiResponse> {
     return this.keep(
       this.prepare(request(this.app).patch(`${API}${path}`))
         .set("Content-Type", "application/merge-patch+json")
+        .set(headers)
         .send(JSON.stringify(body)),
     );
   }
 
-  delete(path: string): Promise<ApiResponse> {
-    return this.keep(this.prepare(request(this.app).delete(`${API}${path}`)));
+  delete(path: string, headers: Record<string, string> = {}): Promise<ApiResponse> {
+    return this.keep(this.prepare(request(this.app).delete(`${API}${path}`)).set(headers));
   }
 
   upload(
