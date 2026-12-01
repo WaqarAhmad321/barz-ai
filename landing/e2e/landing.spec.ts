@@ -36,12 +36,23 @@ async function typeBars(box: Locator, lines: readonly string[]) {
   }
 }
 
+// Marks cover only the rhyming tail, so the mark for `word` is the one whose text ends the word
+// and whose preceding text holds the rest of it.
 async function markSlot(scope: Locator, word: string): Promise<string | null> {
-  return scope
-    .locator("[data-rhyme-slot]")
-    .filter({ hasText: new RegExp(`^${word}$`) })
-    .first()
-    .getAttribute("data-rhyme-slot");
+  await expect(scope.locator("[data-rhyme-slot]").first()).toBeVisible();
+  return scope.evaluate((root, target) => {
+    for (const mark of root.querySelectorAll("[data-rhyme-slot]")) {
+      const tail = mark.textContent.toLowerCase();
+      if (tail === "" || !target.endsWith(tail)) continue;
+      const head = target.slice(0, target.length - tail.length);
+      const before = (mark.previousSibling?.textContent ?? "").toLowerCase();
+      const edge = before.charAt(before.length - head.length - 1);
+      if (before.endsWith(head) && !/[\p{L}\p{N}]/u.test(edge)) {
+        return mark.getAttribute("data-rhyme-slot");
+      }
+    }
+    return null;
+  }, word);
 }
 
 async function scrollThrough(page: Page) {
