@@ -234,16 +234,25 @@ function clearable<Schema extends z.ZodType>(schema: Schema) {
   return schema.nullable().optional();
 }
 
+// A stage's own on/off. Switching on a stage the preset leaves off (gate, hum, breath, colour,
+// doubler) needs `enabled: true`; the `bypass` map can only switch a stage off.
+const stageSwitch = { enabled: z.boolean() };
+
 const stageParams = {
   input: { trim_db: bounded(C.input.trim_db) },
-  hum: { depth_db: bounded(C.hum.depth_db) },
-  denoise: { amount: bounded(C.denoise.amount) },
-  high_pass: { cutoff_hz: bounded(C.high_pass.cutoff_hz) },
-  plosive: { depth_db: bounded(C.plosive.depth_db) },
-  breath: { depth_db: bounded(C.breath.depth_db) },
-  gate: { threshold_db: bounded(C.gate.threshold_db), ratio: bounded(C.gate.ratio) },
-  eq_corrective: { bands: z.array(eqBand).max(EQ_BANDS_MAX) },
+  hum: { ...stageSwitch, depth_db: bounded(C.hum.depth_db) },
+  denoise: { ...stageSwitch, amount: bounded(C.denoise.amount) },
+  high_pass: { ...stageSwitch, cutoff_hz: bounded(C.high_pass.cutoff_hz) },
+  plosive: { ...stageSwitch, depth_db: bounded(C.plosive.depth_db) },
+  breath: { ...stageSwitch, depth_db: bounded(C.breath.depth_db) },
+  gate: {
+    ...stageSwitch,
+    threshold_db: bounded(C.gate.threshold_db),
+    ratio: bounded(C.gate.ratio),
+  },
+  eq_corrective: { ...stageSwitch, bells: z.array(eqBand).max(EQ_BANDS_MAX) },
   compressor: {
+    ...stageSwitch,
     peak_threshold_db: bounded(C.compressor.peak_threshold_db),
     peak_ratio: bounded(C.compressor.peak_ratio),
     peak_attack_ms: bounded(C.compressor.peak_attack_ms),
@@ -255,10 +264,12 @@ const stageParams = {
     makeup_db: bounded(C.compressor.makeup_db),
   },
   parallel: {
+    ...stageSwitch,
     threshold_db: bounded(C.parallel.threshold_db),
     blend_db: bounded(C.parallel.blend_db),
   },
   eq_tone: {
+    ...stageSwitch,
     warmth_db: bounded(C.eq_tone.warmth_db),
     warmth_hz: bounded(C.eq_tone.warmth_hz),
     presence_db: bounded(C.eq_tone.presence_db),
@@ -267,6 +278,7 @@ const stageParams = {
     air_hz: bounded(C.eq_tone.air_hz),
   },
   de_ess: {
+    ...stageSwitch,
     low_hz: bounded(C.de_ess.low_hz),
     high_hz: bounded(C.de_ess.high_hz),
     threshold_rel_db: bounded(C.de_ess.threshold_rel_db),
@@ -274,6 +286,7 @@ const stageParams = {
     depth_db: bounded(C.de_ess.depth_db),
   },
   color: {
+    ...stageSwitch,
     low_pass_hz: z.union([bounded(C.color.low_pass_hz), z.literal("off")]),
     bit_depth: z.union([
       z.number().int().min(C.color.bit_depth.min).max(C.color.bit_depth.max),
@@ -282,11 +295,12 @@ const stageParams = {
   },
 
   saturation: {
+    ...stageSwitch,
     drive_db: bounded(C.saturation.drive_db),
     bias: bounded(C.saturation.bias),
     mix: bounded(C.saturation.mix),
   },
-  double: { amount: bounded(C.double.amount) },
+  double: { ...stageSwitch, amount: bounded(C.double.amount) },
   output: { ceiling_db: bounded(C.output.ceiling_db) },
 };
 
@@ -322,38 +336,58 @@ export const chainOverridesPatch = z
       .nullable()
       .optional(),
     hum: z
-      .strictObject({ depth_db: clearable(stageParams.hum.depth_db) })
+      .strictObject({
+        enabled: clearable(stageSwitch.enabled),
+        depth_db: clearable(stageParams.hum.depth_db),
+      })
       .nullable()
       .optional(),
     denoise: z
-      .strictObject({ amount: clearable(stageParams.denoise.amount) })
+      .strictObject({
+        enabled: clearable(stageSwitch.enabled),
+        amount: clearable(stageParams.denoise.amount),
+      })
       .nullable()
       .optional(),
     high_pass: z
-      .strictObject({ cutoff_hz: clearable(stageParams.high_pass.cutoff_hz) })
+      .strictObject({
+        enabled: clearable(stageSwitch.enabled),
+        cutoff_hz: clearable(stageParams.high_pass.cutoff_hz),
+      })
       .nullable()
       .optional(),
     plosive: z
-      .strictObject({ depth_db: clearable(stageParams.plosive.depth_db) })
+      .strictObject({
+        enabled: clearable(stageSwitch.enabled),
+        depth_db: clearable(stageParams.plosive.depth_db),
+      })
       .nullable()
       .optional(),
     breath: z
-      .strictObject({ depth_db: clearable(stageParams.breath.depth_db) })
+      .strictObject({
+        enabled: clearable(stageSwitch.enabled),
+        depth_db: clearable(stageParams.breath.depth_db),
+      })
       .nullable()
       .optional(),
     gate: z
       .strictObject({
+        enabled: clearable(stageSwitch.enabled),
         threshold_db: clearable(stageParams.gate.threshold_db),
         ratio: clearable(stageParams.gate.ratio),
       })
       .nullable()
       .optional(),
     eq_corrective: z
-      .strictObject({ bands: clearable(stageParams.eq_corrective.bands) })
+      .strictObject({
+        enabled: clearable(stageSwitch.enabled),
+        bells: clearable(stageParams.eq_corrective.bells),
+      })
       .nullable()
       .optional(),
     compressor: z
       .strictObject({
+        enabled: clearable(stageSwitch.enabled),
         peak_threshold_db: clearable(stageParams.compressor.peak_threshold_db),
         peak_ratio: clearable(stageParams.compressor.peak_ratio),
         peak_attack_ms: clearable(stageParams.compressor.peak_attack_ms),
@@ -368,6 +402,7 @@ export const chainOverridesPatch = z
       .optional(),
     parallel: z
       .strictObject({
+        enabled: clearable(stageSwitch.enabled),
         threshold_db: clearable(stageParams.parallel.threshold_db),
         blend_db: clearable(stageParams.parallel.blend_db),
       })
@@ -375,6 +410,7 @@ export const chainOverridesPatch = z
       .optional(),
     eq_tone: z
       .strictObject({
+        enabled: clearable(stageSwitch.enabled),
         warmth_db: clearable(stageParams.eq_tone.warmth_db),
         warmth_hz: clearable(stageParams.eq_tone.warmth_hz),
         presence_db: clearable(stageParams.eq_tone.presence_db),
@@ -386,6 +422,7 @@ export const chainOverridesPatch = z
       .optional(),
     de_ess: z
       .strictObject({
+        enabled: clearable(stageSwitch.enabled),
         low_hz: clearable(stageParams.de_ess.low_hz),
         high_hz: clearable(stageParams.de_ess.high_hz),
         threshold_rel_db: clearable(stageParams.de_ess.threshold_rel_db),
@@ -396,6 +433,7 @@ export const chainOverridesPatch = z
       .optional(),
     color: z
       .strictObject({
+        enabled: clearable(stageSwitch.enabled),
         low_pass_hz: clearable(stageParams.color.low_pass_hz),
         bit_depth: clearable(stageParams.color.bit_depth),
       })
@@ -403,6 +441,7 @@ export const chainOverridesPatch = z
       .optional(),
     saturation: z
       .strictObject({
+        enabled: clearable(stageSwitch.enabled),
         drive_db: clearable(stageParams.saturation.drive_db),
         bias: clearable(stageParams.saturation.bias),
         mix: clearable(stageParams.saturation.mix),
@@ -410,7 +449,10 @@ export const chainOverridesPatch = z
       .nullable()
       .optional(),
     double: z
-      .strictObject({ amount: clearable(stageParams.double.amount) })
+      .strictObject({
+        enabled: clearable(stageSwitch.enabled),
+        amount: clearable(stageParams.double.amount),
+      })
       .nullable()
       .optional(),
     output: z

@@ -6615,6 +6615,8 @@ components:
         hum:
           type: object
           properties:
+            enabled:
+              type: boolean
             depth_db:
               type: number
               minimum: -40
@@ -6623,6 +6625,8 @@ components:
         denoise:
           type: object
           properties:
+            enabled:
+              type: boolean
             amount:
               type: number
               minimum: 0
@@ -6631,6 +6635,8 @@ components:
         high_pass:
           type: object
           properties:
+            enabled:
+              type: boolean
             cutoff_hz:
               type: number
               minimum: 40
@@ -6639,6 +6645,8 @@ components:
         plosive:
           type: object
           properties:
+            enabled:
+              type: boolean
             depth_db:
               type: number
               minimum: 0
@@ -6647,6 +6655,8 @@ components:
         breath:
           type: object
           properties:
+            enabled:
+              type: boolean
             depth_db:
               type: number
               minimum: 0
@@ -6655,6 +6665,8 @@ components:
         gate:
           type: object
           properties:
+            enabled:
+              type: boolean
             threshold_db:
               type: number
               minimum: -80
@@ -6667,7 +6679,9 @@ components:
         eq_corrective:
           type: object
           properties:
-            bands:
+            enabled:
+              type: boolean
+            bells:
               type: array
               items:
                 $ref: "#/components/schemas/EqBand"
@@ -6676,6 +6690,8 @@ components:
         compressor:
           type: object
           properties:
+            enabled:
+              type: boolean
             peak_threshold_db:
               type: number
               minimum: -40
@@ -6716,6 +6732,8 @@ components:
         parallel:
           type: object
           properties:
+            enabled:
+              type: boolean
             threshold_db:
               type: number
               minimum: -40
@@ -6728,6 +6746,8 @@ components:
         eq_tone:
           type: object
           properties:
+            enabled:
+              type: boolean
             warmth_db:
               type: number
               minimum: -6
@@ -6756,6 +6776,8 @@ components:
         de_ess:
           type: object
           properties:
+            enabled:
+              type: boolean
             low_hz:
               type: number
               minimum: 3500
@@ -6780,6 +6802,8 @@ components:
         color:
           type: object
           properties:
+            enabled:
+              type: boolean
             low_pass_hz:
               anyOf:
                 - type: number
@@ -6800,6 +6824,8 @@ components:
         saturation:
           type: object
           properties:
+            enabled:
+              type: boolean
             drive_db:
               type: number
               minimum: 0
@@ -6816,6 +6842,8 @@ components:
         double:
           type: object
           properties:
+            enabled:
+              type: boolean
             amount:
               type: number
               minimum: 0
@@ -7489,6 +7517,10 @@ components:
             - object
             - "null"
           properties:
+            enabled:
+              type:
+                - boolean
+                - "null"
             depth_db:
               type:
                 - number
@@ -7501,6 +7533,10 @@ components:
             - object
             - "null"
           properties:
+            enabled:
+              type:
+                - boolean
+                - "null"
             amount:
               type:
                 - number
@@ -7513,6 +7549,10 @@ components:
             - object
             - "null"
           properties:
+            enabled:
+              type:
+                - boolean
+                - "null"
             cutoff_hz:
               type:
                 - number
@@ -7525,6 +7565,10 @@ components:
             - object
             - "null"
           properties:
+            enabled:
+              type:
+                - boolean
+                - "null"
             depth_db:
               type:
                 - number
@@ -7537,6 +7581,10 @@ components:
             - object
             - "null"
           properties:
+            enabled:
+              type:
+                - boolean
+                - "null"
             depth_db:
               type:
                 - number
@@ -7549,6 +7597,10 @@ components:
             - object
             - "null"
           properties:
+            enabled:
+              type:
+                - boolean
+                - "null"
             threshold_db:
               type:
                 - number
@@ -7567,7 +7619,11 @@ components:
             - object
             - "null"
           properties:
-            bands:
+            enabled:
+              type:
+                - boolean
+                - "null"
+            bells:
               type:
                 - array
                 - "null"
@@ -7580,6 +7636,10 @@ components:
             - object
             - "null"
           properties:
+            enabled:
+              type:
+                - boolean
+                - "null"
             peak_threshold_db:
               type:
                 - number
@@ -7640,6 +7700,10 @@ components:
             - object
             - "null"
           properties:
+            enabled:
+              type:
+                - boolean
+                - "null"
             threshold_db:
               type:
                 - number
@@ -7658,6 +7722,10 @@ components:
             - object
             - "null"
           properties:
+            enabled:
+              type:
+                - boolean
+                - "null"
             warmth_db:
               type:
                 - number
@@ -7700,6 +7768,10 @@ components:
             - object
             - "null"
           properties:
+            enabled:
+              type:
+                - boolean
+                - "null"
             low_hz:
               type:
                 - number
@@ -7736,6 +7808,10 @@ components:
             - object
             - "null"
           properties:
+            enabled:
+              type:
+                - boolean
+                - "null"
             low_pass_hz:
               anyOf:
                 - type: number
@@ -7760,6 +7836,10 @@ components:
             - object
             - "null"
           properties:
+            enabled:
+              type:
+                - boolean
+                - "null"
             drive_db:
               type:
                 - number
@@ -7784,6 +7864,10 @@ components:
             - object
             - "null"
           properties:
+            enabled:
+              type:
+                - boolean
+                - "null"
             amount:
               type:
                 - number

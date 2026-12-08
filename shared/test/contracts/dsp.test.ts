@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
+  chainOverrides,
   loudnessMeasurements,
   masterResult,
   render,
@@ -10,6 +11,7 @@ import {
 import chainGolden from "../../../audio/tests/golden/dsp_chain.json" with { type: "json" };
 import masterGolden from "../../../audio/tests/golden/dsp_master.json" with { type: "json" };
 import mixGolden from "../../../audio/tests/golden/dsp_mix.json" with { type: "json" };
+import plansGolden from "../../../audio/tests/golden/dsp_plans.json" with { type: "json" };
 
 const goldenSchema = z.record(z.string(), z.unknown());
 
@@ -59,5 +61,30 @@ describe("dsp results parse as the audio service returns them", () => {
     const parsed = z.union([stemMeasurements, loudnessMeasurements]).parse(chain.measurements);
     expect(parsed).toHaveProperty("noise_floor_dbfs");
     expect(render.shape.stage_report.safeParse(chain.stage_report).success).toBe(true);
+  });
+});
+
+describe("chain overrides name what the audio service's plan holds", () => {
+  const plan = record(
+    record(record(z.array(z.unknown()).min(1).parse(plansGolden.tracks)[0]).response).plan,
+  );
+
+  it.each(Object.entries(chainOverrides.shape))(
+    "every %s override is a parameter of that stage's plan",
+    (stage, schema) => {
+      const stagePlan = record(plan[stage]);
+      const params = Object.keys(schema.unwrap().shape);
+      expect(params.filter((param) => !(param in stagePlan))).toEqual([]);
+    },
+  );
+
+  it("switches on a stage the preset leaves off and edits the bells", () => {
+    const parsed = chainOverrides.parse({
+      gate: { enabled: true },
+      eq_corrective: { bells: [{ freq_hz: 300, gain_db: -3, q: 1.4 }] },
+    });
+    expect(record(plan.gate).enabled).toBe(false);
+    expect(parsed.gate?.enabled).toBe(true);
+    expect(parsed.eq_corrective?.bells).toHaveLength(1);
   });
 });
