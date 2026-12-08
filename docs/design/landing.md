@@ -155,12 +155,12 @@ The verse that runs through sections 3 to 5, written for this page:
 
 Expected engine result (the content test asserts it): bars 1 and 2 rhyme (**yaar / star**, family A, Roman Urdu with English), bars 3 and 4 rhyme (**shor / zor**, family B). If the engine also links "aur", it joins B as an internal rhyme.
 
-Hero typing examples, in order (each a couplet; spread across themes, no place names):
+Hero typing examples, in order (each a couplet; spread across themes, no place names). After the first, each shows one move from the co-writer's craft rules (docs/specs/ai.md §7.2, CR-01..CR-13), in original lines:
 
 - "Gira tha jab, koi na bana mera yaar / Aaj wohi log kehte, bhai tu toh hai star" (yaar / star: Roman Urdu with English)
-- "Raat ko jaag ke likhi dil ki baat / Subah verse tayyar, chai ke saath" (raat / baat / saath: one sound, two spellings; raat / jaag an internal rhyme)
-- "Mic pe aaya to mohalle mein shor / Ek verse aur, crowd maange once more" (shor / more: across languages)
-- "Khwab dekhe the, ab chahiye jawaab / Likh raha hoon apni kismat ki kitaab" (khwab / jawaab / kitaab: "a" and "aa" sound the same)
+- "Barah sau ka mic, chhat pe pehli raat / Load-shedding mein bhi likhi dil ki baat" (raat / baat; a concrete anchor, a price and a daily-life detail instead of naming the struggle, CR-02 and CR-03)
+- "Har paper mein pass, phir bhi result kharab / Tu hi nahi paas, to kis baat ka hisaab" (kharab / hisaab, "a" and "aa" sound the same; the double meaning English "pass" and Urdu "paas", near, CR-01)
+- "Kal tak main sunta tha, aaj mujhe sunte hain / Jo raste rokte the, wohi raste chunte hain" (sunte / chunte before the refrain "hain"; a mirror line that turns the first half, CR-05, with a held ending, CR-04)
 
 Copy rules for this page: read every line aloud in Waqar's voice before sign-off; any line that sounds like a translation gets rewritten in his words. Studio words (bars, beat, take, mix, record, verse) stay English.
 
