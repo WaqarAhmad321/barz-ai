@@ -16,7 +16,7 @@ Behaviour and acceptance criteria: `docs/specs/mix.md`. Explained for a human: [
 ## Invariants
 
 - Originals never change: takes, beats and analyses are read-only here, and every render writes new files.
-- All audio processing runs in the audio service (`/v1/dsp/*`): renders are called only by mix job workers; `/v1/dsp/plan` and `/v1/dsp/presets` by the mix module. The browser plays files and applies the A/B level-match gain; it never processes audio.
+- All audio processing runs in the audio service (`/v1/dsp/*`): renders are called only by mix job workers; `/v1/dsp/plan` and `/v1/dsp/presets` by the mix module. The browser plays files and applies the A/B level-match gain; its one processing path is live mode (`client/src/features/mix/live/`), an instant preview that approximates the render and never writes a file.
 - A render runs the `plan` it was hashed from. Queued jobs never read the current mix.
 - Plans resolve in one place, the audio service's `POST /v1/dsp/plan` (`audio/app/dsp/plan.py` over `presets.py`, `auto.py`, `resolve.py`): override > macro > auto > preset, then bypass. The server stores the plan, `plan_hash` and actions it returns and never re-implements presets, macros, auto rules or hashing; the client shows resolved values and never computes DSP parameters.
 - A plan's hash comes only from `audio/app/dsp/hashing.py` (canonical JSON, decimal half-up rounding; `audio/tests/golden/dsp_settings_hash.json` pins the half-way cases). Render calls carry `plan` and `plan_hash` and are refused with 422 `plan_hash_mismatch` when they disagree. The server's cache identity is `settings_hash` = the plan hash combined with the render kind, input file ids, range, variant and format, plus the current `dsp_version`; any change to any of them gives a new hash.
@@ -54,6 +54,8 @@ Behaviour and acceptance criteria: `docs/specs/mix.md`. Explained for a human: [
 | The master search falls back to a golden-section search for the loudest point when the target isn't bracketed | Loudness through the limiter peaks inside the 8/10 dB bound on dense material, so the bound isn't the loudest point |
 | Auto turns on a ratio-3 expander 2 dB above the measured floor whenever it turns denoise on | Without it, makeup gain and the tone shelves lift the denoised room back up; with it the matched-loudness floor drops ≥ 10 dB |
 | De-esser baseline: 5–10 kHz, threshold −16 dB relative, ratio 5, depth 10 dB | The smallest setting that cuts a sibilant band ≥ 6 dB while 300 Hz–3 kHz stays within 0.5 dB |
+| Live mode's own DSP (gate, de-esser, ducker, limiter) is one same-origin AudioWorklet file, `client/public/live-processors.js`, and its tests run that exact file through fake worklet globals | The CSP (`script-src 'self'`) refuses blob: worklets, and one file means the tested code is the shipped code |
+| Live dry paths around a `DynamicsCompressorNode` get its 6 ms pre-delay, and the beat gets the vocal chain's total latency (`graph.vocalLatencySeconds` plus the glue) | Browser compressors delay their output 6 ms; without matching, parallel blends comb-filter and vocals land late against the beat |
 | Range pre-roll covers an 80 dB decay of the echoes and the reverb (3–10 s) | A 60 dB decay leaves the truncated tail right at the −60 dB null limit |
 
 ## Read next
@@ -75,7 +77,7 @@ cd audio && uv run pytest -q -m perf tests/dsp/perf            # render-time tar
 cd audio && uv run python -m tests.dsp.golden_plans            # regenerate the /v1/dsp/plan and hash goldens after an intended change
 cd audio && uv run python -m tests.dsp.listening "$LISTENING_SET_DIR" ./listening-out --style trap --beat <beat>  # human A/B set
 pnpm --filter @barz/server test -- mix                         # unit tests and J-MIX-01..15
-pnpm --filter @barz/client test -- mix                         # level match, knobs, shortcuts
+pnpm --filter @barz/client test -- mix                         # level match, knobs, shortcuts, live DSP and mapping
 pnpm e2e -- mix                                                # E2E-MIX-01, E2E-MIX-02
 pnpm check                                                     # the full gate
 ```

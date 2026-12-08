@@ -47,4 +47,5 @@ Every edge between mix and the rest of the system, one per line.
 ## Client
 
 - `client/src/features/mix/` imports only `client/src/shared/` (UI, http, the peaks waveform, the shared audio context) and `@barz/shared` contracts, including `controlPatch` to apply a suggestion. It links to the recordings route for "Record a take"; it never imports another feature.
+- Live mode (`client/src/features/mix/live/`) streams the beat's and each track's take sync copy (`files.sync_id`) from `/files/{file_id}` and decodes them with `@/shared/audio/decode`, cached under the `mix` key root as `live-audio/<file_id>`; it reads takes' `offset_ms` (`songTakesQuery`), the beat's `bpm` (`mixBeatQuery`, the beats key) and reuses the shared transport clock maths (`@/shared/audio/transport-clock`). Its worklet module is `client/public/live-processors.js`, loaded same-origin for the CSP.
 - Playback and waveform files stream from core `/files/{file_id}`.

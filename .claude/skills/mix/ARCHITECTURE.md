@@ -37,6 +37,10 @@ The worker calls the audio service with storage keys and the plan. The service r
 
 Previews render a 5–60 s range. Extra pre-roll and post-roll, grid-aligned starts and absolute-time chunking make a preview the same audio as the final render. Compare pairs are a processed render and a bypass render, played together and switched with a 20 ms crossfade at matched loudness.
 
+## Live mode
+
+Waiting for a render after every knob move is slow, so the mixer also has an instant preview that runs in the browser (`client/src/features/mix/live/`). It decodes the beat's and each take's sync copy, rebuilds the vocal chain of §6.1 in Web Audio (one bypassable stage per chain stage, parameters moved with `setTargetAtTime`, so no graph rebuild and no clicks), and mixes over the beat with the fader, pan, mute, solo, glue, reverb, delay, ducking and a master section with width and a limiter. Four processors are our own JavaScript, in the AudioWorklet file `client/public/live-processors.js`: the gate (downward expander), the split-band de-esser, the ducker and the lookahead brickwall limiter. Denoise, plosive and breath need offline analysis, so live mode passes through them and the UI says they apply in the final render. Live sound approximates the render; every export and A/B render still comes from the audio service. An AnalyserNode on the output drives the spectrum view. The spec's §3 lists exactly what is live.
+
 ## The audio service as built
 
 The mix module calls `POST /v1/dsp/plan` to resolve and hash plans and `GET /v1/dsp/presets` for the preset catalogue; job workers call `/v1/dsp/chain`, `/v1/dsp/mix` and `/v1/dsp/master` with storage keys, a resolved plan and its `plan_hash` (a mismatch is 422 `plan_hash_mismatch`); `GET /v1/dsp/version` gives the `dsp_version` that is part of every cache key. Outputs go only to `render` keys. Each call takes one of the worker's render slots (503 `busy` when they're taken), checks the caller's deadline between read, render, measure, write and encode, and writes its outputs atomically.
@@ -91,6 +95,7 @@ It reads songs, takes, beats and analyses through their services, asks ai for th
 - Audio: known-answer pytest on generated signals (levels, spectra, de-ess band energy, LUFS ±0.5 LU, true-peak ceilings, range-against-full nulls, determinism) and performance tests.
 - Server: unit tests for the auto engineer, plan resolution and hashing; HTTP journeys J-MIX-01..15 with fakes only at the audio-service and AI edges.
 - Browser: E2E-MIX-01 (`e2e-mix-01-mix-and-master.spec.ts`, on the real audio service: create → style → preview → before and after → full mix → master → WAV and MP3 export, then the main steps by keyboard). E2E-MIX-02 (playback formats in three engines) is not written yet: only Chromium is installed for the browser tests.
+- Client: Vitest runs the live worklet file itself on generated tones (gate depth, de-esser band only, ducking depth, limiter never over the ceiling) and the pure live maths (mix to parameters, placement, impulse, saturation curve, spectrum axis).
 - A human listening checklist on real recordings (spec §9).
 - Journeys in client order are in [FLOWS.md](FLOWS.md).
 
@@ -100,6 +105,7 @@ It reads songs, takes, beats and analyses through their services, asks ai for th
 |---|---|
 | API, services, jobs, presets, auto engineer, plan and hash | `server/src/modules/mix/` |
 | Mixer UI (`routes/mix-tab-page.tsx`), strips, advanced and notes drawers, export dialog (`components/`), editing with If-Match and 300 ms batching (`api/use-mix-editor.ts`), before-and-after player (`api/use-compare-player.ts`), preview pairs (`api/use-previews.ts`) | `client/src/features/mix/` |
+| Live mode: engine, Web Audio graph, mapping, `useLiveEngine`, `SpectrumView` (`live/`); worklet processors | `client/src/features/mix/live/`, `client/public/live-processors.js` |
 | Request and response contracts with parameter bounds | `shared/src/contracts/mix.ts` |
 | DSP: conform, chain stages, mix, master, meters, range, API (see the table above) | `audio/app/dsp/` |
 | Tests | `audio/tests/dsp/`, `server/test/journeys/mix.test.ts`, `e2e/tests/e2e-mix-*.spec.ts` |
