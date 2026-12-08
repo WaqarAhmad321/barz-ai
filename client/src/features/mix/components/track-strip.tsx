@@ -1,4 +1,4 @@
-import { RefreshCw, SlidersHorizontal, Trash2 } from "lucide-react";
+import { RefreshCw, Trash2 } from "lucide-react";
 import { MACROS, MIX_BOUNDS, type MixPresets, type MixTrack, type TrackPatch } from "@barz/shared";
 import { cn } from "@/shared/lib/utils";
 import { faderText } from "../lib/fader";
@@ -29,7 +29,6 @@ export interface TrackStripProps {
   readonly onEdit: (patch: TrackPatch) => void;
   readonly onRerunAuto: () => void;
   readonly onRemove: () => void;
-  readonly onAdvanced: () => void;
 }
 
 export function TrackStrip({
@@ -43,7 +42,6 @@ export function TrackStrip({
   onEdit,
   onRerunAuto,
   onRemove,
-  onAdvanced,
 }: TrackStripProps) {
   const preset = presets.presets.find((item) => item.id === (track.preset ?? undefined));
   const label = presets.macros.reduce<Record<string, string>>(
@@ -160,10 +158,6 @@ export function TrackStrip({
         <Button variant="secondary" size="dense" onClick={onRerunAuto}>
           <RefreshCw aria-hidden />
           Re-run auto
-        </Button>
-        <Button variant="ghost" size="dense" onClick={onAdvanced}>
-          <SlidersHorizontal aria-hidden />
-          Advanced
         </Button>
       </div>
     </section>

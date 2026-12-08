@@ -46,9 +46,11 @@ import {
 import { useComparePlayer } from "../api/use-compare-player";
 import { useMixEditor } from "../api/use-mix-editor";
 import { usePreviews } from "../api/use-previews";
-import { BeatStrip, MasterSection } from "../components/bus-strips";
-import { AdvancedDrawer, FeedbackDrawer } from "../components/drawers";
+import { BeatStrip } from "../components/bus-strips";
+import { FeedbackDrawer } from "../components/drawers";
+import { EffectsRack } from "../components/effects-rack";
 import { ExportDialog } from "../components/export-dialog";
+import { MixEffects } from "../components/mix-effects";
 import { TrackStrip } from "../components/track-strip";
 import { levelMatchText } from "../lib/level-match";
 import { renderStageText } from "../lib/render-status";
@@ -133,7 +135,6 @@ function Mixer({
   const [loopRange, setLoopRange] = useState<TimeRange | null>(null);
   const [playheadMs, setPlayheadMs] = useState(0);
   const [autoPreview, setAutoPreview] = useState(true);
-  const [advanced, setAdvanced] = useState<string | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [fullMixId, setFullMixId] = useState<string | null>(null);
@@ -221,7 +222,6 @@ function Mixer({
 
   const selectedIndex = mix.tracks.findIndex((track) => track.id === selected);
   const selectedTrack = mix.tracks[selectedIndex] ?? null;
-  const advancedTrack = mix.tracks.find((track) => track.id === advanced) ?? null;
   const moveSelection = (step: number) => {
     const next = mix.tracks[Math.max(0, Math.min(mix.tracks.length - 1, selectedIndex + step))];
     if (next !== undefined) setSelected(next.id);
@@ -568,19 +568,8 @@ function Mixer({
                 return undefined;
               });
             }}
-            onAdvanced={() => {
-              setAdvanced(track.id);
-            }}
           />
         ))}
-        {tab === "mix" && (
-          <MasterSection
-            mix={mix}
-            presets={presets}
-            lastMaster={master.data ?? null}
-            onEdit={editor.editMix}
-          />
-        )}
         {tab === "enhance" && mix.tracks.length > 1 && (
           <div className="grid content-start gap-2">
             <SlidersVertical aria-hidden className="text-ink-faint" />
@@ -590,17 +579,25 @@ function Mixer({
           </div>
         )}
       </div>
-      <AdvancedDrawer
-        track={advancedTrack}
-        name={advancedTrack === null ? "" : nameOf(advancedTrack.take_id)}
-        presets={presets}
-        onClose={() => {
-          setAdvanced(null);
-        }}
-        onEdit={(patch) => {
-          if (advancedTrack !== null) editor.editTrack(advancedTrack.id, patch);
-        }}
-      />
+      {tab === "enhance" && selectedTrack !== null && (
+        <EffectsRack
+          track={selectedTrack}
+          name={nameOf(selectedTrack.take_id)}
+          presets={presets}
+          onEdit={(patch) => {
+            editor.editTrack(selectedTrack.id, patch);
+          }}
+        />
+      )}
+      {tab === "mix" && (
+        <MixEffects
+          mix={mix}
+          names={(track) => nameOf(track.take_id)}
+          lastMaster={master.data ?? null}
+          onEditMix={editor.editMix}
+          onEditTrack={editor.editTrack}
+        />
+      )}
       <FeedbackDrawer
         open={feedbackOpen}
         mix={mix}

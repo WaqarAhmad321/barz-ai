@@ -27,7 +27,9 @@ function numberOrNull(value: unknown): number | null {
 // What the knob shows: the artist's override (saved or still on its way), else the resolved plan.
 export function paramValue(track: MixTrack, stage: ChainStageId, key: string): number | null {
   const override = stageOverrides(track, stage)[key];
-  return override === undefined ? numberOrNull(planParams(track, stage)[key]) : numberOrNull(override);
+  return override === undefined
+    ? numberOrNull(planParams(track, stage)[key])
+    : numberOrNull(override);
 }
 
 // Thicken is absolute (0 = no doubler); the other macros sit at 50 when they change nothing.
@@ -123,6 +125,12 @@ export function formatParam(spec: Pick<ParamSpec, "display" | "step">, value: nu
       return `${Math.round(value * 100)}%`;
     case "bits":
       return `${Math.round(value)}-bit`;
+    case "lufs":
+      return `${value.toFixed(1)} LUFS`;
+    case "dbtp":
+      return `${value.toFixed(1)} dBTP`;
+    case "pan":
+      return value === 0 ? "C" : `${value < 0 ? "L" : "R"}${String(Math.abs(Math.round(value)))}`;
     case "number":
       return value.toFixed(digits);
   }

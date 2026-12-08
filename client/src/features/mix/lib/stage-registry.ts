@@ -1,9 +1,4 @@
-import {
-  CHAIN_BOUNDS,
-  type AUTO_ACTION_CODES,
-  type CHAIN_STAGES,
-  type MACROS,
-} from "@barz/shared";
+import { CHAIN_BOUNDS, type AUTO_ACTION_CODES, type CHAIN_STAGES, type MACROS } from "@barz/shared";
 
 export type EffectFamily = "repair" | "eq" | "dynamics" | "character" | "space";
 export type ChainStageId = (typeof CHAIN_STAGES)[number];
@@ -15,7 +10,8 @@ export type AutoCode = (typeof AUTO_ACTION_CODES)[number];
 // `locked` stages are always on (the output limiter).
 export type StageToggle = "enable" | "bypass" | "locked";
 export type StageVisual = "high-pass" | "bells" | "tone" | "compressor";
-export type ParamDisplay = "db" | "hz" | "ms" | "ratio" | "percent" | "bits" | "number";
+export type ParamDisplay =
+  "db" | "hz" | "ms" | "ratio" | "percent" | "bits" | "lufs" | "dbtp" | "pan" | "number";
 
 export interface ParamSpec {
   readonly key: string;
@@ -42,7 +38,7 @@ export interface StageEntry {
   readonly liveSupported: boolean;
 }
 
-interface Bound {
+export interface Bound {
   readonly min: number;
   readonly max: number;
   readonly unit: string;
@@ -50,12 +46,14 @@ interface Bound {
 
 type BoundedStage = keyof typeof CHAIN_BOUNDS;
 
-const DISPLAY_BY_UNIT: Record<string, ParamDisplay> = {
+export const DISPLAY_BY_UNIT: Readonly<Record<string, ParamDisplay>> = {
   dB: "db",
   Hz: "hz",
   ms: "ms",
   ":1": "ratio",
   bit: "bits",
+  LUFS: "lufs",
+  dBTP: "dbtp",
 };
 
 // A parameter whose bounds and unit come from the shared contract, so the knob can never offer a
