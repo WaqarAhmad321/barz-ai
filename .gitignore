@@ -29,3 +29,4 @@ e2e/.auth/
 .claude/.cc-writes/
 .idea/
 .vscode/
+.vercel/
