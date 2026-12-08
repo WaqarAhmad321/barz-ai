@@ -30,6 +30,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { Label } from "@/shared/ui/label";
 import { SlidersVertical } from "lucide-react";
 import {
+  applyUserPreset,
   createMix,
   mixBeatQuery,
   mixKeys,
@@ -45,6 +46,7 @@ import {
 } from "../api/mix-api";
 import { useComparePlayer } from "../api/use-compare-player";
 import { LivePlayback } from "../components/live-playback";
+import { MyPresets } from "../components/my-presets";
 import { SpectrumView } from "../live";
 import { useMixEditor } from "../api/use-mix-editor";
 import { usePreviews } from "../api/use-previews";
@@ -614,15 +616,25 @@ function Mixer({
         )}
       </div>
       {tab === "enhance" && selectedTrack !== null && (
-        <EffectsRack
-          track={selectedTrack}
-          name={nameOf(selectedTrack.take_id)}
-          presets={presets}
-          live={liveMode}
-          onEdit={(patch) => {
-            editor.editTrack(selectedTrack.id, patch);
-          }}
-        />
+        <div className="grid gap-4">
+          <EffectsRack
+            track={selectedTrack}
+            name={nameOf(selectedTrack.take_id)}
+            presets={presets}
+            live={liveMode}
+            onEdit={(patch) => {
+              editor.editTrack(selectedTrack.id, patch);
+            }}
+          />
+          <MyPresets
+            track={selectedTrack}
+            onApply={(userPresetId) => {
+              action.mutate(() =>
+                applyUserPreset(songId, mix.revision, selectedTrack.id, userPresetId),
+              );
+            }}
+          />
+        </div>
       )}
       {tab === "mix" && (
         <MixEffects

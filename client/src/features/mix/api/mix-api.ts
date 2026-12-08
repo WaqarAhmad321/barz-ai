@@ -9,11 +9,14 @@ import {
   renderPage,
   renderQueued,
   takePage,
+  userPreset,
+  userPresetList,
   type Mix,
   type MixPatch,
   type Render,
   type RenderRequest,
   type TrackPatch,
+  type UserPresetCreateRequest,
 } from "@barz/shared";
 import { toApiError } from "@/shared/api/api-error";
 import { queryKeyRoots } from "@/shared/api/query-keys";
@@ -30,6 +33,7 @@ const ifMatch = (revision: number) => ({ "If-Match": `"${String(revision)}"` });
 export const mixKeys = {
   all: () => queryKeyRoots.mix,
   presets: () => [...queryKeyRoots.mix, "presets"] as const,
+  userPresets: () => [...queryKeyRoots.mix, "user-presets"] as const,
   mix: (songId: string) => [...queryKeyRoots.mix, "song", songId] as const,
   render: (renderId: string) => [...queryKeyRoots.mix, "render", renderId] as const,
   masters: (songId: string) => [...queryKeyRoots.mix, "masters", songId] as const,
@@ -65,6 +69,38 @@ export const presetsQuery = () =>
     queryFn: ({ signal }) => request(mixPresets, { method: "GET", url: "/mix/presets", signal }),
     staleTime: Number.POSITIVE_INFINITY,
   });
+
+export const userPresetsQuery = () =>
+  queryOptions({
+    queryKey: mixKeys.userPresets(),
+    queryFn: ({ signal }) =>
+      request(userPresetList, { method: "GET", url: "/mix/user-presets", signal }),
+  });
+
+export function createUserPreset(body: UserPresetCreateRequest) {
+  return request(userPreset, { method: "POST", url: "/mix/user-presets", data: body });
+}
+
+export async function deleteUserPreset(userPresetId: string): Promise<void> {
+  await request(z.unknown(), {
+    method: "DELETE",
+    url: `/mix/user-presets/${encodeURIComponent(userPresetId)}`,
+  });
+}
+
+export function applyUserPreset(
+  songId: string,
+  revision: number,
+  trackId: string,
+  userPresetId: string,
+) {
+  return request(mix, {
+    method: "POST",
+    url: `${songPath(songId)}/tracks/${encodeURIComponent(trackId)}/apply-preset`,
+    data: { user_preset_id: userPresetId },
+    headers: ifMatch(revision),
+  });
+}
 
 // A song without a mix answers 404, which the mixer shows as "Mix this song".
 export const mixQuery = (songId: string) =>
