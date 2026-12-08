@@ -1627,6 +1627,7 @@ components:
         - hook
         - chorus
         - bridge
+        - verse
         - titles
         - concept
         - structure
@@ -2910,6 +2911,7 @@ components:
         - hook
         - chorus
         - bridge
+        - verse
         - titles
         - concept
         - structure

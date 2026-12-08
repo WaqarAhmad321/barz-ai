@@ -8,6 +8,7 @@ const KIND_LABELS: Record<SuggestionKind, string> = {
   hook: "Hook",
   chorus: "Chorus",
   bridge: "Bridge",
+  verse: "Verse",
   titles: "Title",
   concept: "Concept",
   structure: "Structure",

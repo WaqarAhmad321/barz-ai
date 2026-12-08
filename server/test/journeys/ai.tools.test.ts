@@ -81,6 +81,36 @@ describe("J-AI-08, J-AI-11, J-AI-12, J-AI-14 bar tools", () => {
     }
   });
 
+  it("writes a full verse that lands as a new verse section, and refuses one under 8 bars", async () => {
+    const artist = await newArtist(ctx);
+    const song = await songWithDraft(artist);
+    const response = await runTool(artist, song.id, { tool: "verse", target: {} });
+    expect(response.status).toBe(201);
+    const created = suggestionSchema.parse(response.body);
+    expect(created).toMatchObject({ kind: "verse", status: "pending" });
+    const lines = created.directions[0]?.lines ?? [];
+    expect(lines.length).toBeGreaterThan(0);
+
+    const revision = await revisionOf(artist, song.id);
+    const accepted = await artist.browser.post(
+      `/songs/${song.id}/suggestions/${created.id}/accept`,
+      { direction_index: 0, expected_revision: revision },
+    );
+    expect(accepted.status).toBe(200);
+    const { draft } = acceptResult.parse(accepted.body);
+    const added = draft.sections.find((section) =>
+      section.bars.some((bar) => bar.text === lines[0]),
+    );
+    expect(added?.type).toBe("verse");
+    expect(added?.bars.map((bar) => bar.text)).toEqual(lines);
+
+    expectProblem(
+      await runTool(artist, song.id, { tool: "verse", target: {}, options: { bar_count: 6 } }),
+      400,
+      "validation_failed",
+    );
+  });
+
   it("rejects targets that aren't in the saved draft, and other artists' songs", async () => {
     const artist = await newArtist(ctx);
     const song = await songWithDraft(artist);

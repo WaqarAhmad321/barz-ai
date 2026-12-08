@@ -71,7 +71,7 @@ Indexes:
 |---|---|---|---|
 | `owner_id` | ObjectId | yes |  |
 | `song_id` | ObjectId | yes |  |
-| `kind` | String | yes | one of `rewrite`, `punchline`, `metaphor`, `continue`, `hook`, `chorus`, `bridge`, `titles`, `concept`, `structure`, `feedback`, `flow_feedback`, `chat` |
+| `kind` | String | yes | one of `rewrite`, `punchline`, `metaphor`, `continue`, `hook`, `chorus`, `bridge`, `verse`, `titles`, `concept`, `structure`, `feedback`, `flow_feedback`, `chat` |
 | `source` | String | yes | one of `tool`, `chat`, `feedback` |
 | `chat_message_id` | ObjectId | no |  |
 | `parent_id` | ObjectId | no |  |

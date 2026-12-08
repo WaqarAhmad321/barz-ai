@@ -27,6 +27,7 @@ export const AI_TOOLS = [
   "hook",
   "chorus",
   "bridge",
+  "verse",
   "titles",
   "concept",
   "structure",
@@ -143,6 +144,7 @@ const FLOW_TOOLS: ReadonlySet<AiTool> = new Set([
   "hook",
   "chorus",
   "bridge",
+  "verse",
 ]);
 export const SECTION_TOOLS: ReadonlySet<AiTool> = new Set(["continue", "flow_feedback"]);
 export const TARGET_BAR_LIMITS: Partial<Record<AiTool, number>> = {
@@ -155,6 +157,7 @@ const BAR_COUNT_RANGES: Partial<Record<AiTool, readonly [number, number]>> = {
   hook: [2, 4],
   chorus: [4, 8],
   bridge: [2, 8],
+  verse: [8, 16],
 };
 const CONTINUE_BAR_COUNTS: ReadonlySet<number> = new Set([2, 4, 8]);
 

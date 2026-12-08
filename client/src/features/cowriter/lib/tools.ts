@@ -26,6 +26,7 @@ const SELECTION_TOOLS: readonly { tool: AiTool; label: string }[] = [
 ];
 
 const SONG_TOOLS: readonly { tool: AiTool; label: string }[] = [
+  { tool: "verse", label: "Verse" },
   { tool: "hook", label: "Hook" },
   { tool: "chorus", label: "Chorus" },
   { tool: "bridge", label: "Bridge" },

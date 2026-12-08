@@ -26,6 +26,12 @@ export const TOOL_SPECS: Record<AiTool, ToolSpec> = {
   continue: LINE_TOOL,
   hook: LINE_TOOL,
   chorus: { ...LINE_TOOL, default_directions: 2 },
+  verse: {
+    effort: "medium",
+    max_tokens: 16000,
+    timeout_ms: 150 * SECOND_MS,
+    default_directions: 2,
+  },
   bridge: { ...LINE_TOOL, default_directions: 2 },
   titles: { effort: "low", max_tokens: 4000, timeout_ms: 60 * SECOND_MS, default_directions: 6 },
   concept: { effort: "low", max_tokens: 4000, timeout_ms: 60 * SECOND_MS, default_directions: 3 },
@@ -58,6 +64,8 @@ const TASKS: Record<AiTool, string> = {
     "Write a chorus for the song, with at least half its lines rhymed. It carries the song's central line and returns to it by repetition or a held refrain; keep it lighter and more singable than the verses, with open vowels on the held words.",
   bridge:
     "Write a bridge that shifts the song before its last section by changing one thing: the energy or mood, who speaks or who is addressed, the tense, or the density (short sung lines after dense bars). It answers or reframes the song's idea instead of repeating it. At least half its lines rhyme.",
+  verse:
+    "Write a full verse for the song, as many bars as asked (16 by default), held to the quality bar (QB-01 to QB-10). Take the theme and mood from the brief, the pocket from the beat's BPM and from the artist's existing bars when there are any, and the language ratio from the measured mix. It is one continuous train of thought that builds bar by bar: a specific situation or memory, a turn, and a closing bar that lands or reframes it. Vary the scheme and the bar lengths, and leave room to breathe. Each direction is a complete verse with its own angle; the explanation names the angle in one sentence.",
   titles:
     "Suggest song titles that are short and easy to say. Vary the kind and the language across directions: a word with two meanings, a phrase from the draft or hook, a question, a place, time or object from the song, a single mood word. Each direction is one title with a short reason.",
   concept:
@@ -179,4 +187,4 @@ export const RHYMES_SPEC = {
   max_tokens: 3000,
   timeout_ms: 30 * SECOND_MS,
 };
-export const PROMPT_VERSION = "2026-12-09.1";
+export const PROMPT_VERSION = "2026-12-09.2";

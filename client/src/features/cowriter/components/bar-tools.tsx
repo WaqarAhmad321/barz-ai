@@ -43,7 +43,14 @@ function directionRange(choice: ToolChoice): number[] {
 
 function defaultDirections(choice: ToolChoice): number {
   if (choice.tool === "titles") return 6;
-  if (choice.tool === "chorus" || choice.tool === "bridge" || choice.tool === "structure") return 2;
+  if (
+    choice.tool === "verse" ||
+    choice.tool === "chorus" ||
+    choice.tool === "bridge" ||
+    choice.tool === "structure"
+  ) {
+    return 2;
+  }
   return 3;
 }
 

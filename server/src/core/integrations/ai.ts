@@ -20,6 +20,7 @@ export const AI_PROMPT_KINDS = [
   "hook",
   "chorus",
   "bridge",
+  "verse",
   "titles",
   "concept",
   "structure",

@@ -288,7 +288,7 @@ Request body (required): `RhymeRequest` as `application/json`
 
 ### AiTool
 
-`"rewrite"` \| `"punchline"` \| `"metaphor"` \| `"continue"` \| `"hook"` \| `"chorus"` \| `"bridge"` \| `"titles"` \| `"concept"` \| `"structure"` \| `"feedback"` \| `"flow_feedback"`
+`"rewrite"` \| `"punchline"` \| `"metaphor"` \| `"continue"` \| `"hook"` \| `"chorus"` \| `"bridge"` \| `"verse"` \| `"titles"` \| `"concept"` \| `"structure"` \| `"feedback"` \| `"flow_feedback"`
 
 ### AiUsage
 
@@ -550,7 +550,7 @@ Engine-verified, best first; nothing below slant.
 
 ### SuggestionKind
 
-`"rewrite"` \| `"punchline"` \| `"metaphor"` \| `"continue"` \| `"hook"` \| `"chorus"` \| `"bridge"` \| `"titles"` \| `"concept"` \| `"structure"` \| `"feedback"` \| `"flow_feedback"` \| `"chat"`
+`"rewrite"` \| `"punchline"` \| `"metaphor"` \| `"continue"` \| `"hook"` \| `"chorus"` \| `"bridge"` \| `"verse"` \| `"titles"` \| `"concept"` \| `"structure"` \| `"feedback"` \| `"flow_feedback"` \| `"chat"`
 
 ### SuggestionOriginal
 

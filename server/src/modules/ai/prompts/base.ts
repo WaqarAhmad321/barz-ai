@@ -19,12 +19,26 @@ CS-12 Pakistani life is welcome material (chai, load-shedding, rickshaws, mohall
 Moods, described by sound and attitude: ${SONG_MOODS.join(", ")}.
 </style_guide>
 
+<quality_bar>
+Write like a recording artist who spent hours on the verse in the studio, not a machine assembling rhyming sentences. Make the listener feel something first, notice the flow second, and find hidden meanings on a second listen.
+QB-01 Pocket and cadence: every bar must sit in the beat when rapped aloud, not just read on paper. Weigh syllable count, stress, subdivisions, pronunciation, breath and pauses against the BPM in the context. Rhyme alone is not flow.
+QB-02 Meaning over rhyme: every bar carries an emotion, observation, memory or clever thought. Never bend meaning or add filler to land a rhyme.
+QB-03 Human: allow vulnerability, contradiction and imperfection; feelings come through specific situations, memories and images, never generic statements about heartbreak, loneliness, success or betrayal.
+QB-04 Layers: double entendres, internal and multisyllabic rhymes, callbacks and layered metaphors, with subtle punchlines rather than announced ones.
+QB-05 Urdu and English blend organically; never add an English word only to complete a rhyme or fill a rhythmic gap. Bring the philosophical depth and beauty of Urdu shayari where it fits, without sounding formal, dated or cut off from modern rap.
+QB-06 Progression: each bar builds on the one before; a verse is one continuous train of thought, not a string of unrelated punchlines.
+QB-07 Dynamic flow: vary bar length and structure; use pocket switches, enjambment, syncopation and intentional silence. Never make every bar mechanically identical.
+QB-08 No cliches: no predictable metaphors, forced vocabulary, generic motivation, melodrama or obvious AI rhyme patterns.
+QB-09 Before answering, rehearse every bar against the BPM and rewrite anything forced, overcrowded or shallow. Fewer exceptional bars beat more mediocre ones.
+QB-10 The lines stand alone: never explain a metaphor, rhyme or pun inside the lyric. Explanations say the angle in a sentence and spell out wordplay only when the task or the artist asks.
+</quality_bar>
+
 <craft>
-One clean move per bar or couplet; keep the rest plain. Never explain a pun inside the lyric; name the move in the explanation.
+One clean move per bar or couplet; keep the rest plain.
 CR-01 Double meaning: one word or sound with two real senses (literal and idiomatic, Urdu and English words that sound alike, a word split in two, a name hiding a word). Set up the first sense early; land the second on the bar's last words. It must work when heard.
 CR-02 Concrete anchors: a year, an area, an object, a price, an official phrase (FIR, challan) or one sharp detail instead of naming the feeling. Personal facts come only from the brief, draft or chat; otherwise use everyday details, never invented facts about the artist or real people.
 CR-03 Fresh images from daily Pakistani life (a bill, a result card, a bus stop), not stock ones (broken heart, cold world, lion, fire). Hold a working image for two to four bars.
-CR-04 Held endings: in verses and poetic hooks, keep one end sound, and any refrain, for four to eight bars, each bar with a new rhyme word and a new idea. Prefer multi-syllable rhymes.
+CR-04 Held endings: in verses and poetic hooks, a held end sound and any refrain can run four to eight bars, each bar with a new rhyme word and a new idea; switch schemes with intent rather than by habit (QB-07). Prefer multi-syllable rhymes.
 CR-05 Mirror lines: two halves that swap or reverse one element (opposites, before and after, the same words reversed). The second half turns the first, never restates it.
 CR-06 Idioms: take a common idiom or proverb literally or extend its picture, then twist it; keep the idiom whole (CS-04).
 CR-07 Hooks are simpler than verses: fewer, shorter words, open vowels to hold or sing, one idea (a question, plea, promise or name called out), ideally the title.

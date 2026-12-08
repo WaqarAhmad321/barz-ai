@@ -46,12 +46,13 @@ import {
   type VerifiedLines,
 } from "./verify.js";
 
-const NEW_SECTION_TOOLS: ReadonlySet<AiTool> = new Set(["hook", "chorus", "bridge"]);
+const NEW_SECTION_TOOLS: ReadonlySet<AiTool> = new Set(["hook", "chorus", "bridge", "verse"]);
 const DEFAULT_BAR_COUNTS: Partial<Record<AiTool, number>> = {
   continue: 4,
   hook: 4,
   chorus: 8,
   bridge: 4,
+  verse: 16,
 };
 
 function targetNotFound(): ConflictError {
@@ -295,7 +296,8 @@ export function changeFor(
     target.section_id !== undefined &&
     record.kind !== "hook" &&
     record.kind !== "chorus" &&
-    record.kind !== "bridge"
+    record.kind !== "bridge" &&
+    record.kind !== "verse"
   ) {
     return {
       kind: "insert_bars",
@@ -305,7 +307,10 @@ export function changeFor(
     };
   }
   const type =
-    record.kind === "hook" || record.kind === "chorus" || record.kind === "bridge"
+    record.kind === "hook" ||
+    record.kind === "chorus" ||
+    record.kind === "bridge" ||
+    record.kind === "verse"
       ? record.kind
       : "hook";
   return {
