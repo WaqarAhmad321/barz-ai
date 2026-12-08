@@ -26,10 +26,30 @@ export const hero = {
   line: "Likho tum. Bolo tum. Baqi kaam studio ka.",
   tabsLabel: "Studio",
   examples: [
-    ["Gira tha jab, koi na bana mera yaar", "Aaj wohi log kehte, bhai tu toh hai star"],
-    ["Barah sau ka mic, chhat pe pehli raat", "Load-shedding mein bhi likhi dil ki baat"],
-    ["Har paper mein pass, phir bhi result kharab", "Tu hi nahi paas, to kis baat ka hisaab"],
-    ["Kal tak main sunta tha, aaj mujhe sunte hain", "Jo raste rokte the, wohi raste chunte hain"],
+    [
+      "Qalam se kaati raatein, siyahi mein ghuli jawani",
+      "Jo zakhm chhupaye duniya se, woh ban gaye zubani",
+      "Woh poochte the kya milega, maine suna di kahani",
+      "Ab har verse pe mera naam, har bar meri nishani",
+    ],
+    [
+      "Tere jaane ke baad bhi ghar mein tera intezaar hai",
+      "Dil ki dukaan khuli hai, bas band yeh kaarobaar hai",
+      "Do cup chai banata hoon, aadat se dil laachaar hai",
+      "Tu har subah ki khabar thi, ab khaali har akhbaar hai",
+    ],
+    [
+      "Bijli kaatne walon ke ghar roshan, phir bhi main hater",
+      "Woh waade aaj karte hain, aur poore karte hain later",
+      "Hum ne mombatti mein parh ke khud ko banaya creator",
+      "Phir bhi sach bolo to log kehte hain traitor",
+    ],
+    [
+      "Tum trend ke peeche bhaage, hum trend ki bunyaad",
+      "Tumhara verse copy-paste, meri har line ijaad",
+      "Jis mic se tum darte ho, woh mic mujhse aabaad",
+      "Tum chart pe ek hafte, hum dilon mein umar bhar yaad",
+    ],
   ],
   write: {
     tab: "Write",

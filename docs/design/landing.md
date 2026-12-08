@@ -155,12 +155,12 @@ The verse that runs through sections 3 to 5, written for this page:
 
 Expected engine result (the content test asserts it): bars 1 and 2 rhyme (**yaar / star**, family A, Roman Urdu with English), bars 3 and 4 rhyme (**shor / zor**, family B). If the engine also links "aur", it joins B as an internal rhyme.
 
-Hero typing examples, in order (each a couplet; spread across themes, no place names). After the first, each shows one move from the co-writer's craft rules (docs/specs/ai.md §7.2, CR-01..CR-13), in original lines:
+Hero typing examples, in order: four-bar verses, each a small song in its own theme, written in original lines with the co-writer's craft rules (docs/specs/ai.md §7.2, CR-01..CR-13):
 
-- "Gira tha jab, koi na bana mera yaar / Aaj wohi log kehte, bhai tu toh hai star" (yaar / star: Roman Urdu with English)
-- "Barah sau ka mic, chhat pe pehli raat / Load-shedding mein bhi likhi dil ki baat" (raat / baat; a concrete anchor, a price and a daily-life detail instead of naming the struggle, CR-02 and CR-03)
-- "Har paper mein pass, phir bhi result kharab / Tu hi nahi paas, to kis baat ka hisaab" (kharab / hisaab, "a" and "aa" sound the same; the double meaning English "pass" and Urdu "paas", near, CR-01)
-- "Kal tak main sunta tha, aaj mujhe sunte hain / Jo raste rokte the, wohi raste chunte hain" (sunte / chunte before the refrain "hain"; a mirror line that turns the first half, CR-05, with a held ending, CR-04)
+- Writing and hustle: "Qalam se kaati raatein, siyahi mein ghuli jawani / … / Ab har verse pe mera naam, har bar meri nishani" (jawani / zubani / kahani / nishani held over four bars, CR-04; the pen-and-ink image held throughout, CR-03)
+- Heartbreak: "Tere jaane ke baad bhi ghar mein tera intezaar hai / … / Tu har subah ki khabar thi, ab khaali har akhbaar hai" (intezaar / kaarobaar / laachaar / akhbaar before the refrain "hai"; double meanings in the open shop with closed business and the news gone from the paper, CR-01; two cups of chai as the concrete detail, CR-02)
+- Conscious: "Bijli kaatne walon ke ghar roshan, phir bhi main hater / … / Phir bhi sach bolo to log kehte hain traitor" (hater / later / creator / traitor across English; load-shedding satire that shows rather than preaches, CR-11)
+- Battle: "Tum trend ke peeche bhaage, hum trend ki bunyaad / … / Tum chart pe ek hafte, hum dilon mein umar bhar yaad" (bunyaad / ijaad / aabaad / yaad; mirror lines that turn each half, CR-05, CR-12)
 
 Copy rules for this page: read every line aloud in Waqar's voice before sign-off; any line that sounds like a translation gets rewritten in his words. Studio words (bars, beat, take, mix, record, verse) stay English.
 

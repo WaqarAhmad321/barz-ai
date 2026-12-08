@@ -40,10 +40,10 @@ describe("J-LAND-13 engine truth", () => {
   });
 
   it.each([
-    [0, ["yaar", "star"]],
-    [1, ["raat", "baat"]],
-    [2, ["kharab", "hisaab"]],
-    [3, ["sunte", "chunte"]],
+    [0, ["jawani", "zubani", "kahani", "nishani"]],
+    [1, ["intezaar", "kaarobaar", "laachaar", "akhbaar"]],
+    [2, ["hater", "later", "creator", "traitor"]],
+    [3, ["bunyaad", "ijaad", "aabaad", "yaad"]],
   ] as const)("hero example %i rhymes %j", (index, words) => {
     const example = hero.examples[index];
     if (!example) throw new Error(`No hero example ${String(index)}`);

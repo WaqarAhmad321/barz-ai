@@ -119,7 +119,7 @@ test.describe("J-LAND-02 without JavaScript", () => {
 
     const example = heroForm(page).locator(".bar-example");
     await expect(example).toBeVisible();
-    await expect(example).toContainText(LINE_1);
+    await expect(example).toContainText("Qalam se kaati raatein, siyahi mein ghuli jawani");
     await expect(example.locator("[data-rhyme-slot]").first()).toBeVisible();
 
     await page.getByLabel("Apne bars").fill(FIRST_EXAMPLE);
@@ -298,8 +298,8 @@ test.describe("J-LAND-10 reduced motion", () => {
     expect(await snapshot()).toEqual(before);
 
     const example = heroForm(page).locator(".bar-example");
-    await expect(example).toHaveText(new RegExp(`${LINE_1}.*${LINE_2}`));
-    expect(await markSlot(example, "yaar")).not.toBeNull();
+    await expect(example).toHaveText(/Qalam se kaati raatein.*har bar meri nishani/u);
+    expect(await markSlot(example, "jawani")).not.toBeNull();
   });
 });
 
