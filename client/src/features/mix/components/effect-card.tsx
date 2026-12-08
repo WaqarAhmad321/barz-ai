@@ -176,6 +176,10 @@ export function SourceMarker({
   );
 }
 
+// Knob steps add in binary floating point (−13.2 + 5 = −8.200000000000001); edits are saved as
+// the decimal the knob shows.
+const VALUE_DECIMALS = 4;
+
 // A knob with its visible name, where its value came from, and a reset when the artist set it.
 // Double-click or Backspace on the knob also resets an override.
 export function ParamKnob({
@@ -225,7 +229,9 @@ export function ParamKnob({
         defaultValue={shown}
         disabled={disabled}
         format={(next) => (value === null ? "Off" : formatParam(spec, next))}
-        onValueChange={onChange}
+        onValueChange={(next) => {
+          onChange(Number(next.toFixed(VALUE_DECIMALS)));
+        }}
       />
       {reset !== undefined && (
         <Button variant="ghost" size="icon-dense" aria-label={`Reset ${name}`} onClick={reset}>

@@ -252,7 +252,7 @@ test("E2E-01 the full creative flow, from sign-up to an exported master", async 
   await playbackAgain.getByRole("radio", { name: "Before" }).click();
   await playbackAgain.getByRole("radio", { name: "After" }).click();
   await expect(
-    page.getByRole("region", { name: "Master" }).getByText(/LUFS/u).first(),
+    page.getByRole("region", { name: "Master limiter & loudness" }).getByText(/LUFS/u).first(),
   ).toBeVisible();
 
   // 18: export the master.
