@@ -15,7 +15,7 @@ export function BeatStrip({
   return (
     <section
       aria-label="Beat track"
-      className="grid w-60 shrink-0 gap-3 rounded-md border border-line bg-surface p-3"
+      className="grid w-60 shrink-0 content-start gap-3 rounded-md border border-line bg-surface p-3"
     >
       <span className="type-label text-ink">Beat</span>
       <div className="grid gap-1">

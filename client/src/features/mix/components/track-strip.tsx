@@ -96,20 +96,24 @@ export function TrackStrip({
       </Select>
       <div className="grid grid-cols-4 gap-2">
         {MACROS.map((macro) => (
-          <Knob
-            key={macro}
-            dense
-            label={label[macro] ?? macro}
-            value={track.macros[macro]}
-            min={0}
-            max={100}
-            step={1}
-            defaultValue={preset?.macro_defaults[macro] ?? MACRO_BASELINE}
-            format={(value) => String(Math.round(value))}
-            onValueChange={(value) => {
-              onEdit({ macros: { [macro]: Math.round(value) } });
-            }}
-          />
+          <div key={macro} className="grid justify-items-center gap-0.5">
+            <span className="type-label" aria-hidden>
+              {label[macro] ?? macro}
+            </span>
+            <Knob
+              dense
+              label={label[macro] ?? macro}
+              value={track.macros[macro]}
+              min={0}
+              max={100}
+              step={1}
+              defaultValue={preset?.macro_defaults[macro] ?? MACRO_BASELINE}
+              format={(value) => String(Math.round(value))}
+              onValueChange={(value) => {
+                onEdit({ macros: { [macro]: Math.round(value) } });
+              }}
+            />
+          </div>
         ))}
       </div>
       <div className="grid gap-1">
