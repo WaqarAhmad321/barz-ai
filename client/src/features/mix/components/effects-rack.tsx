@@ -27,8 +27,11 @@ import {
   VOCAL_CHAIN,
   type StageEntry,
 } from "../lib/stage-registry";
+import { OFFLINE_ONLY_STAGES } from "../live";
 import { EffectCard, FamilyLegend, ParamKnob, SourceMarker } from "./effect-card";
 import { FrequencyScale, ResponseCurve, TransferCurve } from "./stage-visuals";
+
+const OFFLINE_NOTE = "Live sound skips this one; you hear it in renders and the export.";
 
 type Edit = (patch: TrackPatch | null) => void;
 
@@ -208,19 +211,23 @@ function StageCard({
   entry,
   step,
   track,
+  live,
   macroNames,
   onEdit,
 }: {
   readonly entry: StageEntry;
   readonly step: number;
   readonly track: MixTrack;
+  readonly live: boolean;
   readonly macroNames: Readonly<Record<string, string>>;
   readonly onEdit: Edit;
 }) {
   const on = stageIsOn(track, entry);
+  const offline = live && OFFLINE_ONLY_STAGES.some((stage) => stage === entry.id);
   return (
     <EffectCard
       title={entry.title}
+      {...(offline ? { note: OFFLINE_NOTE } : {})}
       description={entry.description}
       family={entry.family}
       step={step}
@@ -281,10 +288,12 @@ export function EffectsRack({
   track,
   name,
   presets,
+  live,
   onEdit,
 }: {
   readonly track: MixTrack;
   readonly name: string;
+  readonly live: boolean;
   readonly presets: MixPresets;
   readonly onEdit: (patch: TrackPatch) => void;
 }) {
@@ -313,6 +322,7 @@ export function EffectsRack({
               entry={entry}
               step={index + 1}
               track={track}
+              live={live}
               macroNames={macroNames}
               onEdit={edit}
             />

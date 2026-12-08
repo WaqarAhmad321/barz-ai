@@ -34,8 +34,6 @@ export interface StageEntry {
   readonly toggle: StageToggle;
   readonly params: readonly ParamSpec[];
   readonly visual?: StageVisual;
-  // The browser's live engine can preview this stage without a server render.
-  readonly liveSupported: boolean;
 }
 
 export interface Bound {
@@ -83,7 +81,6 @@ export const VOCAL_CHAIN: readonly StageEntry[] = [
     description: "Sets the take to a steady working level before anything else runs.",
     family: "dynamics",
     toggle: "bypass",
-    liveSupported: true,
     params: [param("input", "trim_db", { label: "Trim", step: 0.5 })],
   },
   {
@@ -92,7 +89,6 @@ export const VOCAL_CHAIN: readonly StageEntry[] = [
     description: "Notches out mains hum (50 Hz and its harmonics) from fans and cables.",
     family: "repair",
     toggle: "enable",
-    liveSupported: false,
     params: [param("hum", "depth_db", { label: "Depth", step: 1, auto: ["hum"] })],
   },
   {
@@ -101,7 +97,6 @@ export const VOCAL_CHAIN: readonly StageEntry[] = [
     description: "Learns the room's hiss from the quiet gaps and turns it down.",
     family: "repair",
     toggle: "enable",
-    liveSupported: false,
     params: [
       param("denoise", "amount", {
         label: "Amount",
@@ -119,7 +114,6 @@ export const VOCAL_CHAIN: readonly StageEntry[] = [
     family: "eq",
     toggle: "enable",
     visual: "high-pass",
-    liveSupported: true,
     params: [param("high_pass", "cutoff_hz", { label: "Cutoff", step: 5, auto: ["high_pass"] })],
   },
   {
@@ -128,7 +122,6 @@ export const VOCAL_CHAIN: readonly StageEntry[] = [
     description: "Catches the low thump of P and B pops and only dips the lows while they hit.",
     family: "repair",
     toggle: "enable",
-    liveSupported: false,
     params: [param("plosive", "depth_db", { label: "Depth", step: 0.5, auto: ["plosive"] })],
   },
   {
@@ -137,7 +130,6 @@ export const VOCAL_CHAIN: readonly StageEntry[] = [
     description: "Turns down the breaths analysis found between lines, with soft fades.",
     family: "repair",
     toggle: "enable",
-    liveSupported: false,
     params: [param("breath", "depth_db", { label: "Depth", step: 0.5, auto: ["breath"] })],
   },
   {
@@ -146,7 +138,6 @@ export const VOCAL_CHAIN: readonly StageEntry[] = [
     description: "Lowers the level when you're not rapping, so the room stays quiet.",
     family: "dynamics",
     toggle: "enable",
-    liveSupported: true,
     params: [
       param("gate", "threshold_db", {
         label: "Threshold",
@@ -164,7 +155,6 @@ export const VOCAL_CHAIN: readonly StageEntry[] = [
     family: "eq",
     toggle: "enable",
     visual: "bells",
-    liveSupported: true,
     params: [],
   },
   {
@@ -174,7 +164,6 @@ export const VOCAL_CHAIN: readonly StageEntry[] = [
     family: "dynamics",
     toggle: "enable",
     visual: "compressor",
-    liveSupported: true,
     params: [
       param("compressor", "peak_threshold_db", {
         label: "Threshold",
@@ -202,7 +191,6 @@ export const VOCAL_CHAIN: readonly StageEntry[] = [
     description: "Blends in a heavily squashed copy for weight without killing the dynamics.",
     family: "dynamics",
     toggle: "enable",
-    liveSupported: true,
     params: [
       param("parallel", "threshold_db", { label: "Threshold", step: 0.5 }),
       param("parallel", "blend_db", { label: "Blend", step: 0.5, macro: "punch" }),
@@ -215,7 +203,6 @@ export const VOCAL_CHAIN: readonly StageEntry[] = [
     family: "eq",
     toggle: "enable",
     visual: "tone",
-    liveSupported: true,
     params: [
       param("eq_tone", "warmth_db", { label: "Warmth", step: 0.5, macro: "warmth" }),
       param("eq_tone", "warmth_hz", { label: "Warmth freq", step: 5 }),
@@ -236,7 +223,6 @@ export const VOCAL_CHAIN: readonly StageEntry[] = [
     description: "Turns down sharp S and SH sounds only in their band, only while they happen.",
     family: "dynamics",
     toggle: "enable",
-    liveSupported: false,
     params: [
       param("de_ess", "threshold_rel_db", {
         label: "Threshold",
@@ -261,7 +247,6 @@ export const VOCAL_CHAIN: readonly StageEntry[] = [
     description: "Darkens the top end and can crush the bits for a lo-fi or phone sound.",
     family: "character",
     toggle: "enable",
-    liveSupported: true,
     params: [
       param("color", "low_pass_hz", { label: "Low-pass", step: 100, offAt: 20_000 }),
       param("color", "bit_depth", { label: "Bit depth", step: 1, offAt: 16 }),
@@ -273,7 +258,6 @@ export const VOCAL_CHAIN: readonly StageEntry[] = [
     description: "Adds harmonics like warm tape or a driven preamp, so the voice cuts through.",
     family: "character",
     toggle: "enable",
-    liveSupported: true,
     params: [
       param("saturation", "drive_db", { label: "Drive", step: 0.5, macro: "warmth" }),
       param("saturation", "mix", { label: "Mix", step: 0.01, display: "percent" }),
@@ -286,7 +270,6 @@ export const VOCAL_CHAIN: readonly StageEntry[] = [
     description: "Two slightly delayed, drifting copies left and right make the vocal wider.",
     family: "space",
     toggle: "enable",
-    liveSupported: true,
     params: [
       param("double", "amount", {
         label: "Amount",
@@ -302,7 +285,6 @@ export const VOCAL_CHAIN: readonly StageEntry[] = [
     description: "Safety ceiling at the end of the chain so the vocal never clips. Always on.",
     family: "dynamics",
     toggle: "locked",
-    liveSupported: true,
     params: [param("output", "ceiling_db", { label: "Ceiling", step: 0.1 })],
   },
 ];

@@ -7,6 +7,7 @@ import { dbToGain, levelMatchGainDb, playedLoudness, type LevelMatch } from "../
 const CROSSFADE_S = 0.02;
 const DRIFT_S = 0.015;
 const DRIFT_CHECK_MS = 250;
+const SPECTRUM_FFT_SIZE = 4096;
 
 export type Side = "a" | "b";
 
@@ -20,14 +21,14 @@ function playable(render: Render | null): string | null {
   return render?.status === "ready" && file !== null ? fileUrl(file) : null;
 }
 
-function channel(): Channel {
+function channel(output: AudioNode): Channel {
   const context = getAudioContext();
   const element = new Audio();
   element.preload = "auto";
   const gain = context.createGain();
   gain.gain.value = 0;
   context.createMediaElementSource(element).connect(gain);
-  gain.connect(context.destination);
+  gain.connect(output);
   return { element, gain };
 }
 
@@ -40,6 +41,7 @@ export function useComparePlayer(a: Render | null, b: Render | null) {
   const [loop, setLoop] = useState(true);
   const [matchLoudness, setMatchLoudness] = useState(true);
   const [position, setPosition] = useState(0);
+  const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
   const urlA = playable(a);
   const urlB = playable(b);
   const match: LevelMatch =
@@ -48,7 +50,14 @@ export function useComparePlayer(a: Render | null, b: Render | null) {
       : levelMatchGainDb(playedLoudness(a), playedLoudness(b));
 
   function ensure(): Record<Side, Channel> {
-    channels.current ??= { a: channel(), b: channel() };
+    if (channels.current === null) {
+      const context = getAudioContext();
+      const tap = context.createAnalyser();
+      tap.fftSize = SPECTRUM_FFT_SIZE;
+      tap.connect(context.destination);
+      channels.current = { a: channel(tap), b: channel(tap) };
+      setAnalyser(tap);
+    }
     return channels.current;
   }
 
@@ -130,6 +139,7 @@ export function useComparePlayer(a: Render | null, b: Render | null) {
     ready,
     side,
     playing,
+    analyser,
     loop,
     position,
     match,

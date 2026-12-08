@@ -66,6 +66,7 @@ export function EffectCard({
   step,
   toggle,
   onReset,
+  note,
   children,
 }: {
   readonly title: string;
@@ -74,6 +75,7 @@ export function EffectCard({
   readonly step?: number;
   readonly toggle: CardToggle;
   readonly onReset?: () => void;
+  readonly note?: string;
   readonly children: ReactNode;
 }) {
   const titleId = useId();
@@ -103,6 +105,7 @@ export function EffectCard({
             <span className="type-label">{style.name}</span>
           </div>
           <p className="type-label">{description}</p>
+          {note !== undefined && <p className="type-label text-warning">{note}</p>}
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {onReset !== undefined && (

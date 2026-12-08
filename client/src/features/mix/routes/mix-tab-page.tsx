@@ -44,6 +44,8 @@ import {
   songTakesQuery,
 } from "../api/mix-api";
 import { useComparePlayer } from "../api/use-compare-player";
+import { LivePlayback } from "../components/live-playback";
+import { SpectrumView } from "../live";
 import { useMixEditor } from "../api/use-mix-editor";
 import { usePreviews } from "../api/use-previews";
 import { BeatStrip } from "../components/bus-strips";
@@ -135,6 +137,7 @@ function Mixer({
   const [loopRange, setLoopRange] = useState<TimeRange | null>(null);
   const [playheadMs, setPlayheadMs] = useState(0);
   const [autoPreview, setAutoPreview] = useState(true);
+  const [liveMode, setLiveMode] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [fullMixId, setFullMixId] = useState<string | null>(null);
@@ -235,7 +238,13 @@ function Mixer({
     else void player.play();
   };
 
-  useShortcut({ keys: "space", scope: "Mix", description: "Play or pause", handler: playPause });
+  useShortcut({
+    keys: "space",
+    scope: "Mix",
+    description: "Play or pause",
+    enabled: !liveMode,
+    handler: playPause,
+  });
   useShortcut({ keys: "enter", scope: "Mix", description: "Render a preview", handler: preview });
   useShortcut({
     keys: "c",
@@ -360,6 +369,7 @@ function Mixer({
     [fullMix.data, master.data].find((item) => item?.status === "failed") ??
     null;
   const tracks = tab === "enhance" && selectedTrack !== null ? [selectedTrack] : mix.tracks;
+  const heard = tab === "enhance" ? (selected === null ? [] : [selected]) : [...soloed];
   const rangeStart = (previews.b?.range?.start_ms ?? 0) / MS_PER_SECOND;
   const comparePair =
     fullMix.data?.status === "ready" && master.data?.status === "ready"
@@ -410,41 +420,65 @@ function Mixer({
       </div>
 
       <section aria-label="Playback" className="mt-4 grid gap-3 rounded-md border border-line p-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <Button disabled={!player.ready} onClick={playPause}>
-            {player.playing ? <Pause aria-hidden /> : <Play aria-hidden />}
-            {player.playing ? "Pause" : "Play"}
-          </Button>
-          <AbToggle
-            value={player.side}
-            onValueChange={player.choose}
-            labels={{ a: "Before", b: "After" }}
-            matchLoudness={{
-              checked: player.matchLoudness,
-              onCheckedChange: player.setMatchLoudness,
-            }}
-            offsetText={
-              player.ready
-                ? player.matchLoudness
-                  ? levelMatchText(player.match, { a: "Before", b: "After" })
-                  : "Unmatched: louder side may sound better"
-                : null
-            }
-          />
-          <Button
-            variant="ghost"
-            aria-pressed={player.loop}
-            onClick={() => {
-              player.setLoop(!player.loop);
-            }}
-          >
-            <Repeat aria-hidden />
-            Loop
-          </Button>
-          {previews.hearingPrevious && (
-            <span className="type-data text-ink-soft">You're hearing the previous render</span>
-          )}
+        <div className="flex flex-wrap items-center gap-3 rounded-sm bg-raised px-3 py-2">
+          <Switch id="live-sound" checked={liveMode} onCheckedChange={setLiveMode} />
+          <Label htmlFor="live-sound" className="type-heading">
+            Live sound
+          </Label>
+          <span className="type-label text-ink-soft">
+            {liveMode
+              ? "Every knob change is heard instantly, processed in your browser."
+              : "Off: you hear server renders, with before and after."}
+          </span>
         </div>
+        {liveMode ? (
+          <LivePlayback
+            songId={songId}
+            mix={mix}
+            solo={heard}
+            master={tab === "mix"}
+            loopRange={loopRange}
+          />
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button disabled={!player.ready} onClick={playPause}>
+                {player.playing ? <Pause aria-hidden /> : <Play aria-hidden />}
+                {player.playing ? "Pause" : "Play"}
+              </Button>
+              <AbToggle
+                value={player.side}
+                onValueChange={player.choose}
+                labels={{ a: "Before", b: "After" }}
+                matchLoudness={{
+                  checked: player.matchLoudness,
+                  onCheckedChange: player.setMatchLoudness,
+                }}
+                offsetText={
+                  player.ready
+                    ? player.matchLoudness
+                      ? levelMatchText(player.match, { a: "Before", b: "After" })
+                      : "Unmatched: louder side may sound better"
+                    : null
+                }
+              />
+              <Button
+                variant="ghost"
+                aria-pressed={player.loop}
+                onClick={() => {
+                  player.setLoop(!player.loop);
+                }}
+              >
+                <Repeat aria-hidden />
+                Loop
+              </Button>
+              {previews.hearingPrevious && (
+                <span className="type-data text-ink-soft">You're hearing the previous render</span>
+              )}
+            </div>
+            <SpectrumView analyser={player.analyser} playing={player.playing} />
+          </>
+        )}
         <div className="grid gap-2">
           <Lane
             label="Beat"
@@ -584,6 +618,7 @@ function Mixer({
           track={selectedTrack}
           name={nameOf(selectedTrack.take_id)}
           presets={presets}
+          live={liveMode}
           onEdit={(patch) => {
             editor.editTrack(selectedTrack.id, patch);
           }}

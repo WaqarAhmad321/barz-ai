@@ -36,9 +36,9 @@ const CHAIN_TITLES = [
   "Limiter",
 ];
 
-function renderRack(track: MixTrack = mixTrackFixture()) {
+function renderRack(track: MixTrack = mixTrackFixture(), live = false) {
   const onEdit = vi.fn<(patch: TrackPatch) => void>();
-  render(<EffectsRack track={track} name="Take 1" presets={PRESETS} onEdit={onEdit} />);
+  render(<EffectsRack track={track} name="Take 1" presets={PRESETS} live={live} onEdit={onEdit} />);
   return onEdit;
 }
 
@@ -75,6 +75,21 @@ describe("EffectsRack", () => {
       bypass: { gate: false },
       overrides: { gate: { enabled: true } },
     });
+  });
+
+  it("labels the stages live sound skips only while live sound is on", () => {
+    renderRack(mixTrackFixture(), true);
+    const note = /Live sound skips this one/;
+    const card = screen.getByRole("region", { name: "Noise reduction" });
+    expect(within(card).getByText(note)).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "Compressor" })).queryByText(note),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows no live labels while live sound is off", () => {
+    renderRack();
+    expect(screen.queryByText(/Live sound skips this one/)).not.toBeInTheDocument();
   });
 
   it("dims a bypassed card", () => {
@@ -156,6 +171,7 @@ describe("EffectsRack", () => {
         <EffectsRack
           track={track}
           name="Take 1"
+          live={false}
           presets={PRESETS}
           onEdit={(patch) => {
             setTrack((current) => ({
