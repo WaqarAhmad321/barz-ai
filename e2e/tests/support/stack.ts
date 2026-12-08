@@ -5,9 +5,9 @@ import { expect, type APIRequestContext, type Page } from "@playwright/test";
 export const API = "/api/v1";
 // Setup calls (accounts, sign-in, profiles) go straight to the API, not through the web tier: the
 // CI stack's Caddy replaces X-Forwarded-For, so every test would count as one address against the
-// per-address auth limits. Cookies ignore the port, so a session made here reaches pages on :5173.
-export const SETUP_API = "http://localhost:3000/api/v1";
-const APP_ORIGIN = "http://localhost:5173";
+// per-address auth limits. Cookies ignore the port, so a session made here reaches the app's pages.
+export const SETUP_API = `http://localhost:${process.env.E2E_API_PORT ?? "3000"}/api/v1`;
+const APP_ORIGIN = `http://localhost:${process.env.E2E_APP_PORT ?? "5173"}`;
 const OCTET_RANGE = 256;
 
 function randomOctet(): number {

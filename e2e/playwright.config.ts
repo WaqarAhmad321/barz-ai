@@ -2,8 +2,10 @@ import path from "node:path";
 import { defineConfig, devices, type PlaywrightTestConfig } from "@playwright/test";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
-const APP_URL = "http://localhost:5173";
-const API_PORT = "3000";
+// A worktree runs its own stack beside another checkout's with E2E_APP_PORT and E2E_API_PORT.
+const APP_PORT = process.env.E2E_APP_PORT ?? "5173";
+const APP_URL = `http://localhost:${APP_PORT}`;
+const API_PORT = process.env.E2E_API_PORT ?? "3000";
 const isCi = process.env.CI === "true";
 // CI and docker-compose.e2e.yml already serve the studio and the API from their images; with this
 // flag the journeys run against that stack and nothing is started.
@@ -49,7 +51,7 @@ function devServers(): NonNullable<PlaywrightTestConfig["webServer"]> {
       stdout: "pipe",
     },
     {
-      command: "pnpm --filter @barz/client dev",
+      command: `pnpm --filter @barz/client dev --port ${APP_PORT}`,
       cwd: REPO_ROOT,
       url: APP_URL,
       env: { PORT: API_PORT },
