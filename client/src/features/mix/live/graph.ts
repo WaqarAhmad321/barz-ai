@@ -445,6 +445,7 @@ export class MixGraph {
   private readonly predelay: DelayNode;
   private readonly convolver: ConvolverNode;
   private readonly reverbTone: BiquadFilterNode;
+  private readonly reverbDucker: AudioWorkletNode;
   private impulseKey = "";
   private readonly delayLine: DelayNode;
   private readonly delayTone: BiquadFilterNode;
@@ -493,8 +494,11 @@ export class MixGraph {
       .connect(this.predelay)
       .connect(this.convolver)
       .connect(owner.filter("highpass", RETURN_HIGH_PASS_HZ))
-      .connect(this.reverbTone)
-      .connect(mixBus);
+      .connect(this.reverbTone);
+    this.reverbDucker = owner.worklet(PROCESSOR.ducker, { numberOfInputs: 2, ...stereo });
+    this.reverbTone.connect(this.reverbDucker, 0, 0);
+    this.glue.connect(this.reverbDucker, 0, 1);
+    this.reverbDucker.connect(mixBus);
 
     this.delayIn = owner.gain();
     const delaySum = owner.gain();
@@ -547,6 +551,9 @@ export class MixGraph {
     owner.glide(this.glue.threshold, buses.glueThresholdDb);
     owner.glide(this.predelay.delayTime, buses.reverb.predelaySeconds);
     owner.glide(this.reverbTone.frequency, buses.reverb.toneHz);
+    owner.glide(workletParam(this.reverbDucker, "depth_db"), buses.reverb.duckDepthDb);
+    owner.glide(workletParam(this.reverbDucker, "threshold_db"), DUCK_KEY_THRESHOLD_DB);
+    owner.glide(workletParam(this.reverbDucker, "presence"), 0);
     this.setImpulse(buses.reverb);
 
     owner.glide(this.delayLine.delayTime, buses.delay.seconds);

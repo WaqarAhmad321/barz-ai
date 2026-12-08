@@ -35,7 +35,9 @@ const GLUE_RANGE_DB = 24;
 const DELAY_DUCK_MAX_DB = 12;
 const LIVE_MIX_CEILING_DB = -1;
 
-const NOTE_BEATS: Readonly<Record<DelayNote, number>> = {
+const SLAP_FEEDBACK_MAX = 0.2;
+
+const NOTE_BEATS: Readonly<Record<Exclude<DelayNote, "slap">, number>> = {
   "1/4": 1,
   "1/8": 0.5,
   "1/8d": 0.75,
@@ -109,7 +111,11 @@ export interface LiveBeatParams {
 
 export interface LiveBusParams {
   readonly glueThresholdDb: number;
-  readonly reverb: ReverbShape & { readonly predelaySeconds: number; readonly toneHz: number };
+  readonly reverb: ReverbShape & {
+    readonly predelaySeconds: number;
+    readonly toneHz: number;
+    readonly duckDepthDb: number;
+  };
   readonly delay: {
     readonly seconds: number;
     readonly feedback: number;
@@ -292,6 +298,7 @@ export function liveTrackParams(track: MixTrack, settings: LiveSettings): LiveTr
 }
 
 export function delaySeconds(delay: Mix["buses"]["delay"], bpm: number | null): number {
+  if (delay.note === "slap") return delay.slap_ms / MS_PER_SECOND;
   if (delay.note !== null && bpm !== null && bpm > 0) {
     return (SECONDS_PER_MINUTE / bpm) * NOTE_BEATS[delay.note];
   }
@@ -324,10 +331,12 @@ export function liveMixParams(mix: Mix, settings: LiveSettings): LiveMixParams {
         damping: reverb.damping,
         predelaySeconds: reverb.predelay_ms / MS_PER_SECOND,
         toneHz: reverb.tone_hz,
+        duckDepthDb: reverb.duck_db,
       },
       delay: {
         seconds: delaySeconds(delay, settings.bpm),
-        feedback: delay.feedback,
+        feedback:
+          delay.note === "slap" ? Math.min(delay.feedback, SLAP_FEEDBACK_MAX) : delay.feedback,
         toneHz: delay.tone_hz,
         wide: delay.wide,
         duckDepthDb: (delay.duck / PERCENT) * DELAY_DUCK_MAX_DB,

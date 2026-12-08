@@ -1,4 +1,4 @@
-import { mix, mixTrack, type Mix, type MixTrack } from "@barz/shared";
+import { REORDERABLE_STAGES, mix, mixTrack, type Mix, type MixTrack } from "@barz/shared";
 
 // A resolved Clean-preset main track, shaped like the audio service's plan, with one auto bell.
 const PLAN = {
@@ -65,6 +65,7 @@ export function mixTrackFixture(changes: Partial<MixTrack> = {}): MixTrack {
     },
     overrides: {},
     bypass: {},
+    stage_order: [...REORDERABLE_STAGES],
     gain_trim_db: 0,
     auto_level: true,
     pan: 0,
@@ -97,8 +98,23 @@ export function mixFixture(changes: Partial<Mix> = {}): Mix {
     tracks: [mixTrackFixture()],
     buses: {
       vocal_glue: 50,
-      reverb: { type: "room", predelay_ms: 20, size: 0.45, damping: 0.55, tone_hz: 8000 },
-      delay: { note: "1/4", ms: 500, feedback: 0.25, tone_hz: 6000, wide: false, duck: 50 },
+      reverb: {
+        type: "room",
+        predelay_ms: 20,
+        size: 0.45,
+        damping: 0.55,
+        tone_hz: 8000,
+        duck_db: 0,
+      },
+      delay: {
+        note: "1/4",
+        ms: 500,
+        slap_ms: 100,
+        feedback: 0.25,
+        tone_hz: 6000,
+        wide: false,
+        duck: 50,
+      },
     },
     master: {
       target: "streaming",

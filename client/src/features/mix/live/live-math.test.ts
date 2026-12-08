@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Mix, MixTrack } from "@barz/shared";
+import { REORDERABLE_STAGES, type Mix, type MixTrack } from "@barz/shared";
 import { approximateLoudnessDb, reverbImpulse, reverbSeconds, saturationCurve } from "./dsp-math";
 import {
   delaySeconds,
@@ -35,6 +35,7 @@ function track(overrides: Partial<MixTrack> = {}): MixTrack {
     },
     overrides: {},
     bypass: {},
+    stage_order: [...REORDERABLE_STAGES],
     gain_trim_db: 1,
     auto_level: true,
     pan: -50,
@@ -82,8 +83,23 @@ function mix(tracks: MixTrack[] = [track()]): Mix {
     tracks,
     buses: {
       vocal_glue: 50,
-      reverb: { type: "room", predelay_ms: 20, size: 0.45, damping: 0.55, tone_hz: 8000 },
-      delay: { note: "1/8d", ms: 250, feedback: 0.3, tone_hz: 6000, wide: true, duck: 60 },
+      reverb: {
+        type: "room",
+        predelay_ms: 20,
+        size: 0.45,
+        damping: 0.55,
+        tone_hz: 8000,
+        duck_db: 0,
+      },
+      delay: {
+        note: "1/8d",
+        ms: 250,
+        slap_ms: 100,
+        feedback: 0.3,
+        tone_hz: 6000,
+        wide: true,
+        duck: 60,
+      },
     },
     master: {
       target: "streaming",
