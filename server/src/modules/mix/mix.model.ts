@@ -7,11 +7,15 @@ import {
   RENDER_STAGES,
   RENDER_STATUSES,
   RENDER_VARIANTS,
+  REORDERABLE_STAGES,
+  USER_PRESET_NAME_MAX,
 } from "@barz/shared";
 
 // Settings are checked by the mix contracts, and plans by the audio service, before they are
 // stored, so nested settings and plans are kept as given.
 const parsed = { type: Schema.Types.Mixed, default: null } as const;
+// Names are bounded in code points by the contract; one code point is at most two UTF-16 units.
+const NAME_MAX_CODE_UNITS = USER_PRESET_NAME_MAX * 2;
 
 const trackSchema = new Schema(
   {
@@ -21,6 +25,7 @@ const trackSchema = new Schema(
     macros: { type: Schema.Types.Mixed, default: {} },
     overrides: { type: Schema.Types.Mixed, default: {} },
     bypass: { type: Schema.Types.Mixed, default: {} },
+    stage_order: parsed,
     gain_trim_db: { type: Number, default: 0 },
     auto_level: { type: Boolean, default: true },
     pan: { type: Number, default: 0 },
@@ -125,8 +130,32 @@ renderSchema.index(
 renderSchema.index({ owner_id: 1, last_used_at: 1 });
 renderSchema.index({ owner_id: 1, take_id: 1 });
 
+export const userPresetSchema = new Schema(
+  {
+    owner_id: { type: Schema.Types.ObjectId, required: true },
+    name: { type: String, required: true, minlength: 1, maxlength: NAME_MAX_CODE_UNITS },
+    preset: { type: String, enum: [...PRESET_IDS, null], default: null },
+    macros: { type: Schema.Types.Mixed, default: {} },
+    overrides: { type: Schema.Types.Mixed, default: {} },
+    stage_order: { type: [{ type: String, enum: REORDERABLE_STAGES }], required: true },
+    created_at: { type: Date, required: true },
+  },
+  {
+    collection: "mix_user_presets",
+    versionKey: false,
+    strict: "throw",
+    autoIndex: false,
+    minimize: false,
+  },
+);
+userPresetSchema.index({ owner_id: 1, created_at: -1, _id: -1 });
+
 function compile(db: Connection) {
-  return { mixes: db.model("Mix", mixSchema), renders: db.model("Render", renderSchema) };
+  return {
+    mixes: db.model("Mix", mixSchema),
+    renders: db.model("Render", renderSchema),
+    userPresets: db.model("UserPreset", userPresetSchema),
+  };
 }
 export type MixModels = ReturnType<typeof compile>;
 

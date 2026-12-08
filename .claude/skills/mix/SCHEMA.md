@@ -90,3 +90,22 @@ Indexes:
 - `{"expires_at":1}` (partialFilterExpression: {"expires_at":{"$type":"date"}})
 - `{"owner_id":1,"last_used_at":1}`
 - `{"owner_id":1,"take_id":1}`
+
+## mix_user_presets
+
+`userPresetSchema` in `server/src/modules/mix/mix.model.ts`.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `owner_id` | ObjectId | yes |  |
+| `name` | String | yes | min length 1; max length 80 |
+| `preset` | String | no |  |
+| `macros` | Mixed | no |  |
+| `overrides` | Mixed | no |  |
+| `stage_order` | Array | yes |  |
+| `created_at` | Date | yes |  |
+| `_id` | ObjectId | no |  |
+
+Indexes:
+
+- `{"owner_id":1,"created_at":-1,"_id":-1}`

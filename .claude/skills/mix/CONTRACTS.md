@@ -16,6 +16,55 @@ Operations tagged `mix` in `docs/api/openapi.yaml`. Errors are `application/prob
 | 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
 | 500 | object (`application/problem+json`) | 500 `internal_error`. |
 
+## GET /api/v1/mix/user-presets
+
+`listUserPresets`: My saved presets
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `UserPresetList` (`application/json`) | The caller's presets, newest first. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/mix/user-presets
+
+`createUserPreset`: Save a preset
+
+Saves a track's preset, macros, overrides and stage order under a name; up to 50 per artist.
+
+Request body (required): `UserPresetCreateRequest` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 201 | `UserPreset` (`application/json`), `Location` header | The saved preset; `Location` names it. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 409 | object (`application/problem+json`) | 409 `user_preset_limit`. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## DELETE /api/v1/mix/user-presets/{user_preset_id}
+
+`deleteUserPreset`: Delete a saved preset
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `user_preset_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+
+| Status | Body | Description |
+|---|---|---|
+| 204 | none | The preset is deleted. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
 ## GET /api/v1/songs/{song_id}/mix
 
 `getMix`: The mix with resolved plans, auto actions, auto gains and feedback
@@ -154,6 +203,34 @@ Idempotent: a missing track answers 204; an unknown song is 404.
 | 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
 | 404 | object (`application/problem+json`) | 404 `not_found`. |
 | 409 | object (`application/problem+json`) | 409 `revision_conflict`. `revision_conflict` carries `current` with the stored revision. |
+| 428 | object (`application/problem+json`) | 428 `revision_required`. `revision_required`: send `If-Match` with the mix revision. |
+| 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
+| 500 | object (`application/problem+json`) | 500 `internal_error`. |
+
+## POST /api/v1/songs/{song_id}/mix/tracks/{track_id}/apply-preset
+
+`applyUserPreset`: Apply a saved preset to a track
+
+Sets the track's preset, macros, overrides and stage order to the saved preset's; bypass, levels and sends stay.
+
+| Parameter | In | Required | Type | Notes |
+|---|---|---|---|---|
+| `song_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `track_id` | path | yes | `ObjectId` | A 24-character hexadecimal record id. |
+| `If-Match` | header | no | string | The body's `revision` the change is based on, quoted; without it the answer is 428. |
+
+Request body (required): `ApplyUserPresetRequest` as `application/json`
+
+| Status | Body | Description |
+|---|---|---|
+| 200 | `Mix` (`application/json`) | The updated mix. |
+| 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`. |
+| 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
+| 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
+| 404 | object (`application/problem+json`) | 404 `not_found`. |
+| 409 | object (`application/problem+json`) | 409 `revision_conflict`. `revision_conflict` carries `current` with the stored revision. |
+| 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
+| 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
 | 428 | object (`application/problem+json`) | 428 `revision_required`. `revision_required`: send `If-Match` with the mix revision. |
 | 429 | object (`application/problem+json`), `Retry-After` header | 429 `rate_limited`. |
 | 500 | object (`application/problem+json`) | 500 `internal_error`. |
@@ -359,6 +436,12 @@ Named `<song title> (Master).wav` or `.mp3`; Range, If-Range and If-None-Match w
 
 ## Schemas
 
+### ApplyUserPresetRequest
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `user_preset_id` | `ObjectId` | yes |  |
+
 ### AutoAction
 
 | Field | Type | Required | Notes |
@@ -398,9 +481,11 @@ Stage → parameter → value; overrides win over macros, auto and the preset.
 | `plosive` | object | no |  |
 | `breath` | object | no |  |
 | `gate` | object | no |  |
+| `rider` | object | no |  |
 | `eq_corrective` | object | no |  |
 | `compressor` | object | no |  |
 | `parallel` | object | no |  |
+| `multiband` | object | no |  |
 | `eq_tone` | object | no |  |
 | `de_ess` | object | no |  |
 | `color` | object | no |  |
@@ -421,9 +506,11 @@ Merge patch: `null` on a parameter clears that override, `null` on a stage clear
 | `plosive` | object \| null | no |  |
 | `breath` | object \| null | no |  |
 | `gate` | object \| null | no |  |
+| `rider` | object \| null | no |  |
 | `eq_corrective` | object \| null | no |  |
 | `compressor` | object \| null | no |  |
 | `parallel` | object \| null | no |  |
+| `multiband` | object \| null | no |  |
 | `eq_tone` | object \| null | no |  |
 | `de_ess` | object \| null | no |  |
 | `color` | object \| null | no |  |
@@ -606,6 +693,7 @@ JSON Merge Patch on style, beat, buses and master.
 | `macros` | `Macros` | yes |  |
 | `overrides` | `ChainOverrides` | yes |  |
 | `bypass` | `StageBypass` | yes |  |
+| `stage_order` | `StageOrder` | yes |  |
 | `gain_trim_db` | number | yes | min -60; max 12 |
 | `auto_level` | boolean | yes |  |
 | `pan` | number | yes | min -100; max 100 |
@@ -729,7 +817,7 @@ string
 
 ### StageBypass
 
-The output limiter can't be bypassed.
+The output limiter can't be bypassed. `rider` and `multiband` stay bypassed until set to `false`.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -740,14 +828,22 @@ The output limiter can't be bypassed.
 | `plosive` | boolean | no |  |
 | `breath` | boolean | no |  |
 | `gate` | boolean | no |  |
+| `rider` | boolean | no |  |
 | `eq_corrective` | boolean | no |  |
 | `compressor` | boolean | no |  |
 | `parallel` | boolean | no |  |
+| `multiband` | boolean | no |  |
 | `eq_tone` | boolean | no |  |
 | `de_ess` | boolean | no |  |
 | `color` | boolean | no |  |
 | `saturation` | boolean | no |  |
 | `double` | boolean | no |  |
+
+### StageOrder
+
+The order of the reorderable stages; the clean-up stages and the rider run before them, the doubler and limiter after.
+
+`"eq_corrective"` \| `"compressor"` \| `"parallel"` \| `"multiband"` \| `"eq_tone"` \| `"de_ess"` \| `"color"` \| `"saturation"`[]
 
 ### StageReport
 
@@ -803,4 +899,37 @@ JSON Merge Patch on one track.
 | `macros` | object | no |  |
 | `overrides` | `ChainOverridesPatch` | no |  |
 | `bypass` | `StageBypass` | no |  |
+| `stage_order` | array \| null | no | `null` goes back to the default order. |
 | `sends` | object | no |  |
+
+### UserPreset
+
+An artist's own preset: a track's preset, macros, overrides and stage order.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `ObjectId` | yes |  |
+| `name` | string | yes | min length 1; max length 40 |
+| `preset` | `"clean"` \| `"trap"` \| `"drill"` \| `"boom_bap"` \| `"lofi"` \| `"phone_radio"` \| `"adlib_hype"` \| `null` | yes | `null` follows the song style. |
+| `macros` | object | yes |  |
+| `overrides` | `ChainOverrides` | yes |  |
+| `stage_order` | `StageOrder` | yes |  |
+| `created_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+
+### UserPresetCreateRequest
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `name` | string | yes | min length 1; max length 40 |
+| `preset` | `PresetId` & string \| null | yes |  |
+| `macros` | object | no |  |
+| `overrides` | `ChainOverrides` | no |  |
+| `stage_order` | `"eq_corrective"` \| `"compressor"` \| `"parallel"` \| `"multiband"` \| `"eq_tone"` \| `"de_ess"` \| `"color"` \| `"saturation"`[] | no | Default: the default order. |
+
+### UserPresetList
+
+Newest first.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `items` | `UserPreset`[] | yes |  |

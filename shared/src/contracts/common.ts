@@ -116,6 +116,7 @@ export const PROBLEM_STATUS = {
   take_not_in_song: 409,
   track_exists: 409,
   track_limit: 409,
+  user_preset_limit: 409,
   take_missing: 409,
   mix_too_long: 409,
   no_full_render: 409,

@@ -1,5 +1,7 @@
 import {
   AUTO_ACTION_CODES,
+  OPT_IN_STAGES,
+  REORDERABLE_STAGES,
   mix as mixContract,
   type Mix,
   type MixPatch,
@@ -24,6 +26,12 @@ export function mergeSettings(target: Plain, patch: object): Plain {
     result[key] = isPlain(value) && isPlain(current) ? mergeSettings(current, value) : value;
   }
   return result;
+}
+
+export function definedOnly<T>(values: Record<string, T | undefined>): Record<string, T> {
+  return Object.fromEntries(
+    Object.entries(values).filter((entry): entry is [string, T] => entry[1] !== undefined),
+  );
 }
 
 export type Overrides = Record<string, Record<string, unknown>>;
@@ -72,8 +80,15 @@ export const NO_FEEDBACK = {
 
 // The mix's buses in the contract's shape: the delay's BPM is the beat's, filled at render time.
 export function busesFromStyle(buses: DspBuses): Plain {
-  const { note, ms, feedback, tone_hz, wide, duck } = buses.delay;
-  return { ...buses, delay: { note, ms, feedback, tone_hz, wide, duck } };
+  const { note, ms, slap_ms, feedback, tone_hz, wide, duck } = buses.delay;
+  return { ...buses, delay: { note, ms, slap_ms, feedback, tone_hz, wide, duck } };
+}
+
+// Bus settings added after launch, at the values that keep an older mix sounding as it did.
+const LATER_BUS_SETTINGS = { reverb: { duck_db: 0 }, delay: { slap_ms: 100 } };
+
+function busesDto(buses: Plain): Plain {
+  return mergeSettings(LATER_BUS_SETTINGS, buses);
 }
 
 export function masterFromCatalogue(catalogue: PresetCatalogue): Plain {
@@ -120,12 +135,17 @@ function actionDto(action: DspAction) {
   };
 }
 
+// The rider and the multiband compressor count as bypassed until the artist turns them on.
+function effectiveBypass(bypass: Record<string, boolean>): Record<string, boolean> {
+  return { ...Object.fromEntries(OPT_IN_STAGES.map((stage) => [stage, true])), ...bypass };
+}
+
 export function trackDto(track: TrackRecord, take: Take | undefined) {
+  const bypass = effectiveBypass(track.bypass);
   const plan = Object.fromEntries(
-    Object.entries(track.resolved.plan).map(([stage, params]) => [
-      stage,
-      { bypass: track.bypass[stage] ?? false, params },
-    ]),
+    Object.entries(track.resolved.plan)
+      .filter(([stage]) => stage !== "stage_order")
+      .map(([stage, params]) => [stage, { bypass: bypass[stage] ?? false, params }]),
   );
   return {
     id: track.id,
@@ -135,7 +155,8 @@ export function trackDto(track: TrackRecord, take: Take | undefined) {
     preset: track.preset,
     macros: track.resolved.macros,
     overrides: track.overrides,
-    bypass: track.bypass,
+    bypass,
+    stage_order: track.stage_order ?? [...REORDERABLE_STAGES],
     gain_trim_db: track.gain_trim_db,
     auto_level: track.auto_level,
     pan: track.pan,
@@ -167,7 +188,7 @@ export function mixDto(
     beat_id: beatId,
     beat: mix.beat,
     tracks: mix.tracks.map((track) => trackDto(track, takes.get(track.take_id))),
-    buses: mix.buses,
+    buses: busesDto(mix.buses),
     master: mix.master,
     feedback: {
       ...mix.feedback,
@@ -187,6 +208,7 @@ export function changesPlan(patch: TrackPatch): boolean {
     patch.preset !== undefined ||
     patch.macros !== undefined ||
     patch.overrides !== undefined ||
-    patch.bypass !== undefined
+    patch.bypass !== undefined ||
+    patch.stage_order !== undefined
   );
 }

@@ -1,7 +1,7 @@
 import { Types, type Connection } from "mongoose";
 import type { MIX_STYLES, PRESET_IDS } from "@barz/shared";
 import { toOwnerObjectId } from "../../core/db/ids.js";
-import type { ChainPlan, DspAction, DspTakeAnalysis } from "./dsp-client.js";
+import type { ChainPlan, DspAction, DspTakeAnalysis, ReorderableStage } from "./dsp-client.js";
 import { mixModels } from "./mix.model.js";
 
 const DUPLICATE_KEY = 11000;
@@ -38,6 +38,8 @@ export interface TrackRecord {
   macros: Record<string, number>;
   overrides: Record<string, Record<string, unknown>>;
   bypass: Record<string, boolean>;
+  // null (or absent on tracks saved before reordering existed) is the default order.
+  stage_order?: ReorderableStage[] | null;
   gain_trim_db: number;
   auto_level: boolean;
   pan: number;

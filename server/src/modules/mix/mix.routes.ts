@@ -1,6 +1,7 @@
 import { Router, type Request } from "express";
 import {
   API_BASE_PATH,
+  applyUserPresetRequest,
   ifMatchHeader,
   mixCreateRequest,
   mixPatch,
@@ -13,6 +14,8 @@ import {
   trackCreateRequest,
   trackParams,
   trackPatch,
+  userPresetCreateRequest,
+  userPresetParams,
 } from "@barz/shared";
 import { z } from "zod";
 import { AppError, ConflictError, ValidationError } from "../../core/http/errors.js";
@@ -73,7 +76,7 @@ function decodeRenderCursor(cursor: string | undefined): { at: Date; id: string 
 }
 
 export const createMixRouter: ModuleRouterFactory = (core) => {
-  const { mixes, renders, feedback } = mixModule(core);
+  const { mixes, renders, feedback, userPresets } = mixModule(core);
   renders.registerJobs();
   feedback.register();
   const feedbackLimit = core.rateLimit(FEEDBACK_POLICY, {
@@ -102,6 +105,7 @@ export const createMixRouter: ModuleRouterFactory = (core) => {
   registerUserDataDeleter(core, "mix", async (userId) => {
     await renders.deleteAllForUser(userId);
     await mixes.deleteAllForUser(userId);
+    await userPresets.deleteAllForUser(userId);
   });
   registerHistorySource(core, "render", (userId, songId, page) =>
     renders.history(userId, songId, page),
@@ -120,6 +124,27 @@ export const createMixRouter: ModuleRouterFactory = (core) => {
       res.json(await mixes.presets());
     })
     .all(methodNotAllowed(["GET", "HEAD"]));
+
+  router
+    .route("/mix/user-presets")
+    .get(async (req, res) => {
+      res.json(await userPresets.list(getRequestUser(req).id));
+    })
+    .post(async (req, res) => {
+      const body = userPresetCreateRequest.parse(req.body);
+      const saved = await userPresets.create(getRequestUser(req).id, body);
+      res.status(201).location(`${API_BASE_PATH}/mix/user-presets/${saved.id}`).json(saved);
+    })
+    .all(methodNotAllowed(["GET", "HEAD", "POST"]));
+
+  router
+    .route("/mix/user-presets/:user_preset_id")
+    .delete(async (req, res) => {
+      const { user_preset_id } = parseParamsOrNotFound(userPresetParams, req.params);
+      await userPresets.remove(getRequestUser(req).id, user_preset_id);
+      res.status(204).end();
+    })
+    .all(methodNotAllowed(["DELETE"]));
 
   router
     .route("/songs/:song_id/mix")
@@ -171,6 +196,17 @@ export const createMixRouter: ModuleRouterFactory = (core) => {
       res.status(204).end();
     })
     .all(methodNotAllowed(["PATCH", "DELETE"]));
+
+  router
+    .route("/songs/:song_id/mix/tracks/:track_id/apply-preset")
+    .post(async (req, res) => {
+      const { song_id, track_id } = parseParamsOrNotFound(trackParams, req.params);
+      const revision = revisionOf(req);
+      const { user_preset_id } = applyUserPresetRequest.parse(req.body);
+      const userId = getRequestUser(req).id;
+      res.json(await mixes.applyUserPreset(userId, song_id, revision, track_id, user_preset_id));
+    })
+    .all(methodNotAllowed(["POST"]));
 
   router
     .route("/songs/:song_id/mix/tracks/:track_id/auto")

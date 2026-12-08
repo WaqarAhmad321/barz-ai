@@ -6,6 +6,7 @@ import {
   MIX_STYLES,
   MIX_TRACKS_MAX,
   PRESET_IDS,
+  REORDERABLE_STAGES,
 } from "@barz/shared";
 import { z } from "zod";
 import type { CoreServices } from "../../app.js";
@@ -28,6 +29,7 @@ import {
   busesFromStyle,
   changesPlan,
   DEFAULT_BEAT,
+  definedOnly,
   DEFAULT_STYLE,
   masterFromCatalogue,
   mergeOverrides,
@@ -45,6 +47,7 @@ import {
   type TakeRole,
   type TrackAuto,
 } from "./mix.repository.js";
+import type { UserPresetsService } from "./user-presets.service.js";
 
 const ROLES: readonly TakeRole[] = ["main", "double", "adlib"];
 
@@ -63,6 +66,7 @@ const restoredSettings = z.object({
       macros: z.record(z.string(), z.number()),
       overrides: z.record(z.string(), z.record(z.string(), z.unknown())),
       bypass: z.record(z.string(), z.boolean()),
+      stage_order: z.array(z.enum(REORDERABLE_STAGES)).nullable().default(null),
       gain_trim_db: z.number(),
       auto_level: z.boolean(),
       pan: z.number(),
@@ -109,12 +113,6 @@ const MACRO_TEXT: Record<(typeof MACROS)[number], { name: string; description: s
 
 type TrackDraft = Omit<NewTrack, "resolved">;
 
-function definedOnly<T>(values: Record<string, T | undefined>): Record<string, T> {
-  return Object.fromEntries(
-    Object.entries(values).filter((entry): entry is [string, T] => entry[1] !== undefined),
-  );
-}
-
 function slotOf(roles: readonly TakeRole[], index: number) {
   const role = roles[index];
   const same = roles.flatMap((other, position) => (other === role ? [position] : []));
@@ -130,6 +128,7 @@ export function createMixService(
   core: CoreServices,
   repo: MixRepository,
   dsp: DspInfo,
+  userPresets: UserPresetsService,
   events: MixEvents,
 ) {
   const songs = songsModule(core);
@@ -167,6 +166,7 @@ export function createMixService(
       macros: track.macros,
       overrides: track.overrides,
       bypass: track.bypass,
+      stage_order: track.stage_order ?? null,
       analysis: track.auto.input,
       slot,
     };
@@ -222,6 +222,7 @@ export function createMixService(
       macros: {},
       overrides: {},
       bypass: {},
+      stage_order: null,
       gain_trim_db: 0,
       auto_level: true,
       pan: 0,
@@ -456,6 +457,7 @@ export function createMixService(
         ...(patch.nudge_ms === undefined ? {} : { nudge_ms: patch.nudge_ms }),
         ...(patch.clip === undefined ? {} : { clip: patch.clip }),
         ...(patch.preset === undefined ? {} : { preset: patch.preset }),
+        ...(patch.stage_order === undefined ? {} : { stage_order: patch.stage_order }),
         macros: { ...current.macros, ...definedOnly(patch.macros ?? {}) },
         overrides:
           patch.overrides === undefined
@@ -480,6 +482,37 @@ export function createMixService(
             ),
           )
         : updated;
+      return dto(userId, await write(userId, mix, revision, { tracks }));
+    },
+
+    // A saved preset replaces the track's preset, macros, overrides and stage order.
+    async applyUserPreset(
+      userId: string,
+      songId: string,
+      revision: number,
+      trackId: string,
+      presetId: string,
+    ): Promise<Mix> {
+      const mix = await requireMix(userId, songId);
+      const index = requireTrack(mix, trackId);
+      const current = mix.tracks[index];
+      if (current === undefined) throw new NotFoundError();
+      const saved = await userPresets.require(userId, presetId);
+      const tracks: NewTrack[] = [...mix.tracks];
+      tracks[index] = await resolve(
+        mix.style,
+        {
+          ...current,
+          preset: saved.preset,
+          macros: saved.macros,
+          overrides: saved.overrides,
+          stage_order: saved.stage_order,
+        },
+        slotOf(
+          tracks.map((track) => track.role),
+          index,
+        ),
+      );
       return dto(userId, await write(userId, mix, revision, { tracks }));
     },
 

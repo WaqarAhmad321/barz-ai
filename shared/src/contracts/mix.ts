@@ -6,7 +6,7 @@ import { BINARY_CONTENT_TYPE, acceptedAt, created, endpoint, noContent, ok } fro
 import { peakLevel } from "./music.js";
 import { takeRole } from "./recordings.js";
 import { songParams } from "./songs.js";
-import { uniqueArray } from "./text.js";
+import { lineText, uniqueArray } from "./text.js";
 
 export const MIX_STYLES = ["clean", "trap", "drill", "boom_bap", "lofi"] as const;
 export const mixStyle = z.enum(MIX_STYLES).meta({ id: "MixStyle" });
@@ -45,7 +45,10 @@ export const CHAIN_STAGES = [
   "double",
   "output",
 ] as const;
-export const chainStage = z.enum(CHAIN_STAGES).meta({ id: "ChainStage" });
+// Stages a track runs only once its bypass is set to false: the vocal rider (right after the
+// gate) and the multiband compressor (after parallel in the default order).
+export const OPT_IN_STAGES = ["rider", "multiband"] as const;
+export const chainStage = z.enum([...CHAIN_STAGES, ...OPT_IN_STAGES]).meta({ id: "ChainStage" });
 export const BYPASSABLE_STAGES = [
   "input",
   "hum",
@@ -54,15 +57,28 @@ export const BYPASSABLE_STAGES = [
   "plosive",
   "breath",
   "gate",
+  "rider",
   "eq_corrective",
   "compressor",
   "parallel",
+  "multiband",
   "eq_tone",
   "de_ess",
   "color",
   "saturation",
   "double",
-] as const satisfies readonly (typeof CHAIN_STAGES)[number][];
+] as const satisfies readonly z.infer<typeof chainStage>[];
+// The stages a track may reorder, in their default order; the rest keep their place.
+export const REORDERABLE_STAGES = [
+  "eq_corrective",
+  "compressor",
+  "parallel",
+  "multiband",
+  "eq_tone",
+  "de_ess",
+  "color",
+  "saturation",
+] as const satisfies readonly z.infer<typeof chainStage>[];
 
 export const RENDER_KINDS = ["stem", "mix", "master"] as const;
 export const renderKind = z.enum(RENDER_KINDS).meta({ id: "RenderKind" });
@@ -75,7 +91,7 @@ export const RENDER_STAGES = ["stems", "mix", "master", "encode"] as const;
 export const MASTER_TARGETS = ["streaming", "loud", "club", "apple", "custom"] as const;
 export const DUCK_MODES = ["off", "presence", "full"] as const;
 export const REVERB_TYPES = ["tight", "room", "hall"] as const;
-export const DELAY_NOTES = ["1/4", "1/8", "1/8d", "1/4t", "1/16"] as const;
+export const DELAY_NOTES = ["1/4", "1/8", "1/8d", "1/4t", "1/16", "slap"] as const;
 export const MONO_BASS_OPTIONS = ["off", "80", "120", "160"] as const;
 export const CLIPPER_MODES = ["auto", "on", "off"] as const;
 export const OUTPUT_RATES = [44_100, 48_000] as const;
@@ -118,6 +134,8 @@ export const MIX_PROBLEM_CODES = [
 ] as const;
 
 export const MIX_TRACKS_MAX = 24;
+export const USER_PRESETS_MAX = 50;
+export const USER_PRESET_NAME_MAX = 40;
 const AUTO_ACTIONS_MAX = 20;
 const FEEDBACK_ITEMS_MAX = 30;
 const EQ_BANDS_MAX = 3;
@@ -145,6 +163,11 @@ export const CHAIN_BOUNDS = {
     threshold_db: { min: -80, max: -20, unit: "dB" },
     ratio: { min: 1, max: 4, unit: ":1" },
   },
+  rider: {
+    range_db: { min: 0, max: 12, unit: "dB" },
+    speed_ms: { min: 50, max: 1000, unit: "ms" },
+    target_offset_db: { min: -12, max: 12, unit: "dB" },
+  },
   eq_corrective: {
     freq_hz: { min: 100, max: 8000, unit: "Hz" },
     gain_db: { min: -12, max: 0, unit: "dB" },
@@ -164,6 +187,14 @@ export const CHAIN_BOUNDS = {
   parallel: {
     threshold_db: { min: -40, max: 0, unit: "dB" },
     blend_db: { min: -40, max: -3, unit: "dB" },
+  },
+  multiband: {
+    low_hz: { min: 80, max: 1000, unit: "Hz" },
+    high_hz: { min: 1500, max: 10_000, unit: "Hz" },
+    low_threshold_db: { min: -60, max: 0, unit: "dB" },
+    mid_threshold_db: { min: -60, max: 0, unit: "dB" },
+    high_threshold_db: { min: -60, max: 0, unit: "dB" },
+    ratio: { min: 1, max: 10, unit: ":1" },
   },
   eq_tone: {
     warmth_db: { min: -6, max: 6, unit: "dB" },
@@ -204,8 +235,10 @@ export const MIX_BOUNDS = {
   reverb_predelay_ms: { min: 0, max: 80, unit: "ms" },
   reverb_size: { min: 0, max: 1, unit: "" },
   reverb_damping: { min: 0, max: 1, unit: "" },
+  reverb_duck_db: { min: 0, max: 12, unit: "dB" },
   tone_hz: { min: 3000, max: 12_000, unit: "Hz" },
   delay_ms: { min: 20, max: 1000, unit: "ms" },
+  delay_slap_ms: { min: 60, max: 160, unit: "ms" },
   delay_feedback: { min: 0, max: 0.5, unit: "" },
   delay_duck: { min: 0, max: 100, unit: "" },
   master_lufs: { min: -20, max: -7, unit: "LUFS" },
@@ -250,6 +283,11 @@ const stageParams = {
     threshold_db: bounded(C.gate.threshold_db),
     ratio: bounded(C.gate.ratio),
   },
+  rider: {
+    range_db: bounded(C.rider.range_db),
+    speed_ms: bounded(C.rider.speed_ms),
+    target_offset_db: bounded(C.rider.target_offset_db),
+  },
   eq_corrective: { ...stageSwitch, bells: z.array(eqBand).max(EQ_BANDS_MAX) },
   compressor: {
     ...stageSwitch,
@@ -267,6 +305,14 @@ const stageParams = {
     ...stageSwitch,
     threshold_db: bounded(C.parallel.threshold_db),
     blend_db: bounded(C.parallel.blend_db),
+  },
+  multiband: {
+    low_hz: bounded(C.multiband.low_hz),
+    high_hz: bounded(C.multiband.high_hz),
+    low_threshold_db: bounded(C.multiband.low_threshold_db),
+    mid_threshold_db: bounded(C.multiband.mid_threshold_db),
+    high_threshold_db: bounded(C.multiband.high_threshold_db),
+    ratio: bounded(C.multiband.ratio),
   },
   eq_tone: {
     ...stageSwitch,
@@ -313,9 +359,11 @@ export const chainOverrides = z
     plosive: z.strictObject(stageParams.plosive).partial().optional(),
     breath: z.strictObject(stageParams.breath).partial().optional(),
     gate: z.strictObject(stageParams.gate).partial().optional(),
+    rider: z.strictObject(stageParams.rider).partial().optional(),
     eq_corrective: z.strictObject(stageParams.eq_corrective).partial().optional(),
     compressor: z.strictObject(stageParams.compressor).partial().optional(),
     parallel: z.strictObject(stageParams.parallel).partial().optional(),
+    multiband: z.strictObject(stageParams.multiband).partial().optional(),
     eq_tone: z.strictObject(stageParams.eq_tone).partial().optional(),
     de_ess: z.strictObject(stageParams.de_ess).partial().optional(),
     color: z.strictObject(stageParams.color).partial().optional(),
@@ -378,6 +426,14 @@ export const chainOverridesPatch = z
       })
       .nullable()
       .optional(),
+    rider: z
+      .strictObject({
+        range_db: clearable(stageParams.rider.range_db),
+        speed_ms: clearable(stageParams.rider.speed_ms),
+        target_offset_db: clearable(stageParams.rider.target_offset_db),
+      })
+      .nullable()
+      .optional(),
     eq_corrective: z
       .strictObject({
         enabled: clearable(stageSwitch.enabled),
@@ -405,6 +461,17 @@ export const chainOverridesPatch = z
         enabled: clearable(stageSwitch.enabled),
         threshold_db: clearable(stageParams.parallel.threshold_db),
         blend_db: clearable(stageParams.parallel.blend_db),
+      })
+      .nullable()
+      .optional(),
+    multiband: z
+      .strictObject({
+        low_hz: clearable(stageParams.multiband.low_hz),
+        high_hz: clearable(stageParams.multiband.high_hz),
+        low_threshold_db: clearable(stageParams.multiband.low_threshold_db),
+        mid_threshold_db: clearable(stageParams.multiband.mid_threshold_db),
+        high_threshold_db: clearable(stageParams.multiband.high_threshold_db),
+        ratio: clearable(stageParams.multiband.ratio),
       })
       .nullable()
       .optional(),
@@ -483,9 +550,23 @@ export const macros = z
     description: "0–100; 50 is the preset baseline, except Thicken, which is absolute.",
   });
 
-export const bypassMap = z
-  .partialRecord(z.enum(BYPASSABLE_STAGES), z.boolean())
-  .meta({ id: "StageBypass", description: "The output limiter can't be bypassed." });
+export const bypassMap = z.partialRecord(z.enum(BYPASSABLE_STAGES), z.boolean()).meta({
+  id: "StageBypass",
+  description:
+    "The output limiter can't be bypassed. `rider` and `multiband` stay bypassed until set to `false`.",
+});
+
+export const stageOrder = z
+  .array(z.enum(REORDERABLE_STAGES))
+  .refine(
+    (order) => order.length === REORDERABLE_STAGES.length && new Set(order).size === order.length,
+    { error: `List each of ${REORDERABLE_STAGES.join(", ")} exactly once.` },
+  )
+  .meta({
+    id: "StageOrder",
+    description:
+      "The order of the reorderable stages; the clean-up stages and the rider run before them, the doubler and limiter after.",
+  });
 
 const clipEdgeMs = z.number().int().min(0).max(MIX_LENGTH_MAX_MS);
 
@@ -528,6 +609,7 @@ export const mixTrack = z
     macros,
     overrides: chainOverrides,
     bypass: bypassMap,
+    stage_order: stageOrder,
     gain_trim_db: bounded(M.track_gain_trim_db),
     auto_level: z.boolean(),
     pan: bounded(M.pan),
@@ -572,13 +654,17 @@ export const buses = z
       size: bounded(M.reverb_size),
       damping: bounded(M.reverb_damping),
       tone_hz: toneHz,
+      duck_db: bounded(M.reverb_duck_db).meta({
+        description: "How far the vocal bus ducks the reverb return; 0 is off.",
+      }),
     }),
     delay: z.object({
-      note: z
-        .enum(DELAY_NOTES)
-        .nullable()
-        .meta({ description: "Synced to the confirmed BPM; `null` uses `ms`." }),
+      note: z.enum(DELAY_NOTES).nullable().meta({
+        description:
+          "Synced to the confirmed BPM; `slap` is one short echo at `slap_ms` with feedback held at 0.2 or less; `null` uses `ms`.",
+      }),
       ms: bounded(M.delay_ms),
+      slap_ms: bounded(M.delay_slap_ms),
       feedback: bounded(M.delay_feedback),
       tone_hz: toneHz,
       wide: z.boolean(),
@@ -697,10 +783,54 @@ export const trackPatch = z
     macros: macros.partial().optional(),
     overrides: chainOverridesPatch.optional(),
     bypass: bypassMap.optional(),
+    stage_order: stageOrder
+      .nullable()
+      .optional()
+      .meta({ description: "`null` goes back to the default order." }),
     sends: sends.partial().optional(),
   })
   .meta({ id: "TrackPatch", description: "JSON Merge Patch on one track." });
 export type TrackPatch = z.infer<typeof trackPatch>;
+
+export const userPresetName = lineText({ min: 1, max: USER_PRESET_NAME_MAX });
+
+export const userPreset = z
+  .object({
+    id: objectId,
+    name: userPresetName,
+    preset: presetId.nullable().meta({ description: "`null` follows the song style." }),
+    macros: macros.partial(),
+    overrides: chainOverrides,
+    stage_order: stageOrder,
+    created_at: timestamp,
+  })
+  .meta({
+    id: "UserPreset",
+    description: "An artist's own preset: a track's preset, macros, overrides and stage order.",
+  });
+export type UserPreset = z.infer<typeof userPreset>;
+
+export const userPresetList = z
+  .object({ items: z.array(userPreset).max(USER_PRESETS_MAX) })
+  .meta({ id: "UserPresetList", description: "Newest first." });
+export type UserPresetList = z.infer<typeof userPresetList>;
+
+export const userPresetCreateRequest = z
+  .strictObject({
+    name: userPresetName,
+    preset: presetId.nullable(),
+    macros: macros.partial().default({}),
+    overrides: chainOverrides.default({}),
+    stage_order: stageOrder.optional().meta({ description: "Default: the default order." }),
+  })
+  .meta({ id: "UserPresetCreateRequest" });
+export type UserPresetCreateRequest = z.infer<typeof userPresetCreateRequest>;
+
+export const applyUserPresetRequest = z
+  .strictObject({ user_preset_id: objectId })
+  .meta({ id: "ApplyUserPresetRequest" });
+
+export const userPresetParams = z.object({ user_preset_id: objectId });
 
 export const restoreMixRequest = z
   .strictObject({
@@ -937,6 +1067,37 @@ export const mixEndpoints: RouteConfig[] = [
   }),
   endpoint({
     module: "mix",
+    method: "get",
+    path: "/mix/user-presets",
+    operationId: "listUserPresets",
+    summary: "My saved presets",
+    access: "verified",
+    success: { 200: ok("The caller's presets, newest first.", userPresetList) },
+  }),
+  endpoint({
+    module: "mix",
+    method: "post",
+    path: "/mix/user-presets",
+    operationId: "createUserPreset",
+    summary: "Save a preset",
+    description: `Saves a track's preset, macros, overrides and stage order under a name; up to ${USER_PRESETS_MAX} per artist.`,
+    access: "verified",
+    body: { kind: "json", schema: userPresetCreateRequest },
+    success: { 201: created("The saved preset; `Location` names it.", userPreset) },
+    errors: { 409: ["user_preset_limit"] },
+  }),
+  endpoint({
+    module: "mix",
+    method: "delete",
+    path: "/mix/user-presets/{user_preset_id}",
+    operationId: "deleteUserPreset",
+    summary: "Delete a saved preset",
+    access: "verified",
+    params: userPresetParams,
+    success: { 204: noContent("The preset is deleted.") },
+  }),
+  endpoint({
+    module: "mix",
     method: "post",
     path: "/songs/{song_id}/mix",
     operationId: "createMix",
@@ -1018,6 +1179,23 @@ export const mixEndpoints: RouteConfig[] = [
     params: trackParams,
     headers: ifMatchHeader,
     success: { 204: noContent("The track is removed.") },
+    errors: { 409: ["revision_conflict"], 428: ["revision_required"] },
+    problem_extensions: revisionConflict,
+    error_notes: REVISION_NOTES,
+  }),
+  endpoint({
+    module: "mix",
+    method: "post",
+    path: "/songs/{song_id}/mix/tracks/{track_id}/apply-preset",
+    operationId: "applyUserPreset",
+    summary: "Apply a saved preset to a track",
+    description:
+      "Sets the track's preset, macros, overrides and stage order to the saved preset's; bypass, levels and sends stay.",
+    access: "verified",
+    params: trackParams,
+    headers: ifMatchHeader,
+    body: { kind: "json", schema: applyUserPresetRequest },
+    success: { 200: ok("The updated mix.", mix) },
     errors: { 409: ["revision_conflict"], 428: ["revision_required"] },
     problem_extensions: revisionConflict,
     error_notes: REVISION_NOTES,

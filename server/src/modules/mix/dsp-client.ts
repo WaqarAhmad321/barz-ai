@@ -1,10 +1,20 @@
-import { MACROS, MASTER_TARGETS, MIX_STYLES, PRESET_IDS } from "@barz/shared";
+import {
+  DELAY_NOTES,
+  MACROS,
+  MASTER_TARGETS,
+  MIX_STYLES,
+  PRESET_IDS,
+  REORDERABLE_STAGES,
+} from "@barz/shared";
 import { z } from "zod";
 
 // Mirrors of audio/app/dsp/plan.py and models.py. Plans are stored and sent back exactly as the
 // service returned them, so their stages stay open records: the service validates every value.
+// The rider, multiband and stage_order came later, so plans stored before them lack them.
 const role = z.enum(["main", "double", "adlib"]);
 const stageSettings = z.record(z.string(), z.unknown());
+const reorderableStage = z.enum(REORDERABLE_STAGES);
+export type ReorderableStage = z.infer<typeof reorderableStage>;
 
 export const chainPlan = z.strictObject({
   input: stageSettings,
@@ -14,15 +24,18 @@ export const chainPlan = z.strictObject({
   plosive: stageSettings,
   breath: stageSettings,
   gate: stageSettings,
+  rider: stageSettings.optional(),
   eq_corrective: stageSettings,
   compressor: stageSettings,
   parallel: stageSettings,
+  multiband: stageSettings.optional(),
   eq_tone: stageSettings,
   de_ess: stageSettings,
   color: stageSettings,
   saturation: stageSettings,
   double: stageSettings,
   output: stageSettings,
+  stage_order: z.array(reorderableStage).optional(),
 });
 export type ChainPlan = z.infer<typeof chainPlan>;
 
@@ -48,10 +61,12 @@ export const dspBuses = z.strictObject({
     size: z.number(),
     damping: z.number(),
     tone_hz: z.number(),
+    duck_db: z.number(),
   }),
   delay: z.strictObject({
-    note: z.enum(["1/4", "1/8", "1/8d", "1/4t", "1/16"]).nullable(),
+    note: z.enum(DELAY_NOTES).nullable(),
     ms: z.number(),
+    slap_ms: z.number(),
     bpm: z.number().nullable(),
     feedback: z.number(),
     tone_hz: z.number(),
@@ -152,6 +167,7 @@ export interface TrackPlanRequest {
   macros: Partial<Record<(typeof MACROS)[number], number>>;
   overrides: Record<string, Record<string, unknown>>;
   bypass: Record<string, boolean>;
+  stage_order: ReorderableStage[] | null;
   analysis: DspTakeAnalysis | null;
   slot: { index: number; count: number };
 }

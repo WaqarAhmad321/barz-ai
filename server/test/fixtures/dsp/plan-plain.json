@@ -10,6 +10,7 @@
     "plosive": { "enabled": true, "depth_db": 6.0 },
     "breath": { "enabled": false, "depth_db": 6.0, "regions": [] },
     "gate": { "enabled": false, "threshold_db": -50.0, "ratio": 2.0 },
+    "rider": { "enabled": false, "range_db": 6.0, "speed_ms": 300.0, "target_offset_db": 0.0 },
     "eq_corrective": { "enabled": true, "bells": [] },
     "compressor": {
       "enabled": true,
@@ -24,6 +25,15 @@
       "makeup_db": 7.36
     },
     "parallel": { "enabled": true, "threshold_db": -30.0, "blend_db": -18.0 },
+    "multiband": {
+      "enabled": false,
+      "low_hz": 250.0,
+      "high_hz": 4000.0,
+      "low_threshold_db": -24.0,
+      "mid_threshold_db": -24.0,
+      "high_threshold_db": -24.0,
+      "ratio": 3.0
+    },
     "eq_tone": {
       "enabled": true,
       "warmth_hz": 200.0,
@@ -44,7 +54,17 @@
     "color": { "enabled": false, "low_pass_hz": null, "bit_depth": null },
     "saturation": { "enabled": true, "drive_db": 6.0, "bias": 0.0, "mix": 0.3 },
     "double": { "enabled": false, "amount": 0.0 },
-    "output": { "ceiling_db": -1.0 }
+    "output": { "ceiling_db": -1.0 },
+    "stage_order": [
+      "eq_corrective",
+      "compressor",
+      "parallel",
+      "multiband",
+      "eq_tone",
+      "de_ess",
+      "color",
+      "saturation"
+    ]
   },
   "plan_hash": "7a46fdb5e281759bda4c9adc45b06f045de57edd130e03aa7e4a876abbec36d2",
   "sends": { "reverb_db": -24.0, "delay_db": -24.0 },

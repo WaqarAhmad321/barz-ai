@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { z } from "zod";
 import { beatPatch } from "../../src/contracts/beats.js";
-import { mixPatch, renderPatch, trackPatch } from "../../src/contracts/mix.js";
+import { REORDERABLE_STAGES, mixPatch, renderPatch, trackPatch } from "../../src/contracts/mix.js";
 import { profilePatch } from "../../src/contracts/profile.js";
 import { takePatch } from "../../src/contracts/recordings.js";
 import { songPatchRequest, versionPatchRequest } from "../../src/contracts/songs.js";
@@ -87,6 +87,8 @@ const RULES: NullRules[] = [
       { beat: null },
       { beat: { duck: { mode: null } } },
       { buses: { reverb: { size: null } } },
+      { buses: { reverb: { duck_db: null } } },
+      { buses: { delay: { slap_ms: null } } },
       { master: { lufs: null } },
     ],
   },
@@ -99,6 +101,9 @@ const RULES: NullRules[] = [
       { overrides: { hum: null } },
       { overrides: { hum: { depth_db: null } } },
       { overrides: { color: { low_pass_hz: null } } },
+      { overrides: { multiband: null } },
+      { overrides: { rider: { range_db: null } } },
+      { stage_order: null },
       { sends: { reverb_db: null } },
     ],
     required: [{ gain_trim_db: null }, { mute: null }, { pan: null }, { macros: { punch: null } }],
@@ -131,6 +136,25 @@ describe("merge-patch null rules", () => {
   it("an absent field leaves everything unchanged", () => {
     for (const rule of RULES) {
       expect(rule.schema.parse({}), rule.name).toEqual({});
+    }
+  });
+
+  it("a bus patch carries only what it names, never a default for the newer bus settings", () => {
+    expect(mixPatch.parse({ buses: { reverb: { size: 0.5 } } })).toEqual({
+      buses: { reverb: { size: 0.5 } },
+    });
+  });
+
+  it("a stage order is a permutation of the reorderable stages", () => {
+    const moved = ["saturation", ...REORDERABLE_STAGES.filter((stage) => stage !== "saturation")];
+    expect(trackPatch.parse({ stage_order: moved })).toEqual({ stage_order: moved });
+    for (const order of [
+      REORDERABLE_STAGES.slice(1),
+      [...REORDERABLE_STAGES.slice(1), "compressor"],
+      [...REORDERABLE_STAGES.slice(1), "gate"],
+      [...REORDERABLE_STAGES, "double"],
+    ]) {
+      expect(trackPatch.safeParse({ stage_order: order }).success, order.join(",")).toBe(false);
     }
   });
 

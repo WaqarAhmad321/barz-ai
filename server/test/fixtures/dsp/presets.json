@@ -286,7 +286,8 @@
         "predelay_ms": 20.0,
         "size": 0.45,
         "damping": 0.55,
-        "tone_hz": 8000.0
+        "tone_hz": 8000.0,
+        "duck_db": 0.0
       },
       "delay": {
         "note": "1/4",
@@ -295,7 +296,8 @@
         "feedback": 0.3,
         "tone_hz": 6000.0,
         "wide": true,
-        "duck": 0.0
+        "duck": 0.0,
+        "slap_ms": 100.0
       }
     },
     "trap": {
@@ -305,7 +307,8 @@
         "predelay_ms": 10.0,
         "size": 0.25,
         "damping": 0.7,
-        "tone_hz": 8000.0
+        "tone_hz": 8000.0,
+        "duck_db": 0.0
       },
       "delay": {
         "note": "1/8d",
@@ -314,7 +317,8 @@
         "feedback": 0.3,
         "tone_hz": 6000.0,
         "wide": true,
-        "duck": 60.0
+        "duck": 60.0,
+        "slap_ms": 100.0
       }
     },
     "drill": {
@@ -324,7 +328,8 @@
         "predelay_ms": 10.0,
         "size": 0.25,
         "damping": 0.7,
-        "tone_hz": 8000.0
+        "tone_hz": 8000.0,
+        "duck_db": 0.0
       },
       "delay": {
         "note": "1/8",
@@ -333,7 +338,8 @@
         "feedback": 0.3,
         "tone_hz": 6000.0,
         "wide": true,
-        "duck": 70.0
+        "duck": 70.0,
+        "slap_ms": 100.0
       }
     },
     "boom_bap": {
@@ -343,7 +349,8 @@
         "predelay_ms": 20.0,
         "size": 0.45,
         "damping": 0.55,
-        "tone_hz": 8000.0
+        "tone_hz": 8000.0,
+        "duck_db": 0.0
       },
       "delay": {
         "note": "1/4",
@@ -352,7 +359,8 @@
         "feedback": 0.3,
         "tone_hz": 6000.0,
         "wide": true,
-        "duck": 0.0
+        "duck": 0.0,
+        "slap_ms": 100.0
       }
     },
     "lofi": {
@@ -362,7 +370,8 @@
         "predelay_ms": 35.0,
         "size": 0.75,
         "damping": 0.45,
-        "tone_hz": 8000.0
+        "tone_hz": 8000.0,
+        "duck_db": 0.0
       },
       "delay": {
         "note": "1/4",
@@ -371,7 +380,8 @@
         "feedback": 0.3,
         "tone_hz": 6000.0,
         "wide": true,
-        "duck": 0.0
+        "duck": 0.0,
+        "slap_ms": 100.0
       }
     }
   },

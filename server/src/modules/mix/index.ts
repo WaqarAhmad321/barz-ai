@@ -6,6 +6,8 @@ import { createMixRepository } from "./mix.repository.js";
 import { createMixService } from "./mix.service.js";
 import { createRendersRepository } from "./renders.repository.js";
 import { createRenderService } from "./renders.service.js";
+import { createUserPresetsRepository } from "./user-presets.repository.js";
+import { createUserPresetsService } from "./user-presets.service.js";
 
 function build(core: CoreServices) {
   const dsp = createDspInfo(core);
@@ -18,10 +20,11 @@ function build(core: CoreServices) {
   const renders = createRenderService(core, repo, renderRepo, dsp, {
     finished: (userId, render) => feedback.autoQueue(userId, render),
   });
-  const mixes = createMixService(core, repo, dsp, {
+  const userPresets = createUserPresetsService(core, createUserPresetsRepository(core.db));
+  const mixes = createMixService(core, repo, dsp, userPresets, {
     created: (userId, mix) => renders.queueStems(userId, mix),
   });
-  return { dsp, repo, renderRepo, renders, mixes, feedback };
+  return { dsp, repo, renderRepo, renders, mixes, feedback, userPresets };
 }
 
 export type MixModule = ReturnType<typeof build>;
