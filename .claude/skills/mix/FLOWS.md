@@ -61,7 +61,8 @@ Files: `e2e/tests/e2e-mix-<nn>-<slug>.spec.ts`.
 
 - **E2E-MIX-01**: open, auto values, Trap style, preview, A/B with the level-match readout, full mix, Streaming master, export WAV and MP3, downloads checked. The same flow is repeated keyboard-only.
 - **E2E-MIX-02**: FLAC, WAV 24-bit and MP3 renders play in Chromium, Firefox and WebKit. Not written yet: the browser tests only have Chromium installed.
-- **E2E-MIX-03**: the effects rack: 16 chain cards in order, De-esser switched off (`bypass.de_ess`), Compressor threshold raised (`overrides.compressor.peak_threshold_db`, "Override"), both persist over a reload, and Reset clears the override.
+- **E2E-MIX-03**: the effects rack: 18 chain cards in order, De-esser switched off (`bypass.de_ess`), Compressor threshold raised (`overrides.compressor.peak_threshold_db`, "Override"), both persist over a reload, and Reset clears the override.
+- **E2E-MIX-04** (`e2e-mix-04-vocal-tools.spec.ts`): rider on (`bypass.rider`), Compressor moved earlier (`stage_order`), both persist; a saved preset applied with `If-Match` brings the order back and is deleted; live sound loads, plays and pauses.
 
 ## Audio service calls (`X-Audio-Token`, `X-Request-Id`, `X-Deadline-Ms`)
 

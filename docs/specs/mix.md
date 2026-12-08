@@ -577,7 +577,8 @@ Reference timings on one core (3-minute 48 kHz mono stem, all stages): 7.6 s in 
 **Browser journeys** (`e2e/tests/e2e-mix-NN-<slug>.spec.ts`, real stack and audio service, seeded song, beat and two analysed takes):
 - **E2E-MIX-01**: open the mixer; auto values shown; switch the style to Trap; preview renders; A/B toggles with the level-match readout; render the full mix; master with Streaming; export WAV and MP3; the downloaded files have the expected duration and format. The same flow is repeated keyboard-only (Space, Enter, C, E).
 - **E2E-MIX-02**: FLAC, WAV 24-bit and MP3 renders play in Chromium, Firefox and WebKit.
-- **E2E-MIX-03**: open the mixer; the rack shows the 16 chain cards in order; switch the De-esser off (the card dims); raise the Compressor threshold (it shows "Override"); reload, and both persist; Reset puts the threshold back.
+- **E2E-MIX-03**: open the mixer; the rack shows the 18 chain cards in order; switch the De-esser off (the card dims); raise the Compressor threshold (it shows "Override"); reload, and both persist; Reset puts the threshold back.
+- **E2E-MIX-04**: switch the Vocal rider on and move the Compressor before the Parametric EQ; reload, both persist and "Reset effect order" shows; save the track's sound as a preset, reset the order, apply the preset (the order comes back), delete it; turn Live sound on, Play live, the clock advances, Pause.
 
 **Listening test** (a human, before release), on four real raw vocals (laptop mic in a reverberant room with a fan, cheap USB mic with sibilance, phone with plosives, a loud take that clips) over three beats (boom-bap at 90, trap at 140, drill at 142 BPM):
 - [ ] Noise is clearly lower, with no warbling or "underwater" sound.

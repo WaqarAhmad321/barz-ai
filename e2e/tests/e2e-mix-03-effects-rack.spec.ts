@@ -3,7 +3,7 @@ import { voiceLike } from "./support/audio-files.js";
 import { openArtistSession } from "./support/session.js";
 import { analysedTake, readyBeat, songWithBeat } from "./support/takes.js";
 
-const CHAIN_STAGE_COUNT = 16;
+const CHAIN_STAGE_COUNT = 18;
 
 test("E2E-MIX-03 effects rack: switch the de-esser off, raise the compressor threshold, both persist", async ({
   page,

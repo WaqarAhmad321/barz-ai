@@ -86,6 +86,6 @@ cd audio && uv run python -m tests.dsp.golden_plans            # regenerate the 
 cd audio && uv run python -m tests.dsp.listening "$LISTENING_SET_DIR" ./listening-out --style trap --beat <beat>  # human A/B set
 pnpm --filter @barz/server test -- mix                         # unit tests and J-MIX-01..18
 pnpm --filter @barz/client test -- mix                         # level match, curves, rack state and cards, live DSP and mapping
-pnpm e2e -g "MIX"                                              # E2E-MIX-01, E2E-MIX-02, E2E-MIX-03 (E2E_APP_PORT/E2E_API_PORT for a worktree's own stack)
+pnpm e2e -g "MIX"                                              # E2E-MIX-01..04 (E2E_APP_PORT/E2E_API_PORT for a worktree's own stack)
 pnpm check                                                     # the full gate
 ```
