@@ -31,7 +31,7 @@ How they run, what is faked and how AI behaves without paid calls: [strategy.md]
 | beats | [beats.md](../specs/beats.md#9-verification) | J-BEAT-01..09 | E2E-BEAT-01; E2E-09 |
 | recordings | [recordings.md](../specs/recordings.md#9-verification) | J-REC-01..11 | E2E-REC-01..04; E2E-10, E2E-11 |
 | analysis | analysis spec (pending owner decision) | J-ANA-01..10 | E2E-ANA-01..02; E2E-12 |
-| mix | [mix.md](../specs/mix.md#9-verification) | J-MIX-01..16 | E2E-MIX-01..02; E2E-13 |
+| mix | [mix.md](../specs/mix.md#9-verification) | J-MIX-01..16 | E2E-MIX-01..03; E2E-13 |
 | landing | [landing.md](../design/landing.md#9-verification) (journey steps in [landing FLOWS.md](../../.claude/skills/landing/FLOWS.md)) | J-LAND-13..14 (unit checks) | J-LAND-01..12; E2E-16, E2E-18 |
 | full product | PRD §6 and §10 | all | E2E-01 |
 

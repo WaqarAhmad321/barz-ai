@@ -57,6 +57,8 @@ Behaviour and acceptance criteria: `docs/specs/mix.md`. Explained for a human: [
 | Live mode's own DSP (gate, de-esser, ducker, limiter) is one same-origin AudioWorklet file, `client/public/live-processors.js`, and its tests run that exact file through fake worklet globals | The CSP (`script-src 'self'`) refuses blob: worklets, and one file means the tested code is the shipped code |
 | Live dry paths around a `DynamicsCompressorNode` get its 6 ms pre-delay, and the beat gets the vocal chain's total latency (`graph.vocalLatencySeconds` plus the glue) | Browser compressors delay their output 6 ms; without matching, parallel blends comb-filter and vocals land late against the beat |
 | Range pre-roll covers an 80 dB decay of the echoes and the reverb (3–10 s) | A 60 dB decay leaves the truncated tail right at the −60 dB null limit |
+| The effects rack is the mixer's main view and is data-driven: one `StageEntry` per chain stage in `client/src/features/mix/lib/stage-registry.ts`, one `MixEffectEntry` per mix card in `mix-effect-registry.ts`, knob bounds from `CHAIN_BOUNDS`/`MIX_BOUNDS` | A new stage is one entry; the knobs can never offer a value the server refuses |
+| A card switches a stage off with `bypass`, and on by clearing the bypass and setting the stage's `enabled` override | The bypass map can only turn a stage off, so stages a preset leaves off (gate, hum, breath, colour, doubler) need `enabled` |
 
 ## Read next
 
@@ -77,7 +79,7 @@ cd audio && uv run pytest -q -m perf tests/dsp/perf            # render-time tar
 cd audio && uv run python -m tests.dsp.golden_plans            # regenerate the /v1/dsp/plan and hash goldens after an intended change
 cd audio && uv run python -m tests.dsp.listening "$LISTENING_SET_DIR" ./listening-out --style trap --beat <beat>  # human A/B set
 pnpm --filter @barz/server test -- mix                         # unit tests and J-MIX-01..15
-pnpm --filter @barz/client test -- mix                         # level match, knobs, shortcuts, live DSP and mapping
-pnpm e2e -- mix                                                # E2E-MIX-01, E2E-MIX-02
+pnpm --filter @barz/client test -- mix                         # level match, curves, rack state and cards, live DSP and mapping
+pnpm e2e -g "MIX"                                              # E2E-MIX-01, E2E-MIX-02, E2E-MIX-03 (E2E_APP_PORT/E2E_API_PORT for a worktree's own stack)
 pnpm check                                                     # the full gate
 ```

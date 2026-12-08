@@ -606,7 +606,7 @@ phone
 └───────────────────────────────────────────────────────────────────┴──────────────────┘
 ```
 
-- Channel strips for the beat and each role with a chosen take, then the master. Chain slots open a popover with that effect's knobs.
+- Channel strips for the beat and each role with a chosen take. Under them, the effects rack: one card per effect in chain order (Enhance: the selected track's vocal chain; Mix: reverb, delay, beat ducking, stereo, master tone, master limiter and loudness). A card is `surface` with `radius-md`, a 4px top edge and icon in its family colour (see Effect families), a `raised` header with the step number, the effect's name in Heading type, the family name and a one-line description, and the on/off switch (a lock and "Always on" for the limiters). A bypassed card's body drops to 45% opacity and the header says "Bypassed". Knobs carry their label above, an "A", "M" or filled "Override" marker, and a reset under an override. EQ cards draw a response curve (20 Hz–20 kHz, ±18 dB) and the compressor a transfer curve, both on `page` with the family stroke. The grid is three columns on desktop, two on tablet and one on phone.
 - Two tabs: Enhance (one track at a time, solo preview) and Mix (the whole song and the master section).
 - Every sound is a server render. Playback uses the last ready render; while a new one renders, a "You're hearing the previous render" badge shows, and the new render swaps in when ready.
 - "Full mix" and "Master" are separate actions (accent on the one the artist runs); renders list with loudness, date and download.

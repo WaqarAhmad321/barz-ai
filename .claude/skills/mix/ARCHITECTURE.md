@@ -29,6 +29,10 @@ In the mix, each stem is placed at its take's recorded offset (plus nudge and tr
 
 The master runs tone, glue and width, then searches for the gain that hits the loudness target through a true-peak limiter. It stops at a peak-reduction bound instead of crushing the song, and says so when the target can't be reached cleanly.
 
+## The effects rack
+
+The mixer shows every effect as a card the artist can switch and turn. In the Enhance tab, the selected track's vocal chain runs top to bottom in processing order, one card per stage, each with an on/off switch (the safety limiter is always on), its knobs, and an A, M or Override marker telling whether auto, a macro or the artist set the value. The EQ cards draw their frequency response and the compressor its transfer curve, computed from the settings. The Mix tab has cards for reverb, delay, beat ducking, stereo, master tone and the master limiter. The macros stay on the strips as the quick path; every card edit is the same PATCH as a macro move. The cards are data: `lib/stage-registry.ts` lists the chain stages and `lib/mix-effect-registry.ts` the mix cards, so a new server stage needs one entry.
+
 ## How a render happens
 
 The client PATCHes settings. On every track change the server sends the track's preset, macros, overrides, bypass, role and stored analysis to the audio service's `POST /v1/dsp/plan`, which resolves the chain plan (preset < auto < macro < override), runs the auto engineer and returns the plan with its hash; the server stores them. A render request combines the stored plan hashes with the render's file ids, range, variant and format into its cache key and looks it up. A ready render with that hash is returned at once. Otherwise the server stores the render with its plan and queues a job (core jobs, [ADR 0007](../../../docs/decisions/0007-mongodb-backed-job-queue.md)).
@@ -94,8 +98,9 @@ It reads songs, takes, beats and analyses through their services, asks ai for th
 
 - Audio: known-answer pytest on generated signals (levels, spectra, de-ess band energy, LUFS ±0.5 LU, true-peak ceilings, range-against-full nulls, determinism) and performance tests.
 - Server: unit tests for the auto engineer, plan resolution and hashing; HTTP journeys J-MIX-01..15 with fakes only at the audio-service and AI edges.
-- Browser: E2E-MIX-01 (`e2e-mix-01-mix-and-master.spec.ts`, on the real audio service: create → style → preview → before and after → full mix → master → WAV and MP3 export, then the main steps by keyboard). E2E-MIX-02 (playback formats in three engines) is not written yet: only Chromium is installed for the browser tests.
+- Browser: E2E-MIX-01 (`e2e-mix-01-mix-and-master.spec.ts`, on the real audio service: create → style → preview → before and after → full mix → master → WAV and MP3 export, then the main steps by keyboard) and E2E-MIX-03 (`e2e-mix-03-effects-rack.spec.ts`: a stage switched off and a knob turned in the effects rack persist over a reload). E2E-MIX-02 (playback formats in three engines) is not written yet: only Chromium is installed for the browser tests.
 - Client: Vitest runs the live worklet file itself on generated tones (gate depth, de-esser band only, ducking depth, limiter never over the ceiling) and the pure live maths (mix to parameters, placement, impulse, saturation curve, spectrum axis).
+- Client: the filter and compressor curve maths, the rack's value, marker and patch rules, and the rack and mix cards (Vitest and Testing Library).
 - A human listening checklist on real recordings (spec §9).
 - Journeys in client order are in [FLOWS.md](FLOWS.md).
 
@@ -104,8 +109,9 @@ It reads songs, takes, beats and analyses through their services, asks ai for th
 | Part | Path |
 |---|---|
 | API, services, jobs, presets, auto engineer, plan and hash | `server/src/modules/mix/` |
-| Mixer UI (`routes/mix-tab-page.tsx`), strips, advanced and notes drawers, export dialog (`components/`), editing with If-Match and 300 ms batching (`api/use-mix-editor.ts`), before-and-after player (`api/use-compare-player.ts`), preview pairs (`api/use-previews.ts`) | `client/src/features/mix/` |
+| Mixer UI (`routes/mix-tab-page.tsx`), strips, the effects rack and mix cards, notes drawer, export dialog (`components/`), editing with If-Match and 300 ms batching (`api/use-mix-editor.ts`), before-and-after player (`api/use-compare-player.ts`), preview pairs (`api/use-previews.ts`) | `client/src/features/mix/` |
 | Live mode: engine, Web Audio graph, mapping, `useLiveEngine`, `SpectrumView` (`live/`); worklet processors | `client/src/features/mix/live/`, `client/public/live-processors.js` |
+| The effects rack's stage list and mix card list, value and marker rules, response curves | `client/src/features/mix/lib/` (`stage-registry.ts`, `mix-effect-registry.ts`, `rack-state.ts`, `eq-response.ts`) |
 | Request and response contracts with parameter bounds | `shared/src/contracts/mix.ts` |
 | DSP: conform, chain stages, mix, master, meters, range, API (see the table above) | `audio/app/dsp/` |
 | Tests | `audio/tests/dsp/`, `server/test/journeys/mix.test.ts`, `e2e/tests/e2e-mix-*.spec.ts` |
