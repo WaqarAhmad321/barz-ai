@@ -58,7 +58,7 @@ Details: [INTERLINKING.md](INTERLINKING.md). Journeys: [FLOWS.md](FLOWS.md).
 
 ## Rules and limits
 
-- `NEXT_PUBLIC_APP_URL` is required; build, dev and start fail without it.
+- `NEXT_PUBLIC_APP_URL` is required; build and start fail without it. The `dev` script defaults it to `http://localhost:5173`.
 - `bars` carries at most 4 bars and 400 characters; a longer paste is cut in the box, which says so.
 - The engine chunk (about 27 KB gzipped) loads after first paint; the data bundle (250 KB gzipped budget) is fetched and parsed in a worker, never on the main thread.
 - LCP under 2.5 s on 4G, CLS under 0.05, no sideways scroll at 360 px, no console errors.

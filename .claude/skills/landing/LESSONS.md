@@ -1,7 +1,7 @@
 # Landing: lessons
 
 - **L-LAND-01** Rhyme marks and syllable counts come only from `@barz/shared`; when the engine disagrees with an example, change the example. *Prevents:* a demo that claims a rhyme the product would not find. *Test:* J-LAND-13
-- **L-LAND-02** Hand-off URLs are built only in `src/lib/app-links.ts`, which throws when `NEXT_PUBLIC_APP_URL` is unset; `next.config.ts` calls it so every Next command fails without it. *Prevents:* shipping dead or relative sign-up links. *Test:* J-LAND-14
+- **L-LAND-02** Hand-off URLs are built only in `src/lib/app-links.ts`, which throws when `NEXT_PUBLIC_APP_URL` is unset; `next.config.ts` calls it so build and start fail without it; only the `dev` script supplies a local default. *Prevents:* shipping dead or relative sign-up links. *Test:* J-LAND-14
 - **L-LAND-03** Put `color-mix()` values in an `@utility`, never in a Tailwind arbitrary value. *Prevents:* a class that builds without error and produces no CSS. *Test:* MISSING
 - **L-LAND-04** Declare the raw palette on `:root, .scheme-dark, .scheme-light` together and map `@theme inline` to it. *Prevents:* a dark island keeping light values, because Lightning CSS resolves `light-dark()` once at `:root`. *Test:* MISSING
 - **L-LAND-05** After adding utilities or CSS files, delete `.next` and confirm visual fixes on a production build. *Prevents:* Turbopack serving stale CSS that hides or fakes a fix. *Test:* MISSING

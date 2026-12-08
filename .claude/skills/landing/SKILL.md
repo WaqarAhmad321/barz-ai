@@ -18,7 +18,7 @@ The hero (Write and Record tabs), the Write section's rhyme finder, the closing 
 
 - Every rhyme mark, syllable count, pace and finder result comes from `@barz/shared/engine`. Nothing in `src/content/` places a mark by hand; when the engine disagrees with an example, change the example.
 - Engine marks cover only the rhyming tail (`tail_start`, `tail_end`), as in the studio; the colour is the mark's engine `slot` (0–9) plus one, onto `rhyme-1..10`, and a mark without a slot isn't drawn (`markedBarsOf` in `src/lib/rhymes.ts`).
-- Every action lands on `${NEXT_PUBLIC_APP_URL}/sign-up` (or `/sign-in` for "Log in"), built only by `src/lib/app-links.ts`, which throws when the variable is missing. `next.config.ts` calls it too, so `next build`, `next dev` and `next start` all fail without it.
+- Every action lands on `${NEXT_PUBLIC_APP_URL}/sign-up` (or `/sign-in` for "Log in"), built only by `src/lib/app-links.ts`, which throws when the variable is missing. `next.config.ts` calls it too, so `next build` and `next start` fail without it. The `dev` script defaults it to the local studio, `http://localhost:5173`, so the root `pnpm dev` runs on a fresh checkout.
 - Forms are real `<form method="get">`; the bar box is a real `<textarea name="bars">`. With JavaScript, submit builds the URL in `app-links` (line breaks as `\n`); without it the browser submits (line breaks as `%0D%0A`).
 - All copy, links and example bars live in `src/content/home.ts`. Components hold no strings.
 - Kashi blue (`bg-kashi`) fills the main action only: the hero panel's button and the closing button. Rhyme colours appear only on rhyme marks; the `rec` red never appears; no glows.

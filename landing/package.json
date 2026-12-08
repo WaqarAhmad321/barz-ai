@@ -8,7 +8,7 @@
   },
   "scripts": {
     "prepare:shared": "pnpm --filter @barz/shared build && node scripts/copy-engine-data.mjs",
-    "dev": "pnpm prepare:shared && next dev --port 3100",
+    "dev": "pnpm prepare:shared && NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL:-http://localhost:5173} next dev --port 3100",
     "build": "pnpm prepare:shared && next build",
     "start": "next start --port 3100",
     "lint": "eslint . --max-warnings=0",

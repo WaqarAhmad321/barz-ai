@@ -52,7 +52,7 @@ pnpm dev                  # server and client (and landing) in watch mode
 ## Seed data
 
 ```bash
-pnpm --filter @barz/server seed      # a verified demo artist, a song with lyrics, a beat and a take
+pnpm --filter @barz/server seed      # a verified demo artist, their profile and a song with lyrics
 ```
 
 The seed uses the real services, not direct inserts. It prints the demo email; the password comes from the seed script's output. Run it only against a local database: it refuses to run when `NODE_ENV=production`.
