@@ -30,7 +30,7 @@ export function spectrumLevels(
   sampleRate: number,
   columns: number,
   range: LevelRange,
-): Float32Array {
+): Float32Array<ArrayBuffer> {
   const levels = new Float32Array(columns);
   const binHz = sampleRate / (2 * bins.length);
   const last = bins.length - 1;
@@ -54,6 +54,6 @@ export function smoothLevels(
   previous: Float32Array,
   next: Float32Array,
   fall: number,
-): Float32Array {
+): Float32Array<ArrayBuffer> {
   return next.map((level, index) => Math.max(level, (previous[index] ?? 0) - fall));
 }
