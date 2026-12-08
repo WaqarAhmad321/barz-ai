@@ -63,7 +63,7 @@ export function saturationCurve(
   driveDb: number,
   bias: number,
   points = CURVE_POINTS,
-): Float32Array {
+): Float32Array<ArrayBuffer> {
   const k = dbToGain(driveDb);
   const offset = Math.tanh(k * bias);
   const slope = k * (1 - offset * offset);
@@ -112,7 +112,7 @@ export function reverbSeconds(shape: ReverbShape): number {
 // A stereo impulse response: decorrelated noise under an exponential decay that reaches −60 dB at
 // the reverb time, darkening along the tail by `damping`. Unit energy, so the return sits near the
 // send's level. Seeded, so the same settings always give the same room.
-export function reverbImpulse(shape: ReverbShape, sampleRate: number): Float32Array[] {
+export function reverbImpulse(shape: ReverbShape, sampleRate: number): Float32Array<ArrayBuffer>[] {
   const seconds = reverbSeconds(shape);
   const length = Math.max(1, Math.round(seconds * sampleRate));
   return [0, 1].map((channel) => {
