@@ -1,12 +1,15 @@
 import numpy as np
 import pytest
 from pedalboard import Compressor, HighpassFilter, PeakFilter
+from pydantic import ValidationError
 
 from app.dsp.auto import PlosiveMeasure, TakeAnalysis, auto_engineer
 from app.dsp.chain import breath_gain, hum_notches, input_gain_db, render_chain, safety_limit
 from app.dsp.filters import db_to_gain, highpass, run_plugins
+from app.dsp.hashing import settings_hash
 from app.dsp.meters import integrated_lufs, noise_floor_dbfs, sample_peak_dbfs
-from app.dsp.models import STAGE_ORDER, BreathStage, ChainPlan, TimeRange
+from app.dsp.models import DEFAULT_STAGE_ORDER, STAGE_ORDER, BreathStage, ChainPlan, TimeRange
+from app.dsp.plan import plan_hash
 from app.dsp.presets import PRESETS
 from app.dsp.range import full_window
 from app.dsp.resolve import apply_settings, compressor_makeup_db, resolve_track
@@ -33,9 +36,11 @@ def test_stage_order_matches_spec() -> None:
         "plosive",
         "breath",
         "gate",
+        "rider",
         "eq_corrective",
         "compressor",
         "parallel",
+        "multiband",
         "eq_tone",
         "de_ess",
         "color",
@@ -43,6 +48,68 @@ def test_stage_order_matches_spec() -> None:
         "double",
         "output",
     )
+
+
+def test_rider_and_multiband_wait_for_bypass_off() -> None:
+    default = resolve_track("trap", "main").chain
+    assert not default.rider.enabled
+    assert not default.multiband.enabled
+    assert default.stage_order == DEFAULT_STAGE_ORDER
+    on = resolve_track("trap", "main", bypass={"rider": False, "multiband": False}).chain
+    assert on.rider.enabled
+    assert on.multiband.enabled
+    off = resolve_track("trap", "main", bypass={"rider": True, "multiband": True}).chain
+    assert off == default
+
+
+def test_stage_order_changes_the_render_and_the_hash() -> None:
+    take = synthetic_vocal(6.0, seed=9).audio * 0.5
+    default = resolve_track("trap", "main").chain
+    order = ("saturation", *(stage for stage in DEFAULT_STAGE_ORDER if stage != "saturation"))
+    moved = resolve_track("trap", "main", stage_order=order).chain
+    assert moved.stage_order == order
+    assert plan_hash(moved) != plan_hash(default)
+    first = render_chain(take, default, full_window(take.size))
+    second = render_chain(take, moved, full_window(take.size))
+    assert np.max(np.abs(first.audio - second.audio)) > 1e-3
+    stages = [entry.stage for entry in second.stage_report]
+    assert stages.index("saturation") < stages.index("eq_corrective")
+
+
+@pytest.mark.parametrize(
+    "order",
+    [
+        DEFAULT_STAGE_ORDER[:-1],
+        (*DEFAULT_STAGE_ORDER[:-1], "compressor"),
+        (*DEFAULT_STAGE_ORDER[:-1], "gate"),
+        (*DEFAULT_STAGE_ORDER, "double"),
+    ],
+)
+def test_stage_order_must_be_a_permutation(order: tuple[str, ...]) -> None:
+    data = resolve_track("trap", "main").chain.model_dump()
+    with pytest.raises(ValidationError):
+        ChainPlan.model_validate({**data, "stage_order": list(order)})
+
+
+def test_a_plan_stored_before_the_new_stages_keeps_its_hash() -> None:
+    plan = resolve_track("drill", "adlib").chain
+    stored = plan.model_dump(mode="json", exclude={"rider", "multiband", "stage_order"})
+    restored = ChainPlan.model_validate(stored)
+    assert restored == plan
+    assert plan_hash(restored) == plan_hash(plan) == settings_hash(stored)
+
+
+def test_rider_and_multiband_run_in_the_chain() -> None:
+    take = synthetic_vocal(8.0, seed=4).audio * 0.5
+    plan = resolve_track("clean", "main", bypass={"rider": False, "multiband": False}).chain
+    plan = apply_settings(plan, {"multiband": {"low_threshold_db": -50.0, "ratio": 6.0}})
+    result = render_chain(take, plan, full_window(take.size))
+    report = {entry.stage: entry for entry in result.stage_report}
+    assert report["rider"].applied
+    assert report["multiband"].applied
+    assert report["multiband"].reduction_max_db is not None
+    assert report["multiband"].reduction_max_db > 1.0
+    assert sample_peak_dbfs(result.audio) <= plan.output.ceiling_db + 1e-6
 
 
 def test_input_stage_normalises_to_minus_20_lufs() -> None:
@@ -117,6 +184,8 @@ def test_stage_bypass_changes_the_stem(stage: str) -> None:
         eq_corrective={"bells": [{"freq_hz": 300.0, "gain_db": -4.0, "q": 1.4}]},
         double={"enabled": True, "amount": 0.6},
         color={"enabled": True, "low_pass_hz": 7000.0, "bit_depth": 12.0},
+        rider={"enabled": True},
+        multiband={"enabled": True, "low_threshold_db": -45.0},
     )
     on = render_chain(take, plan, full_window(take.size)).audio
     off = render_chain(

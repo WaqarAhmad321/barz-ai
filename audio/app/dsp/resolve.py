@@ -1,5 +1,6 @@
 """Plan resolution: preset baseline < auto < macro < override, then bypass (spec FR-MIX-09)."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -54,6 +55,8 @@ from app.dsp.presets import (
 )
 
 Settings = dict[str, dict[str, Any]]
+
+DEFAULT_BYPASSED_STAGES = ("rider", "multiband")
 
 BASE_DENOISE_AMOUNT = 0.5
 MAX_DENOISE_AMOUNT = 0.9
@@ -314,6 +317,7 @@ def resolve_track(
     macros: dict[MacroId, int] | None = None,
     overrides: Settings | None = None,
     bypass: dict[str, bool] | None = None,
+    stage_order: Sequence[str] | None = None,
 ) -> ResolvedTrack:
     preset = PRESETS[preset_id or default_preset(style, role)]
     plan = baseline_plan(preset, role)
@@ -329,12 +333,22 @@ def resolve_track(
     )
     if overrides:
         plan = apply_settings(plan, overrides)
-    for stage, off in (bypass or {}).items():
+    if stage_order is not None:
+        plan = ChainPlan.model_validate({**plan.model_dump(), "stage_order": list(stage_order)})
+    plan = apply_bypass(plan, bypass or {})
+    return ResolvedTrack(plan, sends, level_offset_lu(style, preset, role), effective)
+
+
+def apply_bypass(plan: ChainPlan, bypass: dict[str, bool]) -> ChainPlan:
+    """true turns a stage off; false turns on a stage that is bypassed until asked for."""
+    for stage, off in bypass.items():
         if stage == "output":
             raise ValueError("the safety limiter can't be bypassed; change its ceiling instead")
         if off:
             plan = apply_settings(plan, {stage: {"enabled": False}})
-    return ResolvedTrack(plan, sends, level_offset_lu(style, preset, role), effective)
+        elif stage in DEFAULT_BYPASSED_STAGES:
+            plan = apply_settings(plan, {stage: {"enabled": True}})
+    return plan
 
 
 def style_buses(style: StyleId, bpm: float | None) -> Buses:

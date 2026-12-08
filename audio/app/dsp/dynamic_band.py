@@ -12,7 +12,14 @@ import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
 from numpy.typing import NDArray
 
-from app.dsp.filters import WIDEBAND, Audio, Band, band_component, storage_dtype
+from app.dsp.filters import (
+    WIDEBAND,
+    Audio,
+    Band,
+    band_component,
+    crossover_bands,
+    storage_dtype,
+)
 from app.dsp.meters import frame_power, power_db
 
 FRAME_SAMPLES = 64
@@ -232,6 +239,56 @@ def compressor_settings(
         threshold_db=threshold_db,
         ratio=ratio,
         depth_db=max_reduction_db,
+    )
+
+
+@dataclass(frozen=True)
+class MultibandResult:
+    audio: Audio
+    mean_reduction_db: float
+    max_reduction_db: float
+
+
+MULTIBAND_BALLISTICS = (
+    Ballistics(attack_ms=20.0, release_ms=200.0),
+    Ballistics(attack_ms=10.0, release_ms=120.0),
+    Ballistics(attack_ms=5.0, release_ms=80.0),
+)
+MULTIBAND_MAX_REDUCTION_DB = 24.0
+
+
+def multiband_compress(
+    x: Audio,
+    rate_hz: int,
+    crossovers_hz: tuple[float, float],
+    thresholds_db: tuple[float, float, float],
+    ratio: float,
+) -> MultibandResult:
+    """Splits x into low, mid and high bands (`filters.crossover_bands`), compresses each on its
+    own level with slower ballistics for lower bands, and sums them. When no band compresses,
+    x comes back unchanged."""
+    bands = crossover_bands(x, crossovers_hz[0], crossovers_hz[1], rate_hz)
+    reductions: list[DynamicBandResult] = []
+    for band, threshold_db, ballistics in zip(
+        bands, thresholds_db, MULTIBAND_BALLISTICS, strict=True
+    ):
+        settings = compressor_settings(
+            threshold_db,
+            ratio,
+            ballistics.attack_ms,
+            ballistics.release_ms,
+            MULTIBAND_MAX_REDUCTION_DB,
+        )
+        reductions.append(dynamic_band(band, rate_hz, settings, out=band))
+    if not any(np.any(result.reduction_db > 0) for result in reductions):
+        return MultibandResult(x, 0.0, 0.0)
+    total = bands[0]
+    for band in bands[1:]:
+        total += band
+    return MultibandResult(
+        total,
+        max(result.mean_reduction_db for result in reductions),
+        max(result.max_reduction_db for result in reductions),
     )
 
 

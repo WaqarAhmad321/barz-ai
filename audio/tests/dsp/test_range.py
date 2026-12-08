@@ -50,6 +50,14 @@ def test_range_render_matches_full(
     assert _null_db(part, full[:, start:end]) <= -60
 
 
+def test_range_with_rider_and_multiband_matches_full(take: np.ndarray) -> None:
+    plan = resolve_track("trap", "main", bypass={"rider": False, "multiband": False}).chain
+    full = render_chain(take, plan, full_window(take.size)).audio
+    start, end = ms_to_samples(RANGE_MS[0]), ms_to_samples(RANGE_MS[1])
+    part = render_chain(take, plan, range_window(start, end, take.size, 3.0)).audio
+    assert _null_db(part, full[:, start:end]) <= -60
+
+
 @pytest.mark.parametrize("style", STYLE_IDS)
 def test_mix_range_matches_full(take: np.ndarray, style: str) -> None:
     main = resolve_track(style, "main")  # type: ignore[arg-type]

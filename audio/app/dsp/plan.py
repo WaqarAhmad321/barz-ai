@@ -14,6 +14,7 @@ from app.dsp.auto import TakeAnalysis, auto_engineer
 from app.dsp.errors import DspError, DspErrorCode
 from app.dsp.hashing import Json, settings_hash
 from app.dsp.models import (
+    DEFAULT_STAGE_ORDER,
     MAX_TRACKS,
     STAGE_ORDER,
     Action,
@@ -23,6 +24,7 @@ from app.dsp.models import (
     MasterPlan,
     MasterTarget,
     MixPlan,
+    ReorderableStage,
     Role,
     Sends,
 )
@@ -56,9 +58,15 @@ MacroValue = Annotated[int, Field(ge=MACRO_MIN, le=MACRO_MAX)]
 StageSettings = Annotated[dict[str, JsonValue], Field(max_length=MAX_STAGE_PARAMS)]
 
 
+def hashed_json(plan: DspModel) -> Json:
+    """What a plan hash covers: the plan without the fields at their default. A field added
+    later defaults to the old behaviour, so a plan stored before it keeps its hash."""
+    json: Json = plan.model_dump(mode="json", exclude_defaults=True)
+    return json
+
+
 def plan_hash(plan: DspModel) -> str:
-    json: Json = plan.model_dump(mode="json")
-    return settings_hash(json)
+    return settings_hash(hashed_json(plan))
 
 
 def require_plan_hash(plan: DspModel, claimed: str) -> None:
@@ -92,6 +100,9 @@ class TrackPlanRequest(DspModel):
     macros: dict[MacroId, MacroValue]
     overrides: dict[str, StageSettings] = Field(max_length=len(STAGE_ORDER))
     bypass: dict[str, bool] = Field(max_length=len(STAGE_ORDER))
+    stage_order: list[ReorderableStage] | None = Field(
+        default=None, max_length=len(DEFAULT_STAGE_ORDER)
+    )
     analysis: TakeAnalysis | None
     slot: PanSlot
 
@@ -187,6 +198,7 @@ def resolve_track_request(
         macros=dict(request.macros),
         overrides={stage: dict(params) for stage, params in request.overrides.items()},
         bypass=dict(request.bypass),
+        stage_order=request.stage_order,
     )
     return preset_id, resolved, [] if auto is None else auto.actions
 

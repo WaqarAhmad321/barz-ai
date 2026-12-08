@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.dsp.hashing import canonical, round_half_up, settings_hash
+from app.dsp.models import DEFAULT_STAGE_ORDER
 from app.dsp.plan import TrackPlanRequest, preset_catalogue
 from app.dsp.presets import MACRO_IDS, PRESETS
 from tests.dsp.golden_plans import (
@@ -119,6 +120,11 @@ def _track_body(**changes: object) -> dict:
         {"macros": {"sparkle": 50}},
         {"slot": {"index": 2, "count": 2}},
         {"style": "polka"},
+        {"overrides": {"multiband": {"low_hz": 40}}},
+        {"overrides": {"rider": {"range_db": 13}}},
+        {"stage_order": ["compressor", "eq_corrective"]},
+        {"stage_order": ["compressor"] * 8},
+        {"stage_order": ["gate", *DEFAULT_STAGE_ORDER[1:]]},
     ],
 )
 def test_bad_track_plans_are_400(

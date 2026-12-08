@@ -155,6 +155,21 @@ def band_component(x: Audio, band: Band, rate_hz: int) -> Audio:
     return zero_phase(sos, x)
 
 
+CROSSOVER_ORDER = 2
+
+
+def crossover_bands(x: Audio, low_hz: float, high_hz: float, rate_hz: int) -> list[Audio]:
+    """Low, mid and high bands split at low_hz and high_hz by Linkwitz-Riley 4th-order
+    crossovers. A 2nd-order Butterworth low-pass run forward and backward has the LR4 magnitude
+    with zero phase, and its complement x - low is the LR4 high-pass, so the bands add back to
+    x exactly."""
+    low = zero_phase(butter_sos(CROSSOVER_ORDER, float(low_hz), rate_hz, "lowpass"), x)
+    upper = np.subtract(x, low, dtype=low.dtype)
+    mid = zero_phase(butter_sos(CROSSOVER_ORDER, float(high_hz), rate_hz, "lowpass"), upper)
+    upper -= mid
+    return [low, mid, upper]
+
+
 def run_plugins(x: Audio, rate_hz: int, plugins: Sequence[Plugin]) -> Audio:
     """Runs pedalboard on an explicit (channels, samples) float32 buffer.
 

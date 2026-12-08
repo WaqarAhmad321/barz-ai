@@ -14,8 +14,8 @@ import pytest
 
 from app.core.audio_files import write_flac
 from app.dsp.audio_io import resample, write_wav_float
-from app.dsp.hashing import settings_hash
 from app.dsp.models import DspModel, MixPlan
+from app.dsp.plan import plan_hash
 from app.dsp.resolve import master_plan, resolve_track, style_buses
 from tests.dsp.mixing import beat_plan, mix_plan, track
 from tests.dsp.signals import SR, synthetic_beat, synthetic_vocal
@@ -62,7 +62,7 @@ def _outputs(label: str, **extensions: str | None) -> dict[str, str | None]:
 
 def _plan_fields(plan: DspModel) -> dict:
     data = json.loads(plan.model_dump_json())
-    return {"plan": data, "plan_hash": settings_hash(data)}
+    return {"plan": data, "plan_hash": plan_hash(plan)}
 
 
 def probe(root: Path, path: str, body: dict, label: str, calls: int = 1) -> dict:

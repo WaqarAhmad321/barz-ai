@@ -20,7 +20,13 @@ from pedalboard import (
 
 from app.dsp.denoise import NoiseProfile, denoise_window, find_quiet_frames, frames_level_db
 from app.dsp.double import double
-from app.dsp.dynamic_band import Ballistics, DynamicBandSettings, Neighbours, dynamic_band
+from app.dsp.dynamic_band import (
+    Ballistics,
+    DynamicBandSettings,
+    Neighbours,
+    dynamic_band,
+    multiband_compress,
+)
 from app.dsp.filters import (
     NYQUIST_FRACTION_LIMIT,
     Audio,
@@ -30,8 +36,9 @@ from app.dsp.filters import (
     run_plugins,
 )
 from app.dsp.meters import frame_power, integrated_lufs, power_db
-from app.dsp.models import Action, BreathStage, ChainPlan, StageReport
+from app.dsp.models import Action, BreathStage, ChainPlan, ReorderableStage, StageReport
 from app.dsp.range import RenderWindow
+from app.dsp.rider import ride, take_active_level_db
 from app.dsp.saturation import saturate
 from app.dsp.timeline import SESSION_RATE_HZ, ms_to_samples
 
@@ -81,6 +88,16 @@ class TakeContext:
     input_gain_db: float
     pre_denoise: Audio
     profile: NoiseProfile
+
+
+@dataclass(frozen=True)
+class PreparedWindow:
+    """The window after input gain, hum and denoise, with the whole take's active level (only
+    when the rider needs it)."""
+
+    input_gain_db: float
+    audio: Audio
+    take_active_db: float | None
 
 
 @dataclass(frozen=True)
@@ -261,9 +278,21 @@ def _input_and_denoise(
     window: RenderWindow,
     report: _Report,
     actions: list[Action],
-) -> tuple[float, Audio]:
+) -> PreparedWindow:
     """Input gain, hum and denoise; the whole-take context is dropped once the window is out."""
     context = prepare_take(take, plan)
+    active_db = take_active_level_db(context.pre_denoise) if plan.rider.enabled else None
+    gain_db, audio = _denoise(context, plan, window, report, actions)
+    return PreparedWindow(gain_db, audio, active_db)
+
+
+def _denoise(
+    context: TakeContext,
+    plan: ChainPlan,
+    window: RenderWindow,
+    report: _Report,
+    actions: list[Action],
+) -> tuple[float, Audio]:
     report.add(StageReport(stage="input", applied=True, gain_db=_round(context.input_gain_db)))
     if plan.hum.enabled:
         report.add(StageReport(stage="hum", applied=True, gain_db=_round(plan.hum.depth_db)))
@@ -358,6 +387,47 @@ def _eq_corrective(x: Audio, plan: ChainPlan, window: RenderWindow, report: _Rep
     return run_plugins(x, SESSION_RATE_HZ, [PeakFilter(b.freq_hz, b.gain_db, b.q) for b in bells])
 
 
+def _rider(x: Audio, plan: ChainPlan, take_active_db: float | None, report: _Report) -> Audio:
+    stage = plan.rider
+    if not stage.enabled or stage.range_db <= 0 or take_active_db is None:
+        report.skipped("rider")
+        return x
+    target_db = take_active_db + stage.target_offset_db
+    result = ride(x, SESSION_RATE_HZ, target_db, stage.range_db, stage.speed_ms)
+    report.add(
+        StageReport(
+            stage="rider",
+            applied=True,
+            gain_db=_round(result.max_boost_db),
+            reduction_max_db=_round(result.max_cut_db),
+        )
+    )
+    return result.audio
+
+
+def _multiband(x: Audio, plan: ChainPlan, window: RenderWindow, report: _Report) -> Audio:
+    stage = plan.multiband
+    if not stage.enabled or stage.ratio <= 1:
+        report.skipped("multiband")
+        return x
+    result = multiband_compress(
+        x,
+        SESSION_RATE_HZ,
+        (stage.low_hz, stage.high_hz),
+        (stage.low_threshold_db, stage.mid_threshold_db, stage.high_threshold_db),
+        stage.ratio,
+    )
+    report.add(
+        StageReport(
+            stage="multiband",
+            applied=True,
+            reduction_avg_db=_round(result.mean_reduction_db),
+            reduction_max_db=_round(result.max_reduction_db),
+        )
+    )
+    return result.audio
+
+
 def _compressor(x: Audio, plan: ChainPlan, window: RenderWindow, report: _Report) -> Audio:
     if not plan.compressor.enabled:
         report.skipped("compressor")
@@ -424,20 +494,17 @@ def _double(x: Audio, plan: ChainPlan, window: RenderWindow, report: _Report) ->
 
 
 Stage = Callable[[Audio, ChainPlan, RenderWindow, _Report], Audio]
-WINDOW_STAGES: tuple[Stage, ...] = (
-    _high_pass,
-    _plosive,
-    _breath,
-    _gate,
-    _eq_corrective,
-    _compressor,
-    _parallel_stage,
-    _eq_tone,
-    _de_ess_stage,
-    _color_stage,
-    _saturation,
-    _double,
-)
+CLEANUP_STAGES: tuple[Stage, ...] = (_high_pass, _plosive, _breath, _gate)
+ORDERED_STAGES: dict[ReorderableStage, Stage] = {
+    "eq_corrective": _eq_corrective,
+    "compressor": _compressor,
+    "multiband": _multiband,
+    "parallel": _parallel_stage,
+    "eq_tone": _eq_tone,
+    "de_ess": _de_ess_stage,
+    "color": _color_stage,
+    "saturation": _saturation,
+}
 
 
 def safety_limit(x: Audio, ceiling_db: float, rate_hz: int = SESSION_RATE_HZ) -> Audio:
@@ -456,14 +523,21 @@ def safety_limit(x: Audio, ceiling_db: float, rate_hz: int = SESSION_RATE_HZ) ->
 def render_chain(take: Audio, plan: ChainPlan, window: RenderWindow) -> ChainResult:
     """take is the conformed mono 48 kHz take, full length; the window selects what to render.
 
-    Stages run in STAGE_ORDER with one working signal, so only a stage's input and output are
-    alive at once; the stem comes out of the safety limiter as float32.
+    The clean-up stages and the rider run first, then the tone and dynamics stages in the
+    plan's stage_order, then the doubler, with one working signal, so only a stage's input and
+    output are alive at once; the stem comes out of the safety limiter as float32.
     """
     report = _Report()
     actions: list[Action] = []
-    gain_db, x = _input_and_denoise(take, plan, window, report, actions)
-    for stage in WINDOW_STAGES:
+    prepared = _input_and_denoise(take, plan, window, report, actions)
+    gain_db, x = prepared.input_gain_db, prepared.audio
+    for stage in CLEANUP_STAGES:
         x = stage(x, plan, window, report)
+    x = _rider(x, plan, prepared.take_active_db, report)
+    del prepared
+    for name in plan.stage_order:
+        x = ORDERED_STAGES[name](x, plan, window, report)
+    x = _double(x, plan, window, report)
     limited = safety_limit(x, plan.output.ceiling_db)
     average, maximum = measured_reduction(x, limited)
     del x

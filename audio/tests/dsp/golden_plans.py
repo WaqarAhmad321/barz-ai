@@ -19,6 +19,8 @@ from app.dsp.plan import (
     MixPlanRequest,
     PanSlot,
     TrackPlanRequest,
+    TrackPlanResponse,
+    hashed_json,
     resolve_plan,
 )
 from app.dsp.presets import MACRO_IDS, PRESETS, STYLE_IDS, MacroId, PresetId, StyleId
@@ -160,7 +162,9 @@ def plans_golden() -> dict[str, Json]:
 
 
 def settings_hash_golden() -> dict[str, Json]:
-    plan = resolve_plan(track_request("trap", "main")).model_dump(mode="json")["plan"]
+    response = resolve_plan(track_request("trap", "main"))
+    assert isinstance(response, TrackPlanResponse)
+    plan = hashed_json(response.plan)
     return {
         "plan": plan,
         "hash": settings_hash(plan),

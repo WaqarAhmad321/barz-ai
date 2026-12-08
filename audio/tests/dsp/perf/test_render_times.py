@@ -12,10 +12,10 @@ from fastapi.testclient import TestClient
 
 from app.dsp.audio_io import resample
 from app.dsp.chain import render_chain
-from app.dsp.hashing import settings_hash
 from app.dsp.master import master
 from app.dsp.mix import MixInputs, render_mix
 from app.dsp.models import ChainPlan, MixPlan, MixStaging, RenderRange
+from app.dsp.plan import plan_hash
 from app.dsp.range import full_window, range_window
 from app.dsp.resolve import master_plan, resolve_track
 from app.dsp.timeline import ms_to_samples
@@ -149,7 +149,7 @@ def test_mix_preview_with_stored_staging(
         data = json.loads(mix.model_dump_json())
         return {
             "plan": data,
-            "plan_hash": settings_hash(data),
+            "plan_hash": plan_hash(mix),
             "output": {
                 "audio_key": new_key("render", "wav" if listen else "flac", f"{label}-audio"),
                 "listen_key": new_key("render", "flac", f"{label}-listen") if listen else None,

@@ -52,6 +52,7 @@ from app.dsp.meters import (
 from app.dsp.models import (
     AUTO_GAIN_LIMIT_DB,
     BEAT_SOLO_ID,
+    SLAP_NOTE,
     DelayBus,
     MixPlan,
     MixStaging,
@@ -88,6 +89,7 @@ RETURN_HIGHPASS_HZ = 300.0
 RETURN_FILTER_ORDER = 2
 WIDE_DELAY_MS = 15.0
 MAX_DELAY_S = 1.0
+SLAP_MAX_FEEDBACK = 0.2
 NOTE_BEATS: dict[str, float] = {
     "1/4": 1.0,
     "1/8": 0.5,
@@ -212,11 +214,21 @@ def _round(value: float | None) -> float | None:
 
 
 def delay_time_s(delay: DelayBus) -> tuple[float, bool]:
-    """Tempo-synced when a BPM and a note are given, else the millisecond time."""
+    """The slapback time for a slap, tempo-synced when a BPM and a note are given, else the
+    millisecond time."""
+    if delay.note == SLAP_NOTE:
+        return delay.slap_ms / 1000.0, False
     if delay.bpm is not None and delay.note is not None:
         synced = SECONDS_PER_MINUTE / delay.bpm * NOTE_BEATS[delay.note]
         return min(synced, MAX_DELAY_S), True
     return min(delay.ms / 1000.0, MAX_DELAY_S), False
+
+
+def delay_feedback(delay: DelayBus) -> float:
+    """A slapback is one short echo, so its feedback stays at or under 0.2."""
+    if delay.note == SLAP_NOTE:
+        return min(delay.feedback, SLAP_MAX_FEEDBACK)
+    return delay.feedback
 
 
 @dataclass(frozen=True)
@@ -298,7 +310,7 @@ def _sends_active(plan: MixPlan) -> tuple[bool, bool]:
 def _effect_decays(plan: MixPlan) -> tuple[float | None, float | None]:
     reverb_on, delay_on = _sends_active(plan)
     time_s, _ = delay_time_s(plan.buses.delay)
-    echo = echo_decay_s(time_s, plan.buses.delay.feedback) if delay_on else None
+    echo = echo_decay_s(time_s, delay_feedback(plan.buses.delay)) if delay_on else None
     reverb = plan.buses.reverb
     tail = reverb_decay_s(reverb.size, reverb.predelay_ms / 1000.0) if reverb_on else None
     return echo, tail
@@ -536,6 +548,10 @@ def echo_duck_settings(duck: float, key_active_db: float) -> DynamicBandSettings
     )
 
 
+def reverb_duck_settings(duck_db: float, key_active_db: float) -> DynamicBandSettings:
+    return _duck_settings(WIDEBAND, key_active_db - DUCK_BELOW_ACTIVE_DB, duck_db)
+
+
 def _glue(
     vocal: Audio, plan: MixPlan, vocal_active_db: float | None, report: list[StageReport]
 ) -> Audio:
@@ -606,8 +622,15 @@ def _stream_return(
 
 
 def _add_reverb_return(
-    total: Audio, feeds: list[_Feed], window: RenderWindow, plan: MixPlan
-) -> bool:
+    total: Audio,
+    feeds: list[_Feed],
+    window: RenderWindow,
+    key: Audio | None,
+    plan: MixPlan,
+    vocal_active_db: float | None,
+) -> StageReport | None:
+    """Adds the reverb return to total, ducked by the vocal bus when duck_db is set; None when
+    nothing was sent."""
     reverb = plan.buses.reverb
     plugins: list[Plugin] = []
     if reverb.predelay_ms > 0:
@@ -617,11 +640,29 @@ def _add_reverb_return(
             room_size=reverb.size, damping=reverb.damping, wet_level=1.0, dry_level=0.0, width=1.0
         )
     )
+    if key is None or vocal_active_db is None or reverb.duck_db <= 0:
 
-    def add(first: int, last: int, chunk: Audio) -> None:
-        total[:, first:last] += chunk
+        def add(first: int, last: int, chunk: Audio) -> None:
+            total[:, first:last] += chunk
 
-    return _stream_return(feeds, window, _reverb_send, plugins, reverb.tone_hz, add)
+        heard = _stream_return(feeds, window, _reverb_send, plugins, reverb.tone_hz, add)
+        return StageReport(stage="reverb", applied=True) if heard else None
+    wet = np.zeros((2, window.window_length), dtype=np.float32)
+
+    def store(first: int, last: int, chunk: Audio) -> None:
+        wet[:, first:last] = chunk
+
+    if not _stream_return(feeds, window, _reverb_send, plugins, reverb.tone_hz, store):
+        return None
+    settings = reverb_duck_settings(reverb.duck_db, vocal_active_db)
+    ducked = dynamic_band(wet, SESSION_RATE_HZ, settings, key=key, out=wet)
+    total += wet
+    return StageReport(
+        stage="reverb",
+        applied=True,
+        reduction_avg_db=_round(ducked.mean_reduction_db),
+        reduction_max_db=_round(ducked.max_reduction_db),
+    )
 
 
 def _delay_return(
@@ -638,7 +679,7 @@ def _delay_return(
     def store(first: int, last: int, chunk: Audio) -> None:
         echoes[:, first:last] = chunk
 
-    plugins: list[Plugin] = [Delay(time_s, delay.feedback, 1.0)]
+    plugins: list[Plugin] = [Delay(time_s, delay_feedback(delay), 1.0)]
     if not _stream_return(feeds, window, _delay_send, plugins, delay.tone_hz, store):
         return None
     if delay.wide:
@@ -819,19 +860,26 @@ def render_mix(plan: MixPlan, inputs: MixInputs) -> MixResult:
         total += vocal
     else:
         reverb_on, delay_on = _sends_active(plan)
-        echo_key = vocal.mean(axis=0) if delay_on and plan.buses.delay.duck > 0 else None
+        delay_ducked = delay_on and plan.buses.delay.duck > 0
+        reverb_ducked = reverb_on and plan.buses.reverb.duck_db > 0
+        vocal_key = vocal.mean(axis=0) if delay_ducked or reverb_ducked else None
         total += _glue(vocal, plan, levels.vocal_active_db, report)
         del vocal
         delay_entry = None
         if delay_on:
-            delayed = _delay_return(feeds, window, echo_key, plan, levels.vocal_active_db)
+            delay_key = vocal_key if delay_ducked else None
+            delayed = _delay_return(feeds, window, delay_key, plan, levels.vocal_active_db)
             if delayed is not None:
                 total += delayed[0]
                 delay_entry = delayed[1]
             del delayed
-        del echo_key
-        if reverb_on and _add_reverb_return(total, feeds, window, plan):
-            report.append(StageReport(stage="reverb", applied=True))
+        if reverb_on:
+            reverb_entry = _add_reverb_return(
+                total, feeds, window, vocal_key, plan, levels.vocal_active_db
+            )
+            if reverb_entry is not None:
+                report.append(reverb_entry)
+        del vocal_key
         if delay_entry is not None:
             report.append(delay_entry)
     if beat_entry is not None:

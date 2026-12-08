@@ -2,7 +2,14 @@
 
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 STORAGE_KEY_MAX_LENGTH = 512
 MAX_TIME_MS = 600_000
@@ -104,6 +111,13 @@ class GateStage(DspModel):
     ratio: float = Field(ge=1, le=4)
 
 
+class RiderStage(DspModel):
+    enabled: bool
+    range_db: float = Field(ge=0, le=12)
+    speed_ms: float = Field(ge=50, le=1000)
+    target_offset_db: float = Field(ge=-12, le=12)
+
+
 class Bell(DspModel):
     freq_hz: float = Field(ge=100, le=8000)
     gain_db: float = Field(ge=-12, le=0)
@@ -132,6 +146,18 @@ class ParallelStage(DspModel):
     enabled: bool
     threshold_db: float = Field(ge=-40, le=0)
     blend_db: float = Field(ge=-40, le=-3)
+
+
+class MultibandStage(DspModel):
+    """Three bands split at low_hz and high_hz; the bounds keep high_hz above low_hz."""
+
+    enabled: bool
+    low_hz: float = Field(ge=80, le=1000)
+    high_hz: float = Field(ge=1500, le=10000)
+    low_threshold_db: float = Field(ge=-60, le=0)
+    mid_threshold_db: float = Field(ge=-60, le=0)
+    high_threshold_db: float = Field(ge=-60, le=0)
+    ratio: float = Field(ge=1, le=10)
 
 
 class EqToneStage(DspModel):
@@ -181,7 +207,46 @@ class OutputStage(DspModel):
     ceiling_db: float = Field(ge=-6, le=-0.5)
 
 
+ReorderableStage = Literal[
+    "eq_corrective",
+    "compressor",
+    "multiband",
+    "parallel",
+    "eq_tone",
+    "de_ess",
+    "color",
+    "saturation",
+]
+DEFAULT_STAGE_ORDER: tuple[ReorderableStage, ...] = (
+    "eq_corrective",
+    "compressor",
+    "parallel",
+    "multiband",
+    "eq_tone",
+    "de_ess",
+    "color",
+    "saturation",
+)
+STAGES_BEFORE_ORDER = ("input", "hum", "denoise", "high_pass", "plosive", "breath", "gate", "rider")
+STAGES_AFTER_ORDER = ("double", "output")
+STAGE_ORDER: tuple[str, ...] = (*STAGES_BEFORE_ORDER, *DEFAULT_STAGE_ORDER, *STAGES_AFTER_ORDER)
+DEFAULT_RIDER = RiderStage(enabled=False, range_db=6.0, speed_ms=300.0, target_offset_db=0.0)
+DEFAULT_MULTIBAND = MultibandStage(
+    enabled=False,
+    low_hz=250.0,
+    high_hz=4000.0,
+    low_threshold_db=-24.0,
+    mid_threshold_db=-24.0,
+    high_threshold_db=-24.0,
+    ratio=3.0,
+)
+
+
 class ChainPlan(DspModel):
+    """Stages added after launch default to their old behaviour (bypassed, today's order), so a
+    stored plan without them still validates and, since the plan hash leaves out fields at their
+    default, keeps its hash."""
+
     input: InputStage
     hum: HumStage
     denoise: DenoiseStage
@@ -189,18 +254,27 @@ class ChainPlan(DspModel):
     plosive: PlosiveStage
     breath: BreathStage
     gate: GateStage
+    rider: RiderStage = DEFAULT_RIDER
     eq_corrective: EqCorrectiveStage
     compressor: CompressorStage
     parallel: ParallelStage
+    multiband: MultibandStage = DEFAULT_MULTIBAND
     eq_tone: EqToneStage
     de_ess: DeEssStage
     color: ColorStage
     saturation: SaturationStage
     double: DoubleStage
     output: OutputStage
+    stage_order: tuple[ReorderableStage, ...] = DEFAULT_STAGE_ORDER
 
-
-STAGE_ORDER: tuple[str, ...] = tuple(ChainPlan.model_fields)
+    @field_validator("stage_order")
+    @classmethod
+    def _permutation(cls, order: tuple[ReorderableStage, ...]) -> tuple[ReorderableStage, ...]:
+        if sorted(order) != sorted(DEFAULT_STAGE_ORDER):
+            raise ValueError(
+                f"stage_order must list each of {sorted(DEFAULT_STAGE_ORDER)} exactly once"
+            )
+        return order
 
 
 class StageReport(DspModel):
@@ -308,12 +382,18 @@ class ReverbBus(DspModel):
     size: float = Field(ge=0, le=1)
     damping: float = Field(ge=0, le=1)
     tone_hz: float = Field(ge=3000, le=12000)
+    duck_db: float = Field(default=0.0, ge=0, le=12)
 
 
-DelayNote = Literal["1/4", "1/8", "1/8d", "1/4t", "1/16"]
+SLAP_NOTE = "slap"
+DelayNote = Literal["1/4", "1/8", "1/8d", "1/4t", "1/16", "slap"]
+DEFAULT_SLAP_MS = 100.0
 
 
 class DelayBus(DspModel):
+    """`note` "slap" is a short slapback echo at slap_ms whatever the BPM; the other notes sync
+    to the BPM, and no note uses ms."""
+
     note: DelayNote | None
     ms: float = Field(ge=20, le=1000)
     bpm: float | None = Field(ge=40, le=240)
@@ -321,6 +401,7 @@ class DelayBus(DspModel):
     tone_hz: float = Field(ge=3000, le=12000)
     wide: bool
     duck: float = Field(ge=0, le=100)
+    slap_ms: float = Field(default=DEFAULT_SLAP_MS, ge=60, le=160)
 
 
 class Buses(DspModel):

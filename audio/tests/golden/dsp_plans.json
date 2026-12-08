@@ -118,6 +118,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "trap"
       },
       "response": {
@@ -307,6 +308,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -319,12 +329,28 @@
             "depth_db": 10.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 6.0,
             "enabled": true,
             "mix": 0.3
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "4fb397fa6e68911654d2c9730d329241ce643aa29038d94d0a4041bc187487c7",
         "preset": "trap",
@@ -452,6 +478,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "trap"
       },
       "response": {
@@ -641,6 +668,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -653,12 +689,28 @@
             "depth_db": 10.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 6.0,
             "enabled": true,
             "mix": 0.3
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "a97934902c71bdb73ad90382500c0b4c708e39679f40fb48765a30a2adfe2c3f",
         "preset": "trap",
@@ -786,6 +838,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "trap"
       },
       "response": {
@@ -968,6 +1021,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -980,12 +1042,28 @@
             "depth_db": 10.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 9.0,
             "enabled": true,
             "mix": 0.45
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "9d93a5cc11191dfd31edce9ba04dd79f1e93d8d4b27512157582fda366cdf1e4",
         "preset": "adlib_hype",
@@ -1012,6 +1090,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -1098,6 +1177,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -1110,12 +1198,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "181393f5583ca63fd202d3c2cab331c4f94763e7a1e5cbcf06833256b97d2079",
         "preset": "clean",
@@ -1140,6 +1244,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -1226,6 +1331,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -1238,12 +1352,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "89266cd3c8013fb33e733c4a34b0042507928479bdeac18b703fb75392461535",
         "preset": "clean",
@@ -1268,6 +1398,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -1354,6 +1485,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -1366,12 +1506,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "fc71d3deaa7a738afb6bac3dd6737ed44f894aaad9ed47f53d7d0b3bf327ba97",
         "preset": "clean",
@@ -1396,6 +1552,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -1482,6 +1639,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -1494,12 +1660,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "5c22cde9af4302d9e01ca5fc4fd0e256f3c9dc98158a6be98ed28f81de664afe",
         "preset": "clean",
@@ -1524,6 +1706,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -1610,6 +1793,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -1622,12 +1814,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "a145d21f8de5beb0c1fd79a5c0972af6d3710e44a0f6a88697da19b499a058ad",
         "preset": "clean",
@@ -1652,6 +1860,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -1738,6 +1947,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -1750,12 +1968,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "082b91ee58f091869454fa0b458f7816d0f2ebcd84c7a3733d19b6bb63929fe3",
         "preset": "clean",
@@ -1780,6 +2014,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -1866,6 +2101,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -1878,12 +2122,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "41c26fcec9547b2b16a3d98d6dd2e4483a3d921a855bcd4c94b4a969a0cfd134",
         "preset": "clean",
@@ -1908,6 +2168,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -1994,6 +2255,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -2006,12 +2276,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "b03e1a50173f8cf2823721379625210a8fdda8acf429f2df8b51aba4c5f93d77",
         "preset": "clean",
@@ -2036,6 +2322,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -2122,6 +2409,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -2134,12 +2430,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "fc71d3deaa7a738afb6bac3dd6737ed44f894aaad9ed47f53d7d0b3bf327ba97",
         "preset": "clean",
@@ -2164,6 +2476,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -2250,6 +2563,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -2262,12 +2584,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "29a4dfba315813e8a5cd677ec7ce580a24b0c79f9dcc8237aa07d01bbdc77733",
         "preset": "clean",
@@ -2292,6 +2630,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -2378,6 +2717,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -2390,12 +2738,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "7a1ee0bf31fff843b2d8891693dc8a46149dd964fb22bc81d7b17f39ae79bc2d",
         "preset": "clean",
@@ -2420,6 +2784,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -2506,6 +2871,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -2518,12 +2892,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "460da782edc15104cd3cd100896e38021a1c9c950b5a771b12278695eac73909",
         "preset": "clean",
@@ -2548,6 +2938,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -2634,6 +3025,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -2646,12 +3046,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 0.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "cc93c9638e8adfaec374ccd80845184f3f3d783959bed78b5379fc4db3bd0688",
         "preset": "clean",
@@ -2676,6 +3092,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -2762,6 +3179,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -2774,12 +3200,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 0.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "ae04a5de2807dc35553debabecfbfd222f93ed39e43c95bf7a456565ab774514",
         "preset": "clean",
@@ -2804,6 +3246,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -2890,6 +3333,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -2902,12 +3354,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "fc71d3deaa7a738afb6bac3dd6737ed44f894aaad9ed47f53d7d0b3bf327ba97",
         "preset": "clean",
@@ -2932,6 +3400,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -3018,6 +3487,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -3030,12 +3508,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.12,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "c2f9bcf8464897b9a97dc63529fbc9223a35eee9f0c925a2483d7abaa1d09c1d",
         "preset": "clean",
@@ -3060,6 +3554,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -3146,6 +3641,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -3158,12 +3662,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 6.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "386fc5bddac79da562e3638be3fb2583eeb178c3b86c71494c52da458acef072",
         "preset": "clean",
@@ -3188,6 +3708,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -3274,6 +3795,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -3286,12 +3816,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 9.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "07d8ba80fa5f8219b2bfc4f41680ac8f1c542f90884695e6823c14cf71916cc3",
         "preset": "clean",
@@ -3316,6 +3862,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -3402,6 +3949,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -3414,12 +3970,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "1620da0bd4dfbc9ad470e418c4d98ab47e18b174cf7308e8f88e376af989979c",
         "preset": "clean",
@@ -3444,6 +4016,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -3530,6 +4103,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -3542,12 +4124,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "122f28a62020d15a2bf08497fe3af055a12b49924d443f737cda4ff9dbeda28d",
         "preset": "clean",
@@ -3572,6 +4170,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -3658,6 +4257,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -3670,12 +4278,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "fc71d3deaa7a738afb6bac3dd6737ed44f894aaad9ed47f53d7d0b3bf327ba97",
         "preset": "clean",
@@ -3700,6 +4324,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -3786,6 +4411,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -3798,12 +4432,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "7b8930b61fab0ff47c5b320a40265ada813ab66ca1cfa8705d1cc3b52577ec07",
         "preset": "clean",
@@ -3828,6 +4478,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -3914,6 +4565,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -3926,12 +4586,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "b2769fa2de235975a9bae014564cf7523d6979d8852c3ea9c508857501bd3d75",
         "preset": "clean",
@@ -3956,6 +4632,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -4042,6 +4719,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -4054,12 +4740,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "ca4a12c6acba80a68c48ee40b185bc5eda3b4bda87ed45d54714c5c4eded413e",
         "preset": "clean",
@@ -4084,6 +4786,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -4170,6 +4873,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -4182,12 +4894,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "a9992f8d4e23fe0b90c280aa18e9c4c88835f03549c7dbebfd9297710b8f691d",
         "preset": "clean",
@@ -4212,6 +4940,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -4298,6 +5027,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -4310,12 +5048,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "ed83abe8a49b8f96423ba638aaab3cbdbe4270889081e3ebc63288bd3202b466",
         "preset": "clean",
@@ -4340,6 +5094,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -4426,6 +5181,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -4438,12 +5202,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "fc71d3deaa7a738afb6bac3dd6737ed44f894aaad9ed47f53d7d0b3bf327ba97",
         "preset": "clean",
@@ -4468,6 +5248,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -4554,6 +5335,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -4566,12 +5356,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "aa9d73f284f3052c9b1372e133b197633c00d0850162d52e4100b90607fbeff2",
         "preset": "clean",
@@ -4596,6 +5402,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -4682,6 +5489,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -4694,12 +5510,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "e9a3d7f08389696e0ac4442405e4cf0151bae98021e3b9cb6b3c2caaba50bb17",
         "preset": "clean",
@@ -4724,6 +5556,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -4810,6 +5643,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -4822,12 +5664,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "491c26b5ea53694075644a7aa3d65248c910e6e3999df0ae7b81ec3f8dbf1410",
         "preset": "clean",
@@ -4852,6 +5710,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -4938,6 +5797,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -4950,12 +5818,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "fc71d3deaa7a738afb6bac3dd6737ed44f894aaad9ed47f53d7d0b3bf327ba97",
         "preset": "clean",
@@ -4980,6 +5864,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -5066,6 +5951,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -5078,12 +5972,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "fc71d3deaa7a738afb6bac3dd6737ed44f894aaad9ed47f53d7d0b3bf327ba97",
         "preset": "clean",
@@ -5108,6 +6018,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -5194,6 +6105,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -5206,12 +6126,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "fc71d3deaa7a738afb6bac3dd6737ed44f894aaad9ed47f53d7d0b3bf327ba97",
         "preset": "clean",
@@ -5236,6 +6172,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -5322,6 +6259,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -5334,12 +6280,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "fc71d3deaa7a738afb6bac3dd6737ed44f894aaad9ed47f53d7d0b3bf327ba97",
         "preset": "clean",
@@ -5364,6 +6326,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -5450,6 +6413,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -5462,12 +6434,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "fc71d3deaa7a738afb6bac3dd6737ed44f894aaad9ed47f53d7d0b3bf327ba97",
         "preset": "clean",
@@ -5492,6 +6480,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -5578,6 +6567,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -5590,12 +6588,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "fc71d3deaa7a738afb6bac3dd6737ed44f894aaad9ed47f53d7d0b3bf327ba97",
         "preset": "clean",
@@ -5620,6 +6634,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -5706,6 +6721,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -5718,12 +6742,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "38b65e710ced944ec8d27e2ef1cec6a1fe3a5700e907be85956c4feb0a3596c0",
         "preset": "clean",
@@ -5748,6 +6788,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -5834,6 +6875,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -5846,12 +6896,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "be6dd95e106e8ccad34d2fb2fe6949f278aeca74c174cc49277ec935218e7519",
         "preset": "clean",
@@ -5876,6 +6942,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -5962,6 +7029,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -5974,12 +7050,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "fc71d3deaa7a738afb6bac3dd6737ed44f894aaad9ed47f53d7d0b3bf327ba97",
         "preset": "clean",
@@ -6004,6 +7096,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -6090,6 +7183,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -6102,12 +7204,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "c3d6332f2757a7d20c2d998235f0dd9c033883cbe672fd144b8f0b7831664a5c",
         "preset": "clean",
@@ -6132,6 +7250,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -6218,6 +7337,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -6230,12 +7358,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "48e4222afebe13535d4da99bab60c06ff6d8061488cdfb3379dda8f1fb711c44",
         "preset": "clean",
@@ -6260,6 +7404,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -6346,6 +7491,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -6358,12 +7512,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "94cc24de85cc8abdac3e14e1acdb8bed48fd2985ace4a5c9fc2b5b0903df4d3f",
         "preset": "clean",
@@ -6388,6 +7558,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -6474,6 +7645,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -6486,12 +7666,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "fc71d3deaa7a738afb6bac3dd6737ed44f894aaad9ed47f53d7d0b3bf327ba97",
         "preset": "clean",
@@ -6516,6 +7712,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -6602,6 +7799,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -6614,12 +7820,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "0947d85ca180538bf55977ff1c9a58e797200b6c930690d4ef32f8595a2929df",
         "preset": "clean",
@@ -6644,6 +7866,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -6730,6 +7953,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -6742,12 +7974,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "ba96004dca1ee91f7cb09935ca801b74f41b370bbb13a1a2fbbb38b20352995d",
         "preset": "clean",
@@ -6772,6 +8020,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -6858,6 +8107,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -6870,12 +8128,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "40ba980bef0d996f5a5fb9dd837e73164c10a67649e1083c53030264d1fb6b8d",
         "preset": "clean",
@@ -6900,6 +8174,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -6986,6 +8261,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -6998,12 +8282,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "08e4964dd135c683fdcf9895e30c050fc9db6e9c2d6570fd517dee1d4e311c85",
         "preset": "clean",
@@ -7028,6 +8328,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -7114,6 +8415,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -7126,12 +8436,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "dfdf7e00b19591a76ff8d295fe1a6905c1571db217c03c6c3d02ccd8ac33022d",
         "preset": "clean",
@@ -7341,11 +8667,13 @@
               "feedback": 0.3,
               "ms": 250.0,
               "note": "1/8d",
+              "slap_ms": 100.0,
               "tone_hz": 6000.0,
               "wide": true
             },
             "reverb": {
               "damping": 0.7,
+              "duck_db": 0.0,
               "predelay_ms": 10.0,
               "size": 0.25,
               "tone_hz": 8000.0,
@@ -7418,11 +8746,13 @@
               "feedback": 0.3,
               "ms": 250.0,
               "note": "1/8d",
+              "slap_ms": 100.0,
               "tone_hz": 6000.0,
               "wide": true
             },
             "reverb": {
               "damping": 0.7,
+              "duck_db": 0.0,
               "predelay_ms": 10.0,
               "size": 0.25,
               "tone_hz": 8000.0,
@@ -7492,6 +8822,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -7578,6 +8909,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -7590,12 +8930,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "fc71d3deaa7a738afb6bac3dd6737ed44f894aaad9ed47f53d7d0b3bf327ba97",
         "preset": "clean",
@@ -7618,6 +8974,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -7710,6 +9067,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -7722,12 +9088,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "78fd91a554517cb4eae5f5e21798ea141b65b412f1da115dfe80ccec3685b4ed",
         "preset": "clean",
@@ -7750,6 +9132,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "clean"
       },
       "response": {
@@ -7836,6 +9219,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -7848,12 +9240,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 3.0,
             "enabled": true,
             "mix": 0.2
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "ef46bbeb3f7214194284453b1e0906fe8b7033229b758f3585944553387eb2a2",
         "preset": "clean",
@@ -7876,6 +9284,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "trap"
       },
       "response": {
@@ -7962,6 +9371,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -7974,12 +9392,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 6.0,
             "enabled": true,
             "mix": 0.3
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "7a46fdb5e281759bda4c9adc45b06f045de57edd130e03aa7e4a876abbec36d2",
         "preset": "trap",
@@ -8002,6 +9436,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "trap"
       },
       "response": {
@@ -8094,6 +9529,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -8106,12 +9550,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 6.0,
             "enabled": true,
             "mix": 0.3
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "74f62a5a58bf973837d6ff6cc976a4bbf29c3a2a2f234b8e4b3d5b79e8e7a451",
         "preset": "trap",
@@ -8134,6 +9594,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "trap"
       },
       "response": {
@@ -8220,6 +9681,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -8232,12 +9702,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 6.0,
             "enabled": true,
             "mix": 0.3
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "d1298586cad30db5108761886bc900a2a6554d2c724740265be7663ed1cec7fd",
         "preset": "trap",
@@ -8260,6 +9746,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "drill"
       },
       "response": {
@@ -8346,6 +9833,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -8358,12 +9854,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 8.0,
             "enabled": true,
             "mix": 0.35
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "0b7026e83daf60a4c33e3df69e20ae2c32cf5c655405a4055d0204580465fe46",
         "preset": "drill",
@@ -8386,6 +9898,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "drill"
       },
       "response": {
@@ -8478,6 +9991,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -8490,12 +10012,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 8.0,
             "enabled": true,
             "mix": 0.35
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "bba6281d6c976138e248cc91219e1bc4cf5fc35a265191544a9784ac64e70984",
         "preset": "drill",
@@ -8518,6 +10056,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "drill"
       },
       "response": {
@@ -8604,6 +10143,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -8616,12 +10164,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 8.0,
             "enabled": true,
             "mix": 0.35
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "fcd039adcd2b0c417d994fc77ef0f5423855a27af27c1f5a31d3a311087b8c28",
         "preset": "drill",
@@ -8644,6 +10208,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "boom_bap"
       },
       "response": {
@@ -8730,6 +10295,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -8742,12 +10316,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.2,
             "drive_db": 6.0,
             "enabled": true,
             "mix": 0.4
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "25ec2f6c86d6a14b3e87f66727283993a57b05a866999ff35172e80618fd82f7",
         "preset": "boom_bap",
@@ -8770,6 +10360,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "boom_bap"
       },
       "response": {
@@ -8862,6 +10453,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -8874,12 +10474,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.2,
             "drive_db": 6.0,
             "enabled": true,
             "mix": 0.4
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "869f34af18e01e6f1883d235e76b7ecd765d94106e4ed131c2a813a7b6583d7b",
         "preset": "boom_bap",
@@ -8902,6 +10518,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "boom_bap"
       },
       "response": {
@@ -8988,6 +10605,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -9000,12 +10626,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.2,
             "drive_db": 6.0,
             "enabled": true,
             "mix": 0.4
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "d004fef495e7c5a17960697423ac61c2b971c92f9ee5499004af6355b4977c6d",
         "preset": "boom_bap",
@@ -9028,6 +10670,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "lofi"
       },
       "response": {
@@ -9114,6 +10757,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -9126,12 +10778,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.25,
             "drive_db": 9.0,
             "enabled": true,
             "mix": 0.5
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "7e2fad5478f8d8db78381741d266492f9f0a25403bc093a3edb1267be43173c5",
         "preset": "lofi",
@@ -9154,6 +10822,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "lofi"
       },
       "response": {
@@ -9246,6 +10915,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -9258,12 +10936,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.25,
             "drive_db": 9.0,
             "enabled": true,
             "mix": 0.5
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "0ac6f05bb7a894ff0a9f15fa80710ac6104b140327190b8cdfe69dadc844bb22",
         "preset": "lofi",
@@ -9286,6 +10980,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "lofi"
       },
       "response": {
@@ -9372,6 +11067,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -9384,12 +11088,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.25,
             "drive_db": 9.0,
             "enabled": true,
             "mix": 0.5
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "2363daa2fcc7dd290aa07f8328fbc3ed9cae069a3d5ccad7d549eb06b3859fb2",
         "preset": "lofi",
@@ -9412,6 +11132,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "trap"
       },
       "response": {
@@ -9498,6 +11219,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -9510,12 +11240,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 12.0,
             "enabled": true,
             "mix": 0.6
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "6fb6cbc2541433827b0376dae098c6c76f912ee4a0e28890ddf06682f52d9e9d",
         "preset": "phone_radio",
@@ -9538,6 +11284,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "trap"
       },
       "response": {
@@ -9630,6 +11377,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -9642,12 +11398,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 12.0,
             "enabled": true,
             "mix": 0.6
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "288854a6cd9ee7827cee3370e71736c7128a2698a479956da86a777de9db0a3f",
         "preset": "phone_radio",
@@ -9670,6 +11442,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "trap"
       },
       "response": {
@@ -9756,6 +11529,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -9768,12 +11550,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 12.0,
             "enabled": true,
             "mix": 0.6
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "6f179621aa754300b303af34b41f8382a73cba52ca0e9fb1cc0885bb5c67423b",
         "preset": "phone_radio",
@@ -9796,6 +11594,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "trap"
       },
       "response": {
@@ -9882,6 +11681,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -9894,12 +11702,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 9.0,
             "enabled": true,
             "mix": 0.45
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "52fee85f798fbb92c7a7474be4c2f31af3a0dd21e914d4f7b58f9f8272827fe9",
         "preset": "adlib_hype",
@@ -9922,6 +11746,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "trap"
       },
       "response": {
@@ -10014,6 +11839,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -10026,12 +11860,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 9.0,
             "enabled": true,
             "mix": 0.45
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "59fd8ceb54924bbbc7085a8d3e787b85dbaf2cccce7bb827e847769e9483cfa5",
         "preset": "adlib_hype",
@@ -10054,6 +11904,7 @@
           "count": 2,
           "index": 1
         },
+        "stage_order": null,
         "style": "trap"
       },
       "response": {
@@ -10140,6 +11991,15 @@
           "input": {
             "trim_db": 0.0
           },
+          "multiband": {
+            "enabled": false,
+            "high_hz": 4000.0,
+            "high_threshold_db": -24.0,
+            "low_hz": 250.0,
+            "low_threshold_db": -24.0,
+            "mid_threshold_db": -24.0,
+            "ratio": 3.0
+          },
           "output": {
             "ceiling_db": -1.0
           },
@@ -10152,12 +12012,28 @@
             "depth_db": 6.0,
             "enabled": true
           },
+          "rider": {
+            "enabled": false,
+            "range_db": 6.0,
+            "speed_ms": 300.0,
+            "target_offset_db": 0.0
+          },
           "saturation": {
             "bias": 0.0,
             "drive_db": 9.0,
             "enabled": true,
             "mix": 0.45
-          }
+          },
+          "stage_order": [
+            "eq_corrective",
+            "compressor",
+            "parallel",
+            "multiband",
+            "eq_tone",
+            "de_ess",
+            "color",
+            "saturation"
+          ]
         },
         "plan_hash": "2a9a3b3f44897c8eb8bd5456ba00d633a32a5d87e4ea10c8e85ff437d5a558ac",
         "preset": "adlib_hype",

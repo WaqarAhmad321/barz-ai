@@ -11,7 +11,8 @@ from app.core.ffmpeg import probe
 from app.dsp.audio_io import read_audio, write_wav_float
 from app.dsp.hashing import settings_hash
 from app.dsp.meters import integrated_lufs, true_peak_dbtp
-from app.dsp.models import Sends
+from app.dsp.models import ChainPlan, MixPlan, Sends
+from app.dsp.plan import plan_hash
 from app.dsp.resolve import master_plan, resolve_track
 from tests.dsp.mixing import beat_plan, mix_plan, track
 from tests.dsp.signals import SR, synthetic_beat, synthetic_vocal
@@ -54,7 +55,7 @@ def _chain_body(take_key: str, label: str = "dsp-stem", **changes: object) -> di
         "variant": "processed",
         "range": None,
         "plan": plan,
-        "plan_hash": settings_hash(plan),
+        "plan_hash": plan_hash(ChainPlan.model_validate(plan)),
         "output": {
             "audio_key": new_key("render", "flac", f"{label}-audio"),
             "peaks_key": new_key("render", "json", f"{label}-peaks"),
@@ -152,7 +153,7 @@ def test_chain_renders_a_stem(
     peaks = json.loads((storage_dir / body["output"]["peaks_key"]).read_text())
     assert peaks["peaks_per_second"] == 100
     assert {item["key"] for item in result["outputs"]} == set(body["output"].values())
-    assert result["plan_hash"] == body["plan_hash"] == settings_hash(body["plan"])
+    assert result["plan_hash"] == body["plan_hash"] == plan_hash(ChainPlan(**body["plan"]))
     _golden("dsp_chain", result)
 
 
@@ -303,7 +304,7 @@ def _mix_body(
         "peaks_key": new_key("render", "json", f"{label}-peaks"),
     }
     body = json.loads(plan.model_dump_json())
-    return {"plan": body, "plan_hash": settings_hash(body), "output": output}
+    return {"plan": body, "plan_hash": plan_hash(plan), "output": output}
 
 
 def test_mix_full_and_range(
@@ -338,7 +339,7 @@ def test_mix_full_and_range(
 
 
 def _with_plan(body: dict, plan: dict) -> dict:
-    return body | {"plan": plan, "plan_hash": settings_hash(plan)}
+    return body | {"plan": plan, "plan_hash": plan_hash(MixPlan.model_validate(plan))}
 
 
 def test_mix_preview_reuses_staging_only_for_its_own_inputs(
@@ -370,7 +371,7 @@ def test_mix_preview_reuses_staging_only_for_its_own_inputs(
     assert not (storage_dir / stale_body["output"]["audio_key"]).exists()
 
     full_plan = full_body["plan"] | {"staging": staging}
-    response = client.post("/v1/dsp/mix", json=_with_plan(full_body, full_plan), headers=headers)
+    response = client.post("/v1/dsp/mix", json=full_body | {"plan": full_plan}, headers=headers)
     assert response.status_code == 400
     assert response.json()["code"] == "invalid_request"
 

@@ -12,12 +12,13 @@ from app.dsp.meters import block_loudness, integrated_lufs
 from app.dsp.mix import (
     MixInputs,
     beat_duck_settings,
+    delay_feedback,
     delay_time_s,
     listen_gain_db,
     pan_gains,
     render_mix,
 )
-from app.dsp.models import DelayBus, Sends
+from app.dsp.models import Buses, DelayBus, Sends
 from app.dsp.resolve import style_buses
 from tests.dsp.mixing import beat_plan, clip, mix_plan, track
 from tests.dsp.signals import (
@@ -230,6 +231,52 @@ def test_ducked_echoes_dip_under_the_vocal() -> None:
 
     assert level(wet_plain[:, during]) - level(wet_ducked[:, during]) >= 4.0
     assert abs(level(wet_plain[:, gap]) - level(wet_ducked[:, gap])) <= 1.0
+
+
+def _wet(buses: Buses, sends: Sends, vocal: np.ndarray) -> np.ndarray:
+    """What the sends add to the mix: the render with sends minus the dry render."""
+    inputs = MixInputs({"main1": vocal}, None)
+    dry_plan = mix_plan([track(sends=Sends(reverb_db=None, delay_db=None))], buses=buses)
+    dry = render_mix(dry_plan, inputs).audio
+    wet = render_mix(mix_plan([track(sends=sends)], buses=buses), inputs).audio
+    return wet[:, : dry.shape[-1]] - dry
+
+
+def test_slapback_is_one_short_echo_at_slap_ms() -> None:
+    slap = style_buses("trap", 90.0).delay.model_copy(
+        update={"note": "slap", "slap_ms": 120.0, "feedback": 0.5, "wide": False, "duck": 0.0}
+    )
+    assert delay_time_s(slap) == (0.12, False)
+    assert delay_feedback(slap) == 0.2
+    buses = style_buses("trap", 90.0).model_copy(update={"delay": slap, "vocal_glue": 0.0})
+    vocal = np.zeros((1, SR * 4))
+    burst = seconds(0.01)
+    vocal[0, SR : SR + burst] = voiced(1000.0, 0.01, -12.0) * np.hanning(burst)
+    wet = _wet(buses, Sends(reverb_db=None, delay_db=0.0), vocal)[0]
+    first_echo = SR + seconds(0.12)
+    peak = int(np.argmax(np.abs(wet)))
+    assert abs(peak - (first_echo + burst // 2)) <= seconds(0.003)
+    assert not np.any(np.abs(wet[: first_echo - seconds(0.01)]) > 1e-4)
+    echo = slice(first_echo - seconds(0.01), first_echo + seconds(0.03))
+    second = slice(first_echo + seconds(0.11), first_echo + seconds(0.15))
+    assert rms_db(wet[second]) - rms_db(wet[echo]) <= -13.0
+
+
+def test_ducked_reverb_dips_under_the_vocal_and_returns_in_the_gap() -> None:
+    vocal = np.zeros((1, SR * 10))
+    vocal[0, 2 * SR : 5 * SR] = voiced(150.0, 3.0, -18.0)
+    base = style_buses("lofi", 90.0)
+    plain = base.model_copy(update={"vocal_glue": 0.0})
+    ducked = base.model_copy(
+        update={"vocal_glue": 0.0, "reverb": base.reverb.model_copy(update={"duck_db": 9.0})}
+    )
+    sends = Sends(reverb_db=-6.0, delay_db=None)
+    wet_plain = _wet(plain, sends, vocal)
+    wet_ducked = _wet(ducked, sends, vocal)
+    during = slice(3 * SR, round(4.8 * SR))
+    gap = slice(round(5.3 * SR), 6 * SR)
+    assert rms_db(wet_plain[:, during]) - rms_db(wet_ducked[:, during]) >= 4.0
+    assert abs(rms_db(wet_plain[:, gap]) - rms_db(wet_ducked[:, gap])) <= 1.0
 
 
 def test_range_outside_the_song_and_too_long_mixes_fail() -> None:

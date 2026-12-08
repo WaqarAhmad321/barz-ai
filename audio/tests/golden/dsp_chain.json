@@ -121,6 +121,16 @@
       "noise_floor_before_dbfs": null,
       "reduction_avg_db": null,
       "reduction_max_db": null,
+      "stage": "rider"
+    },
+    {
+      "applied": false,
+      "gain_db": null,
+      "mode": null,
+      "noise_floor_after_dbfs": null,
+      "noise_floor_before_dbfs": null,
+      "reduction_avg_db": null,
+      "reduction_max_db": null,
       "stage": "eq_corrective"
     },
     {
@@ -142,6 +152,16 @@
       "reduction_avg_db": null,
       "reduction_max_db": null,
       "stage": "parallel"
+    },
+    {
+      "applied": false,
+      "gain_db": null,
+      "mode": null,
+      "noise_floor_after_dbfs": null,
+      "noise_floor_before_dbfs": null,
+      "reduction_avg_db": null,
+      "reduction_max_db": null,
+      "stage": "multiband"
     },
     {
       "applied": true,
