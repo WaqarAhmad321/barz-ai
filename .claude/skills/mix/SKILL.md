@@ -26,12 +26,14 @@ Behaviour and acceptance criteria: `docs/specs/mix.md`. Explained for a human: [
 - A DSP call stays within 1.5 GB at 10 minutes: inputs are read in chunks, buses are float32 over the window only, stages run one at a time, and nothing keeps a full-length copy it doesn't need (`tests/dsp/perf/test_memory.py`).
 - Ceilings use `BrickwallLimiter`, then our own 4x true-peak meter (`dsp/meters.py::true_peak_dbtp`), with up to two ceiling corrections. pedalboard's `Limiter` is never used.
 - Mix work files are 32-bit float WAV, because integer formats clip silently. Stems end in the safety limiter, which can't be bypassed.
-- Every mutation checks `If-Match` against `mixes.revision`. Every query filters by `owner_id`, and someone else's record is 404.
+- Every mutation checks `If-Match` against `mixes.revision`. Every query filters by `owner_id`, and someone else's record is 404. Saved presets (`mix_user_presets`) are the artist's own: 50 at most, applied to a track under the mix's `If-Match`, deleted with the account.
+- Plan fields added after launch (the rider, the multiband compressor, `stage_order`, the reverb's `duck_db`, the delay's `slap_ms`) default to the old behaviour, and the plan hash leaves out fields at their default (`plan.hashed_json`). A stored plan without them still validates, keeps its hash and renders bit-identical (`tests/dsp/test_determinism.py` pins the samples). A new plan field follows the same rule.
+- The rider and the multiband compressor are opt-in: they stay bypassed until the track's bypass for them is `false`, and the DTO shows them as bypassed until then. Only `eq_corrective, compressor, parallel, multiband, eq_tone, de_ess, color, saturation` reorder; the plan carries `stage_order`, so the order is in the plan hash.
 - Render files (audio, listen copy, peaks) are core file kind `render`; the role is the slot in the render's `files`. A full quota is 413 `quota_exceeded`, rate limits 429 `rate_limited`, a bad body 400 `invalid_request`, a bad storage key `invalid_storage_key`.
 - Render jobs (`render_chain`, `render_mix`, `render_master`) run 15 minutes, 3 attempts with core's backoff, in the `render` concurrency group (`MIX_RENDER_CONCURRENCY`, default 2). `mix_feedback` (2 attempts) and `render_sweep` (hourly) are mix's too.
 - Track auto values carry `analyzer_version` (analysis's spelling).
 - A mix never changes sound on its own: new analysis applies only on "Re-run auto".
-- Pure DSP helpers have one home each: `dsp/dynamic_band.py` (de-ess, plosive, ducking, ducked echoes), `dsp/meters.py` (LUFS, true peak, momentary loudness), `dsp/range.py` (pre-roll, post-roll, alignment), `dsp/master.py::search_gain`. The audio service's I/O lives in `dsp/service.py` (routes stay thin in `dsp/routes.py`); everything else in `audio/app/dsp/` is pure numpy.
+- Pure DSP helpers have one home each: `dsp/dynamic_band.py` (de-ess, plosive, ducking, ducked echoes and reverb, the multiband compressor), `dsp/filters.py::crossover_bands` (the LR4 crossover), `dsp/rider.py` (the vocal rider), `dsp/meters.py` (LUFS, true peak, momentary loudness), `dsp/range.py` (pre-roll, post-roll, alignment), `dsp/master.py::search_gain`. The audio service's I/O lives in `dsp/service.py` (routes stay thin in `dsp/routes.py`); everything else in `audio/app/dsp/` is pure numpy.
 
 ## Settled decisions
 
@@ -56,6 +58,10 @@ Behaviour and acceptance criteria: `docs/specs/mix.md`. Explained for a human: [
 | De-esser baseline: 5–10 kHz, threshold −16 dB relative, ratio 5, depth 10 dB | The smallest setting that cuts a sibilant band ≥ 6 dB while 300 Hz–3 kHz stays within 0.5 dB |
 | Live mode's own DSP (gate, de-esser, ducker, limiter) is one same-origin AudioWorklet file, `client/public/live-processors.js`, and its tests run that exact file through fake worklet globals | The CSP (`script-src 'self'`) refuses blob: worklets, and one file means the tested code is the shipped code |
 | Live dry paths around a `DynamicsCompressorNode` get its 6 ms pre-delay, and the beat gets the vocal chain's total latency (`graph.vocalLatencySeconds` plus the glue) | Browser compressors delay their output 6 ms; without matching, parallel blends comb-filter and vocals land late against the beat |
+| Multiband crossovers are zero-phase Linkwitz-Riley 4th order: a 2nd-order Butterworth low-pass forward and backward, the high-pass as its complement | LR4 magnitude without phase shift, and the three bands sum back to the input exactly, so with no reduction the stage is transparent; offline rendering allows zero-phase filtering, like the de-esser |
+| The rider rides toward the whole take's active level (after input gain) and holds level and gain on frames 20 dB under that target | A whole-take target keeps previews equal to the final (L-MIX-20); holding through gaps stops it riding noise between phrases up by its full range |
+| Slapback is a delay note (`slap`) with its own `slap_ms`, feedback held at 0.2 or less; reverb ducking reuses the delay's ducking settings with a dB depth | The delay already chooses its time from the note; one ducking curve for both returns |
+| Saved presets hold the preset id, macros, overrides and stage order, not bypass or levels | A preset is a sound, not a track's mix position |
 | Range pre-roll covers an 80 dB decay of the echoes and the reverb (3–10 s) | A 60 dB decay leaves the truncated tail right at the −60 dB null limit |
 | The effects rack is the mixer's main view and is data-driven: one `StageEntry` per chain stage in `client/src/features/mix/lib/stage-registry.ts`, one `MixEffectEntry` per mix card in `mix-effect-registry.ts`, knob bounds from `CHAIN_BOUNDS`/`MIX_BOUNDS` | A new stage is one entry; the knobs can never offer a value the server refuses |
 | A card switches a stage off with `bypass`, and on by clearing the bypass and setting the stage's `enabled` override | The bypass map can only turn a stage off, so stages a preset leaves off (gate, hum, breath, colour, doubler) need `enabled` |
@@ -78,7 +84,7 @@ cd audio && uv run pytest -q tests/dsp                         # known-answer DS
 cd audio && uv run pytest -q -m perf tests/dsp/perf            # render-time targets and 10-minute peak memory (skipped without -m perf)
 cd audio && uv run python -m tests.dsp.golden_plans            # regenerate the /v1/dsp/plan and hash goldens after an intended change
 cd audio && uv run python -m tests.dsp.listening "$LISTENING_SET_DIR" ./listening-out --style trap --beat <beat>  # human A/B set
-pnpm --filter @barz/server test -- mix                         # unit tests and J-MIX-01..15
+pnpm --filter @barz/server test -- mix                         # unit tests and J-MIX-01..18
 pnpm --filter @barz/client test -- mix                         # level match, curves, rack state and cards, live DSP and mapping
 pnpm e2e -g "MIX"                                              # E2E-MIX-01, E2E-MIX-02, E2E-MIX-03 (E2E_APP_PORT/E2E_API_PORT for a worktree's own stack)
 pnpm check                                                     # the full gate

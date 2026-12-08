@@ -10,9 +10,9 @@ The artist, in the mixer screen (`/songs/:song_id/mix`). Songs' history lists th
 
 ```mermaid
 flowchart LR
-  T[Take] --> C[conform 48 kHz] --> V["vocal chain: input, hum, denoise, high-pass, plosive, breath, gate, EQ, compression, parallel, tone, de-ess, color, saturation, double, limiter"] --> S[(stem)]
+  T[Take] --> C[conform 48 kHz] --> V["vocal chain: input, hum, denoise, high-pass, plosive, breath, gate, rider, then in the track's order EQ, compression, parallel, multiband, tone, de-ess, color, saturation; then double, limiter"] --> S[(stem)]
   S --> F[fader and pan] --> VB[vocal bus glue]
-  F -- sends --> R[reverb return] & D[delay return, ducked]
+  F -- sends --> R[reverb return, optionally ducked] & D[delay return or slapback, ducked]
   B[Beat] --> BC[conform, gain] --> DK[duck under main vocal]
   VB --> SUM((mix sum)) 
   R --> SUM
@@ -23,9 +23,11 @@ flowchart LR
 
 **Walk-through.** A take is resampled once, at full length, to the 48 kHz session rate. Its chain starts by bringing it to −20 LUFS, so every preset threshold means the same thing whatever the mic level. Noise reduction learns the room's noise from the take's own quiet frames, then high-pass, plosive and breath control clean up the low end and the gaps.
 
-Corrective EQ cuts mud, boxiness or harshness that analysis measured against the standard speech spectrum. Two compressors in series control peaks and then level, an optional parallel compressor adds punch, and the tone EQ shapes warmth, presence and air. The de-esser then turns down only the sibilant band. Oversampled saturation adds weight without aliasing, the doubler widens doubles, and a safety limiter holds the stem's peak.
+An optional vocal rider then evens loud and quiet phrases by riding the gain toward the take's active level, holding through the gaps so it never lifts the noise between phrases.
 
-In the mix, each stem is placed at its take's recorded offset (plus nudge and trim), levelled automatically against the beat by loudness during the vocal's active parts, panned, and sent to a shared reverb and a tempo-synced delay. The delay ducks under the dry vocal so echoes land in the gaps. The beat can dip in its 1–5 kHz band while the main vocal is active, which makes room without losing the kick. The sum is written as float WAV, so nothing clips before mastering.
+Corrective EQ cuts mud, boxiness or harshness that analysis measured against the standard speech spectrum. Two compressors in series control peaks and then level, an optional parallel compressor adds punch, an optional multiband compressor controls the low, mid and high bands on their own, and the tone EQ shapes warmth, presence and air. The de-esser then turns down only the sibilant band. Oversampled saturation adds weight without aliasing. These eight stages run in the track's `stage_order` (the order above by default), so an artist can, say, saturate before compressing. The doubler widens doubles, and a safety limiter holds the stem's peak.
+
+In the mix, each stem is placed at its take's recorded offset (plus nudge and trim), levelled automatically against the beat by loudness during the vocal's active parts, panned, and sent to a shared reverb and a tempo-synced delay (or a short slapback echo). The delay ducks under the dry vocal so echoes land in the gaps, and the reverb can duck the same way. The beat can dip in its 1–5 kHz band while the main vocal is active, which makes room without losing the kick. The sum is written as float WAV, so nothing clips before mastering.
 
 The master runs tone, glue and width, then searches for the gain that hits the loudness target through a true-peak limiter. It stops at a peak-reduction bound instead of crushing the song, and says so when the target can't be reached cleanly.
 
@@ -54,14 +56,15 @@ The mix module calls `POST /v1/dsp/plan` to resolve and hash plans and `GET /v1/
 | `models.py` | Request and response models, the chain plan with every bound, `STAGE_ORDER` |
 | `routes.py`, `service.py` | Thin endpoints; file reads, conform, writes, MP3 encode-and-check |
 | `audio_io.py` | FLAC/WAV-only reads, soxr conform to 48 kHz, float WAV work files |
-| `chain.py` | The 16 stages in order, the stage report, the safety limiter |
-| `dynamic_band.py` | De-ess, plosive, beat ducking, ducked echoes |
+| `chain.py` | The 18 stages (the reorderable ones in the plan's `stage_order`), the stage report, the safety limiter |
+| `dynamic_band.py` | De-ess, plosive, beat ducking, ducked echoes and reverb, the multiband compressor |
+| `rider.py` | The vocal rider: whole-take target, held through gaps |
 | `denoise.py` | Quiet-frame profile, noisereduce on absolute 2^19-sample chunks |
 | `saturation.py`, `double.py` | 4x oversampled asymmetric tanh; two LFO-modulated voices |
-| `mix.py` | Placement, gain staging by 400 ms blocks, pan, linked glue, streamed reverb and delay returns, ducking, reusable staging; stems read in chunks into float32 window buses |
+| `mix.py` | Placement, gain staging by 400 ms blocks, pan, linked glue, streamed reverb and delay (or slapback) returns, ducking, reusable staging; stems read in chunks into float32 window buses |
 | `master.py` | Subsonic, mono bass, tilt, shelves, linked glue, width, clipper (residual only), gain search from where limiting starts, true-peak correction |
-| `meters.py`, `range.py`, `filters.py`, `timeline.py` | Loudness and true peak, render windows, filters, sample maths |
-| `presets.py`, `auto.py`, `resolve.py`, `hashing.py`, `plan.py` | The only implementation of presets, macros, auto rules, plan resolution and the settings hash, served by `/v1/dsp/plan` and `/v1/dsp/presets` |
+| `meters.py`, `range.py`, `filters.py`, `timeline.py` | Loudness and true peak, render windows, filters (with the LR4 crossover), sample maths |
+| `presets.py`, `auto.py`, `resolve.py`, `hashing.py`, `plan.py` | The only implementation of presets, macros, auto rules, plan resolution (with stage order and opt-in stages) and the settings hash, served by `/v1/dsp/plan` and `/v1/dsp/presets`; the hash leaves out fields at their default, so plans stored before a new field keep their hash |
 | `version.py`, `errors.py` | `dsp_version`; the DSP-only problem codes `invalid_range`, `mix_too_long`, `silent_input`, `plan_hash_mismatch` (422) |
 
 A range preview renders a window that starts on the 4096-sample grid, 3–10 s before the range, and ends 1 s after it, then trims to the range. Input gain, the noise profile, auto gains and the bus detector levels are computed from the full-length inputs, or taken from stored `staging` whose `basis` (a hash of every plan input staging depends on) matches the plan, so the preview nulls against the full render (−60 dB or better, usually bit-identical). With staging, a mix preview reads only its window from each stem; a basis mismatch is 422 `staging_stale`.
@@ -72,7 +75,7 @@ Measured on one core: a 3-minute stem renders in about 7.5 s (9.2 s with the dou
 
 ## Data
 
-Two collections, `mixes` (one per song: tracks, macros, overrides, buses, master, feedback, revision; `mix_feedback` jobs are owned by mix) and `renders` (plan, hash, status, files, measurements). Fields and indexes are in [SCHEMA.md](SCHEMA.md), and the API shapes in [CONTRACTS.md](CONTRACTS.md); both are generated.
+Three collections: `mixes` (one per song: tracks with macros, overrides, bypass and stage order, buses, master, feedback, revision; `mix_feedback` jobs are owned by mix), `renders` (plan, hash, status, files, measurements) and `mix_user_presets` (an artist's saved presets: name, preset, macros, overrides, stage order; 50 each). Fields and indexes are in [SCHEMA.md](SCHEMA.md), and the API shapes in [CONTRACTS.md](CONTRACTS.md); both are generated.
 
 ## Connections
 
@@ -88,7 +91,7 @@ It reads songs, takes, beats and analyses through their services, asks ai for th
 
 ## Rules and limits
 
-- 24 tracks per mix, 10-minute songs, ranges of 5–60 s, 30 render requests per minute per user (429 `rate_limited`), at most 2 running renders per user. Render jobs (`render_chain`, `render_mix`, `render_master`) run 15 minutes at most, 3 attempts with core's backoff, in the `render` concurrency group capped by `MIX_RENDER_CONCURRENCY` (default 2); a full quota is 413 `quota_exceeded`.
+- 24 tracks per mix, 50 saved presets per artist, 10-minute songs, ranges of 5–60 s, 30 render requests per minute per user (429 `rate_limited`), at most 2 running renders per user. Render jobs (`render_chain`, `render_mix`, `render_master`) run 15 minutes at most, 3 attempts with core's backoff, in the `render` concurrency group capped by `MIX_RENDER_CONCURRENCY` (default 2); a full quota is 413 `quota_exceeded`.
 - Previews live 24 hours (40 per song); stems and mixes live 14 days after last use; the five newest masters and any marked Keep are kept.
 - A finished 3-minute song uses about 250 MB.
 - Reference speed: a 3-minute vocal stem renders in under 10 s on one core, and a master in under 20 s.
@@ -97,7 +100,7 @@ It reads songs, takes, beats and analyses through their services, asks ai for th
 ## Tests
 
 - Audio: known-answer pytest on generated signals (levels, spectra, de-ess band energy, LUFS ±0.5 LU, true-peak ceilings, range-against-full nulls, determinism) and performance tests.
-- Server: unit tests for the auto engineer, plan resolution and hashing; HTTP journeys J-MIX-01..15 with fakes only at the audio-service and AI edges.
+- Server: unit tests for the auto engineer, plan resolution and hashing; HTTP journeys J-MIX-01..18 with fakes only at the audio-service and AI edges (J-MIX-17 and J-MIX-18, the vocal tools and saved presets, in `mix.vocal-tools.test.ts`).
 - Browser: E2E-MIX-01 (`e2e-mix-01-mix-and-master.spec.ts`, on the real audio service: create → style → preview → before and after → full mix → master → WAV and MP3 export, then the main steps by keyboard) and E2E-MIX-03 (`e2e-mix-03-effects-rack.spec.ts`: a stage switched off and a knob turned in the effects rack persist over a reload). E2E-MIX-02 (playback formats in three engines) is not written yet: only Chromium is installed for the browser tests.
 - Client: Vitest runs the live worklet file itself on generated tones (gate depth, de-esser band only, ducking depth, limiter never over the ceiling) and the pure live maths (mix to parameters, placement, impulse, saturation curve, spectrum axis).
 - Client: the filter and compressor curve maths, the rack's value, marker and patch rules, and the rack and mix cards (Vitest and Testing Library).
@@ -108,10 +111,10 @@ It reads songs, takes, beats and analyses through their services, asks ai for th
 
 | Part | Path |
 |---|---|
-| API, services, jobs, presets, auto engineer, plan and hash | `server/src/modules/mix/` |
+| API, services, jobs, presets, auto engineer, plan and hash, saved presets (`user-presets.*`) | `server/src/modules/mix/` |
 | Mixer UI (`routes/mix-tab-page.tsx`), strips, the effects rack and mix cards, notes drawer, export dialog (`components/`), editing with If-Match and 300 ms batching (`api/use-mix-editor.ts`), before-and-after player (`api/use-compare-player.ts`), preview pairs (`api/use-previews.ts`) | `client/src/features/mix/` |
 | Live mode: engine, Web Audio graph, mapping, `useLiveEngine`, `SpectrumView` (`live/`); worklet processors | `client/src/features/mix/live/`, `client/public/live-processors.js` |
 | The effects rack's stage list and mix card list, value and marker rules, response curves | `client/src/features/mix/lib/` (`stage-registry.ts`, `mix-effect-registry.ts`, `rack-state.ts`, `eq-response.ts`) |
 | Request and response contracts with parameter bounds | `shared/src/contracts/mix.ts` |
 | DSP: conform, chain stages, mix, master, meters, range, API (see the table above) | `audio/app/dsp/` |
-| Tests | `audio/tests/dsp/`, `server/test/journeys/mix.test.ts`, `e2e/tests/e2e-mix-*.spec.ts` |
+| Tests | `audio/tests/dsp/`, `server/test/journeys/mix.test.ts`, `server/test/journeys/mix.vocal-tools.test.ts`, `e2e/tests/e2e-mix-*.spec.ts` |

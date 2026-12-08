@@ -21,7 +21,7 @@ One mix per song, holding the beat track and up to 24 vocal tracks, created with
 - Given a new mix, when it is created, then a full stem render is queued for every track, so the first full mix is fast.
 
 ### FR-MIX-02 Vocal enhancement chain
-Every vocal track runs the same chain of named stages in a fixed order, each with bounded real parameters and its own bypass. (PRD §9)
+Every vocal track runs the same chain of named stages, each with bounded real parameters and its own bypass. The clean-up stages and the rider keep their place; the tone and dynamics stages run in the track's `stage_order` (FR-MIX-25). (PRD §9)
 - Given any track, when its plan is resolved (by the audio service's `/v1/dsp/plan`), then the stages run in the order of §6.1 and every parameter is inside the bounds of §6.1 (`audio/app/dsp/models.py`, mirrored in `shared/src/contracts/mix.ts`).
 - Given a stage bypass, when the stem renders, then the output is identical to the chain without that stage. The safety limiter can't be bypassed; only its ceiling changes.
 - Given a stem, when it renders, then its sample peak is at or below the output ceiling (default −1.0 dBFS).
@@ -171,6 +171,29 @@ Other modules reach mix only through these functions, each scoped by `user_id` f
 - After a full mix or master finishes, or is deleted or swept, mix sends `songs.set_song_milestones(user_id, song_id, { has_mix, has_master })` with whether the song still has a ready full mix and a ready master.
 - Given two renders finishing in the same millisecond, when `list_renders_for_song` pages to the end, then each appears exactly once.
 
+### FR-MIX-25 Vocal rider, multiband compression and stage order
+A track can ride its vocal level, compress three bands on their own, and reorder its tone and dynamics stages. The rider and the multiband compressor are bypassed until the artist sets their bypass to `false`.
+- Given a phrase 12 dB louder than the next one, when the rider runs (range 6 dB, speed 300 ms), then the gap between them shrinks to 4 dB or less, and the quiet phrase comes up by the full range.
+- Given noise between two phrases at the take's active level, when the rider runs, then the noise level changes by at most 0.5 dB; after a loud phrase it is never raised; digital silence stays silent.
+- Given a loud 120 Hz tone and a quiet 1 kHz tone, when the multiband compressor runs (thresholds −24 dB, ratio 4), then the low band drops by 6 dB or more and the mid band moves by at most 0.2 dB.
+- Given any signal, when it is split at the crossovers, then the three bands add back to it within 1e-12, and a tone at a crossover frequency is −6 dB in each neighbouring band (Linkwitz-Riley 4th order).
+- Given a `stage_order` that isn't each of `eq_corrective, compressor, parallel, multiband, eq_tone, de_ess, color, saturation` exactly once, when a track is patched, then the answer is 400 `validation_failed`. `null` goes back to the default order.
+- Given a different `stage_order`, when the stem renders, then the output and the plan hash change.
+- Given the default order with the rider and multiband bypassed, when a stem or a mix renders, then the samples are bit-identical to the chain before these stages existed (pinned sha256 in `audio/tests/dsp/test_determinism.py`), and a plan stored before them keeps its hash.
+
+### FR-MIX-26 Slapback and reverb ducking
+- Given the delay note `slap` with `slap_ms` 120, when the mix renders, then the delay return holds one echo 120 ms after the vocal (±3 ms), its next repeat is at least 13 dB lower (feedback is held at 0.2 or less), and the BPM is ignored.
+- Given reverb `duck_db` 9, when the vocal is active, then the reverb return is at least 4 dB lower than with `duck_db` 0, and within 1 dB of it in the gaps after the vocal.
+- Given `duck_db` 0 (the default), when the mix renders, then the reverb return is added exactly as before.
+
+### FR-MIX-27 Saved presets
+An artist saves a track's preset, macros, overrides and stage order under a name and applies it to any track later.
+- Given a name of 1–40 characters (trimmed), when the artist saves a preset, then it is stored as their own and listed newest first; a missing stage order saves the default.
+- Given 50 saved presets, when the artist saves another, then the answer is 409 `user_preset_limit`.
+- Given a saved preset, when it is applied to a track with the mix revision in `If-Match`, then the track's preset, macros, overrides and stage order become the preset's, the plan is resolved again and the revision goes up by one; bypass, levels and sends stay. A stale revision is 409 `revision_conflict`, a missing `If-Match` 428.
+- Given another artist's preset, when it is applied or deleted, then the answer is 404. Anonymous callers get 401.
+- Given an account deletion, when it runs, then the artist's saved presets are deleted with the rest of their data.
+
 ## 3. Screens and interactions
 
 The mixer lives at `/songs/:song_id/mix` in `client/src/features/mix/`. Previews, full mixes, masters and every export come from a server render. The browser plays those files, applies the A/B level-match gain and meters playback; its one processing path is live mode (below), an instant preview that approximates the render and never produces a file.
@@ -216,6 +239,10 @@ Under `/api/v1`. Shapes are in `shared/src/contracts/mix.ts`. Every mutating mix
 | PATCH | `/songs/{song_id}/mix/tracks/{track_id}` | Track gain, pan, mute, nudge, clip, preset, macros, overrides, bypass, sends, auto_level | owner | 200 | 400, 404, 409 `revision_conflict`, 428 |
 | DELETE | `/songs/{song_id}/mix/tracks/{track_id}` | Remove a track (idempotent) | owner | 204 | 404 (song), 409 `revision_conflict`, 428 |
 | POST | `/songs/{song_id}/mix/tracks/{track_id}/auto` | Re-run the auto engineer (clears macros and overrides) | owner | 200 | 404, 409 `analysis_not_ready`, `revision_conflict`, 428 |
+| POST | `/songs/{song_id}/mix/tracks/{track_id}/apply-preset` | Apply a saved preset (`user_preset_id`): preset, macros, overrides and stage order | owner | 200 | 400, 404 (song, track or preset), 409 `revision_conflict`, 428 |
+| GET | `/mix/user-presets` | The artist's saved presets, newest first | signed in | 200 | 401 |
+| POST | `/mix/user-presets` | Save a preset: `name`, `preset`, `macros`, `overrides`, `stage_order` | signed in | 201 + Location | 400, 401, 409 `user_preset_limit` |
+| DELETE | `/mix/user-presets/{user_preset_id}` | Delete a saved preset | owner | 204 | 401, 404 |
 | POST | `/songs/{song_id}/mix/restore` | Restore settings from a master's snapshot | owner | 200 | 400, 404, 409 `revision_conflict`, `take_missing`, 428 |
 | POST | `/songs/{song_id}/mix/renders` | Request a render: `kind` stem, mix or master; `track_id`; `range`; `variant`; `solo`; `format` | owner | 200 (cache hit) / 202 `{render, job}` + Location | 400 `invalid_range`, 404, 409 `nothing_to_mix`, `take_not_ready`, `take_missing`, `mix_too_long`, 413 `quota_exceeded`, 429 `rate_limited` |
 | GET | `/songs/{song_id}/mix/renders` | Renders by `kind` (cursor, newest first) | owner | 200 | 400, 404 |
@@ -246,12 +273,16 @@ Every render request carries the `plan` and the `plan_hash` that `/v1/dsp/plan` 
 - `owner_id` ObjectId, `song_id` ObjectId, `revision` int (incremented with `$inc` on every mutation).
 - `style`: one of `clean`, `trap`, `drill`, `boom_bap`, `lofi`.
 - `beat`: `{ gain_trim_db` −24..12, `auto_level` bool, `mute` bool, `duck: { mode` off, presence or full, `depth_db` 0..9 `} }`. The beat file always comes from the song's current `beat_id`.
-- `tracks[]` (≤ 24): `{ id, take_id, preset` (null = follow the style), `macros` (8 ints 0..100), `overrides` (stage → param → value, bounded per §6.1), `bypass` (stage → bool), `gain_trim_db` −60..12, `auto_level` bool, `pan` −100..100, `mute` bool, `nudge_ms` −1000..1000, `clip: { start_ms, end_ms } | null`, `sends: { reverb_db, delay_db }` (−60..0 or null), `auto: { analysis_id, analyzer_version, actions[≤ 20], status` ready or waiting `}`, `auto_gain_db` (last computed, with `auto_gain_stem_hash`) `}`.
-- `buses`: `{ vocal_glue` 0..100, `reverb: { type` tight, room or hall, `predelay_ms` 0..80, `size` 0..1, `damping` 0..1, `tone_hz` 3000..12000 `}`, `delay: { note` 1/4, 1/8, 1/8d, 1/4t or 1/16, or `ms` 20..1000; `feedback` 0..0.5; `tone_hz`; `wide` bool; `duck` 0..100 `} }`.
+- `tracks[]` (≤ 24): `{ id, take_id, preset` (null = follow the style), `macros` (8 ints 0..100), `overrides` (stage → param → value, bounded per §6.1), `bypass` (stage → bool; `rider` and `multiband` count as `true` until set), `stage_order` (the reorderable stages in order, or null for the default), `gain_trim_db` −60..12, `auto_level` bool, `pan` −100..100, `mute` bool, `nudge_ms` −1000..1000, `clip: { start_ms, end_ms } | null`, `sends: { reverb_db, delay_db }` (−60..0 or null), `auto: { analysis_id, analyzer_version, actions[≤ 20], status` ready or waiting `}`, `auto_gain_db` (last computed, with `auto_gain_stem_hash`) `}`.
+- `buses`: `{ vocal_glue` 0..100, `reverb: { type` tight, room or hall, `predelay_ms` 0..80, `size` 0..1, `damping` 0..1, `tone_hz` 3000..12000, `duck_db` 0..12 (0 = off) `}`, `delay: { note` 1/4, 1/8, 1/8d, 1/4t, 1/16 or slap, or `ms` 20..1000; `slap_ms` 60..160 (default 100); `feedback` 0..0.5; `tone_hz`; `wide` bool; `duck` 0..100 `} }`. A mix saved before `duck_db` and `slap_ms` reads them as 0 and 100.
 - `master`: `{ target` streaming, loud, club, apple or custom; `lufs` −20..−7; `ceiling_dbtp` −3..−0.5; `tilt_db` −3..3; `low_db` −3..3; `air_db` −3..3; `glue` 0..100; `width` −100..50; `mono_bass_hz` off, 80, 120 or 160; `clipper` auto, on or off; `output_rate` 44100 or 48000 `}`.
 - `feedback`: `{ status` none, generating, ready or failed; `render_id`; `ai_notes` ok or unavailable; `items[≤ 30]`; `generated_at }`.
 - Timestamps `created_at` and `updated_at`.
 - Indexes: `{ owner_id: 1, song_id: 1 }`, unique: every mix read and write; `{ owner_id: 1, "tracks.take_id": 1 }`: `count_mixes_using_take` and `remove_take_from_mix`.
+
+**`mix_user_presets`** (owner: mix). An artist's saved presets, at most 50 each.
+- `owner_id` ObjectId, `name` (1–40 characters), `preset` (a preset id or null), `macros` (macro → 0..100), `overrides` (as a track's), `stage_order` (the reorderable stages in order), `created_at`.
+- Index: `{ owner_id: 1, created_at: -1, _id: -1 }`: the list, newest first, and the count for the cap.
 
 **`renders`** (owner: mix).
 - `owner_id`, `song_id`, `mix_id`, `kind` (stem, mix or master), `track_id` (stem), `variant` (processed or bypass), `range: { start_ms, end_ms } | null`, `solo[]`, `format` (flac24, wav_f32 with a flac24 listen copy, wav24 or mp3_320).
@@ -300,15 +331,21 @@ The chain runs in float64 for our own stages, one stage at a time, so only a sta
 | 5 | plosive | `dynamic_band`: the level under 160 Hz against 200 Hz–2 kHz (attack 0.5 and 5 ms, both release 20 ms), measured against the median of that ratio 40–140 ms before and after (the higher side; silent frames don't count, and a frame with no sounding side is left alone); fires 4 dB above it, ratio 20 | `depth_db` 0..12 |
 | 6 | breath | Gain inside analysis breath regions, 15 ms fades | `depth_db` 0..15 |
 | 7 | gate | `NoiseGate` as a downward expander, ratio 2, attack 1 ms, release 120 ms | `threshold_db`, `ratio` 1..4 |
-| 8 | eq_corrective | Up to 3 `PeakFilter` bells | `freq_hz` 100..8000, `gain_db` −12..0, `q` 0.5..8 |
-| 9 | compressor | Peak `Compressor` (ratio 3–8, attack 0.5–5 ms, release 30–100 ms), then leveler `Compressor` (ratio 1.5–3, 10–30 ms, 100–300 ms), then makeup `Gain` | thresholds −40..0, `makeup_db` 0..18 |
-| 10 | parallel | `Mix([Gain(0), Chain([Compressor(ratio 10, 1 ms, 100 ms), Gain(blend)])])` | `threshold_db`, `blend_db` −40..−3 |
-| 11 | eq_tone | Warmth `PeakFilter` 120–300 Hz, presence `PeakFilter` 2–6 kHz, air `HighShelfFilter` 8–16 kHz | gains ±6 dB |
-| 12 | de_ess | `dynamic_band`, split-band (§6.3) | `low_hz` 3500..8000, `high_hz` 6000..12000, `threshold_rel_db` −30..0, `ratio` 1..10, `depth_db` 0..14 |
-| 13 | color | Two cascaded `LowpassFilter`s, plus optional `Bitcrush` | `low_pass_hz` 2000..20000 or off, `bit_depth` 6..16 or off |
-| 14 | saturation | Asymmetric tanh, 4x oversampled with a polyphase FIR, unity small-signal gain; only what the shaper adds is band-limited, DC-blocked at 10 Hz and mixed in, so the dry top octave stays flat | `drive_db` 0..18, `bias` 0..0.3, `mix` 0..1 |
-| 15 | double | Two modulated-delay voices (L 11 ms ±1.2 ms at 0.31 Hz, R 17 ms ±1.5 ms at 0.43 Hz), LFO phase from the absolute sample index, voices high-passed at 150 Hz; outputs stereo | `amount` 0..1 |
-| 16 | output | `BrickwallLimiter` (lookahead 5 ms, release 50 ms), cannot be bypassed | `ceiling_db` −6..−0.5 |
+| 8 | rider | Bypassed until switched on. Gain toward the whole take's active level + `target_offset_db` (`dsp/rider.py`): 512-sample frames, a power average over about `speed_ms` of active frames, the gain clamped to ±`range_db` and interpolated per sample. A frame more than 20 dB under the target is a gap: the level and the gain hold, so noise between phrases is never ridden up | `range_db` 0..12 (6), `speed_ms` 50..1000 (300), `target_offset_db` −12..12 (0) |
+| 9 | eq_corrective | Up to 3 `PeakFilter` bells | `freq_hz` 100..8000, `gain_db` −12..0, `q` 0.5..8 |
+| 10 | compressor | Peak `Compressor` (ratio 3–8, attack 0.5–5 ms, release 30–100 ms), then leveler `Compressor` (ratio 1.5–3, 10–30 ms, 100–300 ms), then makeup `Gain` | thresholds −40..0, `makeup_db` 0..18 |
+| 11 | parallel | `Mix([Gain(0), Chain([Compressor(ratio 10, 1 ms, 100 ms), Gain(blend)])])` | `threshold_db`, `blend_db` −40..−3 |
+| 12 | multiband | Bypassed until switched on. Three bands split by Linkwitz-Riley 4th-order crossovers (`filters.crossover_bands`: a 2nd-order Butterworth low-pass forward and backward, its complement the high-pass, so the bands sum to the input exactly), each compressed by `dynamic_band` on its own RMS (attack/release 20/200, 10/120 and 5/80 ms, 3 dB knee, up to 24 dB); with no reduction the input passes unchanged | `low_hz` 80..1000 (250), `high_hz` 1500..10000 (4000), `low_threshold_db`, `mid_threshold_db`, `high_threshold_db` −60..0 (−24), `ratio` 1..10 (3) |
+| 13 | eq_tone | Warmth `PeakFilter` 120–300 Hz, presence `PeakFilter` 2–6 kHz, air `HighShelfFilter` 8–16 kHz | gains ±6 dB |
+| 14 | de_ess | `dynamic_band`, split-band (§6.3) | `low_hz` 3500..8000, `high_hz` 6000..12000, `threshold_rel_db` −30..0, `ratio` 1..10, `depth_db` 0..14 |
+| 15 | color | Two cascaded `LowpassFilter`s, plus optional `Bitcrush` | `low_pass_hz` 2000..20000 or off, `bit_depth` 6..16 or off |
+| 16 | saturation | Asymmetric tanh, 4x oversampled with a polyphase FIR, unity small-signal gain; only what the shaper adds is band-limited, DC-blocked at 10 Hz and mixed in, so the dry top octave stays flat | `drive_db` 0..18, `bias` 0..0.3, `mix` 0..1 |
+| 17 | double | Two modulated-delay voices (L 11 ms ±1.2 ms at 0.31 Hz, R 17 ms ±1.5 ms at 0.43 Hz), LFO phase from the absolute sample index, voices high-passed at 150 Hz; outputs stereo | `amount` 0..1 |
+| 18 | output | `BrickwallLimiter` (lookahead 5 ms, release 50 ms), cannot be bypassed | `ceiling_db` −6..−0.5 |
+
+**Stage order.** Stages 0–8 and 17–18 keep their place. Stages 9–16 (`eq_corrective, compressor, parallel, multiband, eq_tone, de_ess, color, saturation`) run in the track's `stage_order`, a permutation of exactly those eight; the table shows the default order. The plan carries the order, so it is part of the plan hash.
+
+**Stages added later.** The rider, the multiband compressor and `stage_order` default to the old behaviour (bypassed, the default order), and the plan hash leaves out every field at its default. A plan stored before them still validates, keeps its hash and renders bit-identical. The same holds for the reverb's `duck_db` and the delay's `slap_ms` in mix plans.
 
 Not used, with reasons:
 - pedalboard `Limiter`: it applies automatic makeup gain and hard-clips at 0 dBFS, so it can't hold a ceiling.
@@ -385,8 +422,8 @@ Macros (0–100; 50 is the baseline):
 - **Per track**: stem × (auto gain + trim) → constant-power pan (−3 dB centre) → vocal bus. The reverb and delay sends are taken post-fader.
 - **Auto gain**: from full stems and the full beat. The beat goes to −20 LUFS. A main track's target is the median, over its active 400 ms blocks (within 15 LU of its 95th-percentile block), of beat loudness minus stem loudness, plus the style offset. Doubles go to main −6 LU and ad-libs to main −4 LU. The beat's auto gain is clamped to ±40 dB like the tracks'. Each track's blocks are measured over the stem's own extent on the timeline's 100 ms grid (the rest of the timeline is silence for it).
 - **Vocal bus**: a stereo-linked glue compressor (`dynamic_band` wideband, keyed on max(|L|, |R|), 2:1, 10 ms, 120 ms, 3 dB knee) with its threshold at the bus's active level + 4 dB, scaled by `vocal_glue`. pedalboard's `Compressor` detects each channel on its own, which pulls the image toward the quieter side.
-- **Reverb return**: a `Delay` pre-delay (mix 1) → `Reverb` (wet 1, dry 0; tight 0.25/0.7, room 0.45/0.55, hall 0.75/0.45 for size and damping) → high-pass at 300 Hz → low-pass at `tone_hz`.
-- **Delay return**: a `Delay` (time from the confirmed BPM, `feedback`, mix 1) → high-pass at 300 Hz → low-pass at `tone_hz` → optional +15 ms on R (`wide`) → ducked by the vocal bus.
+- **Reverb return**: a `Delay` pre-delay (mix 1) → `Reverb` (wet 1, dry 0; tight 0.25/0.7, room 0.45/0.55, hall 0.75/0.45 for size and damping) → high-pass at 300 Hz → low-pass at `tone_hz` → ducked by the vocal bus by up to `duck_db` when it is above 0 (the delay's ducking settings: wideband, threshold 18 dB under the vocal bus's active level, ratio 100, 6 dB knee, 10/40 ms).
+- **Delay return**: a `Delay` (time from the confirmed BPM, `feedback`, mix 1) → high-pass at 300 Hz → low-pass at `tone_hz` → optional +15 ms on R (`wide`) → ducked by the vocal bus. With the note `slap` the time is `slap_ms` (60–160 ms, the BPM ignored) and the feedback is held at 0.2 or less: one short slapback echo.
 - **Beat**: gain, then optional ducking keyed by the main-role tracks.
 - **Memory**: stems are read in chunks (48 kHz files by seeking) and summed into float32 buses that cover only the render window, one bus at a time: the main key, the beat, the vocal bus and glue, the reverb send, the delay send.
 - **Staging**: every mix returns `staging` (beat gain, each track's auto gain and loudness over the beat at 0 dB, the vocal and main bus levels, and `basis`, the hash of every plan input those depend on: the beat key, trim and auto-level, the solo set, and each track's id, role, stem key, offset, nudge, clip, trim, auto-level, level offset, pan and mute). Staging is measured on the dry stems and beat up to where they end, before any effect tail, so bus and send settings never change it. A range plan may carry it back; the audio service recomputes the basis and refuses a mismatch with 422 `staging_stale`, else the range reads only its window. A full plan never carries it. Without it, a range computes the same values from the full-length inputs, for both variants.
@@ -534,6 +571,8 @@ Reference timings on one core (3-minute 48 kHz mono stem, all stages): 7.6 s in 
 | J-MIX-14 | Feedback: auto-queued after a full mix; fake AI items stored; invalid suggestions dropped; over budget → facts only |
 | J-MIX-15 | Quota full: eviction runs, then 413 `quota_exceeded` with nothing queued |
 | J-MIX-16 | Service functions: `list_renders_for_song` pages with `before` and `limit` without gaps or duplicates; `list_recent_renders_for_user`, `count_mixes_using_take` and `count_mixes_using_beat` count only the owner's mixes |
+| J-MIX-17 | Rider, multiband, stage order, slapback and reverb ducking: defaults (bypassed, default order, `duck_db` 0, `slap_ms` 100), a PATCH saves and sends them to `/v1/dsp/plan` and the mix plan, out-of-bounds values and a bad order are 400, a mix saved before them shows the defaults |
+| J-MIX-18 | Saved presets: save, list newest first, apply under `If-Match` (409 stale, 428 missing), delete; another artist's preset is 404; anonymous 401; bad bodies 400; the 51st is 409 `user_preset_limit`; account deletion removes them |
 
 **Browser journeys** (`e2e/tests/e2e-mix-NN-<slug>.spec.ts`, real stack and audio service, seeded song, beat and two analysed takes):
 - **E2E-MIX-01**: open the mixer; auto values shown; switch the style to Trap; preview renders; A/B toggles with the level-match readout; render the full mix; master with Streaming; export WAV and MP3; the downloaded files have the expected duration and format. The same flow is repeated keyboard-only (Space, Enter, C, E).
