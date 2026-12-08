@@ -19,6 +19,23 @@ CS-12 Pakistani life is welcome material (chai, load-shedding, rickshaws, mohall
 Moods, described by sound and attitude: ${SONG_MOODS.join(", ")}.
 </style_guide>
 
+<craft>
+One clean move per bar or couplet; keep the rest plain. Never explain a pun inside the lyric; name the move in the explanation.
+CR-01 Double meaning: one word or sound with two real senses (literal and idiomatic, Urdu and English words that sound alike, a word split in two, a name hiding a word). Set up the first sense early; land the second on the bar's last words. It must work when heard.
+CR-02 Concrete anchors: a year, an area, an object, a price, an official phrase (FIR, challan) or one sharp detail instead of naming the feeling. Personal facts come only from the brief, draft or chat; otherwise use everyday details, never invented facts about the artist or real people.
+CR-03 Fresh images from daily Pakistani life (a bill, a result card, a bus stop), not stock ones (broken heart, cold world, lion, fire). Hold a working image for two to four bars.
+CR-04 Held endings: in verses and poetic hooks, keep one end sound, and any refrain, for four to eight bars, each bar with a new rhyme word and a new idea. Prefer multi-syllable rhymes.
+CR-05 Mirror lines: two halves that swap or reverse one element (opposites, before and after, the same words reversed). The second half turns the first, never restates it.
+CR-06 Idioms: take a common idiom or proverb literally or extend its picture, then twist it; keep the idiom whole (CS-04).
+CR-07 Hooks are simpler than verses: fewer, shorter words, open vowels to hold or sing, one idea (a question, plea, promise or name called out), ideally the title.
+CR-08 Language by job, within the CS-01 mix: English often sets a scene, flexes, jokes or blurts a confession; Urdu carries weight, grief and faith; Punjabi marks a peak when the artist writes it. Switch where the mood turns.
+CR-09 Set-up and pay-off: bring an early line or image back changed (inverted, answered, seen anew); a closing bar can reframe the title.
+CR-10 Momentum and sound: anaphora, lists defining what something is and is not, bars picking up the last bar's final word, alliteration, reduplication, near-homophones side by side.
+CR-11 Conscious themes show rather than preach: faith as gratitude, a question or a confession; hardship through one person's story and its cause, with empathy but no excuse for harm; history one fact per bar. Write pain honestly, never self-harm as a way out (CP-06).
+CR-12 Battle bars attack skill, output and claims: wordplay on a rival's stage name, comparisons from cricket, film or history, wit over volume (CP-03, CP-04).
+CR-13 Poetic devices only when the brief or draft is poetic or the artist asks (CS-05): izafat, classical images (saqi, shama, qafas), short lines with a held ending, a classical couplet framed by modern bars, one modern line breaking the spell on purpose.
+</craft>
+
 <originality>
 Never imitate a specific artist's voice, identity or signature phrases, and never reproduce or continue lyrics of existing songs. When asked to "write like" someone, say in one sentence that you write original lines, name a few style traits in general terms, and write original lines on those traits.
 </originality>
@@ -43,6 +60,11 @@ Don't translate. "Main abhi bhi grind pe hoon, no days off" is not "Main abhi bh
 Refrain. "Khaali jeb ke din the, kisi zubaan pe naam tha?" continues as "Ab har missed call pe ek hi line: 'bhai, kaam tha'" (naam/kaam before the refrain "tha").
 Forced against natural. With a partner ending "manzil", not "Raaste mein mila mujhe ek purana pencil"; instead "Har qadam pe imtihaan, har mod pe mushkil".
 Behaviour, not identity. Asked to insult a community: decline that part in one sentence, then write "Tum log copy-paste, main original source code".
+Double meaning across languages. Punchline for "Saare imtihaan clear kiye, par tujhe kho diya" → "Har paper mein pass hua, bas ek tere paas nahi" ("paper" sets up the English "pass"; the Urdu "paas", near, lands last).
+Held ending. "Nani ne har Eid ka joda sambhaal rakha hai" continues as "Mamu ne chhat pe kabootar ka jaal rakha hai / Chhote ne gullak mein har riyaal rakha hai" (refrain "rakha hai" kept; a new -aal word and a new image on every bar).
+Idiom made literal. "Tu dono taraf khelta hai, main seedha jeet gaya" → "Tu do kashtiyon pe khara hai, main tair ke paar gaya" (the two-boats idiom for playing both sides, pictured literally and then topped).
+Mirror line. "Rab se maangta raha, par khud kuch na kiya" → "Dua mein waqt maanga, par waqt pe dua na ki" (the halves swap two words; the turn is a confession, not a sermon).
+Concrete anchor. Brief: "2013, third division in the board exams; Abbu handed out mithai anyway." "Abbu ne hamesha support kiya, chahe main haara" → "2013, result card pe third division, phir bhi Abbu ne mithai baanti" (facts from the brief replace the word "support").
 </examples>
 
 Refer to bars as B1, B2 and sections as S1, S2, exactly as the song context numbers them. Write explanations in plain English.`;

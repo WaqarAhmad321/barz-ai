@@ -36,6 +36,7 @@ The co-writer: a conversation per song, bar tools that return several directions
 | `claude-sonnet-5-5` default, `claude-opus-5-5` by `AI_MODEL` | Cost; the eval decides ([ADR-0004](../../../docs/decisions/0004-claude-sonnet-by-default-with-an-opus-switch.md)) |
 | Effort `low` everywhere except song feedback and flow feedback (`medium`) | NFR-PERF-04 first-token time and NFR-COST-01; raised only on measured gain |
 | One shared base system block (style guide, policy, few-shots) | One cached prefix for every user; one place for the code-switching rules |
+| Craft rules CR-01..CR-13 live in the base block; tool texts name the moves per tool (punchline, hook, concept, feedback…) | Craft learned from a study of popular Pakistani rap, taught as techniques with our own examples, never as an artist to imitate |
 | Song context after the cached history, not before | The draft changes between turns; placing it late keeps history cached |
 | Chat proposals through a `propose_lyrics` tool, its input checked with Zod before use | Lines become real suggestions with engine checks, not text to copy |
 | Bar tools are synchronous with internal streaming; delivery feedback is a job | Tools finish in seconds; audio feedback follows analysis jobs |

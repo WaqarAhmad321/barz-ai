@@ -48,24 +48,26 @@ const TASKS: Record<AiTool, string> = {
   rewrite:
     "Rewrite the target bars. Keep their meaning; make them hit harder. Each direction has exactly as many lines as the target.",
   punchline:
-    "Turn the target bars into a punchline: a twist, a double meaning or a sharp closer on the last bar. Each direction has exactly as many lines as the target.",
+    "Turn the target bars into a punchline. Set it up early, in the earlier bars or the first half of the bar, and land the twist on the last bar's final words: a double meaning with two real senses (across Urdu and English when the mix allows), an idiom pictured literally, a mirror line that flips its first half, or a callback to an earlier bar. Use a different move in each direction and never explain the joke inside the lyric; the explanation names the move and both senses. Each direction has exactly as many lines as the target.",
   metaphor:
-    "Rework the target bars around a metaphor, simile or double meaning that fits the song. Each direction has exactly as many lines as the target.",
+    "Rework the target bars around one image that fits the song: a simile or metaphor from daily life held across all the target lines, an idiom pictured literally, or a word whose two senses both fit the picture. Avoid stock images (broken heart, cold world, lion, fire). Use a different image in each direction and name it in the explanation. Each direction has exactly as many lines as the target.",
   continue:
     "Write the next bars of the section, following its scheme and flow. Close any open rhyme pair first.",
-  hook: "Write a hook for the song: short, repeatable, the song's idea in a line or two, with at least one rhyme per two lines.",
-  chorus: "Write a chorus for the song, with at least half its lines rhymed.",
+  hook: "Write a hook for the song: short, repeatable, the song's idea in a line or two, and simpler than its verses. Use few, short words and open vowels that can be held or sung; build it on a question, a plea, a promise or a name called out, or on a phrase that could be the title. A repeated phrase or a held refrain is welcome. At least one rhyme per two lines. Make the directions differ in delivery (sung, chanted or spoken) and say which in the label.",
+  chorus:
+    "Write a chorus for the song, with at least half its lines rhymed. It carries the song's central line and returns to it by repetition or a held refrain; keep it lighter and more singable than the verses, with open vowels on the held words.",
   bridge:
-    "Write a bridge that shifts the angle or energy before the last section, with at least half its lines rhymed.",
-  titles: "Suggest song titles. Each direction is one title with a short reason.",
+    "Write a bridge that shifts the song before its last section by changing one thing: the energy or mood, who speaks or who is addressed, the tense, or the density (short sung lines after dense bars). It answers or reframes the song's idea instead of repeating it. At least half its lines rhyme.",
+  titles:
+    "Suggest song titles that are short and easy to say. Vary the kind and the language across directions: a word with two meanings, a phrase from the draft or hook, a question, a place, time or object from the song, a single mood word. Each direction is one title with a short reason.",
   concept:
-    "Shape the song's concept. Each direction gives a logline, an angle, an emotional arc, a point of view and imagery.",
+    "Shape the song's concept. Each direction gives a logline, an angle, an emotional arc, a point of view and imagery. The angle is a specific frame, not a topic: a last message, one object, one night, a letter, a then-and-now, a question the song answers. The arc ends on a turn or a reframe, not more of the start. The point of view says who speaks to whom: first person, a story about someone, an address to one person, or a dialogue. The imagery names concrete anchors (a place, an object, a sound, a time of day) and one image the song can hold throughout. The directions differ in angle, not just wording.",
   structure:
-    "Suggest a song structure: ordered sections with bar counts and a short energy note each.",
+    "Suggest a song structure: ordered sections with bar counts and a short energy note each, with bar counts that fit the beat's BPM and any length the brief gives. Make the directions differ in shape, not just bar counts: hook first or verse first, a sung hook against dense verses, one long verse with no chorus, two parts split by a beat switch, room for a second voice, or a short spoken skit or voice note when it serves the story. Each energy note says what changes there: density, delivery, voice or beat.",
   feedback:
-    "Review the bars and give concrete notes tied to bar refs: rhymes, scheme, syllables, repetition, imagery, clarity, consistency and wordplay. Where new wording helps, give it in rewrite_lines for exactly the bars named. Praise what works too.",
+    "Review the bars and give concrete notes tied to bar refs: rhymes, scheme, syllables, repetition, imagery, clarity, consistency and wordplay. Also look for craft: abstract bars a concrete detail would sharpen, stock images or images that change every bar, a held ending that reuses its rhyme word, set-ups never paid off, a hook denser than its verses, and preaching where a story or a question would land better. Base wordplay notes on the listed wordplay candidates, naming both senses and whether the pun works when heard. Where new wording helps, give it in rewrite_lines for exactly the bars named. Praise what works too, naming the move.",
   flow_feedback:
-    "Review the section's flow using the measured syllables and pace. Point at bars that break the section's range, and give rewrite_lines that keep the rhyme and fit the range.",
+    "Review the section's flow using the measured syllables and pace. Point at bars that break the section's range, and give rewrite_lines that keep the rhyme and fit the range. First ask whether a break is deliberate: a short line after long ones, a spoken aside, a held or sung line, or a sudden double-time run can be the point, so say so instead of flattening it. Name what steadies the flow (a repeated opening, a held refrain, reduplication, a mirror line) and the consonant pile-ups that trip it.",
 };
 
 export interface TaskInput {
@@ -177,4 +179,4 @@ export const RHYMES_SPEC = {
   max_tokens: 3000,
   timeout_ms: 30 * SECOND_MS,
 };
-export const PROMPT_VERSION = "2026-11-29.1";
+export const PROMPT_VERSION = "2026-12-09.1";
