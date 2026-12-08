@@ -1,0 +1,43 @@
+# Demo deploy on MongoDB Atlas, layered over the production file (docs/runbooks/deploy.md, "Demo
+# deploy"): docker compose -f docker-compose.prod.yml -f docker-compose.atlas.yml up -d
+# The database lives in Atlas, so the local mongo, backup and restore services never start, and
+# every worker runs one at a time to fit a 1 GB server.
+
+x-atlas-uri: &atlas-uri
+  MONGODB_URI: ${MONGODB_URI:?Set MONGODB_URI to the Atlas mongodb+srv URI, with /barz as its database}
+
+services:
+  migrate:
+    environment:
+      <<: *atlas-uri
+    depends_on: !reset {}
+
+  server:
+    environment:
+      <<: *atlas-uri
+      JOB_WORKER_CONCURRENCY: "1"
+      MIX_RENDER_CONCURRENCY: "1"
+    depends_on: !override
+      migrate:
+        condition: service_completed_successfully
+
+  audio:
+    environment:
+      AUDIO_WORKERS: "1"
+      AUDIO_THREADS_PER_WORKER: "1"
+      MIX_RENDER_CONCURRENCY: "1"
+
+  mongo:
+    profiles: ["local-mongo"]
+    env_file: !reset []
+    volumes: !reset []
+
+  backup:
+    profiles: ["local-mongo"]
+    env_file: !reset []
+    depends_on: !reset {}
+
+  restore:
+    profiles: ["local-mongo"]
+    env_file: !reset []
+    depends_on: !reset {}

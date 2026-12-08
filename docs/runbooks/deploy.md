@@ -201,3 +201,27 @@ Sessions and email tokens are random values stored only as hashes, so there is n
 3. Add the public domain in Vercel and create the DNS record it asks for.
 4. Every push to `main` deploys; pull requests get preview URLs.
 5. After a deploy check the page loads, the call to action reaches the app sign-up, and Lighthouse passes the budgets.
+
+## 15. Demo deploy (Atlas, sslip.io, no email)
+
+A smaller variant for a demo on a 1 GB server, with no domain and no mail provider. The database is MongoDB Atlas, so the server runs only Caddy, `migrate`, the server and the audio service. `deploy/docker-compose.atlas.yml` layers over the production file: it moves `mongo`, `backup` and `restore` into a `local-mongo` profile that is never enabled, takes `MONGODB_URI` from `.env` (the Atlas URI with `/barz` as its database), and runs one job, one mix render and one audio worker with one thread at a time. Caddy serves `APP_ORIGIN=https://85-211-253-5.sslip.io` (sslip.io resolves the name to the server's IP), so it still gets a real certificate.
+
+1. Server: Docker Engine and the compose plugin from Docker's apt repository, the deploy user in the `docker` group, 6 GB of swap (`/swapfile` and `/swapfile2`, both in `/etc/fstab`), and inbound 80 and 443 open in ufw and the cloud firewall.
+2. Copy `deploy/docker-compose.prod.yml`, `deploy/docker-compose.atlas.yml`, `deploy/setup-secrets.sh` and `deploy/verify-account.sh` to `~/barz`.
+3. In Atlas **[OWNER]**: a database user with read and write on `barz`, and the server's IP in the network access list.
+4. `ssh -t <user>@<server> 'bash ~/barz/setup-secrets.sh'` **[OWNER]** asks for the Anthropic key and the Atlas URI without echoing them, adds `/barz` when the URI has no database, generates `AUDIO_SERVICE_TOKEN`, and writes `~/barz/.env` (mode 600) with every variable the server needs. It refuses to replace an existing `.env` unless given `--force`. Mail stays unset: there is no SMTP, `MAIL_TRANSPORT` is unset (production refuses `file`), and readiness reports `degraded` with `mail: unconfigured`.
+5. `docker login ghcr.io` on the server **[OWNER]**, as in section 4.
+6. Start it:
+
+   ```bash
+   cd ~/barz
+   docker compose -f docker-compose.prod.yml -f docker-compose.atlas.yml pull
+   docker compose -f docker-compose.prod.yml -f docker-compose.atlas.yml up -d
+   curl -s https://85-211-253-5.sslip.io/api/v1/health/ready
+   ```
+
+   `database`, `migrations`, `storage` and `audio_service` must be `ok`.
+7. With no email, a new account can't verify itself. After the artist signs up, mark the address verified: `bash ~/barz/verify-account.sh artist@example.com` (it runs inside the server container, with the server's own driver and URI).
+8. The landing site is the Vercel project `barz-ai` (root directory `landing/`, Node 24, install command `pnpm install --frozen-lockfile --filter "@barz/landing..."`), with `NEXT_PUBLIC_APP_URL=https://85-211-253-5.sslip.io` for production.
+
+Nothing is backed up in this variant beyond what Atlas keeps; recordings live only in the server's `storage` volume.
