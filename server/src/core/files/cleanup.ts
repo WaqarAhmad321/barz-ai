@@ -14,6 +14,9 @@ export interface CleanupDeps {
   files: FilesRepository;
   jobs: JobsRepository;
   clock: Clock;
+  // Off when two databases share one storage folder (the e2e stack and dev), or each would
+  // delete the other's files as orphans.
+  sweepOrphans: boolean;
 }
 
 export interface CleanupReport {
@@ -33,7 +36,7 @@ export async function cleanupStorage(deps: CleanupDeps, logger: Logger): Promise
       report.temp_deleted += 1;
     }
   }
-  for await (const stored of storage.listObjects()) {
+  for await (const stored of deps.sweepOrphans ? storage.listObjects() : []) {
     if (stored.modified_at.getTime() < cutoff && !(await files.existsByKey(stored.key))) {
       await storage.delete(stored.key);
       report.orphans_deleted += 1;

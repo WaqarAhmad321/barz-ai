@@ -188,6 +188,7 @@ export function createApp(deps: AppDeps, hooks: AppHooks = {}): App {
     files: filesRepository,
     jobs: jobsRepository,
     clock,
+    sweepOrphans: config.storage.sweepOrphans,
   });
   const modules = createModuleRouters(core);
 

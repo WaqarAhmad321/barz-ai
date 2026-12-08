@@ -31,6 +31,7 @@ x-server: &server
     AUDIO_SERVICE_URL: http://audio:8000
     AUDIO_SERVICE_TOKEN: ${AUDIO_SERVICE_TOKEN:?Set AUDIO_SERVICE_TOKEN (see .env.example)}
     AUDIO_FAULT_INJECTION: "true"
+    STORAGE_ORPHAN_SWEEP: "false"
     MIX_RENDER_CONCURRENCY: ${MIX_RENDER_CONCURRENCY:-2}
   volumes:
     - ./.data:/data

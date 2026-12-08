@@ -210,6 +210,7 @@ Every variable, as `.env.example` lists it. Booleans accept only `true` or `fals
 | `MONGODB_URI` | Connection string including the database name | required | `mongodb://` or `mongodb+srv://` with a database path |
 | `STORAGE_DIR` | Storage root shared with the audio service | required | path; must exist and be writable at startup |
 | `STORAGE_QUOTA_BYTES` | Per-user storage quota | `2147483648` (2 GiB) | int ≥ 10485760 |
+| `STORAGE_ORPHAN_SWEEP` | The daily cleanup deletes stored files older than a day with no `files` record; off for the e2e stacks, which share the dev storage folder with another database | `true` | boolean |
 | `MAIL_TRANSPORT` | `smtp` or `file` | `smtp` in production, `file` otherwise | `file` refused in production |
 | `MAIL_FROM` | From header | required | `Name <address>` or address |
 | `MAIL_DIR` | Output folder of the file transport | `.data/mail` | path |

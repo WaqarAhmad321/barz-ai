@@ -331,6 +331,24 @@ describe("J-CORE-10 storage cleanup", () => {
       await ctx.db.collection("files").countDocuments({ _id: new Types.ObjectId(lost.id) }),
     ).toBe(1);
   });
+
+  it("keeps old orphans when the sweep is off, so a shared storage folder survives", async () => {
+    const shared = await buildTestApp({ env: { STORAGE_ORPHAN_SWEEP: "false" } });
+    try {
+      const storage = shared.core.storage;
+      const old = new Date(shared.fakes.clock.now().getTime() - DAY_MS - 60_000);
+      const otherDatabasesFile = storage.newKey("beat", "wav");
+      await storage.put(otherDatabasesFile, wavBytes(100));
+      await utimes(join(storage.root, otherDatabasesFile), old, old);
+
+      await shared.core.jobs.enqueue("cleanup_storage", {}, null);
+      await shared.core.jobs.runUntilIdle();
+
+      expect(await storage.stat(otherDatabasesFile)).not.toBeNull();
+    } finally {
+      await shared.close();
+    }
+  });
 });
 
 interface RawResponse {

@@ -48,7 +48,7 @@ describe("parseConfig", () => {
         trustProxyHops: 0,
       },
       mongodb: { uri: "mongodb://localhost:27017/barz?directConnection=true" },
-      storage: { dir: "/data/storage", quotaBytes: 2_147_483_648 },
+      storage: { dir: "/data/storage", quotaBytes: 2_147_483_648, sweepOrphans: true },
       mail: {
         transport: "file",
         from: "BARZ AI <no-reply@barz.example>",

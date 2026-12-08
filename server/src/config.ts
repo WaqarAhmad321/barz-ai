@@ -86,6 +86,7 @@ const envSchema = z
     STORAGE_QUOTA_BYTES: wholeNumber(MIN_STORAGE_QUOTA_BYTES, Number.MAX_SAFE_INTEGER).default(
       DEFAULT_STORAGE_QUOTA_BYTES,
     ),
+    STORAGE_ORPHAN_SWEEP: booleanString.default(true),
     MAIL_TRANSPORT: z.enum(MAIL_TRANSPORTS).optional(),
     MAIL_FROM: mailAddress,
     MAIL_DIR: z.string().min(1).default(".data/mail"),
@@ -170,7 +171,7 @@ export interface AppConfig {
     trustProxyHops: number;
   };
   mongodb: { uri: string };
-  storage: { dir: string; quotaBytes: number };
+  storage: { dir: string; quotaBytes: number; sweepOrphans: boolean };
   mail: { transport: MailTransport; from: string; dir: string; smtp: SmtpConfig | null };
   ai: {
     provider: AiProvider;
@@ -217,7 +218,11 @@ function toAppConfig(env: ParsedEnv): AppConfig {
       trustProxyHops: env.TRUST_PROXY_HOPS,
     },
     mongodb: { uri: env.MONGODB_URI },
-    storage: { dir: env.STORAGE_DIR, quotaBytes: env.STORAGE_QUOTA_BYTES },
+    storage: {
+      dir: env.STORAGE_DIR,
+      quotaBytes: env.STORAGE_QUOTA_BYTES,
+      sweepOrphans: env.STORAGE_ORPHAN_SWEEP,
+    },
     mail: {
       transport: env.MAIL_TRANSPORT ?? (env.NODE_ENV === "production" ? "smtp" : "file"),
       from: env.MAIL_FROM,

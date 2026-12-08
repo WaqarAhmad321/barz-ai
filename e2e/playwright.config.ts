@@ -28,6 +28,7 @@ function devServers(): NonNullable<PlaywrightTestConfig["webServer"]> {
     APP_ORIGIN: APP_URL,
     MONGODB_URI: "mongodb://localhost:27017/barz_e2e?directConnection=true",
     STORAGE_DIR: path.join(REPO_ROOT, ".data", "storage"),
+    STORAGE_ORPHAN_SWEEP: "false",
     MAIL_TRANSPORT: "file",
     MAIL_FROM: "BARZ AI <no-reply@barz.local>",
     MAIL_DIR: path.join(REPO_ROOT, ".data", "mail-e2e"),
