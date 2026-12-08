@@ -131,6 +131,20 @@ Timing is diverging: blue and orange stay apart for colour-blind readers, and th
 
 Take roles (main, double, ad-lib) are not coloured. They are told apart by their lane label and an icon, so colour stays free for rhymes.
 
+### Effect families
+
+The mixer's effect cards carry a family accent: a 4px top edge, the family icon and the curve stroke. The family is also named in words on the card, so colour is never the only cue. Contrast is ≥ 4.5:1 on `surface` and ≥ 4.2:1 on `raised` in both themes.
+
+| Token | Light | Dark | Family |
+|---|---|---|---|
+| `fx-repair` | `#8A6A00` | `#E2B93B` | Clean-up: hum removal, noise reduction, plosive control, breath reduction |
+| `fx-eq` | `#0A7C86` | `#3CCAD6` | Tone shaping: high-pass, parametric EQ, tone and air, master tone |
+| `fx-dynamics` | `#7A3FC8` | `#B08CFA` | Level: input, gate, compressors, de-esser, limiters, ducking |
+| `fx-character` | `#B0480F` | `#FF8F52` | Colour: low-pass and lo-fi, saturation |
+| `fx-space` | `#2F6FB8` | `#6FB3F7` | Space: doubler, reverb, delay, stereo |
+
+Family colours appear only on effect cards and their curves.
+
 ## Type
 
 Families and loading are in [brand.md → Type](brand.md#type). Archivo's width axis is set with `font-stretch` (e.g. `font-stretch: 85%`).

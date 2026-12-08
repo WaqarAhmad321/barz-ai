@@ -39,6 +39,11 @@
   --meter-off: #23262c;
   --timing-early: #1f6fc4;
   --timing-late: #b4530a;
+  --fx-repair: #8a6a00;
+  --fx-eq: #0a7c86;
+  --fx-dynamics: #7a3fc8;
+  --fx-character: #b0480f;
+  --fx-space: #2f6fb8;
   --rhyme-1: #b08505;
   --rhyme-2: #088cb9;
   --rhyme-3: #9b1207;
@@ -90,6 +95,11 @@
   --meter-off: #23262c;
   --timing-early: #6cb6ff;
   --timing-late: #ff9f5a;
+  --fx-repair: #e2b93b;
+  --fx-eq: #3ccad6;
+  --fx-dynamics: #b08cfa;
+  --fx-character: #ff8f52;
+  --fx-space: #6fb3f7;
   --rhyme-1: #f6ba00;
   --rhyme-2: #3ec7fe;
   --rhyme-3: #d95544;
@@ -133,6 +143,11 @@
     --meter-off: #23262c;
     --timing-early: #6cb6ff;
     --timing-late: #ff9f5a;
+    --fx-repair: #e2b93b;
+    --fx-eq: #3ccad6;
+    --fx-dynamics: #b08cfa;
+    --fx-character: #ff8f52;
+    --fx-space: #6fb3f7;
     --rhyme-1: #f6ba00;
     --rhyme-2: #3ec7fe;
     --rhyme-3: #d95544;
@@ -228,6 +243,11 @@
   --color-meter-off: var(--meter-off);
   --color-timing-early: var(--timing-early);
   --color-timing-late: var(--timing-late);
+  --color-fx-repair: var(--fx-repair);
+  --color-fx-eq: var(--fx-eq);
+  --color-fx-dynamics: var(--fx-dynamics);
+  --color-fx-character: var(--fx-character);
+  --color-fx-space: var(--fx-space);
   --color-rhyme-1: var(--rhyme-1);
   --color-rhyme-1-tint: var(--rhyme-1-tint);
   --color-rhyme-2: var(--rhyme-2);
