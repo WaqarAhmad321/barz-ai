@@ -172,7 +172,7 @@ function setDynamics(owner: Owner, node: DynamicsCompressorNode, dynamics: Dynam
 }
 
 // One vocal track's chain in spec §6.1 order (mono until the doubler), then fader, pan and the
-// post-fader sends. Denoise, plosive and breath need offline analysis, so they pass through here.
+// post-fader sends. Denoise, plosive, breath, the rider and the multiband compressor pass through here.
 export class TrackChain {
   readonly input: GainNode;
   readonly output: StereoPannerNode;

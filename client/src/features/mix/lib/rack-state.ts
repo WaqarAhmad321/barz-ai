@@ -1,6 +1,19 @@
 import { z } from "zod";
-import { eqBand, trackPatch, type MixTrack, type TrackPatch } from "@barz/shared";
-import type { AutoCode, ChainStageId, MacroId, ParamSpec, StageEntry } from "./stage-registry";
+import {
+  REORDERABLE_STAGES,
+  eqBand,
+  trackPatch,
+  type MixTrack,
+  type TrackPatch,
+} from "@barz/shared";
+import type {
+  AutoCode,
+  ChainStageId,
+  MacroId,
+  ParamSpec,
+  ReorderableStage,
+  StageEntry,
+} from "./stage-registry";
 
 export type ParamSource = "override" | "macro" | "auto" | null;
 export type Bell = z.infer<typeof eqBand>;
@@ -134,4 +147,28 @@ export function formatParam(spec: Pick<ParamSpec, "display" | "step">, value: nu
     case "number":
       return value.toFixed(digits);
   }
+}
+
+// Swaps a movable stage with its neighbour; `null` when it is already at that end.
+export function movePatch(
+  order: readonly ReorderableStage[],
+  stage: ReorderableStage,
+  step: -1 | 1,
+): TrackPatch | null {
+  const from = order.indexOf(stage);
+  const to = from + step;
+  const other = order[to];
+  if (from < 0 || other === undefined) return null;
+  const next = [...order];
+  next[to] = stage;
+  next[from] = other;
+  return asTrackPatch({ stage_order: next });
+}
+
+export function orderIsDefault(order: readonly ReorderableStage[]): boolean {
+  return order.every((stage, index) => REORDERABLE_STAGES[index] === stage);
+}
+
+export function resetOrderPatch(): TrackPatch | null {
+  return asTrackPatch({ stage_order: null });
 }

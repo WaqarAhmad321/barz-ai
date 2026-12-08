@@ -89,6 +89,7 @@ export const MIX_EFFECTS: readonly MixEffectEntry[] = [
       knob(["buses", "reverb", "size"], mixParam("reverb_size", "Size", 0.01, "percent")),
       knob(["buses", "reverb", "damping"], mixParam("reverb_damping", "Damping", 0.01, "percent")),
       knob(["buses", "reverb", "tone_hz"], mixParam("tone_hz", "Tone", 100)),
+      knob(["buses", "reverb", "duck_db"], mixParam("reverb_duck_db", "Duck", 0.5)),
     ],
   },
   {
@@ -107,6 +108,7 @@ export const MIX_EFFECTS: readonly MixEffectEntry[] = [
           { value: "1/8d", label: "Dotted eighth" },
           { value: "1/4t", label: "Quarter triplet" },
           { value: "1/16", label: "Sixteenth note" },
+          { value: "slap", label: "Slapback" },
           { value: null, label: "Free (ms)" },
         ],
       },
@@ -114,6 +116,11 @@ export const MIX_EFFECTS: readonly MixEffectEntry[] = [
         ["buses", "delay", "ms"],
         mixParam("delay_ms", "Time", 5),
         (mix) => mix.buses.delay.note === null,
+      ),
+      knob(
+        ["buses", "delay", "slap_ms"],
+        mixParam("delay_slap_ms", "Slap time", 1),
+        (mix) => mix.buses.delay.note === "slap",
       ),
       knob(["buses", "delay", "feedback"], mixParam("delay_feedback", "Feedback", 0.01, "percent")),
       knob(["buses", "delay", "tone_hz"], mixParam("tone_hz", "Tone", 100)),

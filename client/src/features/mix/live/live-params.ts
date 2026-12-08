@@ -16,7 +16,14 @@ export type DuckMode = (typeof DUCK_MODES)[number];
 
 // These need offline analysis (the noise profile, pop detection, breath regions), so live mode
 // passes audio through them and the final render applies them.
-export const OFFLINE_ONLY_STAGES: readonly BypassableStage[] = ["denoise", "plosive", "breath"];
+// Analysis-based or newer render-only stages; live sound passes audio through them.
+export const OFFLINE_ONLY_STAGES: readonly BypassableStage[] = [
+  "denoise",
+  "plosive",
+  "breath",
+  "rider",
+  "multiband",
+];
 
 export function liveSupported(stage: BypassableStage): boolean {
   return !OFFLINE_ONLY_STAGES.includes(stage);

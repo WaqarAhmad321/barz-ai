@@ -1,4 +1,4 @@
-import { Plus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import type { MixPresets, MixTrack, TrackPatch } from "@barz/shared";
 import { Button } from "@/shared/ui/button";
 import {
@@ -10,9 +10,12 @@ import {
 import {
   bells,
   bellsSource,
+  movePatch,
+  orderIsDefault,
   overridePatch,
   paramSource,
   paramValue,
+  resetOrderPatch,
   resetStagePatch,
   stageHasOverrides,
   stageIsOn,
@@ -24,7 +27,9 @@ import {
   BELLS_MAX,
   NEW_BELL,
   TONE_Q,
-  VOCAL_CHAIN,
+  chainInOrder,
+  isReorderable,
+  type ReorderableStage,
   type StageEntry,
 } from "../lib/stage-registry";
 import { OFFLINE_ONLY_STAGES } from "../live";
@@ -207,11 +212,53 @@ function BellsEditor({
   );
 }
 
+function MoveButtons({
+  stage,
+  title,
+  order,
+  onEdit,
+}: {
+  readonly stage: ReorderableStage;
+  readonly title: string;
+  readonly order: readonly ReorderableStage[];
+  readonly onEdit: Edit;
+}) {
+  const earlier = movePatch(order, stage, -1);
+  const later = movePatch(order, stage, 1);
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="dense"
+        aria-label={`Move ${title} earlier`}
+        disabled={earlier === null}
+        onClick={() => {
+          onEdit(earlier);
+        }}
+      >
+        <ArrowUp aria-hidden />
+      </Button>
+      <Button
+        variant="ghost"
+        size="dense"
+        aria-label={`Move ${title} later`}
+        disabled={later === null}
+        onClick={() => {
+          onEdit(later);
+        }}
+      >
+        <ArrowDown aria-hidden />
+      </Button>
+    </>
+  );
+}
+
 function StageCard({
   entry,
   step,
   track,
   live,
+  order,
   macroNames,
   onEdit,
 }: {
@@ -219,6 +266,7 @@ function StageCard({
   readonly step: number;
   readonly track: MixTrack;
   readonly live: boolean;
+  readonly order: readonly ReorderableStage[];
   readonly macroNames: Readonly<Record<string, string>>;
   readonly onEdit: Edit;
 }) {
@@ -228,6 +276,13 @@ function StageCard({
     <EffectCard
       title={entry.title}
       {...(offline ? { note: OFFLINE_NOTE } : {})}
+      {...(isReorderable(entry.id)
+        ? {
+            actions: (
+              <MoveButtons stage={entry.id} title={entry.title} order={order} onEdit={onEdit} />
+            ),
+          }
+        : {})}
       description={entry.description}
       family={entry.family}
       step={step}
@@ -313,16 +368,30 @@ export function EffectsRack({
             Override one you set.
           </p>
         </div>
-        <FamilyLegend />
+        <div className="flex flex-wrap items-center gap-2">
+          {!orderIsDefault(track.stage_order) && (
+            <Button
+              variant="secondary"
+              size="dense"
+              onClick={() => {
+                edit(resetOrderPatch());
+              }}
+            >
+              Reset effect order
+            </Button>
+          )}
+          <FamilyLegend />
+        </div>
       </div>
       <ol aria-label="Vocal chain" className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {VOCAL_CHAIN.map((entry, index) => (
+        {chainInOrder(track.stage_order).map((entry, index) => (
           <li key={entry.id}>
             <StageCard
               entry={entry}
               step={index + 1}
               track={track}
               live={live}
+              order={track.stage_order}
               macroNames={macroNames}
               onEdit={edit}
             />

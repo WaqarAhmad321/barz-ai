@@ -105,7 +105,8 @@ export function LivePlayback({
       <SpectrumView analyser={live.analyser} playing={playing} />
       <p className="type-label text-ink-soft">
         Live sound is an instant preview made in your browser. Noise reduction, plosive and breath
-        control are heard in renders and the export, which still come from the full audio engine.
+        control, the vocal rider, the multiband compressor and a changed effect order are heard in
+        renders and the export, which still come from the full audio engine.
       </p>
     </div>
   );

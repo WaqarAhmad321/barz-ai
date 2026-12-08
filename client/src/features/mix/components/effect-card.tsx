@@ -67,6 +67,7 @@ export function EffectCard({
   toggle,
   onReset,
   note,
+  actions,
   children,
 }: {
   readonly title: string;
@@ -76,6 +77,7 @@ export function EffectCard({
   readonly toggle: CardToggle;
   readonly onReset?: () => void;
   readonly note?: string;
+  readonly actions?: ReactNode;
   readonly children: ReactNode;
 }) {
   const titleId = useId();
@@ -108,6 +110,7 @@ export function EffectCard({
           {note !== undefined && <p className="type-label text-warning">{note}</p>}
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          {actions}
           {onReset !== undefined && (
             <Button variant="ghost" size="dense" aria-label={`Reset ${title}`} onClick={onReset}>
               <RotateCcw aria-hidden />

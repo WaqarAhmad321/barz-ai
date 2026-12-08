@@ -1,7 +1,15 @@
-import { CHAIN_BOUNDS, type AUTO_ACTION_CODES, type CHAIN_STAGES, type MACROS } from "@barz/shared";
+import {
+  CHAIN_BOUNDS,
+  REORDERABLE_STAGES,
+  type AUTO_ACTION_CODES,
+  type CHAIN_STAGES,
+  type MACROS,
+  type OPT_IN_STAGES,
+} from "@barz/shared";
 
 export type EffectFamily = "repair" | "eq" | "dynamics" | "character" | "space";
-export type ChainStageId = (typeof CHAIN_STAGES)[number];
+export type ChainStageId = (typeof CHAIN_STAGES)[number] | (typeof OPT_IN_STAGES)[number];
+export type ReorderableStage = (typeof REORDERABLE_STAGES)[number];
 export type MacroId = (typeof MACROS)[number];
 export type AutoCode = (typeof AUTO_ACTION_CODES)[number];
 
@@ -149,6 +157,18 @@ export const VOCAL_CHAIN: readonly StageEntry[] = [
     ],
   },
   {
+    id: "rider",
+    title: "Vocal rider",
+    description: "Rides the level up and down slowly so every phrase sits at the same loudness.",
+    family: "dynamics",
+    toggle: "bypass",
+    params: [
+      param("rider", "range_db", { label: "Range", step: 0.5, offAt: 6 }),
+      param("rider", "speed_ms", { label: "Speed", step: 10, offAt: 300 }),
+      param("rider", "target_offset_db", { label: "Target", step: 0.5, offAt: 0 }),
+    ],
+  },
+  {
     id: "eq_corrective",
     title: "Parametric EQ",
     description: "Up to three bells that cut mud, boxiness or harshness at exact frequencies.",
@@ -194,6 +214,22 @@ export const VOCAL_CHAIN: readonly StageEntry[] = [
     params: [
       param("parallel", "threshold_db", { label: "Threshold", step: 0.5 }),
       param("parallel", "blend_db", { label: "Blend", step: 0.5, macro: "punch" }),
+    ],
+  },
+  {
+    id: "multiband",
+    title: "Multiband compressor",
+    description:
+      "Compresses lows, mids and highs on their own, so one boomy or harsh band can't take over.",
+    family: "dynamics",
+    toggle: "bypass",
+    params: [
+      param("multiband", "low_hz", { label: "Low split", step: 10, offAt: 250 }),
+      param("multiband", "high_hz", { label: "High split", step: 50, offAt: 4000 }),
+      param("multiband", "low_threshold_db", { label: "Low threshold", step: 0.5, offAt: -24 }),
+      param("multiband", "mid_threshold_db", { label: "Mid threshold", step: 0.5, offAt: -24 }),
+      param("multiband", "high_threshold_db", { label: "High threshold", step: 0.5, offAt: -24 }),
+      param("multiband", "ratio", { label: "Ratio", step: 0.1, offAt: 3 }),
     ],
   },
   {
@@ -300,3 +336,18 @@ export const NEW_BELL = { freq_hz: 1000, gain_db: -3, q: 1.4 } as const;
 
 // Q values of the tone stage's filters, as the audio service builds them (audio/app/dsp/chain.py).
 export const TONE_Q = { warmth: 0.8, presence: 1, air: Math.SQRT1_2 } as const;
+
+const MOVABLE: ReadonlySet<string> = new Set(REORDERABLE_STAGES);
+
+export function isReorderable(stage: ChainStageId): stage is ReorderableStage {
+  return MOVABLE.has(stage);
+}
+
+// The fixed stages keep their places; the movable middle follows the track's own order.
+export function chainInOrder(order: readonly ReorderableStage[]): readonly StageEntry[] {
+  const firstMovable = VOCAL_CHAIN.findIndex((entry) => isReorderable(entry.id));
+  const before = VOCAL_CHAIN.slice(0, firstMovable);
+  const after = VOCAL_CHAIN.slice(firstMovable).filter((entry) => !isReorderable(entry.id));
+  const middle = order.flatMap((id) => VOCAL_CHAIN.filter((entry) => entry.id === id));
+  return [...before, ...middle, ...after];
+}

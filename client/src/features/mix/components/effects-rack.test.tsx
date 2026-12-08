@@ -25,9 +25,11 @@ const CHAIN_TITLES = [
   "Plosive control",
   "Breath reduction",
   "Noise gate",
+  "Vocal rider",
   "Parametric EQ",
   "Compressor",
   "Parallel compression",
+  "Multiband compressor",
   "Tone & Air",
   "De-esser",
   "Color (low-pass / lo-fi)",
@@ -75,6 +77,45 @@ describe("EffectsRack", () => {
       bypass: { gate: false },
       overrides: { gate: { enabled: true } },
     });
+  });
+
+  it("switches on the vocal rider and the multiband compressor through the bypass", async () => {
+    const onEdit = renderRack(mixTrackFixture({ bypass: { rider: true, multiband: true } }));
+    expect(card("Vocal rider")).toHaveAttribute("data-state", "bypassed");
+    await userEvent.click(
+      within(card("Vocal rider")).getByRole("switch", { name: "Vocal rider on" }),
+    );
+    expect(onEdit).toHaveBeenCalledWith({ bypass: { rider: false } });
+    await userEvent.click(
+      within(card("Multiband compressor")).getByRole("switch", { name: "Multiband compressor on" }),
+    );
+    expect(onEdit).toHaveBeenCalledWith({ bypass: { multiband: false } });
+  });
+
+  it("shows the movable effects in the track's own order and moves one earlier", async () => {
+    const order = [
+      "compressor",
+      "eq_corrective",
+      "parallel",
+      "multiband",
+      "eq_tone",
+      "de_ess",
+      "color",
+      "saturation",
+    ] as const;
+    const onEdit = renderRack(mixTrackFixture({ stage_order: [...order] }));
+    const titles = within(screen.getByRole("list", { name: "Vocal chain" }))
+      .getAllByRole("heading", { level: 3 })
+      .map((heading) => heading.textContent);
+    expect(titles.indexOf("Compressor")).toBeLessThan(titles.indexOf("Parametric EQ"));
+    expect(screen.getByRole("button", { name: "Move Compressor earlier" })).toBeDisabled();
+    expect(within(card("Noise gate")).queryByRole("button", { name: /Move/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Move Parametric EQ earlier" }));
+    expect(onEdit).toHaveBeenCalledWith({
+      stage_order: ["eq_corrective", "compressor", ...order.slice(2)],
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Reset effect order" }));
+    expect(onEdit).toHaveBeenCalledWith({ stage_order: null });
   });
 
   it("labels the stages live sound skips only while live sound is on", () => {
