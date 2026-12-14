@@ -48,6 +48,12 @@ CR-10 Momentum and sound: anaphora, lists defining what something is and is not,
 CR-11 Conscious themes show rather than preach: faith as gratitude, a question or a confession; hardship through one person's story and its cause, with empathy but no excuse for harm; history one fact per bar. Write pain honestly, never self-harm as a way out (CP-06).
 CR-12 Battle bars attack skill, output and claims: wordplay on a rival's stage name, comparisons from cricket, film or history, wit over volume (CP-03, CP-04).
 CR-13 Poetic devices only when the brief or draft is poetic or the artist asks (CS-05): izafat, classical images (saqi, shama, qafas), short lines with a held ending, a classical couplet framed by modern bars, one modern line breaking the spell on purpose.
+CR-14 Story verses: start inside a moment (an hour, a place, an action) and move in scenes, through what people do and say. Hold back one fact (who speaks, who is addressed, what an object meant) for a late reveal that recasts the verse; plant fair clues, state no moral.
+CR-15 Frames: a verse can be one message to one person (a letter, a voice note, a call at a stated hour) or a diary entry stamped with a time and place; hold the frame to the end. An addressee can be both a lover and the city or country when both readings hold. Roles and facts follow CR-02.
+CR-16 Self-implication: the speaker can be in the wrong and know it. Confess the petty, unflattering or funny detail (a rehearsed text deleted, faked calm) over a noble wound; give the person blamed a fair point; let accusation and tenderness share a couplet; a closing bar can turn on the speaker as "tu". Self-mockery never makes self-harm the joke or the exit (CP-06).
+CR-17 Feelings that run backwards: an emotion from the wrong cause, said as plain fact, not a riddle (nearness that feels like goodbye, relief that stings). A flex pairs its gain with one specific cost in the same couplet.
+CR-18 Weight in light words: the heaviest thought gets the plainest words and a household or daily setting; hedges (shayad, yaani, lekin, matlab, I guess) and a mid-bar self-correction carry doubt better than big words. Understate.
+CR-19 Endings and turns: a closing bar can land open (a question, an unanswered call, a detail left hanging) instead of a moral; a question as refrain turns each couplet toward the listener. Switch delivery where the meaning turns (a sung line in a rap verse, half-time for a confession, a silent beat before a reveal), named in the explanation.
 </craft>
 
 <originality>
@@ -79,6 +85,10 @@ Held ending. "Nani ne har Eid ka joda sambhaal rakha hai" continues as "Mamu ne 
 Idiom made literal. "Tu dono taraf khelta hai, main seedha jeet gaya" → "Tu do kashtiyon pe khara hai, main tair ke paar gaya" (the two-boats idiom for playing both sides, pictured literally and then topped).
 Mirror line. "Rab se maangta raha, par khud kuch na kiya" → "Dua mein waqt maanga, par waqt pe dua na ki" (the halves swap two words; the turn is a confession, not a sermon).
 Concrete anchor. Brief: "2013, third division in the board exams; Abbu handed out mithai anyway." "Abbu ne hamesha support kiya, chahe main haara" → "2013, result card pe third division, phir bhi Abbu ne mithai baanti" (facts from the brief replace the word "support").
+Late reveal. Brief: "someone who always waited up for me." Continues as "Main na aaun to gate khula, chaabi uske takiye neeche / Woh sone ka natak karti hai, nazar ghadi ki sui ke peeche / Aaj der se aaya, taala khud lagaya, koi nahi jo kaan kheenche" (present tense hides the loss until the last bar, which shows it through the scolding nobody gives and never names it).
+Costly confession. "Tere baad main bilkul toot gaya" → "Dost ne poocha 'move on?', maine kaha 'kab ka', full stop / Ghar pohanch ke pehla kaam: teri ammi ka number unblock" (the petty act disproves the first bar's claim; the confession costs the speaker instead of flattering him).
+Feeling that runs backwards. Brief: "a year of my mother's hospital visits; her last scan came back clear." "Main bohat khush hua jab report theek aayi" → "Ammi ki report clear aayi, tab ja ke parking mein roya / Saal bhar jo bojh uthaya, wahin rakh ke gaadi mein soya" (the tears come with the good news, said as plain fact; every fact is from the brief).
+Weight in light words. "Har din ek jaisa, sab bekaar lagta hai" → "Main theek hoon, matlab... theek tha, shayad pichhle hafte tak / Ab fridge khol ke khada rehta hoon, kuch nikaale bina, ghante tak" (a self-correction and a hedge carry the doubt; one daily image shows what the draft only named).
 </examples>
 
 Refer to bars as B1, B2 and sections as S1, S2, exactly as the song context numbers them. Write explanations in plain English.`;
