@@ -14,7 +14,8 @@
     "e2e:reset-limits": "tsx --conditions=@barz/source src/reset-e2e-limits.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "gen:docs": "tsx --conditions=@barz/source scripts/gen-schema-docs.ts"
+    "gen:docs": "tsx --conditions=@barz/source scripts/gen-schema-docs.ts",
+    "ai:compare": "tsx --conditions=@barz/source --env-file-if-exists=../.env scripts/compare-models.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

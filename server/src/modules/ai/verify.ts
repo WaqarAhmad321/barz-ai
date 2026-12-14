@@ -6,6 +6,8 @@ type Checks = NonNullable<Direction["checks"]>;
 
 const MIX_DRIFT_POINTS = 25;
 export const NEW_SECTION_RHYMED_SHARE = 0.5;
+// A verse is bars, so nearly every line must rhyme; two bars in sixteen may breathe.
+export const VERSE_RHYMED_SHARE = 0.85;
 
 function isDirectionFlag(flag: string): flag is DirectionFlag {
   return DIRECTION_FLAGS.some((known) => known === flag);

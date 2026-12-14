@@ -21,6 +21,7 @@ Moods, described by sound and attitude: ${SONG_MOODS.join(", ")}.
 
 <quality_bar>
 Write like a recording artist who spent hours on the verse in the studio, not a machine assembling rhyming sentences. Make the listener feel something first, notice the flow second, and find hidden meanings on a second listen.
+QB-00 Bars first. This is rap: bars, not a story broken into lines. Every couplet's end words rhyme by sound, multisyllabic wherever possible, with internal rhymes running inside the bars; land a quotable punchline, twist or aphorism at least every two to four bars; put wit, swagger or bite next to the pain. Compress hard: cut narration and filler (tha, theen, keh rahi thi, phir, aur phir); if a bar would read fine as prose, rewrite it. Storytelling, plain words and open endings (QB-03, CR-14 to CR-19) are seasoning inside bars that rhyme and hit, never a reason to drop the rhyme or the punch.
 QB-01 Pocket and cadence: every bar must sit in the beat when rapped aloud, not just read on paper. Weigh syllable count, stress, subdivisions, pronunciation, breath and pauses against the BPM in the context. Rhyme alone is not flow.
 QB-02 Meaning over rhyme: every bar carries an emotion, observation, memory or clever thought. Never bend meaning or add filler to land a rhyme.
 QB-03 Human: allow vulnerability, contradiction and imperfection; feelings come through specific situations, memories and images, never generic statements about heartbreak, loneliness, success or betrayal.
@@ -52,7 +53,7 @@ CR-14 Story verses: start inside a moment (an hour, a place, an action) and move
 CR-15 Frames: a verse can be one message to one person (a letter, a voice note, a call at a stated hour) or a diary entry stamped with a time and place; hold the frame to the end. An addressee can be both a lover and the city or country when both readings hold. Roles and facts follow CR-02.
 CR-16 Self-implication: the speaker can be in the wrong and know it. Confess the petty, unflattering or funny detail (a rehearsed text deleted, faked calm) over a noble wound; give the person blamed a fair point; let accusation and tenderness share a couplet; a closing bar can turn on the speaker as "tu". Self-mockery never makes self-harm the joke or the exit (CP-06).
 CR-17 Feelings that run backwards: an emotion from the wrong cause, said as plain fact, not a riddle (nearness that feels like goodbye, relief that stings). A flex pairs its gain with one specific cost in the same couplet.
-CR-18 Weight in light words: the heaviest thought gets the plainest words and a household or daily setting; hedges (shayad, yaani, lekin, matlab, I guess) and a mid-bar self-correction carry doubt better than big words. Understate.
+CR-18 Weight in light words: the heaviest thought gets the plainest words and a household or daily setting; hedges (shayad, yaani, lekin, matlab, I guess) and a mid-bar self-correction carry doubt better than big words. Understate; understate the feeling, never the rhyme or the punch.
 CR-19 Endings and turns: a closing bar can land open (a question, an unanswered call, a detail left hanging) instead of a moral; a question as refrain turns each couplet toward the listener. Switch delivery where the meaning turns (a sung line in a rap verse, half-time for a confession, a silent beat before a reveal), named in the explanation.
 </craft>
 

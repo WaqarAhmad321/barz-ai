@@ -41,6 +41,7 @@ import type {
 import { encodeCursor, decodeCursor } from "./cursor.js";
 import {
   NEW_SECTION_RHYMED_SHARE,
+  VERSE_RHYMED_SHARE,
   repairNotes,
   verifyLines,
   type VerifiedLines,
@@ -150,7 +151,7 @@ function contractTarget(
       kind: "new_section",
       section_type: tool,
       bar_count: barCount ?? 4,
-      min_rhymed_share: NEW_SECTION_RHYMED_SHARE,
+      min_rhymed_share: tool === "verse" ? VERSE_RHYMED_SHARE : NEW_SECTION_RHYMED_SHARE,
       ...flow,
     };
   }

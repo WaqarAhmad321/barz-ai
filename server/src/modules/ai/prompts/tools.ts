@@ -65,7 +65,7 @@ const TASKS: Record<AiTool, string> = {
   bridge:
     "Write a bridge that shifts the song before its last section by changing one thing: the energy or mood, who speaks or who is addressed, the tense, or the density (short sung lines after dense bars). It answers or reframes the song's idea instead of repeating it. At least half its lines rhyme.",
   verse:
-    "Write a full verse for the song, as many bars as asked (16 by default), held to the quality bar (QB-01 to QB-10). Take the theme and mood from the brief, the pocket from the beat's BPM and from the artist's existing bars when there are any, and the language ratio from the measured mix. It is one continuous train of thought that builds bar by bar: open inside a specific moment or memory rather than a summary, take a turn, and close on a bar that lands, reframes or leaves one honest question open, never a moral. Vary the scheme and the bar lengths, and leave room to breathe. Each direction is a complete verse with its own angle, and the directions differ in shape too: one can run as a message to one person, hold one fact back for a late reveal, or give the other side its say. The explanation names the angle in one sentence.",
+    "Write a full verse for the song, as many bars as asked (16 by default): rap bars first (QB-00), held to the quality bar (QB-01 to QB-10). Every couplet lands a sound rhyme, multisyllabic where it can, with internal rhymes through the bars and a punchline, twist or quotable line every two to four bars; at least two bars should be worth rewinding. Take the theme and mood from the brief, the pocket from the beat's BPM and from the artist's existing bars when there are any, and the language ratio from the measured mix. It is one train of thought that builds: open inside a specific moment, take a turn, and close on a bar that lands or reframes, never a moral. Vary the scheme and the bar lengths, but no bar may read like prose. Each direction is a complete verse with its own angle, and the directions differ in shape too: one can run as a message to one person, hold one fact back for a late reveal, or give the other side its say. The explanation names the angle in one sentence.",
   titles:
     "Suggest song titles that are short and easy to say. Vary the kind and the language across directions: a word with two meanings, a phrase from the draft or hook, a question, a place, time or object from the song, a single mood word. Each direction is one title with a short reason.",
   concept:
@@ -187,4 +187,4 @@ export const RHYMES_SPEC = {
   max_tokens: 3000,
   timeout_ms: 30 * SECOND_MS,
 };
-export const PROMPT_VERSION = "2026-12-14.1";
+export const PROMPT_VERSION = "2026-12-15.1";
