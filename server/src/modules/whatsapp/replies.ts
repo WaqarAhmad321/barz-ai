@@ -1,4 +1,4 @@
-import { WHATSAPP_FORWARD_MAX, WHATSAPP_REPLY_MAX } from "@barz/shared";
+import { POCKET_BARS_MAX, WHATSAPP_FORWARD_MAX, WHATSAPP_REPLY_MAX } from "@barz/shared";
 
 const ELLIPSIS = "…";
 const LIST_ITEM_PREVIEW_MAX = 60;
@@ -18,18 +18,30 @@ export interface AppLinks {
   signUp: string;
   ideas: string;
   songs: string;
+  song: (songId: string) => string;
 }
 
 export function appLinks(appOrigin: string): AppLinks {
-  return { signUp: `${appOrigin}/sign-up`, ideas: `${appOrigin}/ideas`, songs: `${appOrigin}/` };
+  return {
+    signUp: `${appOrigin}/sign-up`,
+    ideas: `${appOrigin}/ideas`,
+    songs: `${appOrigin}/`,
+    song: (songId) => `${appOrigin}/songs/${songId}`,
+  };
 }
+
+const barsCutNote = (cut: boolean) =>
+  cut ? ` (Sirf pehle ${String(POCKET_BARS_MAX)} bars liye.)` : "";
 
 export const HELP_TEXT = [
   "BARZ bot ye kar sakta hai:",
   "• idea <text>: idea save karo. Misal: idea raat ki train, khaali platform",
+  "• new <naam>: <bars>: naya gaana. Misal: new Shehar: raat ki train / khaali platform",
+  "• add <gaana>: <bars>: gaane ke end mein bars. Misal: add Shehar: neend nahi aati",
   "• list: tumhare gaane",
   "• ideas: tumhare naye ideas",
   "• help: ye list",
+  "Seedha bhi likh sakte ho, jaise: Shehar mein ye bars daal do: …",
 ].join("\n");
 
 export const REPLIES = {
@@ -60,6 +72,34 @@ export const REPLIES = {
       ),
       ...(more ? [`Sab gaane: ${links.songs}`] : []),
     ].join("\n"),
+  songCreated: (
+    song: { id: string; title: string },
+    barCount: number,
+    cut: boolean,
+    links: AppLinks,
+  ) =>
+    `Naya gaana '${preview(song.title)}' bana diya, ${String(barCount)} bars ke saath.${barsCutNote(cut)} Studio mein kholo: ${links.song(song.id)}`,
+  songLimit: (max: number, links: AppLinks) =>
+    `Gaanon ki limit (${String(max)}) poori ho gayi. Purane gaane delete karo: ${links.songs}`,
+  barsAdded: (title: string, barCount: number, cut: boolean) =>
+    `'${preview(title)}' mein ${String(barCount)} bars add ho gaye.${barsCutNote(cut)} Undo chahiye to studio mein purana version restore karo.`,
+  noBars: "Koi bar nahi mila. Aise likho: add <gaana>: pehla bar / doosra bar",
+  songNotFound: (query: string, recent: readonly { title: string }[], links: AppLinks) =>
+    [
+      `'${preview(query)}' naam ka koi gaana nahi mila.`,
+      ...(recent.length === 0
+        ? [`Studio mein naya gaana shuru karo: ${links.songs}`]
+        : [
+            "Tumhare gaane:",
+            ...recent.map((song, index) => `${String(index + 1)}. ${preview(song.title)}`),
+          ]),
+    ].join("\n"),
+  pickSong: (songs: readonly { title: string }[]) =>
+    `Kaunsa gaana? ${songs.map((song, index) => `${String(index + 1)}) ${preview(song.title)}`).join(" ")}. Number bhejo.`,
+  songGone: "Ye gaana ab studio mein nahi hai. Dobara 'add <gaana>: <bars>' bhejo.",
+  songArchived: "Ye gaana archived hai. Studio mein unarchive karo, phir bars bhejo.",
+  draftFull: "Is gaane ka draft bhar gaya hai. Studio mein jagah banao, phir bars bhejo.",
+  saveConflict: "Gaana abhi kahin aur edit ho raha tha. Thori der baad dobara bhejo.",
   noIdeas: "Abhi koi idea nahi. 'idea <text>' likh ke bhejo.",
   ideas: (ideas: readonly { text: string }[], more: boolean, links: AppLinks) =>
     [

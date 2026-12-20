@@ -4,20 +4,30 @@ import {
   IDEAS_PER_USER_MAX,
   ideaLink,
   ideaText,
+  POCKET_CHOICE_TTL_MS,
+  POCKET_SONG_MATCHES_MAX,
+  POCKET_SONG_TITLES_MAX,
+  pocketIntent,
+  SONG_LIMIT,
   type PocketIntent,
   type PocketIntentName,
 } from "@barz/shared";
+import type { Clock } from "../../core/clock.js";
 import { AppError } from "../../core/http/errors.js";
+import type { AiModule } from "../ai/index.js";
 import type { IdeasModule } from "../ideas/index.js";
 import type { SongsModule } from "../songs/index.js";
+import { parseChoice, pocketBars, REFUSED_CHARACTERS } from "./bars.js";
 import { parseKeywordCommand } from "./keywords.js";
 import { REPLIES, type AppLinks } from "./replies.js";
+import type { WhatsappRepository } from "./whatsapp.repository.js";
 
 const LIST_SIZE = 8;
+const NEW_SONG_TITLE = "Naya gaana";
+const WHATSAPP_SECTION_LABEL = "WhatsApp";
 const HTTPS_LINK = /https:\/\/[^\s<>"]+/g;
-// Characters the idea contract refuses: controls other than line feed and tab, direction
-// overrides and isolates, invisible spacers. WhatsApp clients sometimes add them.
-const REFUSED_CHARACTERS = /(?![\n\t])\p{Cc}|[\u202A-\u202E\u2066-\u2069\u200B\u2060\uFEFF]/gu;
+// Commands this cheap never spend an AI call (FR-WA-10).
+const KEYWORD_ONLY: ReadonlySet<PocketIntentName> = new Set(["help", "list_songs", "list_ideas"]);
 
 export interface PocketContext {
   userId: string;
@@ -31,11 +41,6 @@ type IntentHandler<Name extends PocketIntentName> = (
 ) => Promise<string>;
 export type IntentHandlers = { [Name in PocketIntentName]: IntentHandler<Name> };
 
-// The keyword parser alone for now; the AI parser (FR-WA-10) plugs in here and falls back to it.
-export function resolveIntent(_ctx: PocketContext, text: string): Promise<PocketIntent> {
-  return Promise.resolve(parseKeywordCommand(text));
-}
-
 function ideaInput(raw: string): { text: string; links: string[] } | null {
   const cleaned = raw.normalize("NFC").replace(REFUSED_CHARACTERS, "");
   const parsed = ideaText.safeParse(Array.from(cleaned).slice(0, IDEA_TEXT_MAX).join(""));
@@ -46,14 +51,76 @@ function ideaInput(raw: string): { text: string; links: string[] } | null {
   return { text: parsed.data, links };
 }
 
+function hasCode(error: unknown, code: string): boolean {
+  return error instanceof AppError && error.code === code;
+}
+
 interface PocketDeps {
   ideas: IdeasModule;
   songs: SongsModule;
+  ai: AiModule;
+  repo: WhatsappRepository;
+  clock: Clock;
   links: AppLinks;
 }
 
-export function createPocketHandlers({ ideas, songs, links }: PocketDeps) {
+interface CleanBars {
+  bars: string[];
+  cut: boolean;
+}
+
+export function createPocketHandlers({ ideas, songs, ai, repo, clock, links }: PocketDeps) {
   const other = () => Promise.resolve(REPLIES.unknown);
+
+  // The AI reads plain language. When it is off, over budget, paused, refuses, answers badly or
+  // finds nothing, the keyword parser decides, and the reply never mentions the failure.
+  async function resolveIntent(ctx: PocketContext, text: string): Promise<PocketIntent> {
+    const keyword = parseKeywordCommand(text);
+    if (text.trim() === "" || KEYWORD_ONLY.has(keyword.intent)) return keyword;
+    const recent = await songs.listForDashboard(ctx.userId, { limit: POCKET_SONG_TITLES_MAX });
+    let parsed: PocketIntent;
+    try {
+      parsed = await ai.parsePocketMessage(
+        ctx.userId,
+        text,
+        recent.map((song) => song.title),
+      );
+    } catch (error) {
+      if (error instanceof AppError) return keyword;
+      throw error;
+    }
+    const checked = pocketIntent.safeParse(parsed);
+    return !checked.success || checked.data.intent === "other" ? keyword : checked.data;
+  }
+
+  async function appendBars(ctx: PocketContext, songId: string, bars: CleanBars) {
+    try {
+      const appended = await songs.appendSection(
+        ctx.userId,
+        songId,
+        { type: "verse", label: WHATSAPP_SECTION_LABEL, bars: bars.bars },
+        "whatsapp",
+      );
+      return REPLIES.barsAdded(appended.title, appended.bar_count, bars.cut);
+    } catch (error) {
+      if (hasCode(error, "not_found")) return REPLIES.songGone;
+      if (hasCode(error, "song_archived")) return REPLIES.songArchived;
+      if (hasCode(error, "draft_limit_reached")) return REPLIES.draftFull;
+      if (hasCode(error, "revision_conflict")) return REPLIES.saveConflict;
+      throw error;
+    }
+  }
+
+  // Any message ends a pending "which song?". Only a listed number answers it; anything else is
+  // null and the caller handles the message as new. appendSection checks the owner again.
+  async function answerChoice(ctx: PocketContext, text: string): Promise<string | null> {
+    const choice = await repo.takeSongChoice(ctx.phone, clock.now());
+    if (choice === null) return null;
+    const picked = parseChoice(text, choice.song_ids.length);
+    const songId = picked === null ? undefined : choice.song_ids[picked - 1];
+    if (songId === undefined) return null;
+    return appendBars(ctx, songId, { bars: choice.bars, cut: false });
+  }
 
   const handlers: IntentHandlers = {
     async save_idea(ctx, intent) {
@@ -62,12 +129,50 @@ export function createPocketHandlers({ ideas, songs, links }: PocketDeps) {
       try {
         await ideas.createIdea(ctx.userId, { ...input, source: "whatsapp" });
       } catch (error) {
-        if (error instanceof AppError && error.code === "idea_limit_reached") {
+        if (hasCode(error, "idea_limit_reached")) {
           return REPLIES.ideaLimit(IDEAS_PER_USER_MAX, links);
         }
         throw error;
       }
       return REPLIES.ideaSaved(await ideas.countForUser(ctx.userId), links);
+    },
+
+    async new_song(ctx, intent) {
+      const bars = pocketBars(intent.bars);
+      const title = intent.title?.trim() ?? "";
+      try {
+        const song = await songs.createSong(ctx.userId, {
+          title: title === "" ? NEW_SONG_TITLE : title,
+          ...(bars.bars.length === 0
+            ? {}
+            : { section: { type: "verse", label: "", bars: bars.bars } }),
+        });
+        return REPLIES.songCreated(song, bars.bars.length, bars.cut, links);
+      } catch (error) {
+        if (hasCode(error, "song_limit_reached")) return REPLIES.songLimit(SONG_LIMIT, links);
+        throw error;
+      }
+    },
+
+    async add_to_song(ctx, intent) {
+      const bars = pocketBars(intent.bars);
+      if (bars.bars.length === 0) return REPLIES.noBars;
+      const matches = await songs.findSongsByTitle(ctx.userId, intent.song_query);
+      const exact = matches.filter((song) => song.exact);
+      const target = matches.length === 1 ? matches[0] : exact.length === 1 ? exact[0] : undefined;
+      if (target !== undefined) return appendBars(ctx, target.id, bars);
+      if (matches.length === 0) {
+        const recent = await songs.listForDashboard(ctx.userId, { limit: POCKET_SONG_MATCHES_MAX });
+        return REPLIES.songNotFound(intent.song_query, recent, links);
+      }
+      const now = clock.now();
+      await repo.saveSongChoice(
+        ctx.phone,
+        { intent: "add_to_song", bars: bars.bars, song_ids: matches.map((song) => song.id) },
+        new Date(now.getTime() + POCKET_CHOICE_TTL_MS),
+        now,
+      );
+      return REPLIES.pickSong(matches);
     },
 
     async list_songs(ctx) {
@@ -85,10 +190,7 @@ export function createPocketHandlers({ ideas, songs, links }: PocketDeps) {
     help: () => Promise.resolve(REPLIES.help),
     other,
 
-    // Not built yet: songs from WhatsApp (FR-WA-13, FR-WA-14) and beat links (FR-WA-17) answer
-    // like an unknown message until their slices replace these entries.
-    new_song: other,
-    add_to_song: other,
+    // Beat links (FR-WA-17) answer like an unknown message until their slice replaces this entry.
     beat_link: other,
   };
 
@@ -114,5 +216,5 @@ export function createPocketHandlers({ ideas, songs, links }: PocketDeps) {
     }
   }
 
-  return { run };
+  return { run, resolveIntent, answerChoice };
 }

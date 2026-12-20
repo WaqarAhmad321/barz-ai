@@ -1,7 +1,7 @@
 import { Types } from "mongoose";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ideaPage, whatsappReply, WHATSAPP_CODE_TTL_MS } from "@barz/shared";
+import { draftState, ideaPage, songPage, whatsappReply, WHATSAPP_CODE_TTL_MS } from "@barz/shared";
 import { userDataDeleters } from "../../src/modules/auth/user-data.js";
 import { captureLogger } from "../support/fixtures.js";
 import { expectProblem, signUpAndSignIn, type AuthTestApp } from "./auth.harness.js";
@@ -381,6 +381,13 @@ describe("J-WA-04 strangers and leads", () => {
 });
 
 describe("J-WA-05 keyword commands", () => {
+  beforeAll(() => {
+    ctx.fakes.ai.available = false;
+  });
+  afterAll(() => {
+    ctx.fakes.ai.available = true;
+  });
+
   it("saves ideas with their links, and lists ideas and songs", async () => {
     const artist = await whatsappArtist(ctx);
     const phone = await linkPhone(ctx, artist);
@@ -416,18 +423,37 @@ describe("J-WA-05 keyword commands", () => {
     expect(songs).toBe("Tumhare gaane:\n1. Dhoop (idea)\n2. Shehar ki raat (idea)");
   });
 
+  it("starts songs and adds bars with the keyword forms", async () => {
+    const artist = await whatsappArtist(ctx);
+    const phone = await linkPhone(ctx, artist);
+    const started = (await sayAndRemember(phone, "new Shehar: raat ki train / khaali platform"))
+      .reply;
+    const [song] = songPage.parse((await artist.browser.get("/songs")).body).items;
+    expect(started).toBe(
+      `Naya gaana 'Shehar' bana diya, 2 bars ke saath. Studio mein kholo: http://localhost:5173/songs/${String(song?.id)}`,
+    );
+    const added = await sayAndRemember(phone, "add shehar\nneend nahi aati\njaagta hoon raat bhar");
+    expect(added.reply).toBe(
+      "'Shehar' mein 2 bars add ho gaye. Undo chahiye to studio mein purana version restore karo.",
+    );
+    const draft = draftState.parse(
+      (await artist.browser.get(`/songs/${String(song?.id)}/draft`)).body,
+    );
+    expect(draft.draft.sections.map((section) => section.bars.map((bar) => bar.text))).toEqual([
+      ["raat ki train", "khaali platform"],
+      ["neend nahi aati", "jaagta hoon raat bhar"],
+    ]);
+    expect(draft.draft.sections[1]?.label).toBe("WhatsApp");
+  });
+
   it("answers help, unknown text and commands that are not built yet with the help text", async () => {
     const artist = await whatsappArtist(ctx);
     const phone = await linkPhone(ctx, artist);
     const help = (await sayAndRemember(phone, "help")).reply ?? "";
     expect(help).toContain("idea <text>");
-    for (const text of [
-      "kya haal hai",
-      "new Naya gaana\nbar",
-      "add Dhoop\nbar",
-      "beat https://x.example/a.mp3",
-      "",
-    ]) {
+    expect(help).toContain("new <naam>");
+    expect(help).toContain("add <gaana>");
+    for (const text of ["kya haal hai", "beat https://x.example/a.mp3", ""]) {
       const answer = await say(ctx, phone, text);
       expect(answer.reply).toBe(`Samajh nahi aaya. 'help' likho.\n\n${help}`);
       expect(answer.forward_to_owner).toBeNull();

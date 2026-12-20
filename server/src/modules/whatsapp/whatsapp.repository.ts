@@ -1,4 +1,4 @@
-import mongoose, { type Connection, type Types } from "mongoose";
+import mongoose, { Types, type Connection } from "mongoose";
 import { toOwnerObjectId } from "../../core/db/ids.js";
 import { isDuplicateKeyError } from "../../core/jobs/jobs.repository.js";
 import { whatsappModels } from "./whatsapp.model.js";
@@ -22,6 +22,16 @@ const toLink = (row: LinkRow): LinkRecord => ({
 });
 
 export type LinkConflict = "phone_taken" | "user_has_phone";
+
+export interface SongChoice {
+  intent: "add_to_song";
+  bars: string[];
+  song_ids: string[];
+}
+
+interface ChoiceRow {
+  payload: { intent: string; bars: string[]; song_ids: Types.ObjectId[] };
+}
 
 function duplicateField(error: unknown): string | null {
   if (!isDuplicateKeyError(error) || !(error instanceof Error) || !("keyPattern" in error)) {
@@ -134,6 +144,45 @@ export function createWhatsappRepository(db: Connection) {
 
     async deleteLead(phone: string): Promise<void> {
       await leads.deleteOne({ phone });
+    },
+
+    // One pending "which song?" per phone; a new one replaces the old.
+    async saveSongChoice(
+      phone: string,
+      choice: SongChoice,
+      expiresAt: Date,
+      now: Date,
+    ): Promise<void> {
+      await conversations.updateOne(
+        { phone },
+        {
+          $set: {
+            kind: "pick_song",
+            payload: {
+              intent: choice.intent,
+              bars: choice.bars,
+              song_ids: choice.song_ids.map((id) => new Types.ObjectId(id)),
+            },
+            expires_at: expiresAt,
+            updated_at: now,
+          },
+          $setOnInsert: { created_at: now },
+        },
+        { upsert: true },
+      );
+    },
+
+    // Read and delete in one step, so a choice is answered once; an expired one counts as none.
+    async takeSongChoice(phone: string, now: Date): Promise<SongChoice | null> {
+      const row = await conversations
+        .findOneAndDelete({ phone, kind: "pick_song", expires_at: mongoose.trusted({ $gt: now }) })
+        .lean<ChoiceRow>();
+      if (row?.payload.intent !== "add_to_song") return null;
+      return {
+        intent: "add_to_song",
+        bars: row.payload.bars,
+        song_ids: row.payload.song_ids.map((id) => id.toHexString()),
+      };
     },
 
     async deleteConversation(phone: string): Promise<void> {

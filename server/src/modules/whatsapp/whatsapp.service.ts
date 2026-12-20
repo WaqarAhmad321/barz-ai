@@ -14,11 +14,12 @@ import {
   RateLimitedError,
   ServiceUnavailableError,
 } from "../../core/http/errors.js";
+import { aiModule } from "../ai/index.js";
 import { ideasModule } from "../ideas/index.js";
 import { songsModule } from "../songs/index.js";
 import { hashLinkCode, isWellFormedCode, newLinkCode, parseLinkCommand } from "./link-code.js";
 import { maskPhone, normalisePhone } from "./phone.js";
-import { createPocketHandlers, resolveIntent, type PocketContext } from "./pocket.js";
+import { createPocketHandlers, type PocketContext } from "./pocket.js";
 import { appLinks, fitMessage, leadForward, REPLIES } from "./replies.js";
 import type { WhatsappRepository } from "./whatsapp.repository.js";
 
@@ -53,14 +54,18 @@ type Outcome =
   | "lead"
   | "voice_note"
   | "attachment"
+  | "song_choice"
   | "intent";
 
 export function createWhatsappService(core: CoreServices, repo: WhatsappRepository) {
   const { config, clock, logger } = core;
   const links = appLinks(config.http.appOrigin);
-  const handlers = createPocketHandlers({
+  const pocket = createPocketHandlers({
     ideas: ideasModule(core),
     songs: songsModule(core),
+    ai: aiModule(core),
+    repo,
+    clock,
     links,
   });
 
@@ -164,8 +169,12 @@ export function createWhatsappService(core: CoreServices, repo: WhatsappReposito
     if (parseLinkCommand(text) !== null) {
       return { reply: REPLIES.numberAlreadyConnected, outcome: "link_refused" };
     }
-    const intent = await resolveIntent(ctx, text);
-    return { reply: await handlers.run(ctx, intent), outcome: "intent", intent: intent.intent };
+    const chosen = await pocket.answerChoice(ctx, text);
+    if (chosen !== null) {
+      return { reply: chosen, outcome: "song_choice", intent: "add_to_song" };
+    }
+    const intent = await pocket.resolveIntent(ctx, text);
+    return { reply: await pocket.run(ctx, intent), outcome: "intent", intent: intent.intent };
   }
 
   return {

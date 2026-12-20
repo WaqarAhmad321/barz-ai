@@ -36,6 +36,27 @@ describe("parseKeywordCommand", () => {
     expect(parseKeywordCommand("add\nnaya bar")).toEqual({ intent: "other" });
   });
 
+  it("reads the colon forms, with bars split on line breaks and slashes", () => {
+    expect(parseKeywordCommand("new Shehar: raat ki train / khaali platform\n24/7 jaagta")).toEqual(
+      {
+        intent: "new_song",
+        title: "Shehar",
+        bars: ["raat ki train", "khaali platform", "24/7 jaagta"],
+      },
+    );
+    expect(parseKeywordCommand("new: ek bar/do bar")).toEqual({
+      intent: "new_song",
+      title: null,
+      bars: ["ek bar", "do bar"],
+    });
+    expect(parseKeywordCommand("Add Dhoop : sooraj sar pe")).toEqual({
+      intent: "add_to_song",
+      song_query: "Dhoop",
+      bars: ["sooraj sar pe"],
+    });
+    expect(parseKeywordCommand("add : bar")).toEqual({ intent: "other" });
+  });
+
   it("reads a beat link and needs the link", () => {
     expect(parseKeywordCommand("beat https://example.com/a.mp3 dope")).toEqual({
       intent: "beat_link",
