@@ -1,13 +1,26 @@
 import type { CoreServices } from "../../app.js";
 import { createBeatsRepository } from "./beats.repository.js";
 import { createBeatsService } from "./beats.service.js";
+import { createBeatImports } from "./import.js";
 import { createMatchesService } from "./matches.service.js";
 
 export { registerBeatUsageCounter } from "./links.js";
+export {
+  IMPORT_FAILURE_REASONS,
+  isYoutubeUrl,
+  YoutubeImportOffError,
+  type ImportFailureReason,
+  type ImportRequest,
+} from "./import.js";
 
 function build(core: CoreServices) {
   const repo = createBeatsRepository(core.db);
-  return { beats: createBeatsService(core, repo), matches: createMatchesService(core, repo) };
+  const beats = createBeatsService(core, repo);
+  return {
+    beats,
+    matches: createMatchesService(core, repo),
+    imports: createBeatImports({ core, repo, beats }),
+  };
 }
 
 export type BeatsModule = ReturnType<typeof build>;

@@ -7,14 +7,15 @@ import { registerAudioSubject } from "../analysis/index.js";
 import { registerUserDataDeleter } from "../auth/user-data.js";
 import type { ModuleRouterFactory } from "../index.js";
 import { registerBeatLibrary } from "../songs/index.js";
+import { UPLOAD_POLICY } from "./import.js";
 import { beatsModule } from "./index.js";
 
 const HOUR_MS = 60 * 60 * 1000;
-const UPLOAD_POLICY = { name: "beat_upload", limit: 30, window_ms: HOUR_MS };
 const AI_RANK_POLICY = { name: "beat_ai_rank", limit: 20, window_ms: HOUR_MS };
 
 export const createBeatsRouter: ModuleRouterFactory = (core) => {
-  const { beats, matches } = beatsModule(core);
+  const { beats, matches, imports } = beatsModule(core);
+  imports.register();
   registerAudioSubject(core, "beat", beats.adapter);
   registerBeatLibrary(core, beats.library);
   registerUserDataDeleter(core, "beats", (userId) => beats.deleteAllForUser(userId));

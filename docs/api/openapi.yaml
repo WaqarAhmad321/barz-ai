@@ -135,6 +135,8 @@ components:
       type: string
       enum:
         - send_email
+        - send_integration_event
+        - import_beat
         - cleanup_storage
         - delete_account
         - purge_song
@@ -3455,6 +3457,14 @@ components:
           type: array
           items:
             type: string
+        import_source:
+          type: string
+          enum:
+            - upload
+            - attachment
+            - link
+            - youtube
+          description: "How the beat arrived: the upload form, or an import from WhatsApp."
         archived_at:
           type:
             - string
@@ -3506,6 +3516,7 @@ components:
         - moods
         - genres
         - custom_tags
+        - import_source
         - archived_at
         - last_used_at
         - created_at
@@ -3765,6 +3776,14 @@ components:
           type: array
           items:
             type: string
+        import_source:
+          type: string
+          enum:
+            - upload
+            - attachment
+            - link
+            - youtube
+          description: "How the beat arrived: the upload form, or an import from WhatsApp."
         archived_at:
           type:
             - string
@@ -3814,6 +3833,7 @@ components:
         - moods
         - genres
         - custom_tags
+        - import_source
         - archived_at
         - last_used_at
         - created_at
@@ -3942,6 +3962,14 @@ components:
           type: array
           items:
             type: string
+        import_source:
+          type: string
+          enum:
+            - upload
+            - attachment
+            - link
+            - youtube
+          description: "How the beat arrived: the upload form, or an import from WhatsApp."
         archived_at:
           type:
             - string
@@ -3993,6 +4021,7 @@ components:
         - moods
         - genres
         - custom_tags
+        - import_source
         - archived_at
         - last_used_at
         - created_at

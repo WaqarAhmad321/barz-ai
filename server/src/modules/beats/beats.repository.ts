@@ -1,5 +1,5 @@
 import mongoose, { Types, type Connection } from "mongoose";
-import type { BeatListQuery, BeatStatus, Beat } from "@barz/shared";
+import type { BeatImportSource, BeatListQuery, BeatStatus, Beat } from "@barz/shared";
 import { toObjectIdOrNull, toOwnerObjectId } from "../../core/db/ids.js";
 import { escapeRegex } from "../../core/text/regex.js";
 import { beatModel } from "./beats.model.js";
@@ -36,6 +36,8 @@ export interface BeatRecord {
   moods: Beat["moods"];
   genres: Beat["genres"];
   custom_tags: string[];
+  import_source: BeatImportSource;
+  import_notify: "whatsapp" | null;
   archived_at: Date | null;
   last_used_at: Date | null;
   created_at: Date;
@@ -73,6 +75,17 @@ function toRecord(row: BeatRow): BeatRecord {
 }
 
 export class DuplicateBeatError extends Error {}
+
+export interface NewBeat {
+  id: string;
+  title: string;
+  original_id: string;
+  content_sha256: string;
+  now: Date;
+  license_note?: string | null;
+  import_source?: BeatImportSource;
+  import_notify?: "whatsapp" | null;
+}
 
 export type BeatUpdate = Partial<
   Omit<BeatRecord, "id" | "files" | "created_at" | "content_sha256">
@@ -191,15 +204,15 @@ export function createBeatsRepository(db: Connection) {
       return new Types.ObjectId().toHexString();
     },
 
-    async insert(
-      ownerId: string,
-      beat: { id: string; title: string; original_id: string; content_sha256: string; now: Date },
-    ): Promise<BeatRecord> {
+    async insert(ownerId: string, beat: NewBeat): Promise<BeatRecord> {
       try {
         const doc = await new beats({
           _id: new Types.ObjectId(beat.id),
           owner_id: toOwnerObjectId(ownerId),
           title: beat.title,
+          license_note: beat.license_note ?? null,
+          import_source: beat.import_source ?? "upload",
+          import_notify: beat.import_notify ?? null,
           status: "processing",
           files: { original_id: new Types.ObjectId(beat.original_id) },
           content_sha256: beat.content_sha256,
@@ -213,6 +226,22 @@ export function createBeatsRepository(db: Connection) {
         }
         throw error;
       }
+    },
+
+    // Takes the "message owed" mark, so exactly one caller sends the import's WhatsApp message.
+    async claimImportNotice(ownerId: string, beatId: string): Promise<BeatRecord | null> {
+      const filter = owned(ownerId, beatId);
+      if (filter === null) {
+        return null;
+      }
+      const row = await beats
+        .findOneAndUpdate(
+          { ...filter, import_notify: "whatsapp" },
+          { $set: { import_notify: null } },
+          { returnDocument: "after" },
+        )
+        .lean<BeatRow>();
+      return row === null ? null : toRecord(row);
     },
 
     async findBySha(ownerId: string, sha256: string): Promise<BeatRecord | null> {
