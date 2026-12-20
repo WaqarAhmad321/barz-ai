@@ -104,11 +104,15 @@ jobs:
       - name: Build the landing site
         if: hashFiles('landing/package.json') != ''
         run: pnpm --filter @barz/landing build
+        env:
+          NEXT_PUBLIC_WHATSAPP_NUMBER: "923001234567"
       - if: hashFiles('landing/package.json') != ''
         run: pnpm --filter @barz/landing exec playwright install --with-deps chromium
       - name: Run the landing journeys on port 3100
         if: hashFiles('landing/package.json') != ''
         run: pnpm --filter @barz/landing e2e
+        env:
+          NEXT_PUBLIC_WHATSAPP_NUMBER: "923001234567"
 
   audio:
     name: ruff and pytest (audio service)

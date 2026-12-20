@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { nav } from "@/content/home";
 import { appLinks } from "@/lib/app-links";
+import { whatsappLink } from "@/lib/whatsapp";
 import { ThemeSwitch } from "./theme-switch";
 import { Wordmark } from "./wordmark";
 
@@ -113,6 +114,16 @@ export function SiteNav({ sections }: { sections: readonly NavSection[] }) {
           </div>
           <div className="flex items-center gap-1 md:gap-3">
             <ThemeSwitch />
+            {whatsappLink ? (
+              <a
+                href={whatsappLink}
+                target="_blank"
+                rel="noopener"
+                className="ui hidden min-h-11 items-center rounded-full px-3 text-ink-soft transition-colors duration-150 hover:text-ink md:inline-flex"
+              >
+                {nav.whatsapp}
+              </a>
+            ) : null}
             <a
               href={appLinks.signIn}
               className="ui hidden min-h-11 items-center rounded-full px-3 text-ink-soft transition-colors duration-150 hover:text-ink md:inline-flex"
@@ -178,6 +189,16 @@ export function SiteNav({ sections }: { sections: readonly NavSection[] }) {
               >
                 {nav.logIn}
               </a>
+              {whatsappLink ? (
+                <a
+                  href={whatsappLink}
+                  target="_blank"
+                  rel="noopener"
+                  className="ui flex min-h-12 items-center justify-center rounded-full px-5 text-ink-soft"
+                >
+                  {nav.whatsapp}
+                </a>
+              ) : null}
             </div>
           </nav>
         </div>

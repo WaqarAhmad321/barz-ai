@@ -18,6 +18,7 @@ export const nav = {
   menuOpen: "Menu kholo",
   menuClose: "Menu band karo",
   menuTitle: "Menu",
+  whatsapp: "WhatsApp karo",
   theme: "Light ya dark",
 };
 
@@ -100,7 +101,12 @@ export const footer = {
   copyright: "© BARZ AI",
   logIn: "Log in",
   credits: "Credits",
+  whatsapp: "WhatsApp karo",
   label: "Footer",
+};
+
+export const whatsapp = {
+  greeting: "Salam BARZ",
 };
 
 export const credits = {
