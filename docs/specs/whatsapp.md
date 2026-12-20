@@ -41,7 +41,7 @@ Words: a **link** ties one phone number to one artist. A **code** is the 6-digit
 ### The integration endpoint
 
 **FR-WA-05 Token-authenticated endpoint.** n8n posts every inbound WhatsApp message to BARZ and gets the reply back.
-- `POST /integrations/whatsapp/messages` takes `{ message_id, from, text, media: { url, mime, filename } | null }` and answers `{ reply: string | null, forward_to_owner: { text } | null }`. Exact fields are in `shared/src/contracts/whatsapp.ts`.
+- `POST /integrations/whatsapp/messages` takes `{ message_id, from, text, media: { url, mime, filename, voice } | null }` (`voice` is true for a recorded voice note) and answers `{ reply: string | null, forward_to_owner: { text } | null }`. Exact fields are in `shared/src/contracts/whatsapp.ts`.
 - Given a missing or wrong `X-Integration-Token`, then 401 `invalid_integration_token`, and no work is done. The compare is constant-time.
 - Given `WHATSAPP_ENABLED=false`, or no `INTEGRATION_TOKEN` configured, then 503 `integration_unavailable` and nothing is processed.
 - Given a body that fails validation (`text` over 4,000 characters, a missing `message_id` or `from`, a `from` that is not a phone number), then 400.
@@ -111,7 +111,7 @@ Words: a **link** ties one phone number to one artist. A **code** is the 6-digit
 - `list_songs` replies with the 8 most recently active songs (title and status). `list_ideas` replies with the 8 newest ideas (first 60 characters each). An empty list says what to do next. A link to the full list is added when there are more.
 
 **FR-WA-17 Send a beat.** (PRD §4.6)
-- Given a message with an audio attachment (`media.mime` starts with `audio/`), then an `import_beat` job is queued with source `attachment`; the reply says the import started and carries the rights note.
+- Given a message with an audio attachment that is not a voice note (`media.mime` starts with `audio/`, `media.voice` false), then an `import_beat` job is queued with source `attachment`; the reply says the import started and carries the rights note.
 - Given `beat_link` with a YouTube link and `BEAT_IMPORT_YOUTUBE=true`, then the job is queued with source `youtube`. With the switch off, the reply says YouTube import is off and asks for the file or a direct link.
 - Given `beat_link` with an https link whose path ends in an audio extension (`mp3`, `wav`, `m4a`, `flac`, `ogg`, `opus`, `aac`, `webm`), then the job is queued with source `link`.
 - Given any other link, then it is saved as an idea with the link in `links`, and the reply says so.
@@ -196,7 +196,7 @@ Retention: links live until unlinked or the account is deleted. Codes and pendin
 ### 6.3 n8n workflows
 
 JSON files in `n8n/workflows/`, imported on startup by the `n8n-import` one-shot, so they are versioned and can be shown in the viva. Infra is in the runbook.
-- **Inbound.** Webhook from WAHA → drop group chats, status updates and the bot's own messages → if the message has media, take its URL, mime and filename → HTTP request to the integration endpoint with the token → if `reply` is set, send it back through WAHA's send-text → if `forward_to_owner` is set, send its text to `OWNER_WHATSAPP_NUMBER` → on a 429 or 5xx, send nothing.
+- **Inbound.** Webhook from WAHA → drop group chats, status updates and the bot's own messages → if the message has media, take its URL, mime, filename and whether it is a voice note → HTTP request to the integration endpoint with the token → if `reply` is set, send it back through WAHA's send-text → if `forward_to_owner` is set, send its text to `OWNER_WHATSAPP_NUMBER` → on a 429 or 5xx, send nothing.
 - **Events.** Webhook from BARZ, checks the token header → sends `text` to `phone` through WAHA.
 - WAHA and n8n are reachable only on the internal Docker network; their dashboards bind to localhost or are reached over an SSH tunnel.
 
@@ -211,7 +211,7 @@ JSON files in `n8n/workflows/`, imported on startup by the `n8n-import` one-shot
 7. **Another artist's data.** Every lookup carries the linked user's id. A song query never matches another artist's titles, and a pending choice holds only the same user's song ids, which are checked again when the number arrives.
 8. **Unlink during a pending import.** The import finishes, and its event is dropped (FR-WA-17, §6.2).
 9. **Attachments.** WAHA hands n8n a media URL on the WAHA host. BARZ downloads it only from `WHATSAPP_MEDIA_ORIGIN`, with `WAHA_API_KEY` if set, and no redirects. Direct links from the artist go through the safe downloader instead ([core.md](core.md) FR-CORE-27).
-10. **Voice notes.** A voice note is an audio attachment and is treated as a beat; the beat length minimum (10 seconds) refuses most of them, and the failure event says so. Transcription is not supported.
+10. **Voice notes.** n8n marks a recorded voice note with `media.voice: true`. BARZ does not import or transcribe it; the reply asks the artist to type the bar instead ("Voice notes abhi nahi chalte. Bar likh ke bhejo."). Only audio files and documents become beats.
 
 ## 8. Security and limits
 
@@ -244,4 +244,4 @@ The n8n workflow files are checked by a JSON test (valid JSON, the nodes and con
 
 ## 10. Open questions
 
-- **Hidden-number ids.** WAHA's NOWEB engine can deliver senders as `@lid` ids instead of phone numbers. Such senders are refused as `invalid_sender` until the live check shows how often this happens and whether n8n must resolve them.
+- **Hidden-number ids.** WAHA's NOWEB engine can deliver senders as `@lid` ids instead of phone numbers. n8n resolves them to a phone number through WAHA's lid lookup before calling BARZ; a sender it cannot resolve is refused by BARZ as `invalid_sender`.
