@@ -2,6 +2,8 @@
 
 How to deploy, verify and roll back BARZ AI on one Linux server, per [ADR 0011](../decisions/0011-single-server-deploy-with-docker-compose.md). The landing site deploys to Vercel.
 
+The WhatsApp bot (WAHA and n8n) is an optional layer: see [whatsapp.md](whatsapp.md).
+
 Steps marked **[OWNER]** need an account or a decision only the owner has: the server provider, the DNS registrar, the off-site bucket, the mail provider, the Anthropic key, the uptime service, Vercel.
 
 ## What runs
