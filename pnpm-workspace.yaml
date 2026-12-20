@@ -4,6 +4,7 @@ packages:
   - shared
   - landing
   - e2e
+  - n8n
 
 # Every one of these ships a working prebuilt binary for our targets (Linux glibc x64/arm64),
 # so their install scripts are not needed; mongodb-memory-server downloads MongoDB on first use.
