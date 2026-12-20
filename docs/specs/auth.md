@@ -72,7 +72,7 @@ Out of scope: changing the account email, social sign-in, two-factor authenticat
 - Given the right password, then 202 `{ "status": "scheduled" }`, the cookie is cleared, every session and token is deleted, the account is marked `deleting`, and a `delete_account` job is queued to run 15 minutes later.
 - Given a wrong password, then 400 `password_incorrect`; 5 failures in 15 min, then 429.
 - Given the account is `deleting`, then sign-in answers 401 `invalid_credentials` and sign-up answers 202 without sending anything.
-- Given the job runs, then it cancels the user's queued jobs and waits until none of their jobs is running; calls `delete_all_for_user` on profile, songs, ai, beats, recordings, analysis and mix, in that order; then core's file cleanup (records and disk files) and job cleanup; then queues `account_deleted` and deletes the user record. Another user's data is untouched.
+- Given the job runs, then it cancels the user's queued jobs and waits until none of their jobs is running; calls `delete_all_for_user` on profile, songs, ai, beats, recordings, analysis, mix, ideas and whatsapp, in that order; then core's file cleanup (records and disk files) and job cleanup; then queues `account_deleted` and deletes the user record. Another user's data is untouched.
 - Given the job fails half-way, then a retry continues where it stopped (every step is idempotent).
 - Given the job has finished, then the email can sign up as a new account.
 
@@ -143,7 +143,7 @@ Retention: sessions and tokens expire by TTL and are deleted on use, sign-out, p
 
 - **`delete_account`** (owner `null`, payload `{ user_id }`, `dedupe_key` `delete_account:<user_id>`, `run_at` now + 15 min). The 15 minutes outlast the longest request (the 10-minute upload timeout), so no in-flight write lands after the cascade. Concurrency 1, timeout 10 min, 10 attempts. It defers itself every 30 s while any of the user's jobs is running.
 - **Email** through core's `queue_email`: `verify_email` (sign-up, resend), `account_exists` (sign-up with a registered email), `reset_password`, `password_changed` (reset, change), `account_deleted` (end of the cascade; the address is read from the user record before it is deleted, so no address sits in a job payload).
-- **Calls out:** `profile.get_profile(user_id)` for `GET /me`; `delete_all_for_user(user_id)` on profile, songs, ai, beats, recordings, analysis, mix; core `jobs.cancel_all_for_user`, `jobs.count_running_for_user`, `files.delete_all_for_user`, `jobs.delete_all_for_user`.
+- **Calls out:** `profile.get_profile(user_id)` for `GET /me`; `delete_all_for_user(user_id)` on profile, songs, ai, beats, recordings, analysis, mix, ideas, whatsapp; core `jobs.cancel_all_for_user`, `jobs.count_running_for_user`, `files.delete_all_for_user`, `jobs.delete_all_for_user`.
 - **Provided to others:** `resolve_session(token)`; middleware `load_session` (core mounts it globally), `require_user`, `require_verified_user` (core mounts it in front of every non-auth router); `get_request_user(req)` (throws 401).
 
 ## 7. Rules and edge cases

@@ -48,13 +48,15 @@ The index of every doc, grouped by who reads it. The code wins over any doc; whe
 | recordings | [specs/recordings.md](specs/recordings.md) |
 | analysis | `specs/analysis.md`: written, pending owner decision (not yet in the repo) |
 | mix | [specs/mix.md](specs/mix.md) |
+| ideas | [specs/ideas.md](specs/ideas.md) |
+| whatsapp | [specs/whatsapp.md](specs/whatsapp.md) |
 | landing | [design/landing.md](design/landing.md) |
 
 ### Module skills
 
 Shared files in `.claude/skills/`: [_PROJECT_OVERVIEW.md](../.claude/skills/_PROJECT_OVERVIEW.md), [_MODULE_MAP.md](../.claude/skills/_MODULE_MAP.md), [_CODING_RULES.md](../.claude/skills/_CODING_RULES.md), and `_LESSONS.md` for rules learned across modules.
 
-Each module folder `.claude/skills/<module>/` holds `SKILL.md` (invariants), `ARCHITECTURE.md` (how it works), `INTERLINKING.md` (what it connects to), `FLOWS.md`, `LESSONS.md`, and the generated `CONTRACTS.md` and `SCHEMA.md`. Modules: core, auth, profile, songs, dashboard, client, lyric-engine, ai, beats, recordings, analysis, mix. The landing site follows `.claude/skills/landing-page-design/`.
+Each module folder `.claude/skills/<module>/` holds `SKILL.md` (invariants), `ARCHITECTURE.md` (how it works), `INTERLINKING.md` (what it connects to), `FLOWS.md`, `LESSONS.md`, and the generated `CONTRACTS.md` and `SCHEMA.md`. Modules: core, auth, profile, songs, dashboard, client, lyric-engine, ai, beats, recordings, analysis, mix (ideas and whatsapp get theirs when built). The landing site follows `.claude/skills/landing-page-design/`.
 
 ## Operator
 

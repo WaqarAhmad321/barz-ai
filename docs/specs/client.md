@@ -46,7 +46,7 @@ Out of scope: each feature's own screens (their specs), the visual design system
 - Given a path not in the table, then the not-found page shows with "Go to your studio" (signed in) or "Sign in" (signed out).
 
 **FR-UI-02 App shell and navigation.** One shell frames every app page so moving around feels like walking between rooms of one studio. (PRD §6)
-- Wide screens (≥ 1024 px): a left rail with Studio (home), Beats, and the avatar menu (Profile, Settings, theme switch, Sign out); New song at the top of the rail. Inside a song the rail collapses to icons so the editor gets the room; it expands on hover or focus and with a toggle.
+- Wide screens (≥ 1024 px): a left rail with Studio (home), Ideas, Beats, and the avatar menu (Profile, Settings, theme switch, Sign out); New song at the top of the rail. Inside a song the rail collapses to icons so the editor gets the room; it expands on hover or focus and with a toggle.
 - Phones (< 768 px): a bottom bar with Studio, Beats, New song (centre), Profile. Inside a song the studio's own bottom tabs replace it (`docs/specs/songs.md` FR-SONG-22).
 - The current page is marked in the navigation with `aria-current="page"`.
 - Each page sets `document.title` ("Write · Dhoka · BARZ AI"), and after navigation focus moves to the page's `h1` and a polite live region announces the title.
