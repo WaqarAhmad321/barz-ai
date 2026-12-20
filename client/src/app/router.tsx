@@ -132,6 +132,13 @@ const appRoutes: RouteObject[] = [
     children: studioRoutes,
   },
   {
+    path: "ideas",
+    ...page(
+      () => import("@/features/ideas/routes/ideas-page"),
+      (m) => m.IdeasPage,
+    ),
+  },
+  {
     path: "beats",
     ...page(
       () => import("@/features/beats/routes/beat-library-page"),

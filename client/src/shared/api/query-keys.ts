@@ -3,6 +3,7 @@ export const queryKeyRoots = {
   songs: ["songs"],
   dashboard: ["dashboard"],
   beats: ["beats"],
+  ideas: ["ideas"],
   takes: ["takes"],
   analysis: ["analysis"],
   mix: ["mix"],

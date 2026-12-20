@@ -4,6 +4,7 @@ import { cn } from "@/shared/lib/utils";
 import {
   BEATS_NAV_ITEM,
   ICON_STROKE,
+  IDEAS_NAV_ITEM,
   PROFILE_NAV_ITEM,
   STUDIO_NAV_ITEM,
   type NavItem,
@@ -39,6 +40,9 @@ export function BottomNav() {
       <ul className="mx-auto flex h-bottombar max-w-md items-stretch px-2">
         <li className="flex flex-1">
           <BottomLink item={STUDIO_NAV_ITEM} />
+        </li>
+        <li className="flex flex-1">
+          <BottomLink item={IDEAS_NAV_ITEM} />
         </li>
         <li className="flex flex-1">
           <BottomLink item={BEATS_NAV_ITEM} />

@@ -3,6 +3,7 @@ import { Music, Plus, Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { SONG_SORTS, SONG_STATUSES, type ActivityItem, type SongStatus } from "@barz/shared";
+import { IdeasCard } from "../components/ideas-card";
 import { PageTitle } from "@/shared/a11y/page-title";
 import { ApiError } from "@/shared/api/api-error";
 import { messageForError } from "@/shared/api/error-message";
@@ -189,6 +190,7 @@ export function StudioHomePage() {
 
   const isNewArtist = summary.data?.counts.total === 0;
   const name = session?.profile.artist_name ?? null;
+  const ideasCard = summary.data?.ideas && <IdeasCard ideas={summary.data.ideas} />;
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-8 md:px-8">
@@ -215,7 +217,10 @@ export function StudioHomePage() {
       )}
 
       {isNewArtist ? (
-        <FirstSong />
+        <>
+          <FirstSong />
+          {ideasCard}
+        </>
       ) : (
         <>
           {summary.isPending && <LoadingBlock label="Loading your studio" />}
@@ -389,33 +394,38 @@ export function StudioHomePage() {
               )}
             </section>
 
-            <aside aria-labelledby="recent-heading" className="flex flex-col gap-3">
-              <h2 id="recent-heading" className="type-heading">
-                Recent
-              </h2>
-              {summary.data?.activity.length === 0 && (
-                <p className="type-body text-ink-soft">What you do in your songs shows up here.</p>
-              )}
-              <ol className="flex flex-col gap-3">
-                {summary.data?.activity.map((item) => (
-                  <li key={item.id} className="flex flex-col">
-                    <Link to={activityLink(item)} className="type-body text-ink hover:underline">
-                      {activityText(item)}
-                    </Link>
-                    <span className="type-label text-ink-soft">
-                      {editedAgo(item.at).replace("Edited ", "")}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-              {summary.data !== undefined && summary.data.counts.total > 0 && (
-                <p className="mt-4 type-data text-ink-soft">
-                  {summary.data.stats.in_progress} in progress · {summary.data.stats.finished}{" "}
-                  finished · {summary.data.stats.bars_written} bars written ·{" "}
-                  {summary.data.stats.takes_recorded} takes · {summary.data.stats.ideas_kept} AI
-                  ideas kept
-                </p>
-              )}
+            <aside className="flex flex-col gap-8">
+              {ideasCard}
+              <section aria-labelledby="recent-heading" className="flex flex-col gap-3">
+                <h2 id="recent-heading" className="type-heading">
+                  Recent
+                </h2>
+                {summary.data?.activity.length === 0 && (
+                  <p className="type-body text-ink-soft">
+                    What you do in your songs shows up here.
+                  </p>
+                )}
+                <ol className="flex flex-col gap-3">
+                  {summary.data?.activity.map((item) => (
+                    <li key={item.id} className="flex flex-col">
+                      <Link to={activityLink(item)} className="type-body text-ink hover:underline">
+                        {activityText(item)}
+                      </Link>
+                      <span className="type-label text-ink-soft">
+                        {editedAgo(item.at).replace("Edited ", "")}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+                {summary.data !== undefined && summary.data.counts.total > 0 && (
+                  <p className="mt-4 type-data text-ink-soft">
+                    {summary.data.stats.in_progress} in progress · {summary.data.stats.finished}{" "}
+                    finished · {summary.data.stats.bars_written} bars written ·{" "}
+                    {summary.data.stats.takes_recorded} takes · {summary.data.stats.ideas_kept} AI
+                    ideas kept
+                  </p>
+                )}
+              </section>
             </aside>
           </div>
         </>
