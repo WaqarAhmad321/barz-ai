@@ -71,8 +71,9 @@ describe("parseConfig", () => {
       },
       jobs: { workerEnabled: true, concurrency: 4, pollIntervalMs: 1_000 },
       mix: { renderConcurrency: 2 },
-      whatsapp: { enabled: false, botNumber: null },
-      integrations: { token: null },
+      whatsapp: { enabled: false, botNumber: null, mediaOrigin: null, wahaApiKey: null },
+      integrations: { token: null, events: null },
+      beats: { importYoutube: false, importMaxBytes: 50 * 1024 * 1024 },
       shutdownTimeoutMs: 25_000,
     });
   });
@@ -185,8 +186,49 @@ describe("parseConfig", () => {
       INTEGRATION_TOKEN: token,
       WHATSAPP_BOT_NUMBER: "+923001234567",
     });
-    expect(config.whatsapp).toEqual({ enabled: true, botNumber: "+923001234567" });
-    expect(config.integrations.token).toBe(token);
+    expect(config.whatsapp).toEqual({
+      enabled: true,
+      botNumber: "+923001234567",
+      mediaOrigin: null,
+      wahaApiKey: null,
+    });
+    expect(config.integrations).toEqual({ token, events: null });
+  });
+
+  it("sends integration events only with both the n8n URL and a long token", () => {
+    const token = "e".repeat(32);
+    const url = "http://127.0.0.1:5678/webhook/barz-events";
+    expect(problemsOf({ ...VALID_ENV, N8N_EVENTS_URL: url })).toEqual([
+      "N8N_EVENTS_TOKEN: Set N8N_EVENTS_URL and N8N_EVENTS_TOKEN together, or neither.",
+    ]);
+    expect(problemsOf({ ...VALID_ENV, N8N_EVENTS_URL: url, N8N_EVENTS_TOKEN: "short" })).toEqual([
+      expect.stringMatching(/^N8N_EVENTS_TOKEN: /),
+    ]);
+    expect(
+      parseConfig({ ...VALID_ENV, N8N_EVENTS_URL: url, N8N_EVENTS_TOKEN: token }).integrations
+        .events,
+    ).toEqual({ url, token });
+  });
+
+  it("reads the beat import switches and the media origin", () => {
+    expect(parseConfig(VALID_ENV).beats).toEqual({
+      importYoutube: false,
+      importMaxBytes: 50 * 1024 * 1024,
+    });
+    const config = parseConfig({
+      ...VALID_ENV,
+      BEAT_IMPORT_YOUTUBE: "true",
+      BEAT_IMPORT_MAX_MB: "120",
+      WHATSAPP_MEDIA_ORIGIN: "http://waha:3000",
+    });
+    expect(config.beats).toEqual({ importYoutube: true, importMaxBytes: 120 * 1024 * 1024 });
+    expect(config.whatsapp.mediaOrigin).toBe("http://waha:3000");
+    expect(problemsOf({ ...VALID_ENV, BEAT_IMPORT_MAX_MB: "121" })).toEqual([
+      expect.stringMatching(/^BEAT_IMPORT_MAX_MB: /),
+    ]);
+    expect(problemsOf({ ...VALID_ENV, WHATSAPP_MEDIA_ORIGIN: "http://waha:3000/api" })).toEqual([
+      expect.stringMatching(/^WHATSAPP_MEDIA_ORIGIN: /),
+    ]);
   });
 
   it("names a bad WhatsApp setting without echoing its value", () => {

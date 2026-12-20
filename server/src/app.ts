@@ -31,10 +31,20 @@ import {
 } from "./core/integrations/audio-faults.js";
 import { createAudioFaultsRouter } from "./core/integrations/audio-faults.routes.js";
 import type { AudioClient } from "./core/integrations/audio-service.js";
+import { createIntegrationEvents, type IntegrationEvents } from "./core/integrations/events.js";
 import { createJobsRepository } from "./core/jobs/jobs.repository.js";
 import { createJobsRouter } from "./core/jobs/jobs.routes.js";
 import { createJobQueue, type JobQueue, type JobQueueTimings } from "./core/jobs/queue.js";
 import { createHttpLogger, type Logger } from "./core/logger.js";
+import {
+  fetchMedia,
+  realDownloadNetwork,
+  safeDownload,
+  type DownloadedFile,
+  type DownloadNetwork,
+  type MediaFetchOptions,
+  type SafeDownloadOptions,
+} from "./core/net/download.js";
 import { createLimits, type Limits } from "./core/rate-limit/limits.js";
 import {
   createRateLimitFactory,
@@ -68,6 +78,13 @@ export interface AppDeps {
   audio: AudioClient;
   clock: Clock;
   engine: LyricEngine;
+  // The safe downloader's DNS and HTTPS edge; tests pass a fake, production the real one.
+  network?: DownloadNetwork;
+}
+
+export interface Downloads {
+  safeDownload(link: string, options: SafeDownloadOptions): Promise<DownloadedFile>;
+  fetchMedia(link: string, options: MediaFetchOptions): Promise<DownloadedFile>;
 }
 
 // What modules build on. Each module's factory takes this and returns its routers and handlers.
@@ -86,6 +103,8 @@ export interface CoreServices {
   rateLimit: RateLimitFactory;
   ai: AiClient;
   audio: AudioClient;
+  events: IntegrationEvents;
+  downloads: Downloads;
   withTransaction<T>(fn: (session: ClientSession) => Promise<T>): Promise<T>;
   onStart(task: () => Promise<void>): void;
   addSeeder(module: string, seeder: Seeder): void;
@@ -160,6 +179,7 @@ export function createApp(deps: AppDeps, hooks: AppHooks = {}): App {
   });
   const rateLimitStore = createRateLimitStore(db, clock);
   const audioFaults = config.audio.faultInjection ? createAudioFaults() : null;
+  const network = deps.network ?? realDownloadNetwork;
   const core: CoreServices = {
     config,
     logger,
@@ -175,6 +195,12 @@ export function createApp(deps: AppDeps, hooks: AppHooks = {}): App {
     rateLimit: createRateLimitFactory(rateLimitStore, clock),
     ai: deps.ai,
     audio: audioFaults === null ? deps.audio : withAudioFaults(deps.audio, audioFaults),
+    events: createIntegrationEvents({ jobs, logger, target: config.integrations.events }),
+    downloads: {
+      safeDownload: (link, options) =>
+        safeDownload({ storage: deps.storage, network }, link, options),
+      fetchMedia: (link, options) => fetchMedia({ storage: deps.storage }, link, options),
+    },
     withTransaction: (fn) => withTransaction(db, fn),
     onStart(task) {
       startTasks.push(task);

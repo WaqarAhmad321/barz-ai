@@ -15,6 +15,7 @@ import { lyricEngineNotWired } from "../../src/core/engine.js";
 import type { SessionUser } from "../../src/core/http/session.js";
 import { createLogger, type Logger } from "../../src/core/logger.js";
 import type { SeedRun } from "../../src/core/seed.js";
+import type { DownloadNetwork } from "../../src/core/net/download.js";
 import { createDiskStorage } from "../../src/core/storage/storage.js";
 import { FakeAiClient } from "../fakes/ai.js";
 import { FakeAudioClient } from "../fakes/audio.js";
@@ -79,6 +80,7 @@ export interface TestAppOptions {
   mailer?: (config: AppConfig, clock: Clock) => Mailer;
   hooks?: Omit<AppHooks, "sessionLoader">;
   sessions?: "harness" | "auth";
+  network?: DownloadNetwork;
 }
 
 function cookieValue(req: Request): string | null {
@@ -126,6 +128,7 @@ export async function buildTestApp(options: TestAppOptions = {}): Promise<TestAp
       audio: fakes.audio,
       clock: fakes.clock,
       engine: lyricEngineNotWired,
+      ...(options.network === undefined ? {} : { network: options.network }),
     },
     {
       ...options.hooks,

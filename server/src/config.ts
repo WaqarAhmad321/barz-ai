@@ -17,6 +17,9 @@ const MIN_STORAGE_QUOTA_BYTES = 10 * 1024 * 1024;
 const DEFAULT_STORAGE_QUOTA_BYTES = 2 * 1024 * 1024 * 1024;
 const MIN_AUDIO_TOKEN_LENGTH = 32;
 const MIN_INTEGRATION_TOKEN_LENGTH = 32;
+const BYTES_PER_MIB = 1024 * 1024;
+const DEFAULT_BEAT_IMPORT_MAX_MB = 50;
+const BEAT_IMPORT_MAX_MB_CEILING = 120;
 
 const booleanString = z
   .enum(["true", "false"], { error: "Must be true or false." })
@@ -126,6 +129,20 @@ const envSchema = z
       )
       .optional(),
     WHATSAPP_BOT_NUMBER: e164.optional(),
+    WHATSAPP_MEDIA_ORIGIN: origin.optional(),
+    WAHA_API_KEY: z.string().min(1).optional(),
+    N8N_EVENTS_URL: httpUrl.optional(),
+    N8N_EVENTS_TOKEN: z
+      .string()
+      .min(
+        MIN_INTEGRATION_TOKEN_LENGTH,
+        `Must be at least ${MIN_INTEGRATION_TOKEN_LENGTH} characters.`,
+      )
+      .optional(),
+    BEAT_IMPORT_YOUTUBE: booleanString.default(false),
+    BEAT_IMPORT_MAX_MB: wholeNumber(1, BEAT_IMPORT_MAX_MB_CEILING).default(
+      DEFAULT_BEAT_IMPORT_MAX_MB,
+    ),
   })
   .superRefine((env, ctx) => {
     const smtp = {
@@ -148,6 +165,13 @@ const envSchema = z
         code: "custom",
         path: ["INTEGRATION_TOKEN"],
         message: "Required when WHATSAPP_ENABLED is true.",
+      });
+    }
+    if ((env.N8N_EVENTS_URL === undefined) !== (env.N8N_EVENTS_TOKEN === undefined)) {
+      ctx.addIssue({
+        code: "custom",
+        path: [env.N8N_EVENTS_URL === undefined ? "N8N_EVENTS_URL" : "N8N_EVENTS_TOKEN"],
+        message: "Set N8N_EVENTS_URL and N8N_EVENTS_TOKEN together, or neither.",
       });
     }
     if (env.NODE_ENV !== "production") {
@@ -205,8 +229,14 @@ export interface AppConfig {
   audio: { url: string; token: string; timeoutMs: number; faultInjection: boolean };
   jobs: { workerEnabled: boolean; concurrency: number; pollIntervalMs: number };
   mix: { renderConcurrency: number };
-  whatsapp: { enabled: boolean; botNumber: string | null };
-  integrations: { token: string | null };
+  whatsapp: {
+    enabled: boolean;
+    botNumber: string | null;
+    mediaOrigin: string | null;
+    wahaApiKey: string | null;
+  };
+  integrations: { token: string | null; events: { url: string; token: string } | null };
+  beats: { importYoutube: boolean; importMaxBytes: number };
   shutdownTimeoutMs: number;
 }
 
@@ -272,8 +302,23 @@ function toAppConfig(env: ParsedEnv): AppConfig {
       pollIntervalMs: env.JOB_POLL_INTERVAL_MS,
     },
     mix: { renderConcurrency: env.MIX_RENDER_CONCURRENCY },
-    whatsapp: { enabled: env.WHATSAPP_ENABLED, botNumber: env.WHATSAPP_BOT_NUMBER ?? null },
-    integrations: { token: env.INTEGRATION_TOKEN ?? null },
+    whatsapp: {
+      enabled: env.WHATSAPP_ENABLED,
+      botNumber: env.WHATSAPP_BOT_NUMBER ?? null,
+      mediaOrigin: env.WHATSAPP_MEDIA_ORIGIN ?? null,
+      wahaApiKey: env.WAHA_API_KEY ?? null,
+    },
+    integrations: {
+      token: env.INTEGRATION_TOKEN ?? null,
+      events:
+        env.N8N_EVENTS_URL === undefined || env.N8N_EVENTS_TOKEN === undefined
+          ? null
+          : { url: env.N8N_EVENTS_URL, token: env.N8N_EVENTS_TOKEN },
+    },
+    beats: {
+      importYoutube: env.BEAT_IMPORT_YOUTUBE,
+      importMaxBytes: env.BEAT_IMPORT_MAX_MB * BYTES_PER_MIB,
+    },
     shutdownTimeoutMs: env.SHUTDOWN_TIMEOUT_MS,
   };
 }

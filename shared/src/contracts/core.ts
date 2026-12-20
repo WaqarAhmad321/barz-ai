@@ -5,6 +5,8 @@ import { BINARY_CONTENT_TYPE, endpoint, noContent, ok } from "./http.js";
 
 export const JOB_TYPES = [
   "send_email",
+  "send_integration_event",
+  "import_beat",
   "cleanup_storage",
   "delete_account",
   "purge_song",
