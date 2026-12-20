@@ -13,10 +13,12 @@ import {
   songTitle,
   type PocketIntent,
   type PocketIntentName,
+  type WhatsappMedia,
 } from "@barz/shared";
 import type { Clock } from "../../core/clock.js";
-import { AppError } from "../../core/http/errors.js";
+import { AppError, RateLimitedError } from "../../core/http/errors.js";
 import type { AiModule } from "../ai/index.js";
+import { isYoutubeUrl, YoutubeImportOffError, type ImportRequest } from "../beats/index.js";
 import type { IdeasModule } from "../ideas/index.js";
 import type { SongsModule } from "../songs/index.js";
 import { parseChoice, pocketBars, REFUSED_CHARACTERS } from "./bars.js";
@@ -28,6 +30,8 @@ const LIST_SIZE = 8;
 const NEW_SONG_TITLE = "Naya gaana";
 const WHATSAPP_SECTION_LABEL = "WhatsApp";
 const HTTPS_LINK = /https:\/\/[^\s<>"]+/g;
+const AUDIO_PATH = /\.(mp3|wav|m4a|flac|ogg|opus|aac|webm)$/i;
+const AUDIO_MIME_PREFIX = "audio/";
 // Commands this cheap never spend an AI call (FR-WA-10).
 const KEYWORD_ONLY: ReadonlySet<PocketIntentName> = new Set(["help", "list_songs", "list_ideas"]);
 
@@ -64,7 +68,20 @@ function hasCode(error: unknown, code: string): boolean {
   return error instanceof AppError && error.code === code;
 }
 
+export interface BeatImportPort {
+  youtubeEnabled: boolean;
+  enqueueImport(userId: string, request: ImportRequest): Promise<unknown>;
+}
+
+// A direct audio link: https and a path ending in an audio extension (FR-WA-17).
+export function isDirectAudioLink(link: string): boolean {
+  if (!URL.canParse(link)) return false;
+  const url = new URL(link);
+  return url.protocol === "https:" && AUDIO_PATH.test(url.pathname);
+}
+
 interface PocketDeps {
+  beats: BeatImportPort;
   ideas: IdeasModule;
   songs: SongsModule;
   ai: AiModule;
@@ -78,8 +95,53 @@ interface CleanBars {
   cut: boolean;
 }
 
-export function createPocketHandlers({ ideas, songs, ai, repo, clock, links }: PocketDeps) {
+export function createPocketHandlers({ beats, ideas, songs, ai, repo, clock, links }: PocketDeps) {
   const other = () => Promise.resolve(REPLIES.unknown);
+
+  // Null once saved, else the reply that says why not.
+  async function saveIdea(ctx: PocketContext, raw: string): Promise<string | null> {
+    const input = ideaInput(raw);
+    if (input === null) return REPLIES.ideaUnreadable;
+    try {
+      await ideas.createIdea(ctx.userId, { ...input, source: "whatsapp" });
+    } catch (error) {
+      if (hasCode(error, "idea_limit_reached")) {
+        return REPLIES.ideaLimit(IDEAS_PER_USER_MAX, links);
+      }
+      throw error;
+    }
+    return null;
+  }
+
+  async function startImport(ctx: PocketContext, request: ImportRequest): Promise<string> {
+    try {
+      await beats.enqueueImport(ctx.userId, { ...request, notify: "whatsapp" });
+    } catch (error) {
+      if (error instanceof YoutubeImportOffError) return REPLIES.youtubeOff;
+      if (error instanceof RateLimitedError || hasCode(error, "job_limit_reached")) {
+        return REPLIES.importLimit;
+      }
+      throw error;
+    }
+    return REPLIES.beatStarted;
+  }
+
+  // An audio file (not a voice note) sent as a message or document becomes a beat; its caption,
+  // if any, is the title.
+  async function importAttachment(
+    ctx: PocketContext,
+    media: WhatsappMedia,
+    caption: string | null,
+  ): Promise<string> {
+    if (!media.mime.toLowerCase().startsWith(AUDIO_MIME_PREFIX)) return REPLIES.notAudio;
+    const title = caption?.replace(REFUSED_CHARACTERS, "").trim() ?? "";
+    return startImport(ctx, {
+      source: "attachment",
+      url: media.url,
+      filename: media.filename,
+      title: title === "" ? null : title,
+    });
+  }
 
   // The AI reads plain language. When it is off, over budget, paused, refuses, answers badly or
   // finds nothing, the keyword parser decides, and the reply never mentions the failure.
@@ -133,17 +195,8 @@ export function createPocketHandlers({ ideas, songs, ai, repo, clock, links }: P
 
   const handlers: IntentHandlers = {
     async save_idea(ctx, intent) {
-      const input = ideaInput(intent.text);
-      if (input === null) return REPLIES.ideaUnreadable;
-      try {
-        await ideas.createIdea(ctx.userId, { ...input, source: "whatsapp" });
-      } catch (error) {
-        if (hasCode(error, "idea_limit_reached")) {
-          return REPLIES.ideaLimit(IDEAS_PER_USER_MAX, links);
-        }
-        throw error;
-      }
-      return REPLIES.ideaSaved(await ideas.countForUser(ctx.userId), links);
+      const refused = await saveIdea(ctx, intent.text);
+      return refused ?? REPLIES.ideaSaved(await ideas.countForUser(ctx.userId), links);
     },
 
     async new_song(ctx, intent) {
@@ -198,8 +251,17 @@ export function createPocketHandlers({ ideas, songs, ai, repo, clock, links }: P
     help: () => Promise.resolve(REPLIES.help),
     other,
 
-    // Beat links (FR-WA-17) answer like an unknown message until their slice replaces this entry.
-    beat_link: other,
+    async beat_link(ctx, intent) {
+      const url = intent.url.trim();
+      if (isYoutubeUrl(url)) {
+        if (!beats.youtubeEnabled) return REPLIES.youtubeOff;
+        return startImport(ctx, { source: "youtube", url, title: intent.title });
+      }
+      if (isDirectAudioLink(url)) {
+        return startImport(ctx, { source: "link", url, title: intent.title });
+      }
+      return (await saveIdea(ctx, url)) ?? REPLIES.beatLinkSavedAsIdea(links);
+    },
   };
 
   // A switch keeps each intent paired with its own handler type.
@@ -224,5 +286,5 @@ export function createPocketHandlers({ ideas, songs, ai, repo, clock, links }: P
     }
   }
 
-  return { run, resolveIntent, answerChoice };
+  return { run, resolveIntent, answerChoice, importAttachment };
 }

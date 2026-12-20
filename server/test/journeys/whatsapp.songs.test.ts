@@ -149,7 +149,7 @@ describe("J-WA-06 AI intents", () => {
     expect(await send(phone, "tum kya kar sakte ho")).toContain("BARZ bot ye kar sakta hai");
     aiSays({ intent: "beat_link", url: "https://x.example/beat.mp3" });
     expect(await send(phone, "ye beat le lo https://x.example/beat.mp3")).toContain(
-      "Samajh nahi aaya",
+      "Beat import ho rahi hai",
     );
     aiSays({ intent: "other" });
     expect(await send(phone, "salam bhai")).toContain("Samajh nahi aaya");

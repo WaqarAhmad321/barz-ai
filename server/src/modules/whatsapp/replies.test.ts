@@ -17,10 +17,28 @@ describe("replies", () => {
       REPLIES.ideaSaved(500, links),
       REPLIES.songs(songs, true, links),
       REPLIES.ideas(ideas, true, links),
+      REPLIES.beatImported({ id: "a".repeat(24), title: "t".repeat(120), bpm: 92.4 }, links),
+      REPLIES.beatImportFailed("duplicate_beat", "t".repeat(120)),
     ];
     for (const text of texts) {
       expect(Array.from(text).length).toBeLessThanOrEqual(WHATSAPP_REPLY_MAX);
     }
+  });
+
+  it("tell the artist about a finished or failed import in plain words", () => {
+    expect(REPLIES.beatImported({ id: "b1", title: "Night", bpm: 92.4 }, links)).toBe(
+      "Beat 'Night' library mein aa gayi ✅ 92 BPM. Dekho: https://app.barz.example/beats/b1",
+    );
+    expect(REPLIES.beatImported({ id: "b1", title: "Night", bpm: null }, links)).toContain(
+      "BPM abhi pata nahi chala",
+    );
+    expect(REPLIES.beatImportFailed("duplicate_beat", "Night")).toBe(
+      "Beat import nahi ho saki: ye beat pehle se library mein hai ('Night'). File bhejo ya dusra link try karo.",
+    );
+    for (const reply of [REPLIES.beatStarted, REPLIES.youtubeOff, REPLIES.notAudio]) {
+      expect(reply).toContain("only import beats you have the rights to use");
+    }
+    expect(REPLIES.help).toContain("beat <link>");
   });
 
   it("cut long text by code points and mark the cut", () => {

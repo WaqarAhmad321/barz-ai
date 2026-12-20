@@ -453,7 +453,8 @@ describe("J-WA-05 keyword commands", () => {
     expect(help).toContain("idea <text>");
     expect(help).toContain("new <naam>");
     expect(help).toContain("add <gaana>");
-    for (const text of ["kya haal hai", "beat https://x.example/a.mp3", ""]) {
+    expect(help).toContain("beat <link>");
+    for (const text of ["kya haal hai", ""]) {
       const answer = await say(ctx, phone, text);
       expect(answer.reply).toBe(`Samajh nahi aaya. 'help' likho.\n\n${help}`);
       expect(answer.forward_to_owner).toBeNull();
@@ -464,14 +465,14 @@ describe("J-WA-05 keyword commands", () => {
     expect((await ideasOf(artist)).total).toBe(0);
   });
 
-  it("asks for typed bars on a voice note and ignores other attachments for now", async () => {
+  it("asks for typed bars on a voice note and imports other audio files as beats", async () => {
     const artist = await whatsappArtist(ctx);
     const phone = await linkPhone(ctx, artist);
     const media = { url: "http://waha:3000/f.ogg", mime: "audio/ogg; codecs=opus", filename: null };
     const voice = await say(ctx, phone, null, { media: { ...media, voice: true } });
     expect(voice.reply).toBe("Voice notes abhi nahi chalte. Bar likh ke bhejo.");
     const file = await say(ctx, phone, "caption", { media: { ...media, voice: false } });
-    expect(file.reply).toContain("Samajh nahi aaya");
+    expect(file.reply).toContain("Beat import ho rahi hai");
   });
 
   it("answers the idea cap without saving", async () => {

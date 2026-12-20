@@ -1,4 +1,5 @@
 import { POCKET_BARS_MAX, WHATSAPP_FORWARD_MAX, WHATSAPP_REPLY_MAX } from "@barz/shared";
+import type { ImportFailureReason } from "../beats/index.js";
 
 const ELLIPSIS = "…";
 const LIST_ITEM_PREVIEW_MAX = 60;
@@ -19,6 +20,7 @@ export interface AppLinks {
   ideas: string;
   songs: string;
   song: (songId: string) => string;
+  beat: (beatId: string) => string;
 }
 
 export function appLinks(appOrigin: string): AppLinks {
@@ -27,6 +29,7 @@ export function appLinks(appOrigin: string): AppLinks {
     ideas: `${appOrigin}/ideas`,
     songs: `${appOrigin}/`,
     song: (songId) => `${appOrigin}/songs/${songId}`,
+    beat: (beatId) => `${appOrigin}/beats/${beatId}`,
   };
 }
 
@@ -40,9 +43,30 @@ export const HELP_TEXT = [
   "• add <gaana>: <bars>: gaane ke end mein bars. Misal: add Shehar: neend nahi aati",
   "• list: tumhare gaane",
   "• ideas: tumhare naye ideas",
+  "• beat <link>: beat library mein import. Misal: beat https://example.com/beat.mp3 (ya beat ki audio file bhejo)",
   "• help: ye list",
   "Seedha bhi likh sakte ho, jaise: Shehar mein ye bars daal do: …",
 ].join("\n");
+
+export const RIGHTS_NOTE = "(only import beats you have the rights to use)";
+
+const FAILURE_TEXT: Record<Exclude<ImportFailureReason, "duplicate_beat">, string> = {
+  not_audio: "ye audio file nahi thi",
+  too_large: "file bohat bari hai",
+  too_long: "beat 10 minute se lambi hai",
+  quota_exceeded: "studio storage bhar gayi hai, purani files delete karo",
+  download_failed: "file download nahi ho saki",
+  youtube_unavailable: "YouTube se audio nahi mil saka",
+  unsupported_audio_format: "is file ka audio format nahi chalta",
+  processing_failed: "file process nahi ho saki",
+};
+
+function failureText(reason: ImportFailureReason, existingTitle: string | null): string {
+  if (reason !== "duplicate_beat") return FAILURE_TEXT[reason];
+  return existingTitle === null
+    ? "ye beat pehle se library mein hai"
+    : `ye beat pehle se library mein hai ('${preview(existingTitle)}')`;
+}
 
 export const REPLIES = {
   stranger: (links: AppLinks) =>
@@ -100,6 +124,18 @@ export const REPLIES = {
   songArchived: "Ye gaana archived hai. Studio mein unarchive karo, phir bars bhejo.",
   draftFull: "Is gaane ka draft bhar gaya hai. Studio mein jagah banao, phir bars bhejo.",
   saveConflict: "Gaana abhi kahin aur edit ho raha tha. Thori der baad dobara bhejo.",
+  beatStarted: `Beat import ho rahi hai ⏳ ${RIGHTS_NOTE}`,
+  youtubeOff: `YouTube import abhi band hai. Beat ki audio file bhejo ya seedha audio link (.mp3, .wav). ${RIGHTS_NOTE}`,
+  notAudio: `Sirf audio files beat ki tarah import hoti hain. ${RIGHTS_NOTE}`,
+  importLimit: "Is ghante bohat beats aa gayi. Thori der baad dobara bhejo.",
+  beatLinkSavedAsIdea: (links: AppLinks) =>
+    `Ye seedha audio link nahi, isliye idea mein save kar diya 💡 Beat ke liye file ya .mp3/.wav link bhejo. Dekho: ${links.ideas}`,
+  beatImported: (beat: { id: string; title: string; bpm: number | null }, links: AppLinks) =>
+    `Beat '${preview(beat.title)}' library mein aa gayi ✅ ${
+      beat.bpm === null ? "BPM abhi pata nahi chala" : `${String(Math.round(beat.bpm))} BPM`
+    }. Dekho: ${links.beat(beat.id)}`,
+  beatImportFailed: (reason: ImportFailureReason, existingTitle: string | null) =>
+    `Beat import nahi ho saki: ${failureText(reason, existingTitle)}. File bhejo ya dusra link try karo.`,
   noIdeas: "Abhi koi idea nahi. 'idea <text>' likh ke bhejo.",
   ideas: (ideas: readonly { text: string }[], more: boolean, links: AppLinks) =>
     [

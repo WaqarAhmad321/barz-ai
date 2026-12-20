@@ -10,6 +10,7 @@ import {
   type WhatsappStatus,
 } from "@barz/shared";
 import type { Logger } from "../../src/core/logger.js";
+import type { DownloadNetwork } from "../../src/core/net/download.js";
 import { buildTestApp } from "../support/app.js";
 import {
   accountOf,
@@ -26,12 +27,19 @@ export const BOT_NUMBER = "+923009998877";
 const MESSAGES_PATH = "/api/v1/integrations/whatsapp/messages";
 
 export async function buildWhatsappTestApp(
-  options: { enabled?: boolean; logger?: Logger } = {},
+  options: {
+    enabled?: boolean;
+    logger?: Logger;
+    env?: Record<string, string>;
+    network?: DownloadNetwork;
+  } = {},
 ): Promise<AuthTestApp> {
   const ctx = await buildTestApp({
     sessions: "auth",
     ...(options.logger === undefined ? {} : { logger: options.logger }),
+    ...(options.network === undefined ? {} : { network: options.network }),
     env: {
+      ...options.env,
       TRUST_PROXY_HOPS: "1",
       LOG_LEVEL: "silent",
       WHATSAPP_ENABLED: String(options.enabled ?? true),

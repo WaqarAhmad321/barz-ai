@@ -7,7 +7,13 @@ import {
   type WhatsappReply,
   type WhatsappStatus,
 } from "@barz/shared";
+import { z } from "zod";
 import type { CoreServices } from "../../app.js";
+import type {
+  EventRecipient,
+  IntegrationEvent,
+  IntegrationEventData,
+} from "../../core/integrations/events.js";
 import {
   AppError,
   ConflictError,
@@ -15,6 +21,7 @@ import {
   ServiceUnavailableError,
 } from "../../core/http/errors.js";
 import { aiModule } from "../ai/index.js";
+import { beatsModule, IMPORT_FAILURE_REASONS } from "../beats/index.js";
 import { ideasModule } from "../ideas/index.js";
 import { songsModule } from "../songs/index.js";
 import { hashLinkCode, isWellFormedCode, newLinkCode, parseLinkCommand } from "./link-code.js";
@@ -30,6 +37,16 @@ export const INBOUND_POLICY = { name: "whatsapp_inbound", limit: 20, window_ms: 
 export const WRONG_CODE_POLICY = { name: "whatsapp_wrong_code", limit: 10, window_ms: HOUR_MS };
 
 const EMPTY_ANSWER: WhatsappReply = { reply: null, forward_to_owner: null };
+
+const beatImportedData = z.object({
+  beat_id: z.string(),
+  title: z.string(),
+  bpm: z.number().nullable(),
+});
+const beatImportFailedData = z.object({
+  reason: z.enum(IMPORT_FAILURE_REASONS),
+  title: z.string().nullable(),
+});
 
 class InvalidSenderError extends AppError {
   constructor() {
@@ -60,7 +77,12 @@ type Outcome =
 export function createWhatsappService(core: CoreServices, repo: WhatsappRepository) {
   const { config, clock, logger } = core;
   const links = appLinks(config.http.appOrigin);
+  const { imports } = beatsModule(core);
   const pocket = createPocketHandlers({
+    beats: {
+      youtubeEnabled: config.beats.importYoutube,
+      enqueueImport: (userId, request) => imports.enqueueImport(userId, request),
+    },
     ideas: ideasModule(core),
     songs: songsModule(core),
     ai: aiModule(core),
@@ -160,11 +182,14 @@ export function createWhatsappService(core: CoreServices, repo: WhatsappReposito
   ): Promise<{ reply: string; outcome: Outcome; intent?: string }> {
     const text = message.text ?? "";
     if (message.media !== null) {
-      // Voice notes are never imported or transcribed (rule 10). Other attachments become beat
-      // imports in a later slice (FR-WA-17); until then they get the help text.
-      return message.media.voice
-        ? { reply: REPLIES.voiceNote, outcome: "voice_note" }
-        : { reply: REPLIES.unknown, outcome: "attachment" };
+      // Any message ends a pending "which song?", an attachment too. Voice notes are never
+      // imported or transcribed (rule 10); other audio files become beats (FR-WA-17).
+      await repo.takeSongChoice(ctx.phone, clock.now());
+      if (message.media.voice) return { reply: REPLIES.voiceNote, outcome: "voice_note" };
+      return {
+        reply: await pocket.importAttachment(ctx, message.media, message.text),
+        outcome: "attachment",
+      };
     }
     if (parseLinkCommand(text) !== null) {
       return { reply: REPLIES.numberAlreadyConnected, outcome: "link_refused" };
@@ -177,7 +202,27 @@ export function createWhatsappService(core: CoreServices, repo: WhatsappReposito
     return { reply: await pocket.run(ctx, intent), outcome: "intent", intent: intent.intent };
   }
 
+  function eventText(event: IntegrationEvent, data: IntegrationEventData): string {
+    if (event === "beat_imported") {
+      const beat = beatImportedData.parse(data);
+      return REPLIES.beatImported({ id: beat.beat_id, title: beat.title, bpm: beat.bpm }, links);
+    }
+    const failed = beatImportFailedData.parse(data);
+    return REPLIES.beatImportFailed(failed.reason, failed.title);
+  }
+
   return {
+    // The event pipe's recipient (§6.2): the phone is read now, so an unlinked artist gets nothing.
+    async eventRecipient(
+      userId: string,
+      event: IntegrationEvent,
+      data: IntegrationEventData,
+    ): Promise<EventRecipient | null> {
+      const link = await repo.findLinkByUser(userId);
+      if (link === null) return null;
+      return { phone: link.phone, text: fitMessage(eventText(event, data)) };
+    },
+
     async createLinkCode(userId: string): Promise<WhatsappLinkCode> {
       const key = codeKey();
       if ((await repo.findLinkByUser(userId)) !== null) {

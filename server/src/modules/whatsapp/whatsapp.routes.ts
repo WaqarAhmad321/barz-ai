@@ -16,6 +16,9 @@ export interface WhatsappRouters {
 export function createWhatsappModule(core: CoreServices): WhatsappRouters {
   const whatsapp = whatsappModule(core);
   registerUserDataDeleter(core, "whatsapp", (userId) => whatsapp.unlink(userId));
+  core.events.setRecipientResolver((userId, event, data) =>
+    whatsapp.eventRecipient(userId, event, data),
+  );
 
   const codeLimit = core.rateLimit(LINK_CODE_POLICY, { key: (req) => getRequestUser(req).id });
 
