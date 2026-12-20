@@ -10,6 +10,7 @@ import type {
 import type { CoreServices } from "../../app.js";
 import { NotFoundError } from "../../core/http/errors.js";
 import { createHistoryService } from "./history.service.js";
+import { createPocketService, type NewSection } from "./pocket.js";
 import type { Milestones } from "./progress.js";
 import { createSongsContext } from "./song-state.js";
 import { toVersionEvent } from "./songs.dto.js";
@@ -27,6 +28,7 @@ export {
   type HistorySource,
 } from "./links.js";
 export type { AppliedSuggestion, SuggestionChange, SuggestionSource } from "./suggestions.js";
+export type { AppendedSection, ChangeSource, FoundSong, NewSection } from "./pocket.js";
 
 export interface OwnedSong {
   id: string;
@@ -57,6 +59,7 @@ function build(core: CoreServices) {
   const songs = createSongsService(ctx, versions);
   const history = createHistoryService(ctx);
   const suggestions = createSuggestionsService(ctx, versions);
+  const pocket = createPocketService(ctx, versions);
 
   return {
     ctx,
@@ -97,6 +100,13 @@ function build(core: CoreServices) {
       }
       return { draft: version.draft, revision: null, version_id: version.id };
     },
+
+    // The function behind POST /songs, for ideas and whatsapp.
+    createSong: (userId: string, input: { title: string; section?: NewSection }) =>
+      songs.create(userId, { title: input.title }, input.section),
+    appendSection: (...args: Parameters<typeof pocket.appendSection>) =>
+      pocket.appendSection(...args),
+    findSongsByTitle: (userId: string, query: string) => pocket.findSongsByTitle(userId, query),
 
     applySuggestion: (...args: Parameters<typeof suggestions.applySuggestion>) =>
       suggestions.applySuggestion(...args),

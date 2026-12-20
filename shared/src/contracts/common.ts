@@ -83,6 +83,7 @@ export const PROBLEM_STATUS = {
   revision_conflict: 409,
   song_limit_reached: 409,
   draft_limit_reached: 409,
+  song_archived: 409,
   version_limit_reached: 409,
   draft_target_changed: 409,
   version_in_use: 409,
