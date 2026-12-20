@@ -1663,11 +1663,29 @@ components:
           items:
             $ref: "#/components/schemas/ActivityItem"
           maxItems: 10
+        ideas:
+          type:
+            - object
+            - "null"
+          properties:
+            count:
+              type: integer
+              minimum: 0
+            recent:
+              type: array
+              items:
+                $ref: "#/components/schemas/IdeaPreview"
+              maxItems: 3
+          required:
+            - count
+            - recent
+          description: "`null` when the ideas lookup failed; the card hides."
       required:
         - counts
         - stats
         - continue
         - activity
+        - ideas
     SongCounts:
       type: object
       properties:
@@ -1953,6 +1971,111 @@ components:
             - achieved_lufs
             - song_id
             - song_title
+    IdeaPreview:
+      type: object
+      properties:
+        id:
+          $ref: "#/components/schemas/ObjectId"
+        text:
+          type: string
+          maxLength: 120
+        source:
+          $ref: "#/components/schemas/IdeaSource"
+        created_at:
+          type: string
+          format: date-time
+          description: An RFC 3339 timestamp in UTC.
+          example: 2026-11-26T10:15:00.000Z
+      required:
+        - id
+        - text
+        - source
+        - created_at
+    IdeaSource:
+      type: string
+      enum:
+        - web
+        - whatsapp
+    IdeaPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Idea"
+        next_cursor:
+          type:
+            - string
+            - "null"
+          minLength: 1
+          maxLength: 512
+          pattern: ^[A-Za-z0-9_-]+$
+          description: Opaque cursor from the previous page's next_cursor.
+        total:
+          type: integer
+          minimum: 0
+          description: Every idea the artist holds.
+      required:
+        - items
+        - next_cursor
+        - total
+    Idea:
+      type: object
+      properties:
+        id:
+          $ref: "#/components/schemas/ObjectId"
+        text:
+          type: string
+        links:
+          type: array
+          items:
+            type: string
+          maxItems: 5
+        source:
+          $ref: "#/components/schemas/IdeaSource"
+        song_id:
+          allOf:
+            - $ref: "#/components/schemas/ObjectId"
+            - type:
+                - string
+                - "null"
+        created_at:
+          type: string
+          format: date-time
+          description: An RFC 3339 timestamp in UTC.
+          example: 2026-11-26T10:15:00.000Z
+      required:
+        - id
+        - text
+        - links
+        - source
+        - song_id
+        - created_at
+    IdeaCreateRequest:
+      type: object
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        links:
+          type: array
+          items:
+            type: string
+            maxLength: 2048
+            description: An https URL of at most 2,048 characters.
+          maxItems: 5
+          default: []
+      required:
+        - text
+      additionalProperties: false
+    IdeaSongStarted:
+      type: object
+      properties:
+        song_id:
+          $ref: "#/components/schemas/ObjectId"
+      required:
+        - song_id
     ChatStreamEvent:
       oneOf:
         - type: object
@@ -19649,6 +19772,1129 @@ paths:
                   - detail
                   - code
                   - request_id
+                additionalProperties: {}
+        "429":
+          description: 429 `rate_limited`.
+          headers:
+            Retry-After:
+              schema:
+                type: string
+                description: Seconds until a retry can succeed.
+              required: true
+              description: Seconds until a retry can succeed.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    description: "`urn:barz:problem:<code>`."
+                  title:
+                    type: string
+                  status:
+                    type: integer
+                    minimum: 400
+                    maximum: 599
+                  detail:
+                    type: string
+                    description: What happened and what to do next, safe to show.
+                  code:
+                    type: string
+                    enum:
+                      - rate_limited
+                  request_id:
+                    type: string
+                    description: The request id, also in the X-Request-Id header and the log line.
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                    description: Field path to messages on 400 validation_failed; form-level issues use `_root`.
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - code
+                  - request_id
+                additionalProperties: {}
+        "500":
+          description: 500 `internal_error`.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    description: "`urn:barz:problem:<code>`."
+                  title:
+                    type: string
+                  status:
+                    type: integer
+                    minimum: 400
+                    maximum: 599
+                  detail:
+                    type: string
+                    description: What happened and what to do next, safe to show.
+                  code:
+                    type: string
+                    enum:
+                      - internal_error
+                  request_id:
+                    type: string
+                    description: The request id, also in the X-Request-Id header and the log line.
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                    description: Field path to messages on 400 validation_failed; form-level issues use `_root`.
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - code
+                  - request_id
+                additionalProperties: {}
+  /ideas:
+    get:
+      operationId: listIdeas
+      tags:
+        - ideas
+      summary: My idea inbox, newest first
+      description: Ordered by (created_at, id) descending, so paging never repeats or skips.
+      parameters:
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 30
+          required: false
+          name: limit
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+            maxLength: 512
+            pattern: ^[A-Za-z0-9_-]+$
+            description: Opaque cursor from the previous page's next_cursor.
+          required: false
+          description: Opaque cursor from the previous page's next_cursor.
+          name: cursor
+          in: query
+      responses:
+        "200":
+          description: A page of ideas.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IdeaPage"
+        "400":
+          description: 400 `validation_failed`.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    description: "`urn:barz:problem:<code>`."
+                  title:
+                    type: string
+                  status:
+                    type: integer
+                    minimum: 400
+                    maximum: 599
+                  detail:
+                    type: string
+                    description: What happened and what to do next, safe to show.
+                  code:
+                    type: string
+                    enum:
+                      - validation_failed
+                  request_id:
+                    type: string
+                    description: The request id, also in the X-Request-Id header and the log line.
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                    description: Field path to messages on 400 validation_failed; form-level issues use `_root`.
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - code
+                  - request_id
+                additionalProperties: {}
+        "401":
+          description: 401 `unauthenticated`.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    description: "`urn:barz:problem:<code>`."
+                  title:
+                    type: string
+                  status:
+                    type: integer
+                    minimum: 400
+                    maximum: 599
+                  detail:
+                    type: string
+                    description: What happened and what to do next, safe to show.
+                  code:
+                    type: string
+                    enum:
+                      - unauthenticated
+                  request_id:
+                    type: string
+                    description: The request id, also in the X-Request-Id header and the log line.
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                    description: Field path to messages on 400 validation_failed; form-level issues use `_root`.
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - code
+                  - request_id
+                additionalProperties: {}
+        "403":
+          description: 403 `email_not_verified`.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    description: "`urn:barz:problem:<code>`."
+                  title:
+                    type: string
+                  status:
+                    type: integer
+                    minimum: 400
+                    maximum: 599
+                  detail:
+                    type: string
+                    description: What happened and what to do next, safe to show.
+                  code:
+                    type: string
+                    enum:
+                      - email_not_verified
+                  request_id:
+                    type: string
+                    description: The request id, also in the X-Request-Id header and the log line.
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                    description: Field path to messages on 400 validation_failed; form-level issues use `_root`.
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - code
+                  - request_id
+                additionalProperties: {}
+        "429":
+          description: 429 `rate_limited`.
+          headers:
+            Retry-After:
+              schema:
+                type: string
+                description: Seconds until a retry can succeed.
+              required: true
+              description: Seconds until a retry can succeed.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    description: "`urn:barz:problem:<code>`."
+                  title:
+                    type: string
+                  status:
+                    type: integer
+                    minimum: 400
+                    maximum: 599
+                  detail:
+                    type: string
+                    description: What happened and what to do next, safe to show.
+                  code:
+                    type: string
+                    enum:
+                      - rate_limited
+                  request_id:
+                    type: string
+                    description: The request id, also in the X-Request-Id header and the log line.
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                    description: Field path to messages on 400 validation_failed; form-level issues use `_root`.
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - code
+                  - request_id
+                additionalProperties: {}
+        "500":
+          description: 500 `internal_error`.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    description: "`urn:barz:problem:<code>`."
+                  title:
+                    type: string
+                  status:
+                    type: integer
+                    minimum: 400
+                    maximum: 599
+                  detail:
+                    type: string
+                    description: What happened and what to do next, safe to show.
+                  code:
+                    type: string
+                    enum:
+                      - internal_error
+                  request_id:
+                    type: string
+                    description: The request id, also in the X-Request-Id header and the log line.
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                    description: Field path to messages on 400 validation_failed; form-level issues use `_root`.
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - code
+                  - request_id
+                additionalProperties: {}
+    post:
+      operationId: createIdea
+      tags:
+        - ideas
+      summary: Save an idea
+      description: 60 idea writes an hour.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IdeaCreateRequest"
+      responses:
+        "201":
+          description: The saved idea.
+          headers:
+            Location:
+              schema:
+                type: string
+                description: The new resource's path under /api/v1.
+              required: true
+              description: The new resource's path under /api/v1.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Idea"
+        "400":
+          description: 400 `validation_failed`, `invalid_json`.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    description: "`urn:barz:problem:<code>`."
+                  title:
+                    type: string
+                  status:
+                    type: integer
+                    minimum: 400
+                    maximum: 599
+                  detail:
+                    type: string
+                    description: What happened and what to do next, safe to show.
+                  code:
+                    type: string
+                    enum:
+                      - validation_failed
+                      - invalid_json
+                  request_id:
+                    type: string
+                    description: The request id, also in the X-Request-Id header and the log line.
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                    description: Field path to messages on 400 validation_failed; form-level issues use `_root`.
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - code
+                  - request_id
+                additionalProperties: {}
+        "401":
+          description: 401 `unauthenticated`.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    description: "`urn:barz:problem:<code>`."
+                  title:
+                    type: string
+                  status:
+                    type: integer
+                    minimum: 400
+                    maximum: 599
+                  detail:
+                    type: string
+                    description: What happened and what to do next, safe to show.
+                  code:
+                    type: string
+                    enum:
+                      - unauthenticated
+                  request_id:
+                    type: string
+                    description: The request id, also in the X-Request-Id header and the log line.
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                    description: Field path to messages on 400 validation_failed; form-level issues use `_root`.
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - code
+                  - request_id
+                additionalProperties: {}
+        "403":
+          description: 403 `email_not_verified`, `origin_rejected`.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    description: "`urn:barz:problem:<code>`."
+                  title:
+                    type: string
+                  status:
+                    type: integer
+                    minimum: 400
+                    maximum: 599
+                  detail:
+                    type: string
+                    description: What happened and what to do next, safe to show.
+                  code:
+                    type: string
+                    enum:
+                      - email_not_verified
+                      - origin_rejected
+                  request_id:
+                    type: string
+                    description: The request id, also in the X-Request-Id header and the log line.
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                    description: Field path to messages on 400 validation_failed; form-level issues use `_root`.
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - code
+                  - request_id
+                additionalProperties: {}
+        "409":
+          description: "409 `idea_limit_reached`. `idea_limit_reached`: the artist already holds 500 ideas."
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    description: "`urn:barz:problem:<code>`."
+                  title:
+                    type: string
+                  status:
+                    type: integer
+                    minimum: 400
+                    maximum: 599
+                  detail:
+                    type: string
+                    description: What happened and what to do next, safe to show.
+                  code:
+                    type: string
+                    enum:
+                      - idea_limit_reached
+                  request_id:
+                    type: string
+                    description: The request id, also in the X-Request-Id header and the log line.
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                    description: Field path to messages on 400 validation_failed; form-level issues use `_root`.
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - code
+                  - request_id
+                additionalProperties: {}
+        "413":
+          description: 413 `payload_too_large`.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    description: "`urn:barz:problem:<code>`."
+                  title:
+                    type: string
+                  status:
+                    type: integer
+                    minimum: 400
+                    maximum: 599
+                  detail:
+                    type: string
+                    description: What happened and what to do next, safe to show.
+                  code:
+                    type: string
+                    enum:
+                      - payload_too_large
+                  request_id:
+                    type: string
+                    description: The request id, also in the X-Request-Id header and the log line.
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                    description: Field path to messages on 400 validation_failed; form-level issues use `_root`.
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - code
+                  - request_id
+                additionalProperties: {}
+        "415":
+          description: 415 `unsupported_media_type`.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    description: "`urn:barz:problem:<code>`."
+                  title:
+                    type: string
+                  status:
+                    type: integer
+                    minimum: 400
+                    maximum: 599
+                  detail:
+                    type: string
+                    description: What happened and what to do next, safe to show.
+                  code:
+                    type: string
+                    enum:
+                      - unsupported_media_type
+                  request_id:
+                    type: string
+                    description: The request id, also in the X-Request-Id header and the log line.
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                    description: Field path to messages on 400 validation_failed; form-level issues use `_root`.
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - code
+                  - request_id
+                additionalProperties: {}
+        "429":
+          description: 429 `rate_limited`.
+          headers:
+            Retry-After:
+              schema:
+                type: string
+                description: Seconds until a retry can succeed.
+              required: true
+              description: Seconds until a retry can succeed.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    description: "`urn:barz:problem:<code>`."
+                  title:
+                    type: string
+                  status:
+                    type: integer
+                    minimum: 400
+                    maximum: 599
+                  detail:
+                    type: string
+                    description: What happened and what to do next, safe to show.
+                  code:
+                    type: string
+                    enum:
+                      - rate_limited
+                  request_id:
+                    type: string
+                    description: The request id, also in the X-Request-Id header and the log line.
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                    description: Field path to messages on 400 validation_failed; form-level issues use `_root`.
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - code
+                  - request_id
+                additionalProperties: {}
+        "500":
+          description: 500 `internal_error`.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    description: "`urn:barz:problem:<code>`."
+                  title:
+                    type: string
+                  status:
+                    type: integer
+                    minimum: 400
+                    maximum: 599
+                  detail:
+                    type: string
+                    description: What happened and what to do next, safe to show.
+                  code:
+                    type: string
+                    enum:
+                      - internal_error
+                  request_id:
+                    type: string
+                    description: The request id, also in the X-Request-Id header and the log line.
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                    description: Field path to messages on 400 validation_failed; form-level issues use `_root`.
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - code
+                  - request_id
+                additionalProperties: {}
+  /ideas/{idea_id}:
+    delete:
+      operationId: deleteIdea
+      tags:
+        - ideas
+      summary: Delete an idea
+      description: A song made from the idea is untouched.
+      parameters:
+        - schema:
+            $ref: "#/components/schemas/ObjectId"
+          required: true
+          description: A 24-character hexadecimal record id.
+          name: idea_id
+          in: path
+      responses:
+        "204":
+          description: The idea is deleted.
+        "401":
+          description: 401 `unauthenticated`.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    description: "`urn:barz:problem:<code>`."
+                  title:
+                    type: string
+                  status:
+                    type: integer
+                    minimum: 400
+                    maximum: 599
+                  detail:
+                    type: string
+                    description: What happened and what to do next, safe to show.
+                  code:
+                    type: string
+                    enum:
+                      - unauthenticated
+                  request_id:
+                    type: string
+                    description: The request id, also in the X-Request-Id header and the log line.
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                    description: Field path to messages on 400 validation_failed; form-level issues use `_root`.
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - code
+                  - request_id
+                additionalProperties: {}
+        "403":
+          description: 403 `email_not_verified`, `origin_rejected`.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    description: "`urn:barz:problem:<code>`."
+                  title:
+                    type: string
+                  status:
+                    type: integer
+                    minimum: 400
+                    maximum: 599
+                  detail:
+                    type: string
+                    description: What happened and what to do next, safe to show.
+                  code:
+                    type: string
+                    enum:
+                      - email_not_verified
+                      - origin_rejected
+                  request_id:
+                    type: string
+                    description: The request id, also in the X-Request-Id header and the log line.
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                    description: Field path to messages on 400 validation_failed; form-level issues use `_root`.
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - code
+                  - request_id
+                additionalProperties: {}
+        "404":
+          description: 404 `not_found`.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    description: "`urn:barz:problem:<code>`."
+                  title:
+                    type: string
+                  status:
+                    type: integer
+                    minimum: 400
+                    maximum: 599
+                  detail:
+                    type: string
+                    description: What happened and what to do next, safe to show.
+                  code:
+                    type: string
+                    enum:
+                      - not_found
+                  request_id:
+                    type: string
+                    description: The request id, also in the X-Request-Id header and the log line.
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                    description: Field path to messages on 400 validation_failed; form-level issues use `_root`.
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - code
+                  - request_id
+                additionalProperties: {}
+        "429":
+          description: 429 `rate_limited`.
+          headers:
+            Retry-After:
+              schema:
+                type: string
+                description: Seconds until a retry can succeed.
+              required: true
+              description: Seconds until a retry can succeed.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    description: "`urn:barz:problem:<code>`."
+                  title:
+                    type: string
+                  status:
+                    type: integer
+                    minimum: 400
+                    maximum: 599
+                  detail:
+                    type: string
+                    description: What happened and what to do next, safe to show.
+                  code:
+                    type: string
+                    enum:
+                      - rate_limited
+                  request_id:
+                    type: string
+                    description: The request id, also in the X-Request-Id header and the log line.
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                    description: Field path to messages on 400 validation_failed; form-level issues use `_root`.
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - code
+                  - request_id
+                additionalProperties: {}
+        "500":
+          description: 500 `internal_error`.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    description: "`urn:barz:problem:<code>`."
+                  title:
+                    type: string
+                  status:
+                    type: integer
+                    minimum: 400
+                    maximum: 599
+                  detail:
+                    type: string
+                    description: What happened and what to do next, safe to show.
+                  code:
+                    type: string
+                    enum:
+                      - internal_error
+                  request_id:
+                    type: string
+                    description: The request id, also in the X-Request-Id header and the log line.
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                    description: Field path to messages on 400 validation_failed; form-level issues use `_root`.
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - code
+                  - request_id
+                additionalProperties: {}
+  /ideas/{idea_id}/song:
+    post:
+      operationId: startSongFromIdea
+      tags:
+        - ideas
+      summary: Start a song from an idea
+      description: The idea's first line (up to 120 characters) becomes the title and its text the brief's notes. 60 idea writes an hour.
+      parameters:
+        - schema:
+            $ref: "#/components/schemas/ObjectId"
+          required: true
+          description: A 24-character hexadecimal record id.
+          name: idea_id
+          in: path
+      responses:
+        "201":
+          description: The new song's id.
+          headers:
+            Location:
+              schema:
+                type: string
+                description: The new resource's path under /api/v1.
+              required: true
+              description: The new resource's path under /api/v1.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IdeaSongStarted"
+        "401":
+          description: 401 `unauthenticated`.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    description: "`urn:barz:problem:<code>`."
+                  title:
+                    type: string
+                  status:
+                    type: integer
+                    minimum: 400
+                    maximum: 599
+                  detail:
+                    type: string
+                    description: What happened and what to do next, safe to show.
+                  code:
+                    type: string
+                    enum:
+                      - unauthenticated
+                  request_id:
+                    type: string
+                    description: The request id, also in the X-Request-Id header and the log line.
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                    description: Field path to messages on 400 validation_failed; form-level issues use `_root`.
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - code
+                  - request_id
+                additionalProperties: {}
+        "403":
+          description: 403 `email_not_verified`, `origin_rejected`.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    description: "`urn:barz:problem:<code>`."
+                  title:
+                    type: string
+                  status:
+                    type: integer
+                    minimum: 400
+                    maximum: 599
+                  detail:
+                    type: string
+                    description: What happened and what to do next, safe to show.
+                  code:
+                    type: string
+                    enum:
+                      - email_not_verified
+                      - origin_rejected
+                  request_id:
+                    type: string
+                    description: The request id, also in the X-Request-Id header and the log line.
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                    description: Field path to messages on 400 validation_failed; form-level issues use `_root`.
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - code
+                  - request_id
+                additionalProperties: {}
+        "404":
+          description: 404 `not_found`.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    description: "`urn:barz:problem:<code>`."
+                  title:
+                    type: string
+                  status:
+                    type: integer
+                    minimum: 400
+                    maximum: 599
+                  detail:
+                    type: string
+                    description: What happened and what to do next, safe to show.
+                  code:
+                    type: string
+                    enum:
+                      - not_found
+                  request_id:
+                    type: string
+                    description: The request id, also in the X-Request-Id header and the log line.
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                    description: Field path to messages on 400 validation_failed; form-level issues use `_root`.
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - code
+                  - request_id
+                additionalProperties: {}
+        "409":
+          description: 409 `idea_already_used`. `idea_already_used` carries the living `song_id`; a deleted song doesn't count.
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    description: "`urn:barz:problem:<code>`."
+                  title:
+                    type: string
+                  status:
+                    type: integer
+                    minimum: 400
+                    maximum: 599
+                  detail:
+                    type: string
+                    description: What happened and what to do next, safe to show.
+                  code:
+                    type: string
+                    enum:
+                      - idea_already_used
+                  request_id:
+                    type: string
+                    description: The request id, also in the X-Request-Id header and the log line.
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                    description: Field path to messages on 400 validation_failed; form-level issues use `_root`.
+                  song_id:
+                    $ref: "#/components/schemas/ObjectId"
+                required:
+                  - type
+                  - title
+                  - status
+                  - detail
+                  - code
+                  - request_id
+                  - song_id
                 additionalProperties: {}
         "429":
           description: 429 `rate_limited`.

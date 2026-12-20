@@ -31,7 +31,7 @@ Out of scope: tags, folders, search, editing an idea's text, sharing, attachment
 
 **FR-IDEA-05 Dashboard card.** The home screen shows an "Ideas inbox" card. See [dashboard.md](dashboard.md) FR-DASH-12.
 
-**FR-IDEA-06 Service functions.** Other modules reach ideas only through `createIdea(user_id, { text, links, source })`, `listRecent(user_id, { limit })` and `countForUser(user_id)`, each scoped by `user_id` first.
+**FR-IDEA-06 Service functions.** Other modules reach ideas only through `createIdea(user_id, { text, links, source })`, `listRecent(user_id, { limit })` and `countForUser(user_id)` (`ideasModule(core)` in code), each scoped by `user_id` first.
 
 **FR-IDEA-07 Account deletion.** `ideas.delete_all_for_user(user_id)` removes the user's ideas and nothing of anyone else's. Auth calls it ([auth.md](auth.md) FR-AUTH-11). Deleting a song clears nothing in ideas; a stale `song_id` is handled by FR-IDEA-04.
 

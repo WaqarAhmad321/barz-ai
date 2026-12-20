@@ -10,6 +10,7 @@ import {
   takeEvent,
   versionEvent,
 } from "./song-history.js";
+import { ideasCard } from "./ideas.js";
 import { songSummary } from "./songs.js";
 
 export const CONTINUE_SONGS_MAX = 3;
@@ -64,6 +65,9 @@ export const dashboardSummary = z
     stats: studioStats,
     continue: z.array(songSummary).max(CONTINUE_SONGS_MAX),
     activity: z.array(activityItem).max(ACTIVITY_ITEMS_MAX),
+    ideas: ideasCard
+      .nullable()
+      .meta({ description: "`null` when the ideas lookup failed; the card hides." }),
   })
   .meta({ id: "DashboardSummary" });
 export type DashboardSummary = z.infer<typeof dashboardSummary>;

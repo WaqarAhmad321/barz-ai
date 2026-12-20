@@ -2,10 +2,13 @@ import {
   ACTIVITY_ITEMS_MAX,
   activityItem,
   CONTINUE_SONGS_MAX,
+  IDEAS_CARD_MAX,
   type ActivityItem,
   type DashboardSummary,
+  type IdeasCard,
 } from "@barz/shared";
 import type { CoreServices } from "../../app.js";
+import { ideasModule } from "../ideas/index.js";
 import { songsModule } from "../songs/index.js";
 import { dashboardSourcesOf } from "./links.js";
 
@@ -19,6 +22,7 @@ function newestFirst(a: { at: string; id: string }, b: { at: string; id: string 
 
 export function createDashboardService(core: CoreServices) {
   const songs = songsModule(core);
+  const ideas = ideasModule(core);
 
   async function activity(userId: string): Promise<ActivityItem[]> {
     const sources = [...dashboardSourcesOf(core).values()];
@@ -49,17 +53,32 @@ export function createDashboardService(core: CoreServices) {
     return named;
   }
 
+  // The card is optional: a failed lookup hides it and never fails the summary.
+  async function ideasCard(userId: string): Promise<IdeasCard | null> {
+    try {
+      const [count, recent] = await Promise.all([
+        ideas.countForUser(userId),
+        ideas.listRecent(userId, { limit: IDEAS_CARD_MAX }),
+      ]);
+      return { count, recent };
+    } catch (error) {
+      core.logger.warn({ err: error }, "dashboard ideas lookup failed");
+      return null;
+    }
+  }
+
   return {
     async summary(userId: string): Promise<DashboardSummary> {
       const sources = dashboardSourcesOf(core);
       const countOf = (name: "takes" | "suggestions") =>
         sources.get(name)?.count?.(userId) ?? Promise.resolve(0);
-      const [stats, continueSongs, recent, takes, ideas] = await Promise.all([
+      const [stats, continueSongs, recent, takes, suggestions, ideasInbox] = await Promise.all([
         songs.getSongStats(userId),
         songs.listForDashboard(userId, { limit: CONTINUE_SONGS_MAX }),
         activity(userId),
         countOf("takes"),
         countOf("suggestions"),
+        ideasCard(userId),
       ]);
       const { by_status } = stats;
       return {
@@ -69,10 +88,11 @@ export function createDashboardService(core: CoreServices) {
           finished: by_status.finished,
           bars_written: stats.bars_written,
           takes_recorded: takes,
-          ideas_kept: ideas,
+          ideas_kept: suggestions,
         },
         continue: continueSongs,
         activity: recent,
+        ideas: ideasInbox,
       };
     },
   };

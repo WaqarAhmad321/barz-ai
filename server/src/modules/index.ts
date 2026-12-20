@@ -6,6 +6,7 @@ import { createAnalysisRouter } from "./analysis/analysis.routes.js";
 import { createAuthModule } from "./auth/auth.routes.js";
 import { createBeatsRouter } from "./beats/beats.routes.js";
 import { createDashboardRouter } from "./dashboard/dashboard.routes.js";
+import { createIdeasRouter } from "./ideas/ideas.routes.js";
 import { createMixRouter } from "./mix/mix.routes.js";
 import { createProfileRouter } from "./profile/profile.routes.js";
 import { createRecordingsRouter } from "./recordings/recordings.routes.js";
@@ -32,6 +33,7 @@ const STUDIO_ROUTERS: readonly ModuleRouterFactory[] = [
   createProfileRouter,
   createSongsRouter,
   createDashboardRouter,
+  createIdeasRouter,
   createAiRouter,
   createBeatsRouter,
   createRecordingsRouter,

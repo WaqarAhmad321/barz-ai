@@ -121,6 +121,8 @@ export const PROBLEM_STATUS = {
   mix_too_long: 409,
   no_full_render: 409,
   render_not_ready: 409,
+  idea_limit_reached: 409,
+  idea_already_used: 409,
   revision_required: 428,
 } as const;
 

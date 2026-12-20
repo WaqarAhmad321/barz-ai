@@ -9,6 +9,7 @@ export const USER_DATA_MODULES = [
   "recordings",
   "analysis",
   "mix",
+  "ideas",
 ] as const;
 export type UserDataModule = (typeof USER_DATA_MODULES)[number];
 

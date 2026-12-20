@@ -19,6 +19,7 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 - Progress and next step come from songs' stored `progress` and `next_step` (`compute_progress`); the client never recomputes them.
 - The library uses songs' `GET /songs`; the dashboard serves only `GET /dashboard` (counts, stats, continue, activity).
 - Every aggregation starts with `$match { owner_id, deleted_at: null }`.
+- `ideas: { count, recent } | null` comes from `ideasModule`; a failed lookup is logged and gives `null`, never a failed summary.
 - Counts by status exclude archived songs; `archived` and `total` are separate.
 - Activity asks each source for at most 10 items, merges by `(at, id)` descending, keeps 10, drops items without a song title.
 - Sources: recordings `count_takes_for_user` and `list_recent_takes_for_user`; ai `count_kept_suggestions_for_user` and `list_recent_kept_suggestions_for_user`; mix `list_recent_renders_for_user` (renders have `finished_at` and `in_history`).

@@ -69,7 +69,7 @@ Out of scope: song records, search and the list query (songs owns `GET /songs`; 
 **FR-DASH-12 Ideas inbox.** A small card shows the artist's newest ideas ([ideas.md](ideas.md)).
 - Given ideas exist, then `GET /dashboard` carries `ideas: { count, recent }` (the three newest, text cut to 120 characters, with `id`, `source`, `created_at`) from `ideas.countForUser` and `ideas.listRecent`; the card lists them with "Open Ideas" and a count.
 - Given none, then the card says "No ideas yet. Send 'idea …' on WhatsApp or add one here." linking to `/ideas`.
-- Another artist's ideas never count. A failed ideas lookup hides the card and does not fail the summary.
+- Another artist's ideas never count. A failed ideas lookup makes `ideas` `null` (the card hides) and does not fail the summary.
 
 ## 3. Screens and interactions
 
