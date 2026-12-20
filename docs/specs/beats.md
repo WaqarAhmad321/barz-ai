@@ -85,6 +85,17 @@ Words: a **measure** is a musical bar of the beat (four beats in 4/4); a **bar**
 
 **FR-BEAT-17 Account deletion.** `beats.delete_all_for_user(user_id)` removes every beat, file and (through analysis) analysis of the artist, ignoring usage. (PRD §5)
 
+**FR-BEAT-18 Import a beat.** An artist brings a beat in without the upload form: a WhatsApp attachment, a direct audio link or a YouTube link. The import runs as a background job, and the result goes back to the artist's WhatsApp ([whatsapp.md](whatsapp.md) FR-WA-17). The entry point is `beats.enqueueImport(user_id, { source, url?, media?, title? })`, called by whatsapp; there is no web route.
+- Given a verified artist, when `enqueueImport` runs, then an `import_beat` job is queued (deduped by user and URL) and the call returns at once. Given 30 uploads and imports in the last hour, then it throws 429 `rate_limited` (one limit shared with FR-BEAT-01).
+- Given source `attachment`, then the file is fetched from the WhatsApp gateway's media URL ([whatsapp.md](whatsapp.md) §7 rule 9); given `link`, through the safe downloader; given `youtube`, through the audio service.
+- Every downloaded file goes through the same path as an upload: size cap, type sniffing, quota, duplicate check, storing and queueing ingest (`beats.importFromFile(user_id, stored_temp, { title, source_url })`). The result is an ordinary beat with `status: "processing"`; its title is the given title, else the file's or video's title, else "Imported beat".
+- Given the beat is ready (ingest and analysis done), then a `beat_imported` event with title and BPM is sent. Given any failure, then a `beat_import_failed` event carries a short reason: `not_audio`, `too_large`, `too_long`, `duplicate_beat`, `quota_exceeded`, `download_failed`, `youtube_unavailable` or `unsupported_audio_format`.
+- Given a file larger than `BEAT_IMPORT_MAX_MB` (default 50), then `too_large` and nothing stays on disk.
+- Given a link that is not https, whose host resolves to a private, loopback or link-local address, or whose content type is not audio, then the job fails permanently and nothing is stored.
+- Given a YouTube link and `BEAT_IMPORT_YOUTUBE=false`, then it is refused before queueing. With it on, only the audio is fetched and a video over 10 minutes fails with `too_long`.
+- Given a duplicate of an existing beat (same SHA-256), then `duplicate_beat`, and the event names the existing beat's title.
+- Rights: every import reply tells the artist to import only beats they have the rights to use. The beat's `license_note` is set to "Imported from <host>" so the source stays visible.
+
 ## 3. Screens and interactions
 
 **Beat library** (`/beats`). Cards in a grid (list view on narrow screens): title, producer, effective BPM (a check mark when confirmed, "~" when detected), key with Camelot code, duration, mood and genre chips, a mini waveform from peaks, play button. One page-level player; starting another beat stops the first.
@@ -139,6 +150,7 @@ The beat's analysis (`GET`/`POST /beats/{beat_id}/analysis`) is served by analys
 | `downbeat_shift`, `grid_revision` | int 0–3; int ≥ 0 |
 | `energy_mean` | number 0–1 or null (for matching) |
 | `moods`, `genres` | ≤ 3 each, allowlisted; `custom_tags` ≤ 10 strings 2–30 |
+| `import_source` | `upload` (default), `attachment`, `link` or `youtube` |
 | `archived_at`, `last_used_at` | Date or null; `last_used_at` is set by `mark_beat_used` |
 
 Indexes: `{ owner_id, archived_at, created_at: -1, _id: -1 }` (default list); `{ owner_id, bpm, _id }` (BPM range and sort); `{ owner_id, title, _id }` with case-insensitive collation (title sort); `{ owner_id, duration_ms, _id }`; `{ owner_id, last_used_at: -1, _id: -1 }`; `{ owner_id, moods }`, `{ owner_id, genres }`, `{ owner_id, custom_tags }` (multikey filters and the tags list); `{ owner_id, content_sha256 }` unique (duplicates); `{ owner_id, title: "text", producer: "text", custom_tags: "text" }` (search, always with the owner equality).
@@ -155,6 +167,8 @@ Retention: a beat lives until the artist deletes it or their account. Delete rem
 - Upload uses core `files.receive_upload(req, "beat")`, `files.check_quota` and `files.store_upload`; auth's `require_verified_user` guards the route.
 - Matching calls `songs.get_song_for_owner` (brief), `songs.get_draft`, the lyric engine's `analyzeLyrics(draft)` (from `deps.engine`), `analysis.get_delivery_profile(user_id)`, `profile.get_profile(user_id)` (genres), `songs.count_songs_by_beat(user_id, beat_ids)` (freshness), and for AI ranking `ai.rank_beats`.
 - Usage and delete call `recordings.count_takes_for_beat(user_id, beat_id)`, `mix.count_mixes_using_beat(user_id, beat_id)`, `songs.count_songs_by_beat(user_id, [beat_id])` and, on delete, `songs.clear_beat_references(user_id, beat_id)` and `analysis.delete_all_for_subject`.
+- **Import** (FR-BEAT-18). `import_beat` (owner beats; concurrency 1, timeout 10 minutes, 3 attempts; [core.md](core.md) §6.3) takes `{ source, url, media, title, notify }`. It downloads (attachment: the gateway media URL; link: core's safe downloader, FR-CORE-27; youtube: the audio service's `POST /v1/import/youtube`, which writes the audio to a storage key and returns its duration), calls `beats.importFromFile`, and queues `send_integration_event` for `beat_imported` or `beat_import_failed` when `notify` is `whatsapp`. A retry never creates a second beat (the duplicate check and the job's dedupe key). Permanent failures (private address, not audio, too large, too long, duplicate) do not retry; network errors and an audio service that is busy do.
+- **Audio service, import endpoint** (owner beats, internal, under the audio service's `/v1/` and the `X-Audio-Token` header). `POST /v1/import/youtube` takes `{ url, output_key, max_duration_s }` and answers `{ duration_s, title }`, or a problem with `code` `youtube_unavailable`, `too_long`, `not_audio` or `invalid_storage_key`. It runs yt-dlp (pinned in the audio image), audio only, refuses hosts other than YouTube's, stops at `max_duration_s` (600) and writes the file to `output_key` on the shared volume. The server calls it only when `BEAT_IMPORT_YOUTUBE` is on.
 - **Functions beats exports** (all take `user_id` first and scope by owner): `get_beat_for_owner(user_id, beat_id)` (FR-BEAT-14); `get_beat_summaries(user_id, beat_ids)` → map of id to `{ id, title, bpm, key, status, archived_at }`, leaving out deleting and missing beats (songs' detail and list); `mark_beat_used(user_id, beat_id)` (songs on link, recordings on take create); `delete_all_for_user(user_id)`; and the analysis adapter registered with `register_audio_subject`.
 
 ## 7. Rules and edge cases
@@ -181,6 +195,8 @@ Retention: a beat lives until the artist deletes it or their account. Delete rem
 - Every query filters by `owner_id` in the same query; repositories take `{ _id, owner_id }`.
 - Uploads: verified artists only; 120 MiB; 10 seconds to 10 minutes; 30 uploads per hour per user (429 `rate_limited` with rate-limit headers); stored under random keys; content sniffed, never trusted by name.
 - AI ranking: 20 calls per hour per user plus the AI daily budget; the AI receives titles, tags, BPM, key, energy and section summaries, the brief and at most 32 bars of lyrics; never audio, file names or keys.
+- Imports: direct links are https only; the host is resolved, every address is checked (no private, loopback, link-local or unique-local range), and the checked address is the one connected to; at most 3 redirects, each checked again; the response must have an `audio/*` content type; the body is cut at `BEAT_IMPORT_MAX_MB` MiB (default 50, at most 120) and the whole fetch at 120 seconds. YouTube hosts are `youtube.com`, `www.youtube.com`, `m.youtube.com`, `music.youtube.com` and `youtu.be`. Attachments are fetched only from `WHATSAPP_MEDIA_ORIGIN`.
+- Never logged for imports: URLs, hosts and file names.
 - Bounds: 200 candidates scored per match request; 10 custom tags per beat; 200 distinct custom tags per artist; `limit` ≤ 100 on lists, ≤ 50 on matches.
 - Never logged: file names, titles, licence notes, notes, lyrics.
 
@@ -197,7 +213,12 @@ HTTP journeys (`server/test/journeys/beats.test.ts`, real MongoDB, fake audio se
 - **J-BEAT-08 Archive and delete.** Beat with a take → DELETE 409 `beat_in_use` with counts; beat used only by a song → DELETE 204 and the song shows no beat; archive → hidden from list and matching, still readable by id; unused beat → DELETE 204, files and analyses gone, DELETE again 204; other user GET or PATCH → 404, other user DELETE → 204 with the beat untouched.
 - **J-BEAT-09 Account deletion.** `delete_all_for_user` removes beats, files and analyses even when in use.
 
-Unit tests: tag normalisation; effective values; each matching component and the weighted total; tap-tempo median and outlier rules (client, Vitest).
+- **J-BEAT-10 Import.** With the fake downloader, fake audio service and fake event sink: an attachment, a direct link and a YouTube link each create a processing beat, then `beat_imported` (title, BPM) reaches the sink once the beat is ready. Failures: a private IP, `http://`, a name that resolves to 127.0.0.1, a redirect to a private address, a text/html response, a file over `BEAT_IMPORT_MAX_MB`, a video over 10 minutes, a duplicate, over quota → each a `beat_import_failed` with its reason and no file or beat left; the switch off → refused at queueing; the 31st upload or import in an hour → 429; a retried job makes one beat.
+- **J-BEAT-11 Import and account deletion.** A queued import for a user whose account is deleted creates nothing and sends no event.
+
+Audio service tests (`audio/tests/import/`, pytest, yt-dlp mocked): a normal video writes the file and returns duration and title; a video over `max_duration_s` is refused before download; a non-YouTube host is refused; an output key outside the storage root is refused; a yt-dlp error becomes `youtube_unavailable`; a missing token is 401.
+
+Unit tests: the address checker (private, loopback, link-local, unique-local and IPv4-mapped IPv6 ranges), the YouTube host list, the content-type check; tag normalisation; effective values; each matching component and the weighted total; tap-tempo median and outlier rules (client, Vitest).
 
 Browser journey: **E2E-BEAT-01** (`e2e/tests/e2e-beat-01-library.spec.ts`) upload a generated 90 BPM click WAV → wait for ready → detail shows about 90 → tap ×2 → Confirm 180 → grid updates → tag it → filter by tag finds it → delete it.
 

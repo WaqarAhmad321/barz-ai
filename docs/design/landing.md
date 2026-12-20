@@ -129,6 +129,7 @@ The hero headline breaks after the question on purpose: "Bars adhoore?" / "Poore
 - **Delivery map demo:** the app's map for the four bars of the real take, a play button that plays the take with the playhead moving across the map, and one plain note per bar.
 - **Mix demo:** the before and after waveforms (real peaks), the "Pehle / Baad" switch, play/pause, and the loudness of each in the format "Pehle <n> LUFS · Baad <n> LUFS", read from the measurements stored with the clips, never typed.
 - **Nav:** wordmark; Write, Record, Mix (anchors to their sections); the sun/moon switch; "Log in" as a plain link; "Studio kholo" (secondary). Phone: wordmark, switch, 44px menu button; the menu holds the same items. Sticky: transparent with a hairline at the top, frosted `page` at 80% with a full-width `line` after scroll, constant 72px height (64px phone).
+- **WhatsApp us:** a quiet secondary link in the nav (phone menu too) and the footer, labelled "WhatsApp us", opening `https://wa.me/<number>?text=Salam%20BARZ` in a new tab with `rel="noopener noreferrer"`. The number comes from `NEXT_PUBLIC_WHATSAPP_NUMBER` (digits with country code, no `+`); when it is unset or not digits, the link is not rendered anywhere, and the build still passes. It is never a primary button and carries no tracker.
 - **Footer:** wordmark at 24px, "© BARZ AI", "Log in", "Credits" (the landing's own `/credits`: the demo beat's licence and the lyric engine data licences from `shared/data/NOTICE.md`, since the page ships the engine data bundle). One row on desktop, stacked on phone.
 
 ## Sections (copy waits for sign-off)
@@ -225,12 +226,13 @@ Each is proven by the journeys in §9.
 - **FR-LAND-06 Accessible in both modes.** WCAG 2.2 AA contrast in dark and light, 44 px phone targets, a visible focus ring, demos behind text summaries, no sideways scroll at 360 px; the theme follows the device with no flash and remembers the visitor's choice (J-LAND-09, J-LAND-11, E2E-16).
 - **FR-LAND-07 Motion is optional.** Under `prefers-reduced-motion: reduce`, nothing animates after load and the hero shows its first example still (J-LAND-10).
 - **FR-LAND-08 No tracking.** No cookies and no tracker load without consent; the page sets no storage beyond the theme choice (NFR-PRIV-07, E2E-16).
+- **FR-LAND-10 WhatsApp us.** The nav and the footer link to the BARZ number through `wa.me` when `NEXT_PUBLIC_WHATSAPP_NUMBER` is set, and show no link when it is not (J-LAND-15).
 - **FR-LAND-09 Credits.** The footer links the landing's `/credits`, which lists the demo beat's licence and every engine data licence from `shared/data/NOTICE.md` (E2E-16).
 
 ## 9. Verification
 
 - **Browser journeys:** J-LAND-01 to J-LAND-12 (steps in [`.claude/skills/landing/FLOWS.md`](../../.claude/skills/landing/FLOWS.md), Playwright against the landing build), [E2E-16](../verification/journeys.md#e2e-16-landing-site) (content, call to action, axe, Lighthouse, metadata) and [E2E-18](../verification/journeys.md#e2e-18-landing-hand-off-into-the-app) (the hand-off into the app).
-- **Unit checks:** J-LAND-13 (engine truth) and J-LAND-14 (app URL required).
+- **Unit checks:** J-LAND-13 (engine truth), J-LAND-14 (app URL required) and J-LAND-15 (the WhatsApp link: present with the right `wa.me` URL and `noopener` when the variable is set, absent from nav and footer when it is unset or not digits).
 - **Review:** the design reviewer agent against this file, the anti-slop rules and the benchmark, before the owner sees a round.
 
 ## Open decisions
