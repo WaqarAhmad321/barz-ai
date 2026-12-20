@@ -54,6 +54,17 @@ Each journey names the test that proves it. HTTP journeys live in `server/test/j
 
 1. auth calls `beats.delete_all_for_user` → beats, files and analyses gone.
 
+## J-BEAT-10 Import from WhatsApp (`beats.import.test.ts`)
+
+1. whatsapp calls `enqueueImport` for an attachment, a direct link or a YouTube link → a queued `import_beat` job.
+2. The job downloads, stores the file as an upload would and creates a `processing` beat with `import_source`.
+3. Ingest and analysis run as in J-BEAT-01; when analysis ends, `beat_imported` goes out once (BPM null if analysis failed).
+4. A failure sends `beat_import_failed` with its reason and leaves no beat or file; an ingest failure sends `processing_failed`.
+
+## J-BEAT-11 Import and account deletion
+
+1. A queued import for a user whose account is deleted creates nothing and sends no event.
+
 ## E2E-BEAT-01 Browser: upload to delete
 
 Upload a generated 90 BPM click WAV → ready → detail shows about 90 → ×2 → Confirm → grid updates → tag → filter finds it → delete.

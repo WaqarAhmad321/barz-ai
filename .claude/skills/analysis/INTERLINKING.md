@@ -25,6 +25,7 @@
 ## Audio service (internal network)
 
 - Server → `POST /v1/ingest/audio`, `/v1/analyze/beat`, `/v1/analyze/take/signal`, `/v1/analyze/take/align`, `/v1/analyze/take/delivery`, `GET /v1/meta`.
+- beats → `POST /v1/import/youtube` (`audio/app/importer/`, owned by beats): YouTube audio into a `beat` storage key; problem codes `invalid_request`, `invalid_storage_key`, `too_long`, `not_audio`, `youtube_unavailable`.
 - core health → `GET /v1/health`; compose healthcheck → `GET /v1/health/ready`.
 - mix → `/v1/dsp/*` on the same service, same platform rules (`ctx.heavy("render")`); problem codes `invalid_request`, `invalid_storage_key`, `unauthorized`, `not_found`, `method_not_allowed`, `input_not_found`, `unsupported_audio_format`, `audio_unreadable`, `no_audio_stream`, `duration_out_of_range`, `busy` (503, `Retry-After: 5` for a busy worker slot, `Retry-After: 15` when the host's heavy-memory lock stays taken), `deadline_exceeded`, `internal_error`. The server keys on `code`, never on the status alone (503 `busy` and 503 `not_ready` differ). A worker without the aligner answers align with 200 `method: "onset_fallback"`, `failure_reason: "model_error"`, so a take never defers forever.
 - Request and response shapes are the Pydantic models in `audio/app/analysis/*/schemas.py` and `audio/app/core/health.py`; one real response per endpoint is in `audio/tests/golden/*.json` for the server's Zod mirrors.

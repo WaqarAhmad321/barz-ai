@@ -15,7 +15,7 @@ n8n posts every inbound WhatsApp message to one endpoint; BARZ decides who sent 
 
 ## Built so far
 
-Linking (FR-WA-01..04), the endpoint (FR-WA-05..07), leads (FR-WA-08), the router with AI parsing and keyword fallback (FR-WA-09..11), `save_idea`, `new_song`, `add_to_song`, the "which song?" choice (FR-WA-12..15), the lists and `help` (FR-WA-16, 18), the voice-note reply (rule 10), privacy (FR-WA-19), the deletion cascade (FR-WA-20) and the Settings page. Not built: beat import and the event pipe (FR-WA-17, §6.2). Until then `beat …` and non-voice attachments answer the unknown text plus help.
+Linking (FR-WA-01..04), the endpoint (FR-WA-05..07), leads (FR-WA-08), the router with AI parsing and keyword fallback (FR-WA-09..11), `save_idea`, `new_song`, `add_to_song`, the "which song?" choice (FR-WA-12..15), the lists and `help` (FR-WA-16, 18), beat import from attachments and links (FR-WA-17), the event texts for the n8n pipe (§6.2), the voice-note reply (rule 10), privacy (FR-WA-19), the deletion cascade (FR-WA-20) and the Settings page.
 
 ## Invariants
 
@@ -34,9 +34,11 @@ Linking (FR-WA-01..04), the endpoint (FR-WA-05..07), leads (FR-WA-08), the route
 - appendSection outcomes map to replies, never to 5xx: `not_found`, `song_archived`, `draft_limit_reached`, `revision_conflict` (after songs' one retry).
 - TTL indexes: codes and conversations on `expires_at`, processed ids 24 h on `created_at`. Expiry is still checked in the query (`expires_at > now`), because the TTL monitor runs about once a minute.
 
-## Seams for the next slices
+## Beat import and events
 
-- **Beats (FR-WA-17):** the `beat_link` entry of `handlers` in `createPocketHandlers` (`pocket.ts`; the AI and keyword parsers already return `beat_link { url, title }` with an https url), and the non-voice media branch of `answerArtist` (`whatsapp.service.ts`). The events pipe (§6.2) reads the phone from `whatsapp_links` via `repo.findLinkByUser`. Add the `beat` command to `HELP_TEXT` (`replies.ts`).
+- `beat_link` in `createPocketHandlers` (`pocket.ts`): a YouTube link queues a `youtube` import (or answers `youtubeOff`), an https path ending in an audio extension queues a `link` import, any other link is saved as an idea. `importAttachment` takes `audio/*` media only, with the caption as the title. Both call `beats.enqueueImport`; a rate limit or job cap answers "Thori der baad".
+- An attachment ends a pending which-song choice before it is handled; voice notes are still refused.
+- `eventRecipient` (`whatsapp.service.ts`) is registered with `core.events.setRecipientResolver`: it reads the link with `repo.findLinkByUser` at send time and writes the text with `eventText` (`replies.ts`), so no phone or text is stored in a job. No link means the event is dropped.
 
 ## Settled decisions
 

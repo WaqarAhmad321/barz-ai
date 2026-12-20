@@ -115,13 +115,13 @@ Words: a **link** ties one phone number to one artist. A **code** is the 6-digit
 - `list_songs` replies with the 8 most recently active songs (title and status). `list_ideas` replies with the 8 newest ideas (first 60 characters each). An empty list says what to do next. A link to the full list is added when there are more.
 
 **FR-WA-17 Send a beat.** (PRD §4.6)
-- Given a message with an audio attachment that is not a voice note (`media.mime` starts with `audio/`, `media.voice` false), then an `import_beat` job is queued with source `attachment`; the reply says the import started and carries the rights note.
+- Given a message with an audio attachment that is not a voice note (`media.mime` starts with `audio/`, `media.voice` false), then an `import_beat` job is queued with source `attachment`; the reply says the import started and carries the rights note. A caption becomes the beat's title. The attachment also ends a pending which-song choice.
 - Given `beat_link` with a YouTube link and `BEAT_IMPORT_YOUTUBE=true`, then the job is queued with source `youtube`. With the switch off, the reply says YouTube import is off and asks for the file or a direct link.
 - Given `beat_link` with an https link whose path ends in an audio extension (`mp3`, `wav`, `m4a`, `flac`, `ogg`, `opus`, `aac`, `webm`), then the job is queued with source `link`.
-- Given any other link, then it is saved as an idea with the link in `links`, and the reply says so.
+- Given any other link, then it is saved as an idea with the link in `links`, and the reply says "idea mein save kar diya" and what link or file to send for a beat.
 - Given an attachment that is not audio, then the reply says only audio files are imported.
 - Every import reply says: only import beats you have the rights to use.
-- Given 30 imports and uploads in an hour, then the reply says to try later.
+- Given 30 imports and uploads in an hour, or too many active import jobs, then the reply says "Thori der baad" to try again.
 - The result arrives later as a WhatsApp message through the event pipe (§6.2). Import rules are in [beats.md](beats.md) FR-BEAT-18.
 
 **FR-WA-18 Help.** `help` replies with the short list of what the bot does, with one example each.
@@ -147,8 +147,10 @@ Words: a **link** ties one phone number to one artist. A **code** is the 6-digit
 - Added: "'<title>' mein <n> bars add ho gaye. Undo chahiye to studio mein purana version restore karo."
 - Ambiguous: "Kaunsa gaana? 1) <a> 2) <b>. Number bhejo."
 - Beat started: "Beat import ho rahi hai ⏳ (only import beats you have the rights to use)"
-- Beat done (event): "Beat '<title>' library mein aa gayi ✅ <bpm> BPM"
-- Beat failed (event): "Beat import nahi ho saki: <reason>. File bhejo ya dusra link try karo."
+- Beat done (event): "Beat '<title>' library mein aa gayi ✅ <bpm> BPM. Dekho: <origin>/beats/<id>"; without a BPM it says "BPM abhi pata nahi chala"
+- Beat failed (event): "Beat import nahi ho saki: <reason>. File bhejo ya dusra link try karo." One reason text per failure reason, including `processing_failed`; a duplicate names the existing beat.
+- Link that is not audio: "Ye seedha audio link nahi, isliye idea mein save kar diya 💡 ..."
+- Too many imports: "Is ghante bohat beats aa gayi. Thori der baad dobara bhejo."
 - Bars cut: the new-song and added replies add "(Sirf pehle 16 bars liye.)"
 - No bars: "Koi bar nahi mila. Aise likho: add <gaana>: pehla bar / doosra bar"
 - Not found: "'<query>' naam ka koi gaana nahi mila." and up to 5 recent songs
@@ -196,8 +198,8 @@ Retention: links live until unlinked or the account is deleted. Codes and pendin
 
 - BARZ never talks to WAHA. It sends events to n8n, and n8n sends the WhatsApp message.
 - `send_integration_event` (core job, [core.md](core.md) §6.3) POSTs `{ event, phone, text, data }` to `N8N_EVENTS_URL` with header `X-Integration-Token: <N8N_EVENTS_TOKEN>`. `text` is the finished reply, written by BARZ; n8n only delivers it.
-- Events: `beat_imported` (`data: { beat_id, title, bpm }`) and `beat_import_failed` (`data: { reason }`).
-- The phone is read from the user's `whatsapp_links` row when the job runs, never stored in the job. Given the user has no link (unlinked since), then the event is dropped.
+- Events: `beat_imported` (`data: { beat_id, title, bpm }`, `bpm` null when analysis failed) and `beat_import_failed` (`data: { reason, title }`; `title` names the existing beat for `duplicate_beat` and is null otherwise).
+- The job's payload is `{ event, data }` with the artist as the job's owner. The module registers `eventRecipient` with `core.events.setRecipientResolver`; it reads the phone from the user's `whatsapp_links` row and writes the text when the job runs, so neither is stored in the job. Given the user has no link (unlinked since), then the event is dropped.
 - Given `N8N_EVENTS_URL` is unset, then no event job is queued and the import still completes.
 - Retries: 5 attempts with core's backoff; a 4xx from n8n fails the job at once.
 
@@ -218,8 +220,9 @@ JSON files in `n8n/workflows/`, imported on startup by the `n8n-import` one-shot
 6. **Linked while a code is pending in another tab.** Creating a code while linked is 409; unlinking and relinking works.
 7. **Another artist's data.** Every lookup carries the linked user's id. A song query never matches another artist's titles, and a pending choice holds only the same user's song ids, which are checked again when the number arrives.
 8. **Unlink during a pending import.** The import finishes, and its event is dropped (FR-WA-17, §6.2).
-9. **Attachments.** WAHA hands n8n a media URL on the WAHA host. BARZ downloads it only from `WHATSAPP_MEDIA_ORIGIN`, with `WAHA_API_KEY` if set, and no redirects. Direct links from the artist go through the safe downloader instead ([core.md](core.md) FR-CORE-27).
+9. **Attachments.** WAHA hands n8n a media URL on the WAHA host. BARZ downloads it only from `WHATSAPP_MEDIA_ORIGIN`, with `WAHA_API_KEY` if set, and no redirects. Given `WHATSAPP_MEDIA_ORIGIN` unset, then the import fails with `download_failed`. Direct links from the artist go through the safe downloader instead ([core.md](core.md) FR-CORE-27).
 10. **Voice notes.** n8n marks a recorded voice note with `media.voice: true`. BARZ does not import or transcribe it; the reply asks the artist to type the bar instead ("Voice notes abhi nahi chalte. Bar likh ke bhejo."). Only audio files and documents become beats.
+11. **Attachment during a pending choice.** An attachment clears a pending which-song choice, as any message does, and is then handled as a beat or a refusal.
 
 ## 8. Security and limits
 
@@ -240,7 +243,7 @@ HTTP journeys (`server/test/journeys/whatsapp.test.ts`, real MongoDB; fake AI, f
 - **J-WA-05 Keyword commands.** `idea …`, `list`, `ideas`, `help`, `new <title>: a / b`, `add <song>` with bars on the next lines, with the AI marked unavailable; each reply checked; an idea exists in `GET /ideas`, the song and its two sections in `GET /songs/{id}/draft`.
 - **J-WA-06 AI intents.** Fake AI returns each intent: new song (song and bars exist, title default), add to song (new section at the end, a `before_import` version exists, restoring it brings the old draft back), idea, lists, beat link, help, other. Fake AI over budget → keyword fallback; invalid output → fallback.
 - **J-WA-07 Which song.** Two matching songs → numbered list → "2" adds to the second; other text cancels; expired choice ignored; a number outside the list; another artist's song with the same title never listed; a listed song deleted before the number; a full draft; revision conflict retried once, twice → "try again"; no bars → the `add` form.
-- **J-WA-08 Beats.** Attachment, direct link and YouTube link each queue `import_beat` (the job's results are in beats J-BEAT-10); YouTube switch off → reply; non-audio link → saved as an idea; non-audio attachment → reply; the finished and failed events reach the fake sink with the phone and text; unlinked user's event dropped.
+- **J-WA-08 Beats** (`server/test/journeys/beats.import.test.ts`). Attachment, direct link and YouTube link each queue `import_beat` (the job's results are in beats J-BEAT-10); YouTube switch off → reply; non-audio link → saved as an idea; non-audio attachment → reply; caption → title; attachment with a pending choice → choice cleared; over the hourly limit → "Thori der baad" reply; the finished and failed events reach the fake sink with the phone and text; unlinked user's event dropped.
 - **J-WA-09 Account deletion.** `delete_all_for_user` removes the link, code and conversation; another artist's untouched; leads untouched.
 - **J-WA-10 Privacy.** Captured pino output during J-WA-01 to J-WA-08 contains no message text, no full phone number and no code.
 

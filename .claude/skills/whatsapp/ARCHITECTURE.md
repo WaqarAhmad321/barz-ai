@@ -16,6 +16,9 @@ flowchart LR
   N -->|send text| W
   M -->|createIdea, listRecent| I[ideas]
   M -->|listForDashboard| S[songs]
+  M -->|enqueueImport| BT[beats]
+  BT -->|core events: beat_imported, beat_import_failed| M
+  M -->|event with phone and text| N
   B[Artist browser] -->|/me/whatsapp, link-codes| M
 ```
 
@@ -36,7 +39,7 @@ A pending "which song?" is answered first: if the phone has one and the message 
 |---|---|
 | `whatsapp.routes.ts` | Web routes and the integration route |
 | `whatsapp.service.ts` | Linking, status, unlink, the inbound pipeline |
-| `pocket.ts` | Intent resolution and the handler map |
+| `pocket.ts` | Intent resolution, the handler map and beat imports from links and attachments |
 | `keywords.ts`, `bars.ts`, `link-code.ts`, `phone.ts`, `replies.ts` | Pure logic: keyword parser, bar splitting and cleaning, choice numbers, codes, phone spelling and masking, reply texts |
 | `whatsapp.repository.ts`, `whatsapp.model.ts` | The five collections |
 | `core/http/integration-token.ts` | The token guard and the integrations router |

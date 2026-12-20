@@ -34,7 +34,7 @@ Fifteen modules. Each row says what the module does, which folders it owns, whic
 | client | — | `client/src/app/`, `client/src/shared/` (including the shared Web Audio transport and peaks waveform in `shared/audio/` that beats, recordings, analysis and mix use), `client/index.html`, client config | `shared/styles/tokens.css` (design tokens; landing imports it too) | |
 | lyric-engine | — | `client/src/features/lyric-tools/` (highlights, rhyme finder, flow panel) | `shared/src/engine/` (published as `@barz/shared/engine`), `shared/data/` (sources and the built `dist/` bundle), `shared/test/{engine,journeys,fixtures}/` | the copy of the engine data bundle in `landing/public/` is produced by the landing build from `shared/data/dist/` |
 | ai | `server/src/modules/ai/` | `client/src/features/cowriter/` | `shared/src/contracts/ai.ts` | `scripts/ai-eval/` |
-| beats | `server/src/modules/beats/` | `client/src/features/beats/` | `shared/src/contracts/beats.ts` | |
+| beats | `server/src/modules/beats/` | `client/src/features/beats/` | `shared/src/contracts/beats.ts` `audio/app/importer/`, `audio/tests/import/` |
 | recordings | `server/src/modules/recordings/` | `client/src/features/recordings/` | `shared/src/contracts/recordings.ts` | |
 | analysis | `server/src/modules/analysis/` | `client/src/features/analysis/` | `shared/src/contracts/analysis.ts` | `audio/app/analysis/`, `audio/tests/analysis/`, `audio/eval/` |
 | mix | `server/src/modules/mix/` | `client/src/features/mix/` | `shared/src/contracts/mix.ts` | `audio/app/dsp/`, `audio/tests/dsp/` |

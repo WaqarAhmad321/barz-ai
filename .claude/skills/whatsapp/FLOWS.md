@@ -27,7 +27,7 @@ Greeting and forward with the full number; no greeting for 24 hours but the forw
 
 ## J-WA-05 Keyword commands and object access
 
-Empty lists, `idea` with links (deduplicated, invisible characters stripped), ideas and songs lists with the "more" link, `help` (lists `new` and `add`), `new <name>: bars / bars` and `add <song>` with bars on the next lines (AI off), unknown text and `beat …` → help, `link` from a linked phone, voice note reply, idea cap. A phone linked to A never reads or writes B's ideas or songs; B's unlink never touches A.
+Empty lists, `idea` with links (deduplicated, invisible characters stripped), ideas and songs lists with the "more" link, `help` (lists `new` and `add`), `new <name>: bars / bars` and `add <song>` with bars on the next lines (AI off), unknown text → help, `link` from a linked phone, voice note reply, idea cap. A phone linked to A never reads or writes B's ideas or songs; B's unlink never touches A.
 
 ## J-WA-06 AI intents
 
@@ -36,6 +36,10 @@ The fake AI scripts each answer with `ctx.fakes.ai.answerNext("pocket_parse", �
 ## J-WA-07 Which song
 
 `add raat: …` with two matching songs (and another artist's song of the same title, never listed) → "Kaunsa gaana? 1) … 2) …" → `2` adds to the second, and a second `2` is ordinary. Other text, a number outside the list and an expired choice each drop it and change nothing. Song deleted meanwhile → "ab studio mein nahi hai"; full draft → "draft bhar gaya"; one revision conflict retried, two → "dobara bhejo". Another artist's title → not found plus the artist's own songs; `add <song>` with no bars → "Koi bar nahi mila".
+
+## J-WA-08 Beats (`beats.import.test.ts`)
+
+An audio attachment (caption becomes the title), a direct audio link and a YouTube link each queue an `import_beat` job and reply that the import started, with the rights note. YouTube off → the off reply; a link that is not audio → saved as an idea; a non-audio attachment → "Sirf audio files"; a voice note → the voice-note reply; an attachment clears a pending which-song choice; over the hourly limit → "Thori der baad". The finished and failed events reach the fake n8n with the phone and text; an unlinked artist's event is dropped.
 
 ## J-WA-09 Account deletion, J-WA-10 Privacy
 

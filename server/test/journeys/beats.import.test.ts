@@ -264,6 +264,48 @@ describe("J-WA-08 beats from WhatsApp and J-BEAT-10 import", () => {
     expect(await tempFiles(ctx)).toEqual([]);
   });
 
+  it("sends one notice per import: none on a re-run, BPM unknown, or a processing failure", async () => {
+    const { artist, e164 } = await linkedArtist(ctx);
+    const imports = beatsModule(ctx.core).imports;
+    const mine = () => events().filter((event) => event.phone === e164);
+    await imports.enqueueImport(artist.id, {
+      source: "attachment",
+      url: wahaFile(),
+      title: "Pehla",
+      notify: "whatsapp",
+    });
+    await ctx.core.jobs.runUntilIdle();
+    const [ready] = await beatsOf(artist);
+    const patched = await artist.browser.patch(`/beats/${ready?.id ?? ""}`, { bpm_confirmed: 140 });
+    expect(patched.status).toBe(200);
+    await ctx.core.jobs.runUntilIdle();
+    expect(mine().map((event) => event.event)).toEqual(["beat_imported"]);
+
+    ctx.fakes.audio.respond("/v1/analyze/beat", new AudioRejectedError("audio_unreadable", 422));
+    await imports.enqueueImport(artist.id, {
+      source: "attachment",
+      url: wahaFile(),
+      title: "Doosra",
+      notify: "whatsapp",
+    });
+    await ctx.core.jobs.runUntilIdle();
+    expect(mine().at(-1)?.data).toMatchObject({ title: "Doosra", bpm: null });
+
+    ctx.fakes.audio.respond("/v1/ingest/audio", new AudioRejectedError("audio_unreadable", 422));
+    await imports.enqueueImport(artist.id, {
+      source: "attachment",
+      url: wahaFile(),
+      title: "Teesra",
+      notify: "whatsapp",
+    });
+    await ctx.core.jobs.runUntilIdle();
+    expect(mine().at(-1)).toMatchObject({
+      event: "beat_import_failed",
+      data: { reason: "processing_failed", title: null },
+    });
+    expect(mine()).toHaveLength(3);
+  });
+
   it("shares the 30-an-hour upload limit and never makes two beats on a retry", async () => {
     const { artist, phone } = await linkedArtist(ctx);
     const bytes = uniqueWav();
