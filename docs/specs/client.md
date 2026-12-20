@@ -37,6 +37,7 @@ Out of scope: each feature's own screens (their specs), the visual design system
 | `/settings` | Redirects to `account` | client | app |
 | `/settings/account` | Email, change password, delete account | auth | app |
 | `/settings/sessions` | Signed-in devices, sign out others | auth | app |
+| `/settings/whatsapp` | Connect WhatsApp: link code, linked number, unlink; in the nav only when the server has WhatsApp on | whatsapp | app |
 | `/settings/appearance` | Theme, shortcuts and lyric display preferences | client | app |
 | `/credits` | Data licences and attributions | client | public |
 | `*` | Not found | client | public |

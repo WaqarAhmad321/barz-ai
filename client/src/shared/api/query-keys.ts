@@ -4,6 +4,7 @@ export const queryKeyRoots = {
   dashboard: ["dashboard"],
   beats: ["beats"],
   ideas: ["ideas"],
+  whatsapp: ["whatsapp"],
   takes: ["takes"],
   analysis: ["analysis"],
   mix: ["mix"],

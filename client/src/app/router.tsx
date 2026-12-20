@@ -182,6 +182,13 @@ const appRoutes: RouteObject[] = [
         ),
       },
       {
+        path: "whatsapp",
+        ...page(
+          () => import("@/features/whatsapp/routes/whatsapp-settings-page"),
+          (m) => m.WhatsappSettingsPage,
+        ),
+      },
+      {
         path: "appearance",
         ...page(
           () => import("./routes/appearance-page"),
