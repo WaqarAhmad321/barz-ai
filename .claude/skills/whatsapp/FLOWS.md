@@ -1,6 +1,6 @@
 # WhatsApp: journeys in client call order
 
-HTTP journeys live in `server/test/journeys/whatsapp.test.ts` (helpers in `whatsapp.harness.ts`). n8n is played by supertest with the test token. No browser journey yet: E2E-WA-01 needs `WHATSAPP_ENABLED` and a fixed `INTEGRATION_TOKEN` in the e2e server env (`e2e/playwright.config.ts` and `docker-compose.e2e.yml`).
+HTTP journeys live in `server/test/journeys/whatsapp.test.ts` and `whatsapp.songs.test.ts` (helpers in `whatsapp.harness.ts`). n8n is played by supertest with the test token. No browser journey yet: E2E-WA-01 needs `WHATSAPP_ENABLED` and a fixed `INTEGRATION_TOKEN` in the e2e server env (`e2e/playwright.config.ts` and `docker-compose.e2e.yml`).
 
 ## J-WA-01 Link and unlink
 
@@ -27,7 +27,15 @@ Greeting and forward with the full number; no greeting for 24 hours but the forw
 
 ## J-WA-05 Keyword commands and object access
 
-Empty lists, `idea` with links (deduplicated, invisible characters stripped), ideas and songs lists with the "more" link, `help`, unknown text and not-yet-built commands → help, `link` from a linked phone, voice note reply, idea cap. A phone linked to A never reads or writes B's ideas or songs; B's unlink never touches A.
+Empty lists, `idea` with links (deduplicated, invisible characters stripped), ideas and songs lists with the "more" link, `help` (lists `new` and `add`), `new <name>: bars / bars` and `add <song>` with bars on the next lines (AI off), unknown text and `beat …` → help, `link` from a linked phone, voice note reply, idea cap. A phone linked to A never reads or writes B's ideas or songs; B's unlink never touches A.
+
+## J-WA-06 AI intents
+
+The fake AI scripts each answer with `ctx.fakes.ai.answerNext("pocket_parse", …)`. New song with a title and bars (reply with the `/songs/<id>` link), without a title ("Naya gaana", 0 bars), 17 bars (16 kept, the reply says so); add to song (new last section labelled "WhatsApp", a `before_import` version, restoring it brings the old draft back); idea; `list`, `ideas` and `help` make no AI call; AI `list_songs`, `help`, `beat_link` (unknown text for now) and `other`. Over budget → keywords with no AI call; invalid output twice → keywords.
+
+## J-WA-07 Which song
+
+`add raat: …` with two matching songs (and another artist's song of the same title, never listed) → "Kaunsa gaana? 1) … 2) …" → `2` adds to the second, and a second `2` is ordinary. Other text, a number outside the list and an expired choice each drop it and change nothing. Song deleted meanwhile → "ab studio mein nahi hai"; full draft → "draft bhar gaya"; one revision conflict retried, two → "dobara bhejo". Another artist's title → not found plus the artist's own songs; `add <song>` with no bars → "Koi bar nahi mila".
 
 ## J-WA-09 Account deletion, J-WA-10 Privacy
 

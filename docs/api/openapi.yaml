@@ -1293,6 +1293,7 @@ components:
         - before_restore
         - ai_accept
         - take
+        - before_import
     VersionContext:
       type:
         - object

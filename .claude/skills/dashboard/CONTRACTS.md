@@ -161,4 +161,4 @@ Per status for unarchived songs, plus archived and total.
 
 ### VersionReason
 
-`"manual"` \| `"finished"` \| `"before_restore"` \| `"ai_accept"` \| `"take"`
+`"manual"` \| `"finished"` \| `"before_restore"` \| `"ai_accept"` \| `"take"` \| `"before_import"`

@@ -15,7 +15,7 @@ n8n posts every inbound WhatsApp message to one endpoint; BARZ decides who sent 
 
 ## Built so far
 
-Linking (FR-WA-01..04), the endpoint (FR-WA-05..07), leads (FR-WA-08), the keyword router (FR-WA-09, FR-WA-11) with `save_idea`, `list_songs`, `list_ideas`, `help`, `other`, the voice-note reply (rule 10), privacy (FR-WA-19), the deletion cascade (FR-WA-20) and the Settings page. Not built: AI parsing (FR-WA-10), new song and add to song (FR-WA-13..15), beat import and the event pipe (FR-WA-17, §6.2). Until then `new …`, `add …`, `beat …` and non-voice attachments answer the unknown text plus help.
+Linking (FR-WA-01..04), the endpoint (FR-WA-05..07), leads (FR-WA-08), the router with AI parsing and keyword fallback (FR-WA-09..11), `save_idea`, `new_song`, `add_to_song`, the "which song?" choice (FR-WA-12..15), the lists and `help` (FR-WA-16, 18), the voice-note reply (rule 10), privacy (FR-WA-19), the deletion cascade (FR-WA-20) and the Settings page. Not built: beat import and the event pipe (FR-WA-17, §6.2). Until then `beat …` and non-voice attachments answer the unknown text plus help.
 
 ## Invariants
 
@@ -27,14 +27,16 @@ Linking (FR-WA-01..04), the endpoint (FR-WA-05..07), leads (FR-WA-08), the keywo
 - Leads: `touchLead` upserts and `$inc`s; `claimGreeting` is one conditional update, so exactly one message per 24 hours gets the greeting. A `link <code>` attempt is never a lead and never forwarded (the forward would carry the code). Linking deletes the phone's lead.
 - Logs carry `message_id`, the masked phone, `outcome` and `intent` only. No text, code, URL, file name or full phone.
 - Replies go through `fitMessage` (1,000 code points); the owner forward through `leadForward` (full number, "[attachment]" for media, 1,000 code points).
+- Intent resolution (`resolveIntent` in `pocket.ts`): empty text, `help`, `list`/`songs` and `ideas` never call the AI. Otherwise `ai.parsePocketMessage(user_id, text, up to 50 recent titles)`; any `AppError` from it (unavailable, over budget, paused, rate limited, refused, invalid output, input too long) or an `other` answer falls back to `parseKeywordCommand`, silently. Anything else thrown is a bug and propagates.
+- Bars from either parser go through `pocketBars` (`bars.ts`): NFC, refused characters stripped, one line, cut to 300 characters, at most 16 (`POCKET_BARS_MAX`), and the reply says when bars were cut. No bars for `add` → "Koi bar nahi mila", nothing changes; no bars for `new` → an empty song.
+- Song lookups go only through `songs.findSongsByTitle(user_id, …)` and `songs.appendSection(user_id, …)`, both scoped by the link's user. One match, or exactly one exact (normalised) match, appends at once; none lists 5 recent songs; several store the choice.
+- The pending choice is one `whatsapp_conversations` row per phone (`saveSongChoice` upserts, 10 minutes). `answerArtist` calls `answerChoice` before anything else: `takeSongChoice` reads and deletes it in one `findOneAndDelete` filtered on `expires_at > now`, so any message ends it; only a listed number (`2`, `2.`, `2)`) answers it, anything else is handled as a new message. The song id is checked again by `appendSection` (deleted → "ab studio mein nahi hai").
+- appendSection outcomes map to replies, never to 5xx: `not_found`, `song_archived`, `draft_limit_reached`, `revision_conflict` (after songs' one retry).
 - TTL indexes: codes and conversations on `expires_at`, processed ids 24 h on `created_at`. Expiry is still checked in the query (`expires_at > now`), because the TTL monitor runs about once a minute.
 
 ## Seams for the next slices
 
-- **AI parsing (FR-WA-10):** `resolveIntent(ctx, text)` in `pocket.ts`. Call `ai.parsePocketMessage(user_id, text, titles)` there, validated with `pocketIntent` from `shared/src/contracts/whatsapp.ts`, and fall back to `parseKeywordCommand(text)`; skip the AI for `help`, `list`/`songs`, `ideas`.
-- **New song, add to song (FR-WA-13, 14):** replace the `new_song` and `add_to_song` entries of `handlers` in `createPocketHandlers` (`pocket.ts`). Bars arrive uncapped; cut to `POCKET_BARS_MAX` and say so. Add the commands to `HELP_TEXT` in `replies.ts`.
-- **Which song? (FR-WA-15):** `whatsapp_conversations` exists (model, migration, deleted on unlink and account deletion). Check it in `answerArtist` (`whatsapp.service.ts`) before `resolveIntent`.
-- **Beats (FR-WA-17):** the `beat_link` handler entry, and the non-voice media branch of `answerArtist`. The events pipe (§6.2) reads the phone from `whatsapp_links` via `repo.findLinkByUser`.
+- **Beats (FR-WA-17):** the `beat_link` entry of `handlers` in `createPocketHandlers` (`pocket.ts`; the AI and keyword parsers already return `beat_link { url, title }` with an https url), and the non-voice media branch of `answerArtist` (`whatsapp.service.ts`). The events pipe (§6.2) reads the phone from `whatsapp_links` via `repo.findLinkByUser`. Add the `beat` command to `HELP_TEXT` (`replies.ts`).
 
 ## Settled decisions
 
@@ -44,6 +46,9 @@ Linking (FR-WA-01..04), the endpoint (FR-WA-05..07), leads (FR-WA-08), the keywo
 | GET and DELETE `/me/whatsapp` behind the verified guard | Every studio route is; an unverified artist can't link anyway |
 | Settings → WhatsApp is its own section, hidden from the nav when off | `features/` can't import each other, so the card can't sit on auth's Account page |
 | Strict inbound contract (unknown fields 400) | n8n is ours; a drifted workflow should fail loudly, not silently drop data |
+| An AI `other` still gets the keyword parser | A model miss on `idea …` or `new …` shouldn't lose a clear command; the stub provider answers `other`, so local runs behave like keywords |
+| Two exact matches are still ambiguous | Two songs can share a title; guessing would put bars in the wrong one |
+| The choice stores cleaned bars, not the message | The number reply must not need the AI or the original text again |
 | Start the test clock at real time | TTL counts from MongoDB's clock; a fake date in the past would expire rows mid-test |
 
 ## Read next
@@ -60,6 +65,6 @@ Linking (FR-WA-01..04), the endpoint (FR-WA-05..07), leads (FR-WA-08), the keywo
 ## Verify
 
 ```bash
-pnpm --filter @barz/server exec vitest run test/journeys/whatsapp.test.ts src/modules/whatsapp src/config.test.ts
+pnpm --filter @barz/server exec vitest run test/journeys/whatsapp.test.ts test/journeys/whatsapp.songs.test.ts src/modules/whatsapp src/config.test.ts
 pnpm --filter @barz/client exec vitest run src/features/whatsapp
 ```

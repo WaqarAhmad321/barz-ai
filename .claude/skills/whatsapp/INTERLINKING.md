@@ -3,7 +3,9 @@
 ## WhatsApp calls
 
 - ideas `createIdea(user_id, { text, links, source: "whatsapp" })`, `countForUser`, `listRecent(user_id, { limit: 9 })`.
-- songs `listForDashboard(user_id, { limit: 9 })` → the `list` reply.
+- songs `listForDashboard(user_id, { limit })` → the `list` reply (9), the titles for the AI (50) and the not-found list (5).
+- songs `createSong(user_id, { title, section? })` → `new_song`; `findSongsByTitle(user_id, query)` and `appendSection(user_id, song_id, { type: "verse", label: "WhatsApp", bars }, "whatsapp")` → `add_to_song` and the choice.
+- ai `parsePocketMessage(user_id, text, titles)` → one intent; every `AppError` means "use keywords".
 - core `limits.check/hit` (`whatsapp_inbound` 20/min per phone, `whatsapp_wrong_code` 10/h per phone), `core.rateLimit` (`whatsapp_link_code` 5/h per user), `withTransaction`, `clock`, `logger`.
 - auth `registerUserDataDeleter(core, "whatsapp", unlink)` → the account-deletion cascade.
 
@@ -16,4 +18,4 @@
 
 ## Planned (later slices)
 
-- ai `parsePocketMessage` (FR-WA-10), songs `createSong`, `findSongsByTitle`, `appendSection` (FR-WA-13, 14), beats `enqueueImport` and core `send_integration_event` (FR-WA-17, §6.2).
+- beats `enqueueImport` and core `send_integration_event` (FR-WA-17, §6.2).

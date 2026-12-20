@@ -78,12 +78,14 @@ Words: a **link** ties one phone number to one artist. A **code** is the 6-digit
 - The message goes to `ai.parsePocketMessage(user_id, text, song_titles)` with the artist's song titles (up to 50, newest first). It returns one intent through a structured-output schema.
 - The call is counted in the artist's daily AI budget and rate of use like any AI call.
 - Given the AI is unavailable, over budget, paused or returns invalid output, then the keyword parser (FR-WA-11) handles the message and the reply does not mention the failure unless the keyword parser also finds no command.
-- Given a message that is a keyword command (`help`, `list`, `ideas`, `link …`), then no AI call is made.
+- Given a message that is a keyword command (`help`, `list`, `songs`, `ideas`, `link …`) or empty, then no AI call is made.
+- Given the AI answers `other`, then the keyword parser still gets its try, so a clear `idea …` or `new …` is never lost to a model miss.
 
 **FR-WA-11 Keyword commands.** Simple commands work with no AI.
-- Commands are case-insensitive, matched at the start of the message: `idea <text>`, `new <title>` (the following lines are bars), `add <song> ` (the following lines are bars), `list` or `songs`, `ideas`, `beat <url>`, `help`, `link <code>`.
+- Commands are case-insensitive, matched at the start of the message: `idea <text>`, `new <title>` (the following lines are bars), `add <song> ` (the following lines are bars), `new <title>: <bars>` and `add <song>: <bars>` (bars after the colon too; `new: <bars>` has no title), `list` or `songs`, `ideas`, `beat <url>`, `help`, `link <code>`.
 - A message with no recognised command and no AI result is `other`.
 - The keyword parser and the AI return the same intent shape, so one dispatcher serves both.
+- Bars are split on line breaks and on `/` (not between digits, so `24/7` stays one bar), trimmed, and blank ones dropped.
 
 **FR-WA-12 Save an idea.**
 - Given `save_idea` with text, then an idea `{ source: "whatsapp" }` is created through `ideas.createIdea` (links in the text are kept in `links`), and the reply confirms with the idea count.
@@ -98,13 +100,14 @@ Words: a **link** ties one phone number to one artist. A **code** is the 6-digit
 - Given `add_to_song` with a song query and bars, then `songs.findSongsByTitle(user_id, query)` returns the artist's matching songs (case-insensitive, accent-insensitive, tokens in any order, newest first, at most 5; never another artist's).
 - Given exactly one match, or one whose normalised title equals the query, then `songs.appendSection(user_id, song_id, section, "whatsapp")` adds the bars as a new section at the end, labelled "WhatsApp". It first takes a `before_import` version snapshot, so the artist can undo with a restore in the studio. The reply says how many bars went in and mentions the undo.
 - Given no match, then the reply says no song has that name and lists up to 5 recent songs.
+- Given no bars, then the reply shows the `add <song>: <bars>` form and nothing changes.
 - Given several matches, then a pending choice is stored (FR-WA-15) and the reply lists them.
-- Given the song is archived or at its bar limit, then the reply says why and nothing changes.
+- Given the song is archived, at its bar limit or deleted since the choice was listed, then the reply says why and nothing changes.
 - Given a revision conflict while saving, then the append retries once; if it conflicts again, the reply asks the artist to try again.
 
 **FR-WA-15 The "which song?" choice.** When a request is ambiguous the bot asks and waits.
 - The conversation state `{ phone, kind: "pick_song", payload (intent and bars, candidate song ids), expires_at }` lives for 10 minutes. A phone has at most one.
-- Given the next message is a number from the list, then the intent runs against that song and the state is deleted.
+- Given the next message is a number from the list (`2`, `2.` or `2)`), then the intent runs against that song and the state is deleted. The state holds the bars already cleaned and cut, so the number needs no second parse.
 - Given any other message, or a number outside the list, then the state is deleted and the message is handled as a new message.
 - Given the state has expired, then it is ignored, so a late "2" is an ordinary message.
 
@@ -146,6 +149,10 @@ Words: a **link** ties one phone number to one artist. A **code** is the 6-digit
 - Beat started: "Beat import ho rahi hai ⏳ (only import beats you have the rights to use)"
 - Beat done (event): "Beat '<title>' library mein aa gayi ✅ <bpm> BPM"
 - Beat failed (event): "Beat import nahi ho saki: <reason>. File bhejo ya dusra link try karo."
+- Bars cut: the new-song and added replies add "(Sirf pehle 16 bars liye.)"
+- No bars: "Koi bar nahi mila. Aise likho: add <gaana>: pehla bar / doosra bar"
+- Not found: "'<query>' naam ka koi gaana nahi mila." and up to 5 recent songs
+- Song gone, archived, draft full, save conflict: one line each saying why and what to do in the studio
 - Unknown: "Samajh nahi aaya. 'help' likho."
 
 ## 4. API
@@ -230,9 +237,9 @@ HTTP journeys (`server/test/journeys/whatsapp.test.ts`, real MongoDB; fake AI, f
 - **J-WA-02 Token and availability.** Missing token 401, wrong token 401, session cookie alone 401; `WHATSAPP_ENABLED=false` 503; invalid body 400; invalid sender 400; 21st message in a minute 429.
 - **J-WA-03 Idempotency.** The same `message_id` twice → one idea, second answer empty; two parallel calls → one run.
 - **J-WA-04 Stranger and lead.** Unknown phone → greeting and a forward with the number; second message the same day → no reply, forward still set; lead count and timestamps; linking removes the lead; attachment from a stranger not downloaded.
-- **J-WA-05 Keyword commands.** `idea …`, `list`, `ideas`, `help`, `new …`, `add …` with the AI marked unavailable; each reply checked; an idea exists in `GET /ideas`.
+- **J-WA-05 Keyword commands.** `idea …`, `list`, `ideas`, `help`, `new <title>: a / b`, `add <song>` with bars on the next lines, with the AI marked unavailable; each reply checked; an idea exists in `GET /ideas`, the song and its two sections in `GET /songs/{id}/draft`.
 - **J-WA-06 AI intents.** Fake AI returns each intent: new song (song and bars exist, title default), add to song (new section at the end, a `before_import` version exists, restoring it brings the old draft back), idea, lists, beat link, help, other. Fake AI over budget → keyword fallback; invalid output → fallback.
-- **J-WA-07 Which song.** Two matching songs → numbered list → "2" adds to the second; other text cancels; expired choice ignored; a number outside the list; another artist's song with the same title never listed; revision conflict retried once.
+- **J-WA-07 Which song.** Two matching songs → numbered list → "2" adds to the second; other text cancels; expired choice ignored; a number outside the list; another artist's song with the same title never listed; a listed song deleted before the number; a full draft; revision conflict retried once, twice → "try again"; no bars → the `add` form.
 - **J-WA-08 Beats.** Attachment, direct link and YouTube link each queue `import_beat` (the job's results are in beats J-BEAT-10); YouTube switch off → reply; non-audio link → saved as an idea; non-audio attachment → reply; the finished and failed events reach the fake sink with the phone and text; unlinked user's event dropped.
 - **J-WA-09 Account deletion.** `delete_all_for_user` removes the link, code and conversation; another artist's untouched; leads untouched.
 - **J-WA-10 Privacy.** Captured pino output during J-WA-01 to J-WA-08 contains no message text, no full phone number and no code.

@@ -28,7 +28,7 @@ flowchart LR
 
 ## A message from a linked artist
 
-The keyword parser turns the text into one intent (`save_idea`, `list_songs`, `list_ideas`, `help`, `other`, plus `new_song`, `add_to_song`, `beat_link` that later slices build). A handler map runs one function per intent and returns the reply text. The same intent shape will come from the AI parser, so one dispatcher serves both.
+A pending "which song?" is answered first: if the phone has one and the message is a listed number, the bars go into that song. Otherwise the AI parser reads the message, with the artist's recent song titles, and returns one intent (`save_idea`, `new_song`, `add_to_song`, `list_songs`, `list_ideas`, `beat_link`, `help`, `other`); simple commands skip it, and when it is off, over budget or confused the keyword parser answers instead. A handler map runs one function per intent and returns the reply text. New songs and added bars go through songs' own functions, so a WhatsApp import is undoable from the studio like any other change (`before_import` version).
 
 ## Files
 
@@ -37,7 +37,7 @@ The keyword parser turns the text into one intent (`save_idea`, `list_songs`, `l
 | `whatsapp.routes.ts` | Web routes and the integration route |
 | `whatsapp.service.ts` | Linking, status, unlink, the inbound pipeline |
 | `pocket.ts` | Intent resolution and the handler map |
-| `keywords.ts`, `link-code.ts`, `phone.ts`, `replies.ts` | Pure logic: parser, codes, phone spelling and masking, reply texts |
+| `keywords.ts`, `bars.ts`, `link-code.ts`, `phone.ts`, `replies.ts` | Pure logic: keyword parser, bar splitting and cleaning, choice numbers, codes, phone spelling and masking, reply texts |
 | `whatsapp.repository.ts`, `whatsapp.model.ts` | The five collections |
 | `core/http/integration-token.ts` | The token guard and the integrations router |
 | `client/src/features/whatsapp/` | The Settings → WhatsApp page and card |
