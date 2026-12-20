@@ -18,6 +18,7 @@ from app.core.storage import Storage
 from app.core.threads import pin_threads
 from app.dsp.routes import router as dsp_router
 from app.dsp.version import DSP_VERSION
+from app.importer.routes import router as import_router
 
 SERVICE_VERSIONS = {"analysis": ANALYZER_VERSION, "dsp": DSP_VERSION}
 
@@ -55,6 +56,7 @@ def create_app(settings: Settings | None = None, load_models: ModelLoader | None
     v1.include_router(meta_router)
     v1.include_router(analysis_router)
     v1.include_router(dsp_router)
+    v1.include_router(import_router)
     app.include_router(v1_public)
     app.include_router(v1)
     return app
