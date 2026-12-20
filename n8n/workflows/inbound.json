@@ -1,0 +1,403 @@
+{
+  "id": "barzWaInbound001",
+  "name": "BARZ WhatsApp Inbound",
+  "active": true,
+  "nodes": [
+    {
+      "id": "93762aef-f639-5af7-adf0-a569bfe5075e",
+      "name": "WAHA Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 200],
+      "webhookId": "5324ed67-55e7-53ef-b07a-16c7b4dff847",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "waha-inbound",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "11925311-9f48-56cc-bc8e-0d2f4013c6f9",
+      "name": "Drop groups, status and own messages",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [220, 200],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "46506c4b-0d01-5ce0-b248-558d0fec00e4",
+              "leftValue": "={{ $json.body.event === 'message' && $json.body.payload.fromMe !== true && /@(c\\.us|lid)$/.test(String($json.body.payload.from || '')) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "39218e1a-b357-5a87-9389-5cdf633893e2",
+      "name": "Hidden number id?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [440, 200],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "14aff35c-237e-568a-b9cd-18a052dbc770",
+              "leftValue": "={{ String($json.body.payload.from).endsWith('@lid') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "74628015-dacb-5c4a-82db-22478fa62805",
+      "name": "Resolve LID",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [660, 100],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.WAHA_URL }}/api/{{ $json.body.session }}/lids/{{ encodeURIComponent($json.body.payload.from) }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Api-Key",
+              "value": "={{ $env.WAHA_API_KEY }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "140878fa-57b7-55f7-aa7c-8b64289d3a2b",
+      "name": "Build request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [880, 200],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5c0e265c-05b8-59e1-be52-72e5e8430ed1",
+              "name": "chat_id",
+              "type": "string",
+              "value": "={{ $('WAHA Webhook').first().json.body.payload.from }}"
+            },
+            {
+              "id": "d48df634-1f60-5df5-a55b-3467887b9250",
+              "name": "message_id",
+              "type": "string",
+              "value": "={{ $('WAHA Webhook').first().json.body.payload.id }}"
+            },
+            {
+              "id": "903869b8-acb6-5899-a5fa-8cd17d84432d",
+              "name": "from",
+              "type": "string",
+              "value": "={{ $json.pn || $('WAHA Webhook').first().json.body.payload.from }}"
+            },
+            {
+              "id": "8d3a2b9c-d412-565f-be53-c4affc2e0c84",
+              "name": "text",
+              "type": "string",
+              "value": "={{ String($('WAHA Webhook').first().json.body.payload.body ?? '').slice(0, 4000) }}"
+            },
+            {
+              "id": "52d42cf3-9cfb-5246-85c8-75a45de428cb",
+              "name": "media",
+              "type": "object",
+              "value": "={{ $('WAHA Webhook').first().json.body.payload.hasMedia && $('WAHA Webhook').first().json.body.payload.media?.url ? { url: $('WAHA Webhook').first().json.body.payload.media.url, mime: $('WAHA Webhook').first().json.body.payload.media.mimetype, filename: $('WAHA Webhook').first().json.body.payload.media.filename ?? null, voice: $('WAHA Webhook').first().json.body.payload._data?.message?.audioMessage?.ptt === true } : null }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d7603227-0a6f-5254-84dd-0d3eb9d99345",
+      "name": "Call BARZ",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1100, 200],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.BARZ_URL }}/api/v1/integrations/whatsapp/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Integration-Token",
+              "value": "={{ $env.INTEGRATION_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 90000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { message_id: $json.message_id, from: $json.from, text: $json.text, media: $json.media } }}"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "8990f487-ddd1-517b-90ef-a87e8ee33640",
+      "name": "Has reply",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1320, 100],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "bb4f4642-1600-50a8-938a-4b55fde21259",
+              "leftValue": "={{ !!$json.reply }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "90509ad0-5798-5ea3-a944-80d0264c17b3",
+      "name": "Send reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1540, 100],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WAHA_URL }}/api/sendText",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Api-Key",
+              "value": "={{ $env.WAHA_API_KEY }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { session: $('WAHA Webhook').first().json.body.session, chatId: $('Build request').first().json.chat_id, text: $json.reply } }}"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "13088d45-0fc8-5e73-9f49-68ef38e54639",
+      "name": "Has forward",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1320, 320],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "924e003b-0961-591d-9d9b-bea1612934ed",
+              "leftValue": "={{ !!$json.forward_to_owner?.text }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "674e8617-6514-50e5-badd-03211a0cf8e2",
+      "name": "Forward to owner",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1540, 320],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WAHA_URL }}/api/sendText",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Api-Key",
+              "value": "={{ $env.WAHA_API_KEY }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { session: $('WAHA Webhook').first().json.body.session, chatId: String($env.OWNER_WHATSAPP_NUMBER).replace(/\\D/g, '') + '@c.us', text: $json.forward_to_owner.text } }}"
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "WAHA Webhook": {
+      "main": [
+        [
+          {
+            "node": "Drop groups, status and own messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drop groups, status and own messages": {
+      "main": [
+        [
+          {
+            "node": "Hidden number id?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hidden number id?": {
+      "main": [
+        [
+          {
+            "node": "Resolve LID",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve LID": {
+      "main": [
+        [
+          {
+            "node": "Build request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build request": {
+      "main": [
+        [
+          {
+            "node": "Call BARZ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call BARZ": {
+      "main": [
+        [
+          {
+            "node": "Has reply",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Has forward",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has reply": {
+      "main": [
+        [
+          {
+            "node": "Send reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has forward": {
+      "main": [
+        [
+          {
+            "node": "Forward to owner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": false
+  },
+  "pinData": {}
+}
