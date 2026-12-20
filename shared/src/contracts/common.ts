@@ -123,6 +123,11 @@ export const PROBLEM_STATUS = {
   render_not_ready: 409,
   idea_limit_reached: 409,
   idea_already_used: 409,
+  invalid_sender: 400,
+  invalid_integration_token: 401,
+  already_linked: 409,
+  integration_unavailable: 503,
+  whatsapp_unavailable: 503,
   revision_required: 428,
 } as const;
 

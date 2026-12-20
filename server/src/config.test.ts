@@ -71,6 +71,8 @@ describe("parseConfig", () => {
       },
       jobs: { workerEnabled: true, concurrency: 4, pollIntervalMs: 1_000 },
       mix: { renderConcurrency: 2 },
+      whatsapp: { enabled: false, botNumber: null },
+      integrations: { token: null },
       shutdownTimeoutMs: 25_000,
     });
   });
@@ -167,5 +169,29 @@ describe("parseConfig", () => {
     expect(problemsOf({ ...PRODUCTION_ENV, [name]: value })).toEqual([
       expect.stringMatching(new RegExp(`^${name}: `)),
     ]);
+  });
+
+  it("turns WhatsApp on only with an integration token of 32 characters or more", () => {
+    const token = "t".repeat(32);
+    expect(problemsOf({ ...VALID_ENV, WHATSAPP_ENABLED: "true" })).toEqual([
+      "INTEGRATION_TOKEN: Required when WHATSAPP_ENABLED is true.",
+    ]);
+    expect(
+      problemsOf({ ...VALID_ENV, WHATSAPP_ENABLED: "true", INTEGRATION_TOKEN: "short" })[0],
+    ).toMatch(/^INTEGRATION_TOKEN: /);
+    const config = parseConfig({
+      ...VALID_ENV,
+      WHATSAPP_ENABLED: "true",
+      INTEGRATION_TOKEN: token,
+      WHATSAPP_BOT_NUMBER: "+923001234567",
+    });
+    expect(config.whatsapp).toEqual({ enabled: true, botNumber: "+923001234567" });
+    expect(config.integrations.token).toBe(token);
+  });
+
+  it("names a bad WhatsApp setting without echoing its value", () => {
+    const problems = problemsOf({ ...VALID_ENV, WHATSAPP_BOT_NUMBER: "0300-1234567" });
+    expect(problems).toEqual([expect.stringMatching(/^WHATSAPP_BOT_NUMBER: /)]);
+    expect(problems.join()).not.toContain("0300-1234567");
   });
 });

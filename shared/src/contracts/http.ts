@@ -23,7 +23,8 @@ export type ErrorCodes = { [Status in ErrorStatus]?: readonly ProblemCodeWithSta
 export type ProblemExtensions = Partial<Record<ErrorStatus, z.ZodRawShape>>;
 export type ErrorNotes = Partial<Record<ErrorStatus, string>>;
 
-export type Access = "anyone" | "user" | "verified";
+// "integration": called by another service with X-Integration-Token, never by a browser.
+export type Access = "anyone" | "user" | "verified" | "integration";
 export type HttpMethod = "get" | "head" | "post" | "put" | "patch" | "delete";
 export type BodyKind = "json" | "merge_patch" | "multipart";
 
@@ -58,6 +59,7 @@ const ACCESS_ERRORS: Record<Access, ErrorCodes> = {
   anyone: {},
   user: { 401: ["unauthenticated"] },
   verified: { 401: ["unauthenticated"], 403: ["email_not_verified"] },
+  integration: { 401: ["invalid_integration_token"], 503: ["integration_unavailable"] },
 };
 
 const BODY_ERRORS: Record<BodyKind, ErrorCodes> = {
@@ -152,7 +154,7 @@ function bodyContent(body: EndpointBody) {
 
 function inferredErrors(spec: EndpointSpec): ErrorCodes {
   const inferred: ErrorCodes = {};
-  if (STATE_CHANGING_METHODS.has(spec.method)) {
+  if (STATE_CHANGING_METHODS.has(spec.method) && spec.access !== "integration") {
     inferred[403] = ["origin_rejected"];
   }
   if (spec.params !== undefined) {

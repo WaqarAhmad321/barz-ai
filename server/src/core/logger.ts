@@ -14,6 +14,7 @@ const SERVICE_NAME = "barz-server";
 const REQUEST_ID_HEADER = "x-request-id";
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9-]{8,64}$/;
 const AUDIO_TOKEN_HEADER = 'headers["x-audio-token"]';
+const INTEGRATION_TOKEN_HEADER = 'headers["x-integration-token"]';
 const MAX_CAUSE_DEPTH = 4;
 const DUPLICATE_KEY_VALUE = /dup key: \{.*?\}/gs;
 const QUOTED_VALUE = /\(`[^`]*`\)|"[^"]*"/g;
@@ -42,6 +43,9 @@ export const REDACTED_PATHS = [
   `req.${AUDIO_TOKEN_HEADER}`,
   AUDIO_TOKEN_HEADER,
   `*.${AUDIO_TOKEN_HEADER}`,
+  `req.${INTEGRATION_TOKEN_HEADER}`,
+  INTEGRATION_TOKEN_HEADER,
+  `*.${INTEGRATION_TOKEN_HEADER}`,
   'res.headers["set-cookie"]',
   ...SENSITIVE_KEYS.flatMap((key) => [key, `*.${key}`, `*.*.${key}`]),
 ];
