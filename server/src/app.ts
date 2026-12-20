@@ -19,6 +19,7 @@ import { createFilesRouter } from "./core/files/files.routes.js";
 import { createFilesService, type FilesService } from "./core/files/files.service.js";
 import { createHealthRouter } from "./core/health/health.routes.js";
 import { JSON_CONTENT_TYPES, requireKnownContentType } from "./core/http/content-type.js";
+import { createIntegrationsRouter } from "./core/http/integration-token.js";
 import { requireAppOrigin } from "./core/http/origin-check.js";
 import { errorHandler, notFoundHandler } from "./core/http/problem.js";
 import { loadSession, requireVerifiedUser, type SessionLoader } from "./core/http/session.js";
@@ -197,6 +198,13 @@ export function createApp(deps: AppDeps, hooks: AppHooks = {}): App {
   app.set("trust proxy", config.http.trustProxyHops);
   app.use(createHttpLogger(logger));
   app.use(helmet({ referrerPolicy: { policy: "no-referrer" } }));
+  app.use(
+    `${API_BASE_PATH}/integrations`,
+    createIntegrationsRouter(
+      { available: config.whatsapp.enabled, token: config.integrations.token },
+      modules.integrations,
+    ),
+  );
   app.use(
     cors({
       origin: [config.http.appOrigin],

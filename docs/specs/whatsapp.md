@@ -41,10 +41,10 @@ Words: a **link** ties one phone number to one artist. A **code** is the 6-digit
 ### The integration endpoint
 
 **FR-WA-05 Token-authenticated endpoint.** n8n posts every inbound WhatsApp message to BARZ and gets the reply back.
-- `POST /integrations/whatsapp/messages` takes `{ message_id, from, text, media: { url, mime, filename, voice } | null }` (`voice` is true for a recorded voice note) and answers `{ reply: string | null, forward_to_owner: { text } | null }`. Exact fields are in `shared/src/contracts/whatsapp.ts`.
+- `POST /integrations/whatsapp/messages` takes `{ message_id, from, text, media: { url, mime, filename, voice } | null }` (`text` may be null for media with no caption, `filename` may be null, `voice` is true for a recorded voice note and defaults to false; unknown fields are refused) and answers `{ reply: string | null, forward_to_owner: { text } | null }`. Exact fields are in `shared/src/contracts/whatsapp.ts`.
 - Given a missing or wrong `X-Integration-Token`, then 401 `invalid_integration_token`, and no work is done. The compare is constant-time.
 - Given `WHATSAPP_ENABLED=false`, or no `INTEGRATION_TOKEN` configured, then 503 `integration_unavailable` and nothing is processed.
-- Given a body that fails validation (`text` over 4,000 characters, a missing `message_id` or `from`, a `from` that is not a phone number), then 400.
+- Given a body that fails validation (`text` over 4,000 characters, a missing `message_id` or `from`, an unknown field), then 400 `validation_failed`; a body over 16 KB is 413.
 - `from` is a phone number in any common spelling (`923001234567`, `+92 300 1234567`, `923001234567@c.us`); BARZ normalises it to E.164. A `from` that cannot be normalised (for example a group or a hidden-number id) is 400 `invalid_sender`.
 - Session cookies never authenticate this route, and the token never authenticates any other route.
 
@@ -60,9 +60,10 @@ Words: a **link** ties one phone number to one artist. A **code** is the 6-digit
 ### Strangers and leads
 
 **FR-WA-08 Stranger greeting and lead.** A number with no link gets a welcome and becomes a lead.
-- Given a phone with no link, when it writes anything other than a valid link command, then the lead (`phone`, `first_message_at`, `last_message_at`, `message_count`) is created or updated, and `forward_to_owner` is `{ text }` with the full number and the message text, so the owner can answer from his own WhatsApp.
+- Given a phone with no link, when it writes anything other than a `link <code>` command, then the lead (`phone`, `first_message_at`, `last_message_at`, `message_count`) is created or updated, and `forward_to_owner` is `{ text }` with the full number and the message text, so the owner can answer from his own WhatsApp.
 - The greeting reply (sign-up link and a line that the team got the message) is sent when the lead is new or its last greeting was more than 24 hours ago. Otherwise `reply` is null, so a stranger who keeps writing is not answered by a robot every time, and `forward_to_owner` is still set.
 - A stranger's attachment is never downloaded; the forward says "[attachment]".
+- A `link <code>` attempt from a stranger, right or wrong, is never forwarded and never makes a lead: the forward would carry the code.
 - The forward text is capped at 1,000 characters.
 
 ### Intents for a linked artist
@@ -133,7 +134,7 @@ Words: a **link** ties one phone number to one artist. A **code** is the 6-digit
 
 ## 3. Screens and interactions
 
-**Settings → WhatsApp card.** Hidden when `enabled` is false. Not linked: "Connect WhatsApp", a button "Get a code". The code shows large with a countdown and the line "Send `link 123456` to +92… on WhatsApp", a copy button and the bot number as a `wa.me` link. The card polls `GET /me/whatsapp` every 3 seconds while a code is showing and flips to linked when the number connects. Linked: the masked number, "Connected on <date>", an "Unlink" button that asks first. Expired code: "Code expired" and a new-code button. Errors show a toast with the reason (429: "Too many codes. Try again later.").
+**Settings → WhatsApp card.** Its own Settings section, `/settings/whatsapp`; the nav lists it only when `enabled` is true, and the page shows "WhatsApp isn't turned on for this studio" if opened directly. Not linked: "Connect WhatsApp", a button "Get a code". The code shows large with a countdown and the line "Send `link 123456` to +92… on WhatsApp", a copy button and the bot number as a `wa.me` link. The card polls `GET /me/whatsapp` every 3 seconds while a code is showing and flips to linked when the number connects. Linked: the masked number, "Connected on <date>", an "Unlink" button that asks first. Expired code: "Code expired" and a new-code button. Errors show a toast with the reason (429: "Too many codes. Try again later.").
 
 **Reply texts.** Roman Urdu with English mixed in, short, with a studio deep link where it helps. Constants live in the module, one per outcome. Core texts:
 - Stranger: "Salam! Ye BARZ AI hai: Urdu rap ka studio. Account banao: <sign-up link>. Tumhara message team tak pohanch gaya hai."
@@ -154,11 +155,11 @@ All under `/api/v1`.
 | Method | Path | Purpose | Who | Success | Errors (`code`) |
 |---|---|---|---|---|---|
 | POST | `/me/whatsapp/link-codes` | Create a link code | verified owner | 201 | 401, 403 `email_not_verified`, 409 `already_linked`, 429 `rate_limited`, 503 `whatsapp_unavailable` |
-| GET | `/me/whatsapp` | Link status and masked number | owner | 200 | 401 |
-| DELETE | `/me/whatsapp` | Unlink | owner | 204 | 401 |
-| POST | `/integrations/whatsapp/messages` | Handle one inbound message | integration token only | 200 | 400, 401 `invalid_integration_token`, 429 `rate_limited`, 503 `integration_unavailable` |
+| GET | `/me/whatsapp` | Link status and masked number | verified owner | 200 | 401, 403 `email_not_verified` |
+| DELETE | `/me/whatsapp` | Unlink | verified owner | 204 | 401, 403 `email_not_verified` |
+| POST | `/integrations/whatsapp/messages` | Handle one inbound message | integration token only | 200 | 400 `validation_failed` / `invalid_sender`, 401 `invalid_integration_token`, 413, 429 `rate_limited`, 503 `integration_unavailable` |
 
-The integration route is outside the session guard and the Origin check (n8n sends no `Origin`), and uses its own token middleware ([core.md](core.md) FR-CORE-25). It is not listed in the OpenAPI file's public section; it appears under the `integration` tag.
+The integration route is outside the session guard and the Origin check (n8n sends no `Origin`), and uses its own token middleware ([core.md](core.md) FR-CORE-25). In the OpenAPI file it sits under the `whatsapp` tag with `integration` access (401 `invalid_integration_token`, 503 `integration_unavailable`, no Origin check).
 
 ## 5. Data
 
@@ -203,7 +204,7 @@ JSON files in `n8n/workflows/`, imported on startup by the `n8n-import` one-shot
 ## 7. Rules and edge cases
 
 1. **Stranger versus linked.** The sender's phone is looked up in `whatsapp_links` first. A linked phone never becomes a lead, and a `link` command from a linked phone gets "already connected".
-2. **Phone spelling.** `+92 300…`, `92300…` and `0300…` (with the default country code `92`) all normalise to one E.164 value, so one person is never two leads.
+2. **Phone spelling.** `+92 300…`, `0092 300…`, `92300…`, `92300…@c.us` and `0300…` (with the default country code `92`) all normalise to one E.164 value, so one person is never two leads.
 3. **Empty text.** An empty `text` with no media is `other`. A media message with a caption uses the media rule.
 4. **Over-long input.** Bars over 300 characters are cut at the song's bar limit; more than 16 bars are cut to 16 and the reply says so.
 5. **Redelivery during processing.** The `message_id` is claimed before any work. A crash after the claim loses that one message; n8n does not retry on 5xx, so the artist sends it again.

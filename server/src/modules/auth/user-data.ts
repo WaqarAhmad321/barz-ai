@@ -10,6 +10,7 @@ export const USER_DATA_MODULES = [
   "analysis",
   "mix",
   "ideas",
+  "whatsapp",
 ] as const;
 export type UserDataModule = (typeof USER_DATA_MODULES)[number];
 

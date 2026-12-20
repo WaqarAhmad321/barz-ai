@@ -11,6 +11,7 @@ import { createMixRouter } from "./mix/mix.routes.js";
 import { createProfileRouter } from "./profile/profile.routes.js";
 import { createRecordingsRouter } from "./recordings/recordings.routes.js";
 import { createSongsRouter } from "./songs/songs.routes.js";
+import { createWhatsappModule } from "./whatsapp/whatsapp.routes.js";
 
 export type ModuleRouterFactory = (core: CoreServices) => Router;
 
@@ -24,6 +25,8 @@ export type AuthModuleFactory = (core: CoreServices) => AuthModule;
 export interface ModuleRouters {
   auth: Router;
   studio: Router;
+  // Routes other services call with the integration token, mounted under /integrations.
+  integrations: Router;
   sessionLoader: SessionLoader;
 }
 
@@ -48,5 +51,12 @@ export function createModuleRouters(core: CoreServices): ModuleRouters {
   for (const create of STUDIO_ROUTERS) {
     studio.use(create(core));
   }
-  return { auth: auth.router, studio, sessionLoader: auth.sessionLoader };
+  const whatsapp = createWhatsappModule(core);
+  studio.use(whatsapp.router);
+  return {
+    auth: auth.router,
+    studio,
+    integrations: whatsapp.integrations,
+    sessionLoader: auth.sessionLoader,
+  };
 }

@@ -10,6 +10,7 @@ export const API_MODULES = [
   "analysis",
   "mix",
   "ideas",
+  "whatsapp",
 ] as const;
 export type ApiModule = (typeof API_MODULES)[number];
 
