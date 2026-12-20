@@ -94,8 +94,8 @@ export const REPLIES = {
             ...recent.map((song, index) => `${String(index + 1)}. ${preview(song.title)}`),
           ]),
     ].join("\n"),
-  pickSong: (songs: readonly { title: string }[]) =>
-    `Kaunsa gaana? ${songs.map((song, index) => `${String(index + 1)}) ${preview(song.title)}`).join(" ")}. Number bhejo.`,
+  pickSong: (songs: readonly { title: string }[], cut: boolean) =>
+    `Kaunsa gaana? ${songs.map((song, index) => `${String(index + 1)}) ${preview(song.title)}`).join(" ")}. Number bhejo.${barsCutNote(cut)}`,
   songGone: "Ye gaana ab studio mein nahi hai. Dobara 'add <gaana>: <bars>' bhejo.",
   songArchived: "Ye gaana archived hai. Studio mein unarchive karo, phir bars bhejo.",
   draftFull: "Is gaane ka draft bhar gaya hai. Studio mein jagah banao, phir bars bhejo.",

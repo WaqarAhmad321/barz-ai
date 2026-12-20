@@ -7,6 +7,7 @@ import {
   POCKET_BARS_MAX,
   POCKET_CHOICE_TTL_MS,
   restoreResult,
+  SONG_TITLE_MAX,
   songDetail,
   songPage,
   versionPage,
@@ -88,6 +89,15 @@ describe("J-WA-06 AI intents", () => {
     expect((await draftOfSong(artist, String(lamba?.id))).draft.sections[0]?.bars).toHaveLength(
       POCKET_BARS_MAX,
     );
+  });
+
+  it("cuts a long keyword title to the song limit", async () => {
+    const { artist, phone } = await linked();
+    expect(await send(phone, `new ${"t".repeat(SONG_TITLE_MAX + 10)}\nek bar`)).toContain(
+      "1 bars ke saath",
+    );
+    const [song] = await songsOf(artist);
+    expect(song?.title).toBe("t".repeat(SONG_TITLE_MAX));
   });
 
   it("adds bars as a new last section behind a before_import version that restores", async () => {

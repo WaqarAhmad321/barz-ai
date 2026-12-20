@@ -9,6 +9,8 @@ import {
   POCKET_SONG_TITLES_MAX,
   pocketIntent,
   SONG_LIMIT,
+  SONG_TITLE_MAX,
+  songTitle,
   type PocketIntent,
   type PocketIntentName,
 } from "@barz/shared";
@@ -49,6 +51,13 @@ function ideaInput(raw: string): { text: string; links: string[] } | null {
     .filter((link) => ideaLink.safeParse(link).success)
     .slice(0, IDEA_LINKS_MAX);
   return { text: parsed.data, links };
+}
+
+// A keyword title is the raw first line; the songs model refuses one over 120 characters.
+function newSongTitle(raw: string | null): string {
+  const cleaned = (raw ?? "").normalize("NFC").replace(REFUSED_CHARACTERS, "").trim();
+  const parsed = songTitle.safeParse(Array.from(cleaned).slice(0, SONG_TITLE_MAX).join(""));
+  return parsed.success ? parsed.data : NEW_SONG_TITLE;
 }
 
 function hasCode(error: unknown, code: string): boolean {
@@ -139,10 +148,9 @@ export function createPocketHandlers({ ideas, songs, ai, repo, clock, links }: P
 
     async new_song(ctx, intent) {
       const bars = pocketBars(intent.bars);
-      const title = intent.title?.trim() ?? "";
       try {
         const song = await songs.createSong(ctx.userId, {
-          title: title === "" ? NEW_SONG_TITLE : title,
+          title: newSongTitle(intent.title),
           ...(bars.bars.length === 0
             ? {}
             : { section: { type: "verse", label: "", bars: bars.bars } }),
@@ -172,7 +180,7 @@ export function createPocketHandlers({ ideas, songs, ai, repo, clock, links }: P
         new Date(now.getTime() + POCKET_CHOICE_TTL_MS),
         now,
       );
-      return REPLIES.pickSong(matches);
+      return REPLIES.pickSong(matches, bars.cut);
     },
 
     async list_songs(ctx) {
