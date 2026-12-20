@@ -13,6 +13,10 @@ export const WHATSAPP_SENDER_MAX = 100;
 export const WHATSAPP_MEDIA_URL_MAX = 2048;
 export const POCKET_BARS_MAX = 16;
 export const POCKET_SONG_QUERY_MAX = 120;
+export const POCKET_PARSE_TEXT_MAX = 2000;
+export const POCKET_SONG_TITLES_MAX = 50;
+export const POCKET_SONG_MATCHES_MAX = 5;
+export const POCKET_CHOICE_TTL_MS = 10 * 60 * 1000;
 
 export const e164Phone = z
   .string()

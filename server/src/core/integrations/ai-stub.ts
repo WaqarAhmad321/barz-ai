@@ -412,7 +412,12 @@ function toReadable(events: readonly RawEvent[], prompt: string): ReadableStream
 
 // The AI_PROVIDER=stub client: the SDK's own stream type, fed with canned raw events, so the ai
 // module runs the same code against it as against Claude. Refused in production by config.
-export function createStubAiClient(model: AiModel): AiClient {
+// `scripted` lets test fakes choose the text of one answer; the timeout and overload triggers
+// still apply.
+export function createStubAiClient(
+  model: AiModel,
+  scripted: (kind: AiPromptKind) => string | undefined = () => undefined,
+): AiClient {
   let counter = 0;
   return {
     provider: "stub",
@@ -422,7 +427,7 @@ export function createStubAiClient(model: AiModel): AiClient {
       counter += 1;
       const prompt = lastUserText(request);
       const id = `msg_stub_${options.kind}_${String(counter).padStart(6, "0")}`;
-      const text = replyText(request, options.kind, prompt);
+      const text = scripted(options.kind) ?? replyText(request, options.kind, prompt);
       const events = eventsFor(model, id, prompt, text, toolCallFor(request, prompt, id));
       const stream = BetaMessageStream.fromReadableStream(toReadable(events, prompt));
       options.signal?.addEventListener(

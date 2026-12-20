@@ -3,6 +3,7 @@ import {
   AiUnavailableError,
   type AiCallOptions,
   type AiClient,
+  type AiPromptKind,
   type AiRequest,
   type AiStream,
 } from "../../src/core/integrations/ai.js";
@@ -19,7 +20,21 @@ export class FakeAiClient implements AiClient {
   readonly model: AiModel = "claude-sonnet-5-5";
   available = true;
   readonly calls: AiCall[] = [];
-  private readonly stub = createStubAiClient(this.model);
+  private readonly scripted = new Map<AiPromptKind, string[]>();
+  private readonly stub = createStubAiClient(this.model, (kind) =>
+    this.scripted.get(kind)?.shift(),
+  );
+
+  // The next answers for `kind`, in order, as JSON text; the stub's own answer comes after them.
+  answerNext(kind: AiPromptKind, ...answers: unknown[]): void {
+    const queue = this.scripted.get(kind) ?? [];
+    queue.push(...answers.map((answer) => JSON.stringify(answer)));
+    this.scripted.set(kind, queue);
+  }
+
+  clearAnswers(): void {
+    this.scripted.clear();
+  }
 
   stream(request: AiRequest, options: AiCallOptions): AiStream {
     this.calls.push({ request, options });
