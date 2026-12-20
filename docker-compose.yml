@@ -47,6 +47,103 @@ services:
       - "127.0.0.1:8100:8000"
     restart: unless-stopped
 
+  # WhatsApp (docs/runbooks/whatsapp.md): docker compose --profile whatsapp up -d
+  # BARZ runs on the host in development, so n8n reaches it through host.docker.internal (the
+  # server must listen on 0.0.0.0, not 127.0.0.1) and BARZ reaches n8n on 127.0.0.1:5678.
+  # Compose reads every service of this file even with its profile off, so these variables use ""
+  # defaults and the n8n-import guard refuses to start the stack when one is empty.
+  waha:
+    profiles: ["whatsapp"]
+    image: devlikeapro/waha:noweb-2026.11.1@sha256:64aa714ae0c25441e2e94f2bcc91ad2174656c5598d7861be4052c9fe5b53022
+    environment:
+      WHATSAPP_DEFAULT_ENGINE: NOWEB
+      WHATSAPP_START_SESSION: default
+      WAHA_API_KEY: ${WAHA_API_KEY:-}
+      WAHA_DASHBOARD_USERNAME: admin
+      WAHA_DASHBOARD_PASSWORD: ${WAHA_API_KEY:-}
+      WHATSAPP_SWAGGER_ENABLED: "false"
+      WAHA_BASE_URL: http://127.0.0.1:${WAHA_PORT:-3010}
+      WAHA_PRINT_QR: "false"
+      WAHA_LOG_LEVEL: warn
+      WHATSAPP_HOOK_URL: http://n8n:5678/webhook/waha-inbound
+      WHATSAPP_HOOK_EVENTS: message
+      WHATSAPP_HOOK_RETRIES_POLICY: constant
+      WHATSAPP_HOOK_RETRIES_DELAY_SECONDS: "2"
+      WHATSAPP_HOOK_RETRIES_ATTEMPTS: "2"
+    ports:
+      - "127.0.0.1:${WAHA_PORT:-3010}:3000"
+    volumes:
+      - waha-sessions:/app/.sessions
+      - waha-media:/app/.media
+    depends_on:
+      n8n-import:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'curl -fsS -H "X-Api-Key: $$WAHA_API_KEY" http://127.0.0.1:3000/api/sessions >/dev/null',
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  n8n-import:
+    profiles: ["whatsapp"]
+    image: n8nio/n8n:2.49.9@sha256:ad0b4e4601b7bdc1bcf21aa19532001536e6db37410854a5bd8558351f08eeea
+    user: node
+    entrypoint: ["/bin/sh", "/n8n/import.sh"]
+    environment: &n8n-environment
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-}
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_TEMPLATES_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      N8N_SECURE_COOKIE: "false"
+      N8N_RUNNERS_ENABLED: "false"
+      GENERIC_TIMEZONE: ${TZ:-Asia/Karachi}
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "168"
+      N8N_WEBHOOK_URL: http://127.0.0.1:5678/
+      BARZ_URL: ${N8N_BARZ_URL:-http://host.docker.internal:3000}
+      INTEGRATION_TOKEN: ${INTEGRATION_TOKEN:-}
+      WAHA_URL: http://waha:3000
+      WAHA_API_KEY: ${WAHA_API_KEY:-}
+      OWNER_WHATSAPP_NUMBER: ${OWNER_WHATSAPP_NUMBER:-}
+      N8N_EVENTS_TOKEN: ${N8N_EVENTS_TOKEN:-}
+    volumes:
+      - n8n-data:/home/node/.n8n
+      - ./n8n/workflows:/n8n/workflows:ro
+      - ./n8n/import.sh:/n8n/import.sh:ro
+    restart: "no"
+
+  n8n:
+    profiles: ["whatsapp"]
+    image: n8nio/n8n:2.49.9@sha256:ad0b4e4601b7bdc1bcf21aa19532001536e6db37410854a5bd8558351f08eeea
+    environment: *n8n-environment
+    ports:
+      - "127.0.0.1:5678:5678"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - n8n-data:/home/node/.n8n
+    depends_on:
+      n8n-import:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5678/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
 volumes:
   mongo-data:
   mongo-config:
+  waha-sessions:
+  waha-media:
+  n8n-data:
