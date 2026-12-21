@@ -201,7 +201,10 @@ export class Transport<
   }
 
   seek(seconds: number): void {
-    const target = clampPosition(seconds, this.duration);
+    // The studio decodes its beat on the first play, so a seek before any source is loaded
+    // keeps its place for that play instead of clamping to an empty timeline.
+    const target =
+      this.channels.size === 0 ? Math.max(0, seconds) : clampPosition(seconds, this.duration);
     if (this.status === "playing") {
       this.halt();
       this.returnPosition = target;
