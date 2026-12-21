@@ -64,11 +64,19 @@ The co-writer: a conversation per song, bar tools that return several directions
 | Eval set, rubric, pass bar | [docs/verification/ai-eval.md](../../../docs/verification/ai-eval.md) |
 | Rhyme contracts and checks | [../lyric-engine/SKILL.md](../lyric-engine/SKILL.md) |
 
+## Writer loop (FR-AI-27)
+
+`verse`, `hook` and `chorus` with `Accept: text/event-stream` run `writer/loop.ts`: engine rhyme families → plan (`writer_plan`) → three parallel drafts (`writer_draft`) → engine bar score (`writer/score.ts`, pure) plus an anonymised judge (`writer_judge`, `AI_JUDGE_MODEL`) → rewrite of the 2–4 weakest bars (`writer_rewrite`), kept only when the engine score rises and the rhyme holds. Without the header the request stays the single pass. Invariants:
+- One budget hold for the whole loop, taken before the stream opens; stage calls use `claude.structuredUnderHold` (no per-call hold) and the loop settles once under the tool's kind, or releases when no call landed.
+- Fail-soft: plan fails → single pass in the stream; judge fails → engine ranking; rewrite fails → winner as written; `AI_WRITER_TIMEOUT_MS` → best draft so far. `error` only when no draft exists.
+- The winner is direction 0; `writer_loop` on the suggestion is the "why it won" record. Events: `WriterStreamEvent` in `@barz/shared`.
+- `pnpm --filter @barz/server ai:eval-writer` is paid: old vs new verses for ten briefs against a running stack, written blind; ask before running.
+
 ## Verify
 
 ```bash
 pnpm --filter @barz/server test -- ai            # unit: builders, context, schemas, cost, reservations, SSE
-pnpm --filter @barz/server test -- journeys/ai   # J-AI-01 … J-AI-25 on the fake AI and a real replica set
+pnpm --filter @barz/server test -- journeys/ai   # J-AI-01 … J-AI-28 on the fake AI and a real replica set
 pnpm --filter @barz/client test -- cowriter      # panel, tools, compare view
 pnpm e2e -- e2e-07 e2e-08                        # browser journeys on the stub provider
 pnpm ai:eval validate                            # case files and few-shot leakage, no API calls
