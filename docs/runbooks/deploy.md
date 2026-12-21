@@ -237,7 +237,7 @@ First time, from a checkout on your machine (`HOST=root@<server>`):
 1. Copy the tracked source only (never `.env` or local data): `ssh "$HOST" 'rm -rf /opt/barz/src && mkdir -p /opt/barz/src'`, `git ls-files -z | rsync -az --from0 --files-from=- ./ "$HOST:/opt/barz/src/"`, then `ssh "$HOST" 'cp -r /opt/barz/src/deploy/. /opt/barz/'`.
 2. Build the images on the server, tagged with the commit (`TAG=$(git rev-parse --short HEAD)`):
    `ssh "$HOST" "cd /opt/barz/src && docker build -f server/Dockerfile -t barz-local/server:$TAG . && docker build -t barz-local/audio:$TAG audio && docker build -f deploy/web.Dockerfile -t barz-local/web:$TAG ."`
-3. Secrets: pipe the Anthropic key in; everything else is generated on the server and never printed: `ssh "$HOST" 'IMAGE_TAG=<TAG> /opt/barz/setup-dokploy.sh secrets' < file-holding-the-key`.
+3. Secrets: generated on the server and never printed: `ssh "$HOST" 'IMAGE_TAG=<TAG> /opt/barz/setup-dokploy.sh secrets'`. Then the Anthropic key, piped from a file so it never sits in a command: `ssh "$HOST" /opt/barz/setup-dokploy.sh key < file-holding-the-key`, and restart the server (`docker compose ... up -d server`). Until then the co-writer reports itself unavailable.
 4. Route: `ssh "$HOST" /opt/barz/setup-dokploy.sh route` (Traefik reloads its dynamic files by itself).
 5. Start: `ssh "$HOST" 'cd /opt/barz && docker compose -f docker-compose.prod.yml -f docker-compose.dokploy.yml up -d'`, then check `https://barz.<ip>.sslip.io/api/v1/health/ready`.
 6. Accounts: no email is sent, so verify demo accounts with `deploy/verify-account.sh` as in section 15.

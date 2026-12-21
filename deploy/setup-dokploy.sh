@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # First-time setup of BARZ on a shared Dokploy server (docs/runbooks/deploy.md, "Dokploy server").
-#   setup-dokploy.sh secrets   reads the Anthropic key from stdin, generates every other secret and
-#                              writes .env and .env.mongo next to this script (mode 600). It never
-#                              replaces existing files, so rerunning it keeps the database password.
+#   setup-dokploy.sh secrets   generates every secret and writes .env and .env.mongo next to this
+#                              script (mode 600). It never replaces existing files, so rerunning it
+#                              keeps the database password. The co-writer stays off until `key`.
+#   setup-dokploy.sh key       reads the Anthropic key from stdin and sets it in .env; restart the
+#                              server afterwards.
 #   setup-dokploy.sh route     adds the Traefik route for BARZ_HOST to Dokploy's dynamic config.
 set -euo pipefail
 
@@ -31,12 +33,6 @@ write_private() {
 write_secrets() {
   command -v openssl >/dev/null || fail "openssl is missing."
   [[ -e "$BARZ_DIR/.env" ]] && fail "$BARZ_DIR/.env already exists; remove it first to start over."
-  local anthropic_api_key
-  IFS= read -r anthropic_api_key || true
-  [[ "$anthropic_api_key" == sk-ant-* ]] ||
-    fail "pipe the Anthropic key (sk-ant-...) on stdin. Nothing was written."
-  [[ "$anthropic_api_key" != *"'"* ]] || fail "the key contains a quote. Nothing was written."
-
   # printf is a shell builtin, so no secret appears in the process list.
   {
     printf 'APP_ORIGIN=https://%s\n' "$BARZ_HOST"
@@ -49,7 +45,6 @@ write_secrets() {
     printf "MAIL_FROM='BARZ AI <no-reply@%s>'\n" "$BARZ_HOST"
     printf 'MONGO_APP_PASSWORD=%s\n' "$(secret)"
     printf 'AUDIO_SERVICE_TOKEN=%s\n' "$(secret)"
-    printf "ANTHROPIC_API_KEY='%s'\n" "$anthropic_api_key"
   } | write_private "$BARZ_DIR/.env"
 
   if [[ ! -e "$BARZ_DIR/.env.mongo" ]]; then
@@ -60,6 +55,20 @@ write_secrets() {
     } | write_private "$BARZ_DIR/.env.mongo"
   fi
   echo "Wrote $BARZ_DIR/.env and $BARZ_DIR/.env.mongo (mode 600)."
+}
+
+set_key() {
+  [[ -e "$BARZ_DIR/.env" ]] || fail "run 'secrets' first."
+  local anthropic_api_key
+  IFS= read -r anthropic_api_key || true
+  [[ "$anthropic_api_key" == sk-ant-* ]] ||
+    fail "pipe the Anthropic key (sk-ant-...) on stdin. Nothing was changed."
+  [[ "$anthropic_api_key" != *"'"* ]] || fail "the key contains a quote. Nothing was changed."
+  {
+    grep -v '^ANTHROPIC_API_KEY=' "$BARZ_DIR/.env" || true
+    printf "ANTHROPIC_API_KEY='%s'\n" "$anthropic_api_key"
+  } | write_private "$BARZ_DIR/.env"
+  echo "Set the Anthropic key in $BARZ_DIR/.env. Restart the server to use it."
 }
 
 write_route() {
@@ -94,6 +103,7 @@ EOF
 
 case "${1:-}" in
   secrets) write_secrets ;;
+  key) set_key ;;
   route) write_route ;;
-  *) fail "usage: setup-dokploy.sh secrets|route" ;;
+  *) fail "usage: setup-dokploy.sh secrets|key|route" ;;
 esac
