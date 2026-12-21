@@ -373,8 +373,10 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
     return () => {
       window.clearInterval(timer);
       setRecording(null);
+      // Leaving mid-take stops the beat too; after a stop this is a no-op.
+      transport.stop();
     };
-  }, [phase, setRecording]);
+  }, [phase, setRecording, transport]);
 
   function keep(again: boolean) {
     if (review === null) {
@@ -406,7 +408,8 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
       mic.settings.noise_suppression ||
       mic.settings.auto_gain_control);
   const beatLoading = beatId !== null && prepared === null && mic !== null && !prepareError;
-  const canRecord = mic !== null && phase === "setup" && prepared !== null;
+  const beatMissing = beatId !== null && prepared !== null && prepared.beat_seconds === null;
+  const canRecord = mic !== null && phase === "setup" && prepared !== null && !beatMissing;
 
   return (
     <article
@@ -633,6 +636,11 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
               ? "Loading the beat…"
               : `Recording over “${beat.data.title}”${grid === null ? " (its grid isn't ready, so no count-in or click)" : ""}.`}
         </p>
+        {beatMissing && (
+          <p className="type-body text-ink-soft">
+            The beat is still being processed. Record once it&apos;s ready, or reload the page.
+          </p>
+        )}
         {prepareError && (
           <p role="alert" className="type-body text-danger">
             Couldn&apos;t load the beat.{" "}

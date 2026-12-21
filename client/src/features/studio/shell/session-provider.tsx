@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { Take } from "@barz/shared";
 import { useTransport } from "@/shared/audio/transport-context";
 import { decodedFileQuery } from "@/shared/audio/use-decoded";
 import {
@@ -20,7 +21,7 @@ import {
   type RecordingControl,
   type StudioSessionValue,
 } from "@/shared/studio/studio-session";
-import { songTakesQuery } from "../api/studio-api";
+import { beatQuery, songTakesQuery } from "../api/studio-api";
 import { useStudioBeat } from "../api/use-studio-beat";
 import { lanePlayback } from "../lib/timeline-layout";
 
@@ -31,6 +32,20 @@ interface WantedSource {
   readonly lane: LaneId;
   readonly file_id: string;
   readonly offset_seconds: number;
+}
+
+function wantedSources(beatFileId: string | null, takes: readonly Take[]): WantedSource[] {
+  return [
+    ...(beatFileId === null
+      ? []
+      : [{ id: BEAT_SOURCE_ID, lane: "beat" as const, file_id: beatFileId, offset_seconds: 0 }]),
+    ...lanePlayback(takes).map((take) => ({
+      id: `take:${take.take_id}`,
+      lane: take.role,
+      file_id: take.file_id,
+      offset_seconds: take.offset_seconds,
+    })),
+  ];
 }
 
 function sourceKey(source: WantedSource): string {
@@ -71,21 +86,10 @@ export function StudioSession({ children }: { children: ReactNode }) {
   const [liveTakes] = useState(createLiveTakeStore);
   const loaded = useRef(new Map<string, string>());
 
+  const beatId = studio.song.beat?.id ?? null;
   const beatFileId = beat?.files.sync_id ?? null;
-  const wanted = useMemo<WantedSource[]>(
-    () => [
-      ...(beatFileId === null
-        ? []
-        : [{ id: BEAT_SOURCE_ID, lane: "beat" as const, file_id: beatFileId, offset_seconds: 0 }]),
-      ...lanePlayback(takes.data?.items ?? []).map((take) => ({
-        id: `take:${take.take_id}`,
-        lane: take.role,
-        file_id: take.file_id,
-        offset_seconds: take.offset_seconds,
-      })),
-    ],
-    [beatFileId, takes.data],
-  );
+  const takeItems = takes.data?.items;
+  const wanted = useMemo(() => wantedSources(beatFileId, takeItems ?? []), [beatFileId, takeItems]);
 
   const load = useCallback(
     async (sources: readonly WantedSource[]): Promise<PreparedSession> => {
@@ -160,9 +164,15 @@ export function StudioSession({ children }: { children: ReactNode }) {
 
   const session = useMemo<StudioSessionValue>(
     () => ({
+      // Reads the beat and the takes first when the shell hasn't loaded them yet, so a page that
+      // prepares on arrival (the booth) never gets a session without its beat.
       prepare: async () => {
         setArmed(true);
-        return load(wanted);
+        const [beatDetail, takeList] = await Promise.all([
+          beatId === null ? null : queryClient.query(beatQuery(beatId)),
+          queryClient.query(songTakesQuery(studio.song_id)),
+        ]);
+        return load(wantedSources(beatDetail?.files.sync_id ?? null, takeList.items));
       },
       recording: recording !== null,
       setRecording,
@@ -173,7 +183,7 @@ export function StudioSession({ children }: { children: ReactNode }) {
       subscribeLiveTake: liveTakes.subscribe,
       getLiveTake: liveTakes.get,
     }),
-    [load, wanted, recording, setRecording, liveTakes],
+    [load, beatId, queryClient, studio.song_id, recording, setRecording, liveTakes],
   );
 
   return (
