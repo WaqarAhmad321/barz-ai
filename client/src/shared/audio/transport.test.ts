@@ -228,3 +228,25 @@ describe("Transport", () => {
     expect(transport.position()).toBe(10);
   });
 });
+
+describe("Transport outputs", () => {
+  it("hands out one stable post-fader node per source and none for an unknown one", () => {
+    const take = transport.output("take");
+    expect(take).toBeInstanceOf(FakeGain);
+    expect(transport.output("take")).toBe(take);
+    expect(transport.output("beat")).not.toBe(take);
+    expect(transport.output("missing")).toBeNull();
+  });
+
+  it("applies the source's gain and mute to its output", () => {
+    const take = transport.output("take");
+    transport.setGain("take", 0.5);
+    expect(take instanceof FakeGain ? take.gain.value : null).toBe(0.5);
+    transport.setMuted("take", true);
+    expect(take instanceof FakeGain ? take.gain.value : null).toBe(0);
+  });
+
+  it("has one master output", () => {
+    expect(transport.masterOutput()).toBe(transport.masterOutput());
+  });
+});
