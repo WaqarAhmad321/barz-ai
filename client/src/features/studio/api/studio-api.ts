@@ -2,6 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 import {
   beatAnalysisState,
   beatDetail,
+  renderPage,
   stemSplitPage,
   take,
   takePage,
@@ -16,13 +17,20 @@ import type { SplitProgress } from "../lib/song-progress";
 const LIST_LIMIT = 100;
 const SPLIT_POLL_MS = 5000;
 const TAKE_POLL_MS = 2000;
+const MASTER_POLL_MS = 3000;
+const MASTER_LIST_LIMIT = 20;
 
 // Under the recordings feature's per-song list key, so its invalidations after a take is kept,
 // deleted or starred refresh the rail and the lanes too.
 const songTakeLists = (songId: string) => [...queryKeyRoots.takes, "list", songId] as const;
 
+// Under the mix feature's per-song masters key, so the Release page's invalidations after it
+// queues or deletes a master refresh the rail too.
+const songMasters = (songId: string) => [...queryKeyRoots.mix, "masters", songId] as const;
+
 export const studioKeys = {
   songTakeLists,
+  masters: (songId: string) => [...songMasters(songId), "studio"] as const,
   takes: (songId: string) => [...songTakeLists(songId), "studio"] as const,
   splits: () => [...queryKeyRoots.stems, "studio"] as const,
   beat: (beatId: string) => [...queryKeyRoots.beats, "studio", beatId] as const,
@@ -74,6 +82,26 @@ export function stemSplitsQuery() {
       }),
     refetchInterval: (query) =>
       query.state.data?.items.some(isWorking) === true ? SPLIT_POLL_MS : false,
+  });
+}
+
+// The song's masters, newest first, for the Release step's status.
+export function songMastersQuery(songId: string) {
+  return queryOptions({
+    queryKey: studioKeys.masters(songId),
+    queryFn: ({ signal }) =>
+      request(renderPage, {
+        method: "GET",
+        url: `/songs/${encodeURIComponent(songId)}/mix/renders`,
+        params: { kind: "master", limit: MASTER_LIST_LIMIT },
+        signal,
+      }),
+    refetchInterval: (query) =>
+      query.state.data?.items.some(
+        (item) => item.status === "queued" || item.status === "running",
+      ) === true
+        ? MASTER_POLL_MS
+        : false,
   });
 }
 
