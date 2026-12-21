@@ -157,6 +157,22 @@ describe("J-AI-26 writer loop", () => {
     expect(loop?.rewritten.map((entry) => entry.bar)).toEqual([3, 4]);
     expect(loop?.rewritten.find((entry) => entry.bar === 4)?.kept).toBe(false);
 
+    const loopCalls = ctx.fakes.ai.calls.filter((call) => call.options.kind.startsWith("writer_"));
+    const cachedContext = loopCalls.map((call) => {
+      const content = call.request.messages[0]?.content;
+      const first = Array.isArray(content) ? content[0] : undefined;
+      return first?.type === "text" && first.cache_control?.type === "ephemeral"
+        ? first.text
+        : null;
+    });
+    expect(cachedContext.every((text) => text !== null && text === cachedContext[0])).toBe(true);
+    expect(loopCalls[0]?.options.kind).toBe("writer_plan");
+    expect(loopCalls.slice(1, 4).map((call) => call.options.kind)).toEqual([
+      "writer_draft",
+      "writer_draft",
+      "writer_draft",
+    ]);
+
     const judgeCall = ctx.fakes.ai.calls.find((call) => call.options.kind === "writer_judge");
     expect(judgeCall?.options.model).toBe("claude-opus-5-5");
 
@@ -277,6 +293,24 @@ describe("J-AI-27 writer loop fail-soft", () => {
 });
 
 describe("J-AI-28 writer loop limits", () => {
+  it("holds a realistic share of the daily cap, so a $0.30 day still allows a verse", async () => {
+    const modest = await buildAiTestApp({ AI_DAILY_BUDGET_USD: "0.3" });
+    try {
+      const artist = await newArtist(modest);
+      const song = await songWithDraft(artist);
+      scriptLoop(modest);
+      const response = await stream(artist, song.id, {
+        tool: "verse",
+        target: {},
+        options: { bar_count: 8 },
+      });
+      expect(response.status).toBe(200);
+      expect(doneSuggestion(parseWriter(response.text)).kind).toBe("verse");
+    } finally {
+      await modest.close();
+    }
+  });
+
   it("refuses over budget before any call and hides other artists' songs", async () => {
     const poor = await buildAiTestApp({ AI_DAILY_BUDGET_USD: "0.1" });
     try {

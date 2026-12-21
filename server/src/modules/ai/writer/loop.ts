@@ -85,9 +85,13 @@ export interface WriterJob {
 }
 
 const PING_MS = 15_000;
-// Room for each stage's own text (plan, drafts to judge) on top of the shared prompt. The hold
-// counts each stage's output cap once: a worst case with every retry would pass the daily cap.
+// Room for each stage's own text (plan, drafts to judge) on top of the shared prompt.
 const STAGE_EXTRA_CHARACTERS = 6_000;
+// What a stage's answer usually costs in output tokens, thinking included. The hold uses these
+// rather than max_tokens: the caps would hold half the default daily budget for one verse.
+const TYPICAL_OUTPUT_TOKENS = { plan: 1_500, draft: 3_000, judge: 2_000, rewrite: 1_000 } as const;
+// A hold never exceeds this, however large the song context is (30% of the default daily cap).
+const HOLD_CEILING_MICRO_USD = 300_000;
 const LETTERS = ["A", "B", "C"] as const;
 
 type StageFailure = WriterLoopReport["stages_failed"][number];
@@ -177,18 +181,19 @@ export function createWriterLoop(deps: {
   const { core, claude, budget, judgeModel, timeoutMs } = deps;
 
   function estimate(job: WriterJob): number {
-    const stage = (spec: ToolSpec, model?: AiModel) =>
+    const stage = (outputTokens: number, model?: AiModel) =>
       claude.maxCost({
         system: [],
         user: `${job.user}${" ".repeat(STAGE_EXTRA_CHARACTERS)}`,
-        output_tokens: spec.max_tokens,
+        output_tokens: outputTokens,
         ...(model === undefined ? {} : { model }),
       });
-    return (
-      stage(STAGE_SPECS.plan) +
-      stage(STAGE_SPECS.draft) * WRITER_DRAFTS +
-      stage(STAGE_SPECS.judge, judgeModel) +
-      stage(STAGE_SPECS.rewrite)
+    return Math.min(
+      HOLD_CEILING_MICRO_USD,
+      stage(TYPICAL_OUTPUT_TOKENS.plan) +
+        stage(TYPICAL_OUTPUT_TOKENS.draft) * WRITER_DRAFTS +
+        stage(TYPICAL_OUTPUT_TOKENS.judge, judgeModel) +
+        stage(TYPICAL_OUTPUT_TOKENS.rewrite),
     );
   }
 
@@ -220,7 +225,8 @@ export function createWriterLoop(deps: {
           kind,
           userId: job.userId,
           system: [],
-          user: `${job.user}\n\n${task}`,
+          context: job.user,
+          user: task,
           schema,
           effort: spec.effort,
           max_tokens: spec.max_tokens,

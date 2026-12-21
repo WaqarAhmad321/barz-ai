@@ -45,6 +45,8 @@ export interface StructuredCall<Schema extends z.ZodType> {
   readonly userId: string;
   readonly system: readonly string[];
   readonly user: string;
+  // Text ahead of `user` that several calls share; it carries a cache breakpoint of its own.
+  readonly context?: string;
   readonly schema: Schema;
   readonly effort: Effort;
   readonly max_tokens: number;
@@ -153,7 +155,18 @@ export function createClaude(core: CoreServices, budget: Budget) {
     spend: Spend;
   }> {
     const format = zodOutputFormat(call.schema);
-    const messages: AiRequest["messages"] = [{ role: "user", content: call.user }];
+    const messages: AiRequest["messages"] = [
+      {
+        role: "user",
+        content:
+          call.context === undefined
+            ? call.user
+            : [
+                { type: "text", text: call.context, cache_control: { type: "ephemeral" } },
+                { type: "text", text: call.user },
+              ],
+      },
+    ];
     if (call.assistant !== undefined && call.repair !== undefined) {
       messages.push(
         { role: "assistant", content: call.assistant },
