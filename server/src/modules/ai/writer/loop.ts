@@ -24,11 +24,14 @@ import { verifyLines } from "../verify.js";
 import { familiesText, rhymeFamilies, seedWords } from "./families.js";
 import {
   ANGLE_SEEDS,
-  JUDGE_MAX,
+  judgeNote,
+  judgeScore as judgeScoreOf,
+  rewriteText,
   STAGE_SPECS,
   draftTask,
   judgeOutput,
   judgeTask,
+  clampPlan,
   planOutput,
   planTask,
   planText,
@@ -282,14 +285,16 @@ export function createWriterLoop(deps: {
     );
     let plan: PlanOutput;
     try {
-      plan = (
-        await stage(
-          "writer_plan",
-          planOutput,
-          planTask({ tool, barCount, syllableTarget: target, families: familiesText(families) }),
-          STAGE_SPECS.plan,
-        )
-      ).output;
+      plan = clampPlan(
+        (
+          await stage(
+            "writer_plan",
+            planOutput,
+            planTask({ tool, barCount, syllableTarget: target, families: familiesText(families) }),
+            STAGE_SPECS.plan,
+          )
+        ).output,
+      );
     } catch (error) {
       if (signal.aborted) {
         throw error;
@@ -387,7 +392,10 @@ export function createWriterLoop(deps: {
           }
           for (const bar of entry.bars) {
             if (bar.bar >= 1 && bar.bar <= draft.lines.length) {
-              draft.judge[bar.bar - 1] = { score: bar.score / JUDGE_MAX, note: bar.note };
+              draft.judge[bar.bar - 1] = {
+                score: judgeScoreOf(bar.score),
+                note: judgeNote(bar.note),
+              };
             }
           }
         }
@@ -443,10 +451,14 @@ export function createWriterLoop(deps: {
               continue;
             }
             seen.add(bar.bar);
-            const kept = acceptRewrite(engine, tool, winner.lines, index, bar.text, target);
-            rewritten.push({ bar: bar.bar, before, after: bar.text, kept });
+            const after = rewriteText(bar.text);
+            if (after === "") {
+              continue;
+            }
+            const kept = acceptRewrite(engine, tool, winner.lines, index, after, target);
+            rewritten.push({ bar: bar.bar, before, after, kept });
             if (kept) {
-              winner.lines[index] = bar.text;
+              winner.lines[index] = after;
               winner.judge[index] = null;
             }
           }

@@ -22,7 +22,9 @@ export const STAGE_SPECS = {
   rewrite: { effort: "low", max_tokens: 3000, timeout_ms: 60 * SECOND_MS, default_directions: 1 },
 } as const satisfies Record<string, ToolSpec>;
 
-const planField = z.string().min(1).max(PLAN_FIELD_MAX);
+// Structured output does not enforce lengths or item counts, so the plan schema only asks for
+// shape and the plan is cut to size after parsing (clampPlan); a long field never fails the loop.
+const planField = z.string().min(1);
 
 export const planOutput = z.strictObject({
   angle: planField.describe("The specific frame of the piece, in one sentence"),
@@ -31,14 +33,14 @@ export const planOutput = z.strictObject({
   couplets: z
     .array(
       z.strictObject({
-        family: z.string().min(1).max(40).describe("The family id (F1…) or a new end sound"),
-        end_words: z.array(z.string().min(1).max(40)).min(3).max(6),
+        family: z.string().min(1).describe("The family id (F1…) or a new end sound"),
+        end_words: z.array(z.string().min(1)).min(1).describe("3 to 6 candidate end words"),
         punchline: z.boolean().describe("A punchline or twist lands in this couplet"),
-        internal_rhyme: z.string().max(80).describe("The sound to echo inside the bars"),
+        internal_rhyme: z.string().describe("The sound to echo inside the bars"),
       }),
     )
     .min(1)
-    .max(COUPLETS_MAX),
+    .describe("One entry per couplet, at most 8"),
 });
 export type PlanOutput = z.infer<typeof planOutput>;
 
@@ -46,20 +48,17 @@ export const judgeOutput = z.strictObject({
   drafts: z
     .array(
       z.strictObject({
-        draft: z.string().min(1).max(2).describe("The draft letter"),
-        bars: z
-          .array(
-            z.strictObject({
-              bar: z.number().int().min(1).max(16),
-              score: z.number().int().min(0).max(JUDGE_SCALE),
-              note: z.string().max(NOTE_MAX).nullable(),
-            }),
-          )
-          .max(16),
+        draft: z.string().min(1).describe("The draft letter"),
+        bars: z.array(
+          z.strictObject({
+            bar: z.number().int(),
+            score: z.number().describe(`0 to ${String(JUDGE_SCALE)}`),
+            note: z.string().nullable(),
+          }),
+        ),
       }),
     )
-    .min(1)
-    .max(3),
+    .min(1),
 });
 export type JudgeOutput = z.infer<typeof judgeOutput>;
 
@@ -67,16 +66,22 @@ export const rewriteOutput = z.strictObject({
   bars: z
     .array(
       z.strictObject({
-        bar: z.number().int().min(1).max(16),
-        text: z.string().min(1).max(BAR_TEXT_MAX),
+        bar: z.number().int(),
+        text: z.string().min(1),
       }),
     )
-    .min(1)
-    .max(4),
+    .min(1),
 });
 export type RewriteOutput = z.infer<typeof rewriteOutput>;
 
 export const JUDGE_MAX = JUDGE_SCALE;
+
+// Bounds the judge and rewrite schemas leave out (structured output ignores them), applied in code.
+export const judgeScore = (score: number) =>
+  Math.min(JUDGE_SCALE, Math.max(0, score)) / JUDGE_SCALE;
+export const judgeNote = (note: string | null) =>
+  note === null ? null : note.trim().slice(0, NOTE_MAX) || null;
+export const rewriteText = (text: string) => text.trim().slice(0, BAR_TEXT_MAX);
 
 // Different openings for the three drafts, so they don't converge on one verse.
 export const ANGLE_SEEDS: readonly string[] = [
@@ -98,6 +103,27 @@ Each bar is about ${String(input.syllableTarget)} syllables.
 
 Engine rhyme families:
 ${input.families}`;
+}
+
+const FAMILY_MAX = 40;
+const END_WORDS_MAX = 6;
+const END_WORD_MAX = 40;
+const INTERNAL_RHYME_MAX = 80;
+
+const cut = (text: string, max: number) => text.trim().slice(0, max);
+
+export function clampPlan(plan: PlanOutput): PlanOutput {
+  return {
+    angle: cut(plan.angle, PLAN_FIELD_MAX),
+    turn: cut(plan.turn, PLAN_FIELD_MAX),
+    closing_image: cut(plan.closing_image, PLAN_FIELD_MAX),
+    couplets: plan.couplets.slice(0, COUPLETS_MAX).map((couplet) => ({
+      family: cut(couplet.family, FAMILY_MAX),
+      end_words: couplet.end_words.slice(0, END_WORDS_MAX).map((word) => cut(word, END_WORD_MAX)),
+      punchline: couplet.punchline,
+      internal_rhyme: cut(couplet.internal_rhyme, INTERNAL_RHYME_MAX),
+    })),
+  };
 }
 
 export function planText(plan: PlanOutput): string {
