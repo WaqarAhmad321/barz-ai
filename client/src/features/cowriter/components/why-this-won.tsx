@@ -52,23 +52,27 @@ export function WhyThisWon({ suggestion }: { suggestion: Suggestion }) {
               ))}
             </dl>
           )}
-          <section aria-label="Draft scores" className="grid gap-1">
-            <h3 className="type-label text-ink-soft">Scores</h3>
-            <ul className="grid gap-1">
-              {why.drafts.map((draft) => (
-                <li
-                  key={draft.direction_index}
-                  className="flex flex-wrap items-center justify-between gap-2 text-ink"
-                >
-                  <span>{draft.label}</span>
-                  <span className="flex items-center gap-1.5">
-                    {draft.is_winner && <Badge variant="neutral">Winner</Badge>}
-                    <span className="type-data text-ink-soft">{String(draft.score_pct)} / 100</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
+          {why.drafts.length > 0 && (
+            <section aria-label="Draft scores" className="grid gap-1">
+              <h3 className="type-label text-ink-soft">Scores</h3>
+              <ul className="grid gap-1">
+                {why.drafts.map((draft) => (
+                  <li
+                    key={draft.direction_index}
+                    className="flex flex-wrap items-center justify-between gap-2 text-ink"
+                  >
+                    <span>{draft.label}</span>
+                    <span className="flex items-center gap-1.5">
+                      {draft.is_winner && <Badge variant="neutral">Winner</Badge>}
+                      <span className="type-data text-ink-soft">
+                        {String(draft.score_pct)} / 100
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {why.rewrites.length > 0 && (
             <section aria-label="Bars fixed" className="grid gap-2">
               <h3 className="type-label text-ink-soft">Bars fixed</h3>
