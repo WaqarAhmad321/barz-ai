@@ -80,6 +80,7 @@ export function StemsPage() {
 
         {openSplit !== null && (
           <StemPlayer
+            key={openSplit.id}
             split={openSplit}
             songId={studio.song_id}
             takes={takeItems}

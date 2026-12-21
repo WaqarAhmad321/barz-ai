@@ -92,8 +92,9 @@ function createLiveTakeStore() {
   };
 }
 
-// The song's session on the shell transport: the beat and each lane's playing take, decoded the
-// first time anything plays and kept in step with the takes after that; lane mute and solo.
+// The song's session on the shell transport: the beat, each lane's playing take and the open
+// split's stems, decoded the first time anything plays and kept in step after that; the lanes'
+// mute, solo and volume.
 export function StudioSession({ children }: { children: ReactNode }) {
   const studio = useStudio();
   const transport = useTransport();
