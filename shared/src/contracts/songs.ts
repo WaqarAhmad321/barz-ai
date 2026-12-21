@@ -70,6 +70,9 @@ export const NEXT_STEPS = [
 ] as const;
 export const nextStep = z.enum(NEXT_STEPS).meta({ id: "NextStep" });
 
+// The write step of the progress formula (dashboard FR-DASH-03) is met at one verse of bars.
+export const WRITE_LYRICS_MIN_BARS = 16;
+
 export const VERSION_REASONS = [
   "manual",
   "finished",

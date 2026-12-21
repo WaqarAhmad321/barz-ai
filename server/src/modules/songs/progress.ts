@@ -1,4 +1,4 @@
-import type { NEXT_STEPS, SongStatus } from "@barz/shared";
+import { WRITE_LYRICS_MIN_BARS, type NEXT_STEPS, type SongStatus } from "@barz/shared";
 
 export interface Milestones {
   has_main_take: boolean;
@@ -18,7 +18,6 @@ export interface ProgressInput {
 
 const WEIGHT = { idea: 10, lyrics: 35, beat: 10, take: 20, mix: 10, master: 15 } as const;
 const TYPICAL_SONG_BARS = 48;
-const ONE_VERSE_BARS = 16;
 const FULL = 100;
 
 // dashboard FR-DASH-03: one number from what exists for the song, and the first unmet step.
@@ -39,7 +38,7 @@ export function computeProgress(input: ProgressInput): {
     (milestones.has_master ? WEIGHT.master : 0);
   const steps: [boolean, NextStep][] = [
     [input.idea_described, "describe_idea"],
-    [input.bar_count >= ONE_VERSE_BARS, "write_lyrics"],
+    [input.bar_count >= WRITE_LYRICS_MIN_BARS, "write_lyrics"],
     [input.has_beat, "pick_beat"],
     [milestones.has_main_take, "record_take"],
     [milestones.has_mix, "mix"],
