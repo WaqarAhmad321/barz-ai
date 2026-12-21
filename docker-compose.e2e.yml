@@ -34,6 +34,7 @@ x-server: &server
     STORAGE_ORPHAN_SWEEP: "false"
     WHATSAPP_ENABLED: "true"
     INTEGRATION_TOKEN: e2e-integration-token-0123456789abcdef
+    WHATSAPP_BOT_NUMBER: "+923001234567"
     MIX_RENDER_CONCURRENCY: ${MIX_RENDER_CONCURRENCY:-2}
   volumes:
     - ./.data:/data
