@@ -3,6 +3,7 @@ name = "barz-audio"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "demucs==4.0.1",
     "fastapi>=0.165.0",
     "librosa>=1.0.1",
     "noisereduce==3.0.3",
@@ -17,9 +18,21 @@ dependencies = [
     "soundfile>=0.14.0",
     "soxr>=1.1.0",
     "threadpoolctl>=3.8.0",
+    "torch==2.9.1",
+    "torchaudio==2.9.1",
     "uvicorn[standard]>=0.54.0",
     "yt-dlp==2026.3.17",
 ]
+
+# Demucs runs on the CPU; the CPU-only wheels keep about 2 GB of CUDA libraries out of the image.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchaudio = { index = "pytorch-cpu" }
 
 [dependency-groups]
 dev = [

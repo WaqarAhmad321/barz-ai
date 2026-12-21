@@ -11,6 +11,7 @@ export {
   YoutubeImportOffError,
   type ImportFailureReason,
   type ImportRequest,
+  type StoredAudioFields,
 } from "./import.js";
 
 function build(core: CoreServices) {

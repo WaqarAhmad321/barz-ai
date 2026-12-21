@@ -27,6 +27,7 @@ export interface TakeRecord {
   timing: Take["timing"];
   capture: Take["capture"];
   idempotency_key: string | null;
+  cleaned_from: string | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -34,12 +35,13 @@ export interface TakeRecord {
 type Id = Types.ObjectId;
 interface TakeRow extends Omit<
   TakeRecord,
-  "id" | "song_id" | "beat_id" | "lyric_version_id" | "files"
+  "id" | "song_id" | "beat_id" | "lyric_version_id" | "files" | "cleaned_from"
 > {
   _id: Id;
   song_id: Id;
   beat_id: Id | null;
   lyric_version_id: Id | null;
+  cleaned_from?: Id | null;
   files: {
     original_id: Id;
     processing_id: Id | null;
@@ -52,13 +54,14 @@ interface TakeRow extends Omit<
 const hex = (id: Id | null) => (id === null ? null : id.toHexString());
 
 function toRecord(row: TakeRow): TakeRecord {
-  const { _id, song_id, beat_id, lyric_version_id, files, ...rest } = row;
+  const { _id, song_id, beat_id, lyric_version_id, files, cleaned_from, ...rest } = row;
   return {
     ...rest,
     id: _id.toHexString(),
     song_id: song_id.toHexString(),
     beat_id: hex(beat_id),
     lyric_version_id: hex(lyric_version_id),
+    cleaned_from: hex(cleaned_from ?? null),
     files: {
       original_id: files.original_id.toHexString(),
       processing_id: hex(files.processing_id),
@@ -130,6 +133,7 @@ export interface NewTake {
   timing: Take["timing"];
   capture: Take["capture"];
   idempotency_key: string | null;
+  cleaned_from?: string | null;
   now: Date;
 }
 
@@ -187,6 +191,10 @@ export function createTakesRepository(db: Connection) {
           timing: take.timing,
           capture: take.capture,
           idempotency_key: take.idempotency_key,
+          cleaned_from:
+            take.cleaned_from === undefined || take.cleaned_from === null
+              ? null
+              : new Types.ObjectId(take.cleaned_from),
           created_at: take.now,
           updated_at: take.now,
         });

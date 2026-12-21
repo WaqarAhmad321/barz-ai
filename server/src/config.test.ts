@@ -76,6 +76,7 @@ describe("parseConfig", () => {
       whatsapp: { enabled: false, botNumber: null, mediaOrigin: null, wahaApiKey: null },
       integrations: { token: null, events: null },
       beats: { importYoutube: false, importMaxBytes: 50 * 1024 * 1024 },
+      stems: { enabled: true, backend: "local", maxSeconds: 360 },
       shutdownTimeoutMs: 25_000,
     });
   });
@@ -230,6 +231,20 @@ describe("parseConfig", () => {
     ]);
     expect(problemsOf({ ...VALID_ENV, WHATSAPP_MEDIA_ORIGIN: "http://waha:3000/api" })).toEqual([
       expect.stringMatching(/^WHATSAPP_MEDIA_ORIGIN: /),
+    ]);
+  });
+
+  it("reads the stems switches and refuses a cap the audio service won't take", () => {
+    const config = parseConfig({
+      ...VALID_ENV,
+      STEMS_ENABLED: "false",
+      STEMS_BACKEND: "remote",
+      STEMS_MAX_SECONDS: "900",
+    });
+    expect(config.stems).toEqual({ enabled: false, backend: "remote", maxSeconds: 900 });
+    expect(problemsOf({ ...VALID_ENV, STEMS_MAX_SECONDS: "901", STEMS_BACKEND: "modal" })).toEqual([
+      expect.stringMatching(/^STEMS_BACKEND: /),
+      expect.stringMatching(/^STEMS_MAX_SECONDS: /),
     ]);
   });
 

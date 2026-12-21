@@ -130,6 +130,12 @@ export const PROBLEM_STATUS = {
   integration_unavailable: 503,
   whatsapp_unavailable: 503,
   revision_required: 428,
+  split_in_progress: 409,
+  split_limit_reached: 409,
+  split_not_ready: 409,
+  already_converted: 409,
+  audio_too_long: 422,
+  stems_unavailable: 503,
 } as const;
 
 export type ProblemCode = keyof typeof PROBLEM_STATUS;
@@ -206,11 +212,11 @@ export function methodNotAllowedResponse(allowedMethods: readonly string[]) {
 
 export const MIB = 1024 * 1024;
 
-export const FILE_KINDS = ["avatar", "beat", "take", "render", "analysis"] as const;
+export const FILE_KINDS = ["avatar", "beat", "take", "render", "analysis", "stem"] as const;
 export const fileKind = z.enum(FILE_KINDS).meta({ id: "FileKind" });
 export type FileKind = z.infer<typeof fileKind>;
 
-export const UPLOAD_KINDS = ["avatar", "beat", "take"] as const;
+export const UPLOAD_KINDS = ["avatar", "beat", "take", "stem"] as const;
 export type UploadKind = (typeof UPLOAD_KINDS)[number];
 
 export interface UploadLimit {
@@ -234,6 +240,11 @@ export const UPLOAD_LIMITS = {
   take: {
     max_bytes: 100 * MIB,
     extensions: ["wav", "aif", "flac", "mp3", "m4a", "mp4", "aac", "ogg", "opus", "webm"],
+    unsupported_code: "unsupported_audio_format",
+  },
+  stem: {
+    max_bytes: 120 * MIB,
+    extensions: ["wav", "aif", "flac", "mp3", "m4a", "aac", "ogg", "opus", "webm"],
     unsupported_code: "unsupported_audio_format",
   },
 } as const satisfies Record<UploadKind, UploadLimit>;

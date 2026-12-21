@@ -20,6 +20,9 @@ export const JOB_TYPES = [
   "render_master",
   "mix_feedback",
   "render_sweep",
+  "split_stems",
+  "stems_to_beat",
+  "clean_take",
 ] as const;
 export const jobType = z.enum(JOB_TYPES).meta({ id: "JobType" });
 export type JobType = z.infer<typeof jobType>;

@@ -30,7 +30,7 @@ export type HistorySource = (
 export type ExternalHistoryType = Extract<HistoryType, "suggestion" | "take" | "render">;
 
 // The purge job calls these in this order; each removes only its module's data for the song.
-export const SONG_DATA_MODULES = ["mix", "recordings", "ai"] as const;
+export const SONG_DATA_MODULES = ["mix", "recordings", "ai", "stems"] as const;
 export type SongDataModule = (typeof SONG_DATA_MODULES)[number];
 export type SongDataDeleter = (
   userId: string,

@@ -26,6 +26,7 @@
 - songs history → `list_takes_for_song(user_id, song_id, { before, limit })` (takes by `created_at`, `before` is `{ at, id }` or null).
 - dashboard → `count_takes_for_user(user_id)`, `list_recent_takes_for_user(user_id, { limit })`.
 - songs purge job → `delete_all_for_song(user_id, song_id)`.
+- stems → `requireTake`, `repo.find`, `repo.countForSong` (from-take and cleaned-take checks); `createCleanedTake(user_id, { original_take_id, stem_file_id, idempotency_key })` (the `clean_take` job): copies the stem into a new `take` file and inserts a take with the original's role, beat, lyric version, scope, source and timing, `cleaned_from` set, then queues ingest. A repeat with the same key returns the take it made.
 - auth account deletion → `delete_all_for_user(user_id)`.
 
 ## Client

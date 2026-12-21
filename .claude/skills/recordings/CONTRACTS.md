@@ -242,6 +242,7 @@ string
 | `timing` | `TakeTiming` | yes |  |
 | `offset_ms` | integer | yes | Beat time of the take's first sample: beat_anchor_ms − latency_ms + nudge_ms. |
 | `capture` | `CaptureSettings` | yes |  |
+| `cleaned_from` | string \| null | yes | The take this one was cleaned from (its vocal stem); null for ordinary takes.; pattern `^[0-9a-fA-F]{24}$` |
 | `created_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
 | `updated_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
 
@@ -279,6 +280,7 @@ string
 | `timing` | `TakeTiming` | yes |  |
 | `offset_ms` | integer | yes | Beat time of the take's first sample: beat_anchor_ms − latency_ms + nudge_ms. |
 | `capture` | `CaptureSettings` | yes |  |
+| `cleaned_from` | string \| null | yes | The take this one was cleaned from (its vocal stem); null for ordinary takes.; pattern `^[0-9a-fA-F]{24}$` |
 | `created_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
 | `updated_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
 | `job` | `JobRef` | yes |  |
@@ -309,6 +311,7 @@ string
 | `timing` | `TakeTiming` | yes |  |
 | `offset_ms` | integer | yes | Beat time of the take's first sample: beat_anchor_ms − latency_ms + nudge_ms. |
 | `capture` | `CaptureSettings` | yes |  |
+| `cleaned_from` | string \| null | yes | The take this one was cleaned from (its vocal stem); null for ordinary takes.; pattern `^[0-9a-fA-F]{24}$` |
 | `created_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
 | `updated_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
 | `analysis` | `TakeAnalysisSummary` | yes |  |

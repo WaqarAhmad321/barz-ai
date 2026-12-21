@@ -187,7 +187,7 @@ A safe error the artist may see.
 
 ### JobType
 
-`"send_email"` \| `"send_integration_event"` \| `"import_beat"` \| `"cleanup_storage"` \| `"delete_account"` \| `"purge_song"` \| `"ingest_audio"` \| `"analyze_beat"` \| `"analyze_take"` \| `"delivery_feedback"` \| `"ai_chat_summary"` \| `"render_chain"` \| `"render_mix"` \| `"render_master"` \| `"mix_feedback"` \| `"render_sweep"`
+`"send_email"` \| `"send_integration_event"` \| `"import_beat"` \| `"cleanup_storage"` \| `"delete_account"` \| `"purge_song"` \| `"ingest_audio"` \| `"analyze_beat"` \| `"analyze_take"` \| `"delivery_feedback"` \| `"ai_chat_summary"` \| `"render_chain"` \| `"render_mix"` \| `"render_master"` \| `"mix_feedback"` \| `"render_sweep"` \| `"split_stems"` \| `"stems_to_beat"` \| `"clean_take"`
 
 ### ObjectId
 

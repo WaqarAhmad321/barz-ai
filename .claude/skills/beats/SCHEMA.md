@@ -39,7 +39,7 @@ Indexes are built only by migrations in `server/migrations/`; J-CORE-14 fails wh
 | `moods` | Array | no | one of `introspective`, `aggressive`, `emotional`, `storytelling`, `experimental`, `hype`, `romantic`, `dark`, `motivational`, `chill`, `playful`, `melancholic` |
 | `genres` | Array | no | one of `desi_hip_hop`, `boom_bap`, `trap`, `drill`, `old_school`, `conscious`, `lofi`, `rnb`, `pop_rap`, `emo_rap`, `grime`, `punjabi_rap`, `sufi_fusion`, `experimental` |
 | `custom_tags` | Array | no |  |
-| `import_source` | String | no | one of `upload`, `attachment`, `link`, `youtube` |
+| `import_source` | String | no | one of `upload`, `attachment`, `link`, `youtube`, `stems` |
 | `import_notify` | String | no |  |
 | `archived_at` | Date | no |  |
 | `last_used_at` | Date | no |  |

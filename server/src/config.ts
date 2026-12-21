@@ -11,6 +11,9 @@ export const AI_MODELS = ["claude-sonnet-5-5", "claude-opus-5-5"] as const;
 export type AiModel = (typeof AI_MODELS)[number];
 
 const MAIL_TRANSPORTS = ["smtp", "file"] as const;
+
+const STEMS_BACKENDS = ["local", "remote"] as const;
+export type StemsBackend = (typeof STEMS_BACKENDS)[number];
 export type MailTransport = (typeof MAIL_TRANSPORTS)[number];
 
 const MIN_STORAGE_QUOTA_BYTES = 10 * 1024 * 1024;
@@ -20,6 +23,9 @@ const MIN_INTEGRATION_TOKEN_LENGTH = 32;
 const BYTES_PER_MIB = 1024 * 1024;
 const DEFAULT_BEAT_IMPORT_MAX_MB = 50;
 const BEAT_IMPORT_MAX_MB_CEILING = 120;
+const DEFAULT_STEMS_MAX_SECONDS = 360;
+// The audio service refuses a split cap above 15 minutes.
+const STEMS_MAX_SECONDS_CEILING = 900;
 
 const booleanString = z
   .enum(["true", "false"], { error: "Must be true or false." })
@@ -145,6 +151,9 @@ const envSchema = z
     BEAT_IMPORT_MAX_MB: wholeNumber(1, BEAT_IMPORT_MAX_MB_CEILING).default(
       DEFAULT_BEAT_IMPORT_MAX_MB,
     ),
+    STEMS_ENABLED: booleanString.default(true),
+    STEMS_BACKEND: z.enum(STEMS_BACKENDS).default("local"),
+    STEMS_MAX_SECONDS: wholeNumber(1, STEMS_MAX_SECONDS_CEILING).default(DEFAULT_STEMS_MAX_SECONDS),
   })
   .superRefine((env, ctx) => {
     const smtp = {
@@ -241,6 +250,7 @@ export interface AppConfig {
   };
   integrations: { token: string | null; events: { url: string; token: string } | null };
   beats: { importYoutube: boolean; importMaxBytes: number };
+  stems: { enabled: boolean; backend: StemsBackend; maxSeconds: number };
   shutdownTimeoutMs: number;
 }
 
@@ -324,6 +334,11 @@ function toAppConfig(env: ParsedEnv): AppConfig {
     beats: {
       importYoutube: env.BEAT_IMPORT_YOUTUBE,
       importMaxBytes: env.BEAT_IMPORT_MAX_MB * BYTES_PER_MIB,
+    },
+    stems: {
+      enabled: env.STEMS_ENABLED,
+      backend: env.STEMS_BACKEND,
+      maxSeconds: env.STEMS_MAX_SECONDS,
     },
     shutdownTimeoutMs: env.SHUTDOWN_TIMEOUT_MS,
   };

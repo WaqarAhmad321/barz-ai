@@ -23,6 +23,8 @@ x-server: &server
     MONGODB_URI: mongodb://barz:${MONGO_APP_PASSWORD:?Set MONGO_APP_PASSWORD (openssl rand -hex 32)}@mongo:27017/barz?replicaSet=rs0&authSource=barz
     STORAGE_DIR: /data/storage
     AUDIO_SERVICE_URL: http://audio:8000
+    # The 1 GB VM can't run Demucs (ADR 0015).
+    STEMS_ENABLED: "false"
   volumes:
     - storage:/data/storage
   logging: *logging

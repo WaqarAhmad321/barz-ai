@@ -11,6 +11,7 @@ import { createMixRouter } from "./mix/mix.routes.js";
 import { createProfileRouter } from "./profile/profile.routes.js";
 import { createRecordingsRouter } from "./recordings/recordings.routes.js";
 import { createSongsRouter } from "./songs/songs.routes.js";
+import { createStemsRouter } from "./stems/stems.routes.js";
 import { createWhatsappModule } from "./whatsapp/whatsapp.routes.js";
 
 export type ModuleRouterFactory = (core: CoreServices) => Router;
@@ -42,6 +43,7 @@ const STUDIO_ROUTERS: readonly ModuleRouterFactory[] = [
   createRecordingsRouter,
   createAnalysisRouter,
   createMixRouter,
+  createStemsRouter,
 ];
 
 // Auth first: the others build on its users, and seeders run in this order.

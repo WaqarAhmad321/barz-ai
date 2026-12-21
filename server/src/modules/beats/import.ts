@@ -79,6 +79,12 @@ export interface ImportRequest {
   notify?: "whatsapp" | null;
 }
 
+export interface StoredAudioFields {
+  title: string;
+  license_note: string;
+  import_source: BeatImportSource;
+}
+
 export class YoutubeImportOffError extends Error {
   constructor() {
     super("YouTube import is switched off (BEAT_IMPORT_YOUTUBE=false).");
@@ -340,6 +346,41 @@ export function createBeatImports({ core, repo, beats }: ImportDeps) {
     });
   }
 
+  // Audio another module wrote to storage (stems' instrumental) becomes a beat through the upload
+  // path. The key stays the caller's to delete.
+  async function importFromStorage(
+    userId: string,
+    key: string,
+    fields: StoredAudioFields,
+    ctx: JobContext,
+  ): Promise<string> {
+    const file = await bodyToTemp(
+      storage,
+      storage.open(key),
+      UPLOAD_LIMITS.beat.max_bytes,
+      null,
+      ctx.signal,
+    );
+    let received: ReceivedUpload;
+    try {
+      received = await sniffed(file, null);
+    } catch (error) {
+      await storage.deleteTemp(file.temp_path);
+      throw error;
+    }
+    try {
+      return (await beats.storeReceived(userId, received, fields)).id;
+    } catch (error) {
+      if (!(error instanceof AppError && error.code === "duplicate_beat")) throw error;
+      const existing = await repo.findBySha(userId, received.sha256);
+      // A retry after a crash that already made this beat finds its own work, not a duplicate.
+      if (existing !== null && ctx.attempt > 1 && existing.import_source === fields.import_source) {
+        return existing.id;
+      }
+      throw error;
+    }
+  }
+
   function register(): void {
     core.jobs.register("import_beat", {
       payload_schema: importBeatPayload,
@@ -373,7 +414,7 @@ export function createBeatImports({ core, repo, beats }: ImportDeps) {
     );
   }
 
-  return { register, enqueueImport };
+  return { register, enqueueImport, importFromStorage };
 }
 
 export type BeatImports = ReturnType<typeof createBeatImports>;
