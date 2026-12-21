@@ -96,8 +96,8 @@ export function Teleprompter({
                   <span
                     lang="ur-Latn"
                     className={cn(
-                      "origin-left type-lyric transition-[color,transform] duration-150 motion-reduce:transition-none",
-                      current ? "scale-110 text-ink" : "text-ink-faint",
+                      "min-w-0 type-lyric transition-colors duration-150 motion-reduce:transition-none",
+                      current ? "text-[110%] text-ink" : "text-ink-faint",
                     )}
                   >
                     {bar.text}

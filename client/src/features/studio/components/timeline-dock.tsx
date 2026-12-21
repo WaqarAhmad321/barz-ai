@@ -65,7 +65,7 @@ function MixToggle({
       title={label}
       onClick={onPress}
       className={cn(
-        "flex size-6 items-center justify-center rounded-xs border type-data text-[11px] font-semibold pointer-coarse:size-8",
+        "flex size-6 items-center justify-center rounded-xs border type-data text-[11px] font-semibold",
         pressed ? "border-ink bg-ink text-page" : "border-line text-ink-soft hover:bg-raised",
       )}
     >
@@ -87,15 +87,17 @@ function LaneHeader({
 }) {
   const { mix, toggleMute, toggleSolo } = useLaneMix();
   return (
-    <div className="sticky left-0 z-10 flex h-[50px] w-24 shrink-0 items-center gap-1 border-r border-b border-line bg-surface px-2 min-[900px]:w-[164px] min-[900px]:px-3">
-      <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
-        <span className="flex items-center gap-1.5 type-label font-semibold text-ink">
+    <div className="sticky left-0 z-10 flex h-[50px] w-24 shrink-0 flex-col justify-center gap-1 border-r border-b border-line bg-surface px-2 min-[900px]:w-[164px] min-[900px]:flex-row min-[900px]:items-center min-[900px]:justify-start min-[900px]:px-3">
+      <div className="flex min-w-0 flex-col justify-center gap-0.5 min-[900px]:flex-1">
+        <span className="flex items-center gap-1.5 truncate type-label font-semibold text-ink">
           <Icon className="size-3.5 shrink-0" aria-hidden />
           {label}
         </span>
-        <span className="truncate type-data text-[11px] text-ink-faint">{note}</span>
+        <span className="hidden truncate type-data text-[11px] text-ink-faint min-[900px]:block">
+          {note}
+        </span>
       </div>
-      <div className="flex shrink-0 flex-col gap-0.5 min-[900px]:flex-row">
+      <div className="flex shrink-0 gap-1">
         <MixToggle
           letter="M"
           label={`Mute ${label}`}
@@ -183,7 +185,7 @@ function LiveClip({ take, pps }: { take: LiveTake; pps: number }) {
   return (
     <div
       className="absolute top-1 bottom-1 overflow-hidden rounded-xs border-2 border-rec bg-surface"
-      style={{ left: Math.max(0, take.start_seconds) * pps, width }}
+      style={{ left: take.start_seconds * pps, width }}
       data-testid="live-take"
       data-state={take.state}
     >

@@ -446,33 +446,6 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
         </div>
       )}
 
-      <div
-        className={cn(
-          "relative rounded-md border bg-page",
-          phase === "recording" ? "border-rec" : "border-line",
-        )}
-      >
-        <Teleprompter
-          draft={studio.draft}
-          bpm={bpm}
-          startBar={startBar}
-          disabled={phase !== "setup" || grid === null}
-          onPickBar={(bar) => {
-            setStartBar(Math.min(measures, bar));
-          }}
-        />
-        {countLeft !== null && (
-          <div
-            className="pointer-events-none absolute inset-0 flex items-center justify-center bg-page/80"
-            aria-hidden
-          >
-            <span className="type-display text-[5rem] leading-none text-ink tabular-nums">
-              {countLeft}
-            </span>
-          </div>
-        )}
-      </div>
-
       <section
         aria-label="Booth"
         className="flex flex-wrap items-center gap-4 rounded-md border border-line bg-page p-3"
@@ -480,7 +453,8 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
         {phase === "recording" ? (
           <Button
             variant="destructive"
-            className="size-16 rounded-full"
+            size="icon"
+            className="size-16 shrink-0 rounded-full sm:size-16"
             aria-label="Stop recording"
             onClick={stopRecording}
           >
@@ -489,7 +463,8 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
         ) : (
           <Button
             ref={mic === null ? undefined : firstControl}
-            className="size-16 rounded-full bg-rec text-page hover:bg-rec hover:opacity-90"
+            size="icon"
+            className="size-16 shrink-0 rounded-full bg-rec text-page hover:bg-rec hover:opacity-90 sm:size-16"
             aria-label="Record"
             disabled={!canRecord}
             onClick={startRecording}
@@ -552,6 +527,33 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
               : ""}
         </p>
       </section>
+
+      <div
+        className={cn(
+          "relative rounded-md border bg-page",
+          phase === "recording" ? "border-rec" : "border-line",
+        )}
+      >
+        <Teleprompter
+          draft={studio.draft}
+          bpm={bpm}
+          startBar={startBar}
+          disabled={phase !== "setup" || grid === null}
+          onPickBar={(bar) => {
+            setStartBar(Math.min(measures, bar));
+          }}
+        />
+        {countLeft !== null && (
+          <div
+            className="pointer-events-none absolute inset-0 flex items-center justify-center bg-page/80"
+            aria-hidden
+          >
+            <span className="type-display text-[5rem] leading-none text-ink tabular-nums">
+              {countLeft}
+            </span>
+          </div>
+        )}
+      </div>
 
       {phase === "recording" && (
         <section aria-label="Recording" className="flex flex-col gap-1">
