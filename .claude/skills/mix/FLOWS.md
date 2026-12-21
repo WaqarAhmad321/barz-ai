@@ -42,6 +42,14 @@ Journeys in the order the client calls the API. Every journey also runs as anony
 4. Export dialog: `POST .../renders { kind: "master", format: "mp3_320" }` when MP3 is chosen → poll (stage encode).
 5. `GET /api/v1/renders/{render_id}/download` → 200, or 206 with Range (409 `render_not_ready` before ready).
 
+## Release page (the studio's Release step)
+
+1. `GET .../mix`, `GET /api/v1/mix/presets`, `GET .../mix/renders?kind=master` (polled while one renders) and `GET .../mix/renders?kind=mix&limit=50` (the newest full processed mix is the compare's "before").
+2. Target: `PATCH .../mix { master: { target } }` with `If-Match` → 200; the masters refetch, so `settings_changed` shows on the old master.
+3. "Master the song" (or the Next button, row 6b): `POST .../renders { kind: "master", format: "wav24" }` → 202 → the masters list shows `queued`, then `running` with `stage` and `progress`, then `ready` with `master_result`; the song's detail refetches (milestones).
+4. Export: the WAV row downloads that master; "Make the MP3" posts `format: "mp3_320"` and downloads when ready (`GET /renders/{id}/download`).
+5. "Mark as finished": `PATCH /api/v1/songs/{song_id} { status: "finished" }` → 200 with `finished_version_id`.
+
 ## History and restore (J-MIX-12, J-MIX-16)
 
 1. `GET /api/v1/songs/{song_id}/mix/renders?kind=master` → newest first, with a cursor. Songs' history reads `list_renders_for_song(user_id, song_id, { before, limit })` (ready full mixes and masters by `finished_at`); the dashboard reads `list_recent_renders_for_user`; beats and recordings guard deletes with `count_mixes_using_beat` and `count_mixes_using_take`.
@@ -62,6 +70,7 @@ Files: `e2e/tests/e2e-mix-<nn>-<slug>.spec.ts`.
 - **E2E-MIX-01**: open, auto values, Trap style, preview, A/B with the level-match readout, full mix, Streaming master, export WAV and MP3, downloads checked. The same flow is repeated keyboard-only.
 - **E2E-MIX-02**: FLAC, WAV 24-bit and MP3 renders play in Chromium, Firefox and WebKit. Not written yet: the browser tests only have Chromium installed.
 - **E2E-MIX-03**: the effects rack: 18 chain cards in order, De-esser switched off (`bypass.de_ess`), Compressor threshold raised (`overrides.compressor.peak_threshold_db`, "Override"), both persist over a reload, and Reset clears the override.
+- **E2E-MIX-06** (`e2e-mix-06-release.spec.ts`): a mixed song's Release step: the rail opens `/release` ("Ready to master"), the Next button masters it, the loudness reads in words, the rail says Mastered, the master plays and switches to the mix and back at matched loudness, WAV and MP3 download under the song's name, the share card shows the facts, Mark as finished saves the Finished version and the rail says Finished.
 - **E2E-MIX-04** (`e2e-mix-04-vocal-tools.spec.ts`): rider on (`bypass.rider`), Compressor moved earlier (`stage_order`), both persist; a saved preset applied with `If-Match` brings the order back and is deleted; live sound loads, plays and pauses.
 
 ## Audio service calls (`X-Audio-Token`, `X-Request-Id`, `X-Deadline-Ms`)

@@ -737,7 +737,7 @@ phone (390)
 
 Status is never colour alone: the dot shape differs and the status line says it in words.
 
-Step statuses come from the song (`GET /songs/{id}`: brief, `milestones`, `beat`, `status`), the live editor draft, the song's takes (`GET /songs/{id}/takes`) and the artist's stem splits (`GET /stem-splits`, the ones whose `source.song_id` is this song). No server field is added. The rules are the pure `deriveStepStatuses` in `client/src/features/studio/lib/song-progress.ts`:
+Step statuses come from the song (`GET /songs/{id}`: brief, `milestones`, `beat`, `status`), the live editor draft, the song's takes (`GET /songs/{id}/takes`), the artist's stem splits (`GET /stem-splits`, the ones whose `source.song_id` is this song) and the song's masters (`GET /songs/{id}/mix/renders?kind=master`, polled while one renders; a ready one counts as mastered before the song's milestone catches up). No server field is added. The rules are the pure `deriveStepStatuses` in `client/src/features/studio/lib/song-progress.ts`:
 
 | Step | done | partial | working | optional | todo | Status line |
 |---|---|---|---|---|---|---|
@@ -746,7 +746,7 @@ Step statuses come from the song (`GET /songs/{id}`: brief, `milestones`, `beat`
 | Record | a main take that didn't fail (`has_main_take`) | takes exist, no main one yet | — | — | no takes | "Main take kept" / "3 takes, no main yet" / "No takes yet" |
 | Stems | a split from this song is ready | — | a split is queued or running | no split, or only failed ones | — | "4 stems" / "Splitting" / "Optional" |
 | Mix | a mix render exists (`has_mix`) | — | — | — | otherwise | "Mixed" / "Needs a take" / "Ready to mix" |
-| Release | a master exists (`has_master`), or the song is `finished` | — | — | — | otherwise | "Mastered" / "Finished" / "Not mastered" |
+| Release | a master exists (`has_master` or a ready master), or the song is `finished` | — | a master is queued or running (wins over done) | — | otherwise | "Mastered" / "Finished" / "Mastering" / "Ready to master" (mixed) / "Not mastered" |
 
 A filled bar is one with at least one non-space character, as the server's `draft_stats.bar_count` counts it; the rail counts the live draft so it moves while the artist types.
 
@@ -763,11 +763,11 @@ A filled bar is one with at least one non-space character, as the server's `draf
 | 5 | no mix render | not on Mix | Next: Mix (Mix) | goes to Mix |
 | 5b | no mix render | on Mix | Render the mix (Render) | runs the master section's Render mix (the page registers it as the session's step action; before a mix exists it focuses the page) |
 | 6 | no master | not on Release | Next: Master (Master) | goes to Release |
-| 6b | no master | on Release | Master the song (Master) | focuses the Release page |
-| 7 | not `finished` | — | Mark as finished (Finish) | sets the status to `finished` |
+| 6b | no master | on Release | Master the song (Master) | runs the Release page's Master the song (the page registers it as the session's step action; a master already rendering focuses the Master panel instead) |
+| 7 | not `finished` | — | Mark as finished (Finish) | sets the status to `finished` and says "Saved a version: Finished" (or the cap message) |
 | 8 | `finished` | — | Listen to the master (Listen) | goes to Release |
 
-Stems never appear in the table: splitting is optional. Until the Release slice adds `/release`, the Release step opens the Mix page, where the master lives today, so "on Release" means "on Mix" for rows 6 and 6b.
+Stems never appear in the table: splitting is optional.
 
 **Headings in the artist's voice.** Each step page leads with a small context line (Data type, `ink-faint`, the facts: "Draft 7 · edited 4 min ago · Hook and Verse 1 are down") above a Display heading in Roman Urdu that says the job: "Verse 2 likho.", "Verse 2 record karo.", "Awaaz ko beat mein bithao.", "Sun lo, phir bhej do.". These arrive with each page's slice; the shell slice keeps the existing headings.
 
@@ -785,7 +785,7 @@ Stems never appear in the table: splitting is optional. Until the Release slice 
 - The Write page's bar numbers move the playhead and the bar under it is marked while playing (see Write page below). A seek made before the beat has loaded keeps its place for the first play.
 - With the Mix console docked, the dock compacts to 160px (its remembered height comes back when the console hides or the artist leaves Mix).
 
-**Transport bar.** 60px, `surface`, top border `line`: play/pause (a 40px round `ink` button), stop, the clock (`0:25.6`) over the musical position (`010.2.3`) in Data type, the beat's BPM and title, the key hints (desktop) and the Timeline toggle with its `T` key. Loop (`L`, after stop): loops the section under the playhead (the last section when the playhead is past them all), moving the playhead to its start when it is outside; a "Loop bars 5–8" readout shows while it is on, it needs the beat's BPM and a section, and it is off while a take records. The shell owns one transport for the song (`StudioSession`): the beat's sync copy and each lane's playing take, decoded the first time anything plays (nothing autoplays) and kept in step with the takes after that, muted by the lanes' mute and solo. While the booth records, the play button becomes "Stop recording" (`destructive`), Space stops the take and the sources hold still. Pages that own their own player keep it: the take pages under Record (a take, its analysis, A/B and compare), which audition one or two takes on their own with nudge, A/B switching and bar play; on those pages the shell's play, stop, loop, clock and Space are hidden (the bar says "This page has its own player") and the shell's transport stops on arrival, so two players never sound at once.
+**Transport bar.** 60px, `surface`, top border `line`: play/pause (a 40px round `ink` button), stop, the clock (`0:25.6`) over the musical position (`010.2.3`) in Data type, the beat's BPM and title, the key hints (desktop) and the Timeline toggle with its `T` key. Loop (`L`, after stop): loops the section under the playhead (the last section when the playhead is past them all), moving the playhead to its start when it is outside; a "Loop bars 5–8" readout shows while it is on, it needs the beat's BPM and a section, and it is off while a take records. The shell owns one transport for the song (`StudioSession`): the beat's sync copy and each lane's playing take, decoded the first time anything plays (nothing autoplays) and kept in step with the takes after that, muted by the lanes' mute and solo. While the booth records, the play button becomes "Stop recording" (`destructive`), Space stops the take and the sources hold still. Pages that own their own player keep it: the take pages under Record (a take, its analysis, A/B and compare), which audition one or two takes on their own with nudge, A/B switching and bar play, and Release, which auditions one finished file (the master) against another (the mix) at matched loudness, not the session's lanes; on those pages the shell's play, stop, loop, clock and Space are hidden (the bar says "This page has its own player") and the shell's transport stops on arrival, so two players never sound at once.
 
 **Write page.** The first step page on the new shell (slice 2). It keeps the editor, autosave, highlights, selection, the flow panel and the rhyme finder as they were; what changes is the page around them.
 - Paper: the lyric sheet sits on a `surface` page (1px `line` border, `radius-md`, soft shadow) centred on the `page` background, `max-w-lyrics`; on a phone it runs edge to edge with an 8px gutter.
@@ -831,6 +831,18 @@ Stems never appear in the table: splitting is optional. Until the Release slice 
 - Master section (the console's right end): the master meter, the last full mix's loudness ("Mix −14.2 LUFS", or "Not rendered yet"), Render mix, and the render's stage and percentage ("Mix rendered. Before and after are ready." when done). Render mix renders the whole song before (bypass) and after (processed); the pair loads into Playback's before and after, and the processed render is the mix the song keeps (the rail's Mix step turns done).
 - Phone (below 900 px): the Console button opens a bottom sheet with a Strip picker (every strip, then Master) and the one picked strip.
 
+**Release page (Master).** The Release step (slice 6), `/songs/:id/release`, `client/src/features/mix/routes/release-page.tsx`, on the mix API (`docs/specs/mix.md` §3 → Release). It plays on its own player (see Transport bar): the master is one rendered file, and its compare with the mix is the loudness-matched A/B of FR-MIX-16, so the shell's transport stops on arrival and Space plays or pauses the master.
+- Paper: a `surface` page (`max-w-5xl`).
+- Context line, Data type in `ink-faint`: "Mixed at −19.8 LUFS · mastered for Streaming · finished" (the pure `releaseContextLine` in `lib/release.ts`; "Not mixed yet", "not mastered yet").
+- Heading, Display type, `lang="ur-Latn"`: "Sun lo, phir bhej do.".
+- No mix yet: "Mix the song first" with Go to Mix.
+- Listen: a 56px round `ink` play button, "The master" (or "The mix, before mastering"), position / length and the target, the master's waveform (120px, a click seeks), then the A/B toggle Mix · Master with Match loudness and the level-match readout. Before the first master: "Nothing to hear yet…".
+- Master: the loudness targets as radio cards (Streaming, Apple Music, Loud, Club with their LUFS and a line in words; Custom only when the mix uses it), a change PATCHes `master.target`; "Master the song" ("Master again" once one exists) requests a WAV master; its job shows as steps (Waiting · Cleaning vocals · Mixing · Mastering) with the render's percentage, and a failed one shows its detail and Try again. "The target changed since this master" when the newest master's settings changed. Then Loudness: achieved LUFS against the target, true peak against the ceiling, the mix's loudness before mastering, and the verdict in words (`masterLoudnessWords`: "On target: −14.1 LUFS against −14.0 LUFS." within 0.5 LU, otherwise how many LU quieter or louder and why), and the peak in words.
+- Share: the summary card (title; artist, BPM, key, length, loudness, each only when known) and "Copy the summary" (one line for a caption).
+- Finish: "Mark as finished" (saves the Finished version, as the status menu does), or "This song is finished." with a link to its versions.
+- Export: WAV 24-bit and MP3 320 kbps rows, each with its file name ("Record me (Master).wav"): "Download WAV" when a ready master of that format still matches the settings, "Make the MP3" to render one, or the render's stage while it runs; a line says the tags (title, and the artist name from the profile, or a link to add one); "All masters" opens the master history (keep, download, restore, delete).
+- Phone: one column; the summary and finish cards follow the Master card.
+
 **Keyboard map (studio).** Single keys never fire while typing in a field, the editor or a dialog, and obey the shortcuts toggle; Ctrl/Cmd combinations work while typing.
 
 | Key | Does |
@@ -868,7 +880,7 @@ Idea has no number key: it is the brief, on B.
 3. **Record (Booth)**: the booth (teleprompter following the playhead, count-in, live REC, lane picker), recording onto the shell's transport, a take growing live on its lane, take lanes that play through the transport with mute and solo, open and star takes, loop on the transport bar, the record screen's own player retired (the take pages keep theirs: see Transport bar).
 4. **Stems**: the stems tray on the stems API (split a song or a take, progress, the four stems with mute and solo, "use as beat", "clean my take"), stem lanes on the timeline, the Stems step's live status.
 5. **Mix (Console)**: the console sliding up above the dock, strips sharing one mute/solo state with the lanes and the stems tray, live meters on the shell's transport, Mix playing on the shell's transport (before and after and live sound stay on the page, one player at a time), row 5b running the render.
-6. **Release (Master)**: `/release` with the master listening page ("Sun lo, phir bhej do."), export and share, row 6b running the master, the Release step leaving the Mix page.
+6. **Release (Master)**: `/release` with the master listening page ("Sun lo, phir bhej do."), export and share, row 6b running the master, the Release step leaving the Mix page, its status from the song's masters (Mastering while one renders).
 7. **Polish and journeys**: motion, the empty and error states of each step reviewed in both themes, axe on every step, the full idea-to-master browser journey on the new shell, the old studio frame code removed.
 
 ## Accessibility floor

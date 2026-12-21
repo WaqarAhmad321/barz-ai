@@ -112,7 +112,7 @@ It reads songs, takes, beats and analyses through their services, asks ai for th
 | Part | Path |
 |---|---|
 | API, services, jobs, presets, auto engineer, plan and hash, saved presets (`user-presets.*`) | `server/src/modules/mix/` |
-| Mixer UI (`routes/mix-tab-page.tsx`), strips, the effects rack and mix cards, notes drawer, export dialog (`components/`), editing with If-Match and 300 ms batching (`api/use-mix-editor.ts`), before-and-after player (`api/use-compare-player.ts`), preview pairs (`api/use-previews.ts`) | `client/src/features/mix/` |
+| Mixer UI (`routes/mix-tab-page.tsx`), the Release page (`routes/release-page.tsx`, `components/release-panels.tsx`, rules in `lib/release.ts`), strips, the effects rack and mix cards, notes drawer, export dialog (`components/`), editing with If-Match and 300 ms batching (`api/use-mix-editor.ts`), before-and-after player (`api/use-compare-player.ts`), preview pairs (`api/use-previews.ts`) | `client/src/features/mix/` |
 | Live mode: engine, Web Audio graph, mapping, `useLiveEngine`, `SpectrumView` (`live/`); worklet processors | `client/src/features/mix/live/`, `client/public/live-processors.js` |
 | The effects rack's stage list and mix card list, value and marker rules, response curves | `client/src/features/mix/lib/` (`stage-registry.ts`, `mix-effect-registry.ts`, `rack-state.ts`, `eq-response.ts`) |
 | Request and response contracts with parameter bounds | `shared/src/contracts/mix.ts` |
