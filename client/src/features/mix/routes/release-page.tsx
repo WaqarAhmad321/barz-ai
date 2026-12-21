@@ -283,6 +283,12 @@ function ReleaseScreen() {
   const studio = useStudio();
   const songId = studio.song_id;
   const mix = useQuery(mixQuery(songId));
+  // The render lists answer 404 without a mix, so they wait only once the song is known to have
+  // none; otherwise they load beside the mix, and the page is ready for the Next button sooner.
+  const hasMix = mix.data !== null;
+  const presets = useQuery(presetsQuery());
+  const masters = useQuery({ ...mastersQuery(songId), enabled: hasMix });
+  const mixes = useQuery({ ...recentMixesQuery(songId), enabled: hasMix });
 
   if (mix.isPending) {
     return <ReleaseLoading />;
@@ -320,7 +326,29 @@ function ReleaseScreen() {
       </>
     );
   }
-  return <MixedRelease mix={mix.data} />;
+  if (presets.isPending || masters.isPending || mixes.isPending) {
+    return <ReleaseLoading />;
+  }
+  if (presets.isError || masters.isError || mixes.isError) {
+    return (
+      <ReleaseError
+        error={presets.error ?? masters.error ?? mixes.error}
+        onRetry={() => {
+          void presets.refetch();
+          void masters.refetch();
+          void mixes.refetch();
+        }}
+      />
+    );
+  }
+  return (
+    <Release
+      mix={mix.data}
+      presets={presets.data}
+      masters={masters.data.items}
+      mixes={mixes.data.items}
+    />
+  );
 }
 
 function ReleaseLoading() {
@@ -348,38 +376,6 @@ function ReleaseError({
         onRetry={onRetry}
       />
     </>
-  );
-}
-
-// Renders exist only once the song has a mix (the API answers 404 before that).
-function MixedRelease({ mix }: { readonly mix: Mix }) {
-  const songId = mix.song_id;
-  const presets = useQuery(presetsQuery());
-  const masters = useQuery(mastersQuery(songId));
-  const mixes = useQuery(recentMixesQuery(songId));
-
-  if (presets.isPending || masters.isPending || mixes.isPending) {
-    return <ReleaseLoading />;
-  }
-  if (presets.isError || masters.isError || mixes.isError) {
-    return (
-      <ReleaseError
-        error={presets.error ?? masters.error ?? mixes.error}
-        onRetry={() => {
-          void presets.refetch();
-          void masters.refetch();
-          void mixes.refetch();
-        }}
-      />
-    );
-  }
-  return (
-    <Release
-      mix={mix}
-      presets={presets.data}
-      masters={masters.data.items}
-      mixes={mixes.data.items}
-    />
   );
 }
 
