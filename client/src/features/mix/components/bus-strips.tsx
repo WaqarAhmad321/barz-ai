@@ -1,8 +1,6 @@
-import { MIX_BOUNDS, type Mix, type MixPatch } from "@barz/shared";
-import { Slider } from "@/shared/ui/slider";
-import { Toggle } from "@/shared/ui/toggle";
-
-const STEP_DB = 0.5;
+import type { Mix, MixPatch } from "@barz/shared";
+import { Label } from "@/shared/ui/label";
+import { Switch } from "@/shared/ui/switch";
 
 export function BeatStrip({
   mix,
@@ -18,31 +16,15 @@ export function BeatStrip({
       className="grid w-60 shrink-0 content-start gap-3 rounded-md border border-line bg-surface p-3"
     >
       <span className="type-label text-ink">Beat</span>
-      <div className="grid gap-1">
-        <span className="type-data text-ink-soft">
-          Trim {beat.gain_trim_db.toFixed(1)} dB{beat.auto_level ? " · auto level" : ""}
-        </span>
-        <Slider
-          thumbLabels={["Beat trim"]}
-          min={MIX_BOUNDS.beat_gain_trim_db.min}
-          max={MIX_BOUNDS.beat_gain_trim_db.max}
-          step={STEP_DB}
-          value={[beat.gain_trim_db]}
-          onValueChange={([value]) => {
-            if (value !== undefined) onEdit({ beat: { gain_trim_db: value } });
-          }}
-        />
-      </div>
       <div className="flex items-center gap-2">
-        <Toggle
-          aria-label="Mute the beat"
-          pressed={beat.mute}
-          onPressedChange={(mute) => {
+        <Switch
+          id="beat-render-mute"
+          checked={beat.mute}
+          onCheckedChange={(mute) => {
             onEdit({ beat: { mute } });
           }}
-        >
-          M
-        </Toggle>
+        />
+        <Label htmlFor="beat-render-mute">Leave the beat out of the render</Label>
       </div>
     </section>
   );

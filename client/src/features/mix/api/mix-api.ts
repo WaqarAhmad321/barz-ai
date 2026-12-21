@@ -23,6 +23,7 @@ import { queryKeyRoots } from "@/shared/api/query-keys";
 import { request } from "@/shared/api/request";
 
 const POLL_MS = 1500;
+const LATEST_MIXES = 5;
 const NOT_FOUND = 404;
 const MERGE_PATCH = { "Content-Type": "application/merge-patch+json" };
 
@@ -37,6 +38,7 @@ export const mixKeys = {
   mix: (songId: string) => [...queryKeyRoots.mix, "song", songId] as const,
   render: (renderId: string) => [...queryKeyRoots.mix, "render", renderId] as const,
   masters: (songId: string) => [...queryKeyRoots.mix, "masters", songId] as const,
+  latestMix: (songId: string) => [...queryKeyRoots.mix, "latest-mix", songId] as const,
   takes: (songId: string) => [...queryKeyRoots.mix, "takes", songId] as const,
 };
 
@@ -141,6 +143,20 @@ export const mastersQuery = (songId: string) =>
       }),
     refetchInterval: (query) =>
       query.state.data?.items.some((item) => settling(item)) === true ? POLL_MS : false,
+  });
+
+// The newest ready full mixes (processed and before), for the console's loudness readout after a
+// reload.
+export const latestMixQuery = (songId: string) =>
+  queryOptions({
+    queryKey: mixKeys.latestMix(songId),
+    queryFn: ({ signal }) =>
+      request(renderPage, {
+        method: "GET",
+        url: `${songPath(songId)}/renders`,
+        params: { kind: "mix", limit: LATEST_MIXES },
+        signal,
+      }),
   });
 
 export function createMix(songId: string) {
