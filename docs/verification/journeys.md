@@ -25,6 +25,8 @@ How they run, what is faked and how AI behaves without paid calls: [strategy.md]
 | profile | [profile.md](../specs/profile.md#9-verification) | J-PROF-01..05 | E2E-PROF-01; E2E-03 |
 | songs | [songs.md](../specs/songs.md#9-verification) | J-SONG-01..17 | E2E-SONG-01..07; E2E-04 |
 | dashboard | [dashboard.md](../specs/dashboard.md#9-verification) | J-DASH-01..07 | E2E-DASH-01..04; E2E-05 |
+| ideas | [ideas.md](../specs/ideas.md#9-verification) | J-IDEA-01..05 | E2E-IDEA-01 |
+| whatsapp | [whatsapp.md](../specs/whatsapp.md#9-verification) | J-WA-01..10 | E2E-WA-01 |
 | client foundation | [client.md](../specs/client.md#9-verification) | none | E2E-UI-01..15; E2E-15, E2E-17, E2E-18 |
 | lyric engine | [lyric-engine.md](../specs/lyric-engine.md#9-verification) | J-LYR-01..09 (engine journeys, Vitest, no HTTP) | E2E-06 |
 | ai | [ai.md](../specs/ai.md#9-verification) | J-AI-01..25 | E2E-07, E2E-08 |
@@ -32,7 +34,7 @@ How they run, what is faked and how AI behaves without paid calls: [strategy.md]
 | recordings | [recordings.md](../specs/recordings.md#9-verification) | J-REC-01..11 | E2E-REC-01..04; E2E-10, E2E-11 |
 | analysis | analysis spec (pending owner decision) | J-ANA-01..10 | E2E-ANA-01..02; E2E-12 |
 | mix | [mix.md](../specs/mix.md#9-verification) | J-MIX-01..16 | E2E-MIX-01..03; E2E-13 |
-| landing | [landing.md](../design/landing.md#9-verification) (journey steps in [landing FLOWS.md](../../.claude/skills/landing/FLOWS.md)) | J-LAND-13..14 (unit checks) | J-LAND-01..12; E2E-16, E2E-18 |
+| landing | [landing.md](../design/landing.md#9-verification) (journey steps in [landing FLOWS.md](../../.claude/skills/landing/FLOWS.md)) | J-LAND-13..15 (unit checks) | J-LAND-01..12, J-LAND-15; E2E-16, E2E-18 |
 | full product | PRD §6 and §10 | all | E2E-01 |
 
 ## E2E-01 The full creative flow
