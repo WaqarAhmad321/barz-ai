@@ -33,11 +33,17 @@ import { SuggestionTray } from "./suggestion-tray";
 type Tab = "chat" | "suggestions";
 
 // The co-writer panel in the studio: chat with bar tools, the suggestion list and the compare view.
-export function CowriterPane({ tool_request }: CowriterPaneProps) {
+export function CowriterPane({ tool_request, suggestion_request }: CowriterPaneProps) {
   const studio = useStudio();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>("chat");
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(suggestion_request?.id ?? null);
+  // A margin note asked for a suggestion: open its compare view once per request.
+  const [handledRequest, setHandledRequest] = useState(suggestion_request?.request_key ?? null);
+  if (suggestion_request !== null && suggestion_request.request_key !== handledRequest) {
+    setHandledRequest(suggestion_request.request_key);
+    setOpenId(suggestion_request.id);
+  }
   const [confirmClear, setConfirmClear] = useState(false);
   const clear = useMutation({
     mutationFn: () => clearChat(studio.song_id),

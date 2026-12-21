@@ -12,6 +12,7 @@ export const studioSlots: StudioSlots = {
   BarMeta: lazy(() => lyricTools().then((module) => ({ default: module.BarMeta }))),
   EditorLegend: lazy(() => lyricTools().then((module) => ({ default: module.EditorLegend }))),
   FlowPane: lazy(() => lyricTools().then((module) => ({ default: module.FlowPane }))),
+  BarNote: lazy(() => cowriter().then((module) => ({ default: module.BarFeedbackNote }))),
   CowriterPane: lazy(() => cowriter().then((module) => ({ default: module.CowriterPane }))),
   BeatPicker: lazy(() => beats().then((module) => ({ default: module.BeatPicker }))),
 };

@@ -1,5 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import {
@@ -59,6 +60,12 @@ function defaultDirections(choice: ToolChoice): number {
 }
 
 const SINGLE_ANSWER_TOOLS = new Set(["feedback", "flow_feedback"]);
+
+// The writer loop's card sits on the page where the verse will land when the page offers a
+// place (the Write paper beside the margin co-writer); otherwise it stays in the tool's form.
+function onPage(card: ReactNode, target: HTMLElement | null): ReactNode {
+  return target === null ? card : createPortal(card, target);
+}
 
 function ToolOptionsPanel({
   choice,
@@ -171,9 +178,11 @@ function ToolOptionsPanel({
           </span>
         )}
       </label>
-      {writer.state !== null && (
-        <WriterProgress state={writer.state} label={choice.label} onStop={writer.stop} />
-      )}
+      {writer.state !== null &&
+        onPage(
+          <WriterProgress state={writer.state} label={choice.label} onStop={writer.stop} />,
+          studio.page_card_target,
+        )}
       {writer.state?.phase === "failed" && writer.state.error !== null && (
         <p role="alert" className="type-body text-danger">
           {writer.state.error}

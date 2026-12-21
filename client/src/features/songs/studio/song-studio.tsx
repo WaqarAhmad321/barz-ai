@@ -53,6 +53,7 @@ import { deviceCopyKey, useAutosave } from "./use-autosave";
 
 const NOT_FOUND = 404;
 const WIDE_QUERY = "(min-width: 1280px)";
+const TABLET_QUERY = "(min-width: 768px)";
 const PANEL_KEY = "barz:studio-panel";
 // "open" is the flow panel, as stored before the co-writer had a panel.
 const panelFlag = z.enum(["open", "closed", "cowriter"]);
@@ -61,6 +62,7 @@ type PanelState =
   | {
       readonly pane: "cowriter";
       readonly tool_request?: { readonly tool: AiTool; readonly request_key: number };
+      readonly suggestion_request?: { readonly id: string; readonly request_key: number };
     }
   | { readonly pane: "flow"; readonly tab: "flow" | "rhymes"; readonly query: string | null };
 
@@ -172,6 +174,8 @@ function LoadedStudio({
   const toolRequestCount = useRef(0);
   const slots = useStudioSlots();
   const wide = useMediaQuery(WIDE_QUERY);
+  const tablet = useMediaQuery(TABLET_QUERY);
+  const [cardTarget, setCardTarget] = useState<HTMLElement | null>(null);
   const [panel, setPanelState] = useState<PanelState | null>(() =>
     storedPanel(readStored("local", PANEL_KEY, panelFlag)),
   );
@@ -283,8 +287,22 @@ function LoadedStudio({
       },
       openPanel: (pane: "cowriter" | "flow", options?: CowriterPanelOptions | FlowPanelOptions) => {
         if (pane === "cowriter") {
-          const request =
-            options !== undefined && "tool_request" in options ? options.tool_request : undefined;
+          const cowriter: CowriterPanelOptions =
+            options !== undefined && ("tool_request" in options || "suggestion_id" in options)
+              ? options
+              : {};
+          const request = cowriter.tool_request;
+          if (cowriter.suggestion_id !== undefined) {
+            toolRequestCount.current += 1;
+            setPanel({
+              pane: "cowriter",
+              suggestion_request: {
+                id: cowriter.suggestion_id,
+                request_key: toolRequestCount.current,
+              },
+            });
+            return;
+          }
           if (request === undefined) {
             setPanel(COWRITER_PANEL);
             return;
@@ -301,8 +319,12 @@ function LoadedStudio({
           options !== undefined && ("tab" in options || "query" in options) ? options : {};
         setPanel({ pane: "flow", tab: flow.tab ?? "flow", query: flow.query ?? null });
       },
+      // Only beside the margin co-writer: on narrower screens the panel is a sheet over the page.
+      page_card_target: wide ? cardTarget : null,
+      setPageCardTarget: setCardTarget,
     }),
     [
+      cardTarget,
       controller,
       deferredDraft,
       flushDraft,
@@ -312,6 +334,7 @@ function LoadedStudio({
       snapshot.revision,
       song,
       state.draft,
+      wide,
     ],
   );
 
@@ -321,6 +344,7 @@ function LoadedStudio({
       state,
       dispatch,
       autosave: controller,
+      saved_at: snapshot.saved_at,
       openVersionDialog: () => {
         setVersionOpen(true);
       },
@@ -331,7 +355,7 @@ function LoadedStudio({
         caretRef.current = caret;
       },
     }),
-    [controller, song, state],
+    [controller, snapshot.saved_at, song, state],
   );
 
   const FlowPaneSlot = slots.FlowPane;
@@ -341,7 +365,10 @@ function LoadedStudio({
   if (panel?.pane === "cowriter" && CowriterSlot !== undefined) {
     panelContent = (
       <Suspense fallback={<LoadingBlock label="Loading the co-writer" className="p-4" />}>
-        <CowriterSlot tool_request={panel.tool_request ?? null} />
+        <CowriterSlot
+          tool_request={panel.tool_request ?? null}
+          suggestion_request={panel.suggestion_request ?? null}
+        />
       </Suspense>
     );
   } else if (panel?.pane === "flow" && FlowPaneSlot !== undefined) {
@@ -482,7 +509,10 @@ function LoadedStudio({
               }
             }}
           >
-            <SheetContent side="right" className="w-full p-0 sm:max-w-md">
+            <SheetContent
+              side={tablet ? "right" : "bottom"}
+              className={tablet ? "w-full p-0 sm:max-w-md" : "flex h-[85dvh] flex-col p-0 pt-2"}
+            >
               <SheetTitle className="sr-only">
                 {panel?.pane === "cowriter" ? "Co-writer" : "Flow and rhymes"}
               </SheetTitle>

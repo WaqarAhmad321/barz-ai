@@ -1,7 +1,7 @@
 import { Check, CloudOff, LoaderCircle, TriangleAlert } from "lucide-react";
-import { useEffect, useState } from "react";
 import { Button } from "@/shared/ui/button";
 import type { SaveSnapshot } from "../lib/autosave";
+import { useNow } from "../studio/use-now";
 
 const MINUTE_MS = 60_000;
 
@@ -17,19 +17,6 @@ function relative(savedAt: Date | null, now: number): string {
     return `Saved ${String(minutes)} min ago`;
   }
   return `Saved at ${savedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
-}
-
-function useNow(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setNow(Date.now());
-    }, MINUTE_MS / 2);
-    return () => {
-      window.clearInterval(timer);
-    };
-  }, []);
-  return now;
 }
 
 export function SaveIndicator({

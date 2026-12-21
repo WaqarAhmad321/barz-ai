@@ -120,7 +120,7 @@ export function StudioFrame({
         {rightPanel !== undefined && (
           <aside
             aria-label="Studio panel"
-            className="hidden w-panel shrink-0 overflow-y-auto border-l border-line bg-surface xl:block"
+            className="hidden w-panel shrink-0 overflow-y-auto border-l border-dashed border-line bg-page xl:block"
           >
             {rightPanel}
           </aside>
