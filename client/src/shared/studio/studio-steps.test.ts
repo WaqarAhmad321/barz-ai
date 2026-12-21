@@ -20,8 +20,7 @@ describe("stepAtPath", () => {
 });
 
 describe("pageHasOwnPlayer", () => {
-  it("is true for Mix and the record child pages, which still run their own transport", () => {
-    expect(pageHasOwnPlayer(`${SONG}/mix`)).toBe(true);
+  it("is true for the record child pages, which still run their own transport", () => {
     expect(pageHasOwnPlayer(`${SONG}/record/ab`)).toBe(true);
     expect(pageHasOwnPlayer(`${SONG}/record/takes/abc`)).toBe(true);
   });
@@ -31,6 +30,7 @@ describe("pageHasOwnPlayer", () => {
     expect(pageHasOwnPlayer(`${SONG}/record`)).toBe(false);
     expect(pageHasOwnPlayer(`${SONG}/record/new`)).toBe(false);
     expect(pageHasOwnPlayer(`${SONG}/stems`)).toBe(false);
+    expect(pageHasOwnPlayer(`${SONG}/mix`)).toBe(false);
     expect(pageHasOwnPlayer(`${SONG}/history`)).toBe(false);
   });
 });

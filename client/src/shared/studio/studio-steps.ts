@@ -57,12 +57,9 @@ export function stepAtPath(pathname: string): StudioStepId | null {
   }
 }
 
-// Pages that run their own transport: Mix until its slice, and the take pages under Record
+// Pages that run their own transport: the take pages under Record
 // (a take, its analysis, A/B and compare), which audition one or two takes on their own.
 export function pageHasOwnPlayer(pathname: string): boolean {
   const [segment, child] = songSegments(pathname);
-  if (segment === "mix") {
-    return true;
-  }
   return segment === "record" && child !== undefined && child !== "new";
 }

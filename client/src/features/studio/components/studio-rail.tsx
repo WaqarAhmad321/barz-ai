@@ -6,6 +6,7 @@ import { toApiError } from "@/shared/api/api-error";
 import { useShortcut } from "@/shared/shortcuts/shortcuts-context";
 import { StepRail } from "@/shared/studio/step-rail";
 import { useStudio } from "@/shared/studio/studio-context";
+import { useStudioSession } from "@/shared/studio/studio-session";
 import {
   STUDIO_MAIN_ID,
   STUDIO_STEPS,
@@ -35,6 +36,7 @@ function useRunNext(current: StudioStepId | null) {
   const studio = useStudio();
   const navigate = useNavigate();
   const updateSong = useUpdateSong(studio.song_id);
+  const session = useStudioSession();
   const goTo = (step: StudioStepId) => {
     const segment = STUDIO_STEPS.find((item) => item.id === step)?.segment ?? "write";
     void navigate(studioPath(studio.song_id, segment));
@@ -60,6 +62,8 @@ function useRunNext(current: StudioStepId | null) {
       case "focus_page":
         if (current === null) {
           goTo("mix");
+        } else if (session.runStepAction(action.row)) {
+          return;
         }
         document.getElementById(STUDIO_MAIN_ID)?.focus();
         return;
