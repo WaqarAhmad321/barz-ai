@@ -1,6 +1,5 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { ChartNoAxesGantt, Music, Pause, Play, Square } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ChartNoAxesGantt, Music, Pause, Play, Repeat, Square } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
 import { formatClock, formatMusicalPosition, toMusicalPosition } from "@/shared/audio/musical-time";
 import {
@@ -8,9 +7,11 @@ import {
   useTransportPosition,
   useTransportState,
 } from "@/shared/audio/transport-context";
-import { decodedFileQuery } from "@/shared/audio/use-decoded";
 import { cn } from "@/shared/lib/utils";
 import { useShortcut } from "@/shared/shortcuts/shortcuts-context";
+import { barSeconds, sectionLoopAt } from "@/shared/studio/draft-bars";
+import { useStudio } from "@/shared/studio/studio-context";
+import { useStudioSession } from "@/shared/studio/studio-session";
 import { pageHasOwnPlayer } from "@/shared/studio/studio-steps";
 import { Button } from "@/shared/ui/button";
 import { Kbd } from "@/shared/ui/kbd";
@@ -18,7 +19,6 @@ import { notifyError } from "@/shared/ui/notify";
 import { useStudioBeat } from "../api/use-studio-beat";
 import { useTimeline } from "../shell/timeline-context";
 
-const BEAT_SOURCE = "studio-beat";
 const OWN_PLAYER_NOTE = "This page has its own player";
 
 function Clock({ bpm }: { bpm: number | null }) {
@@ -39,16 +39,18 @@ function Clock({ bpm }: { bpm: number | null }) {
 // decoded the first time the artist presses play.
 export function TransportBar() {
   const transport = useTransport();
-  const { status } = useTransportState();
-  const queryClient = useQueryClient();
+  const { status, loop } = useTransportState();
+  const studio = useStudio();
+  const session = useStudioSession();
   const { pathname } = useLocation();
   const timeline = useTimeline();
   const { link, beat } = useStudioBeat();
-  const loadedFile = useRef<string | null>(null);
   const [loading, setLoading] = useState(false);
   const ownPlayer = pageHasOwnPlayer(pathname);
   const syncId = beat?.files.sync_id ?? null;
   const playing = status === "playing";
+  const recording = session.recording;
+  const bpm = link?.bpm ?? null;
 
   // Two players never sound at once: arriving on a page with its own player stops this one.
   useEffect(() => {
@@ -58,46 +60,60 @@ export function TransportBar() {
   }, [ownPlayer, transport]);
 
   const play = async () => {
-    if (syncId === null) {
+    setLoading(true);
+    try {
+      await session.prepare();
+    } catch {
+      notifyError("Couldn't load the beat or a take. Check your connection and press play again.");
       return;
-    }
-    if (loadedFile.current !== syncId) {
-      setLoading(true);
-      try {
-        const buffer = await queryClient.query(decodedFileQuery(syncId));
-        transport.setSource({
-          id: BEAT_SOURCE,
-          buffer,
-          offset_seconds: 0,
-          gain: 1,
-          muted: false,
-        });
-        loadedFile.current = syncId;
-      } catch {
-        notifyError("Couldn't load the beat. Check your connection and press play again.");
-        return;
-      } finally {
-        setLoading(false);
-      }
+    } finally {
+      setLoading(false);
     }
     await transport.play();
   };
 
   const canPlay = !ownPlayer && syncId !== null && !loading;
   const toggle = () => {
-    if (playing) {
+    if (recording) {
+      session.stopRecording();
+    } else if (playing) {
       transport.pause();
     } else if (canPlay) {
       void play();
     }
   };
 
+  const loopable = sectionLoopAt(studio.draft, 0, bpm) !== null;
+  const canLoop = !ownPlayer && !recording && (loop !== null || loopable);
+  const toggleLoop = () => {
+    if (loop !== null) {
+      transport.setLoop(null);
+      return;
+    }
+    const region = sectionLoopAt(studio.draft, transport.position(), bpm);
+    if (region === null || recording) {
+      return;
+    }
+    const position = transport.position();
+    if (position < region.start || position >= region.end) {
+      transport.seek(region.start);
+    }
+    transport.setLoop({ start: region.start, end: region.end });
+  };
+
   useShortcut({
     keys: "space",
     scope: "Studio",
-    description: "Play or pause the beat",
+    description: "Play or pause the beat; stop a recording",
     enabled: !ownPlayer,
     handler: toggle,
+  });
+  useShortcut({
+    keys: "l",
+    scope: "Studio",
+    description: "Loop the section under the playhead",
+    enabled: canLoop,
+    handler: toggleLoop,
   });
   useShortcut({
     keys: "t",
@@ -115,7 +131,12 @@ export function TransportBar() {
       : syncId === null
         ? "The beat is still processing"
         : null;
-  const bpm = link?.bpm ?? null;
+  const loopLabel =
+    loop !== null
+      ? "Stop looping"
+      : loopable
+        ? "Loop the section under the playhead"
+        : "Looping needs the beat's BPM and a section of lyrics";
 
   return (
     <div className="flex h-[60px] items-center gap-3 px-3 sm:gap-4 sm:px-5">
@@ -123,27 +144,47 @@ export function TransportBar() {
       {!ownPlayer && (
         <>
           <Button
-            variant="ink"
+            variant={recording ? "destructive" : "ink"}
             size="icon"
             className="size-10 rounded-full sm:size-10"
-            aria-label={playing ? "Pause" : "Play"}
+            aria-label={recording ? "Stop recording" : playing ? "Pause" : "Play"}
             aria-keyshortcuts="Space"
             title={unavailable ?? undefined}
-            disabled={!playing && !canPlay}
+            disabled={!recording && !playing && !canPlay}
             onClick={toggle}
           >
-            {playing ? <Pause className="fill-current" /> : <Play className="fill-current" />}
+            {recording ? (
+              <Square className="fill-current" />
+            ) : playing ? (
+              <Pause className="fill-current" />
+            ) : (
+              <Play className="fill-current" />
+            )}
           </Button>
           <Button
             variant="ghost"
             size="icon-dense"
             className="hidden sm:inline-flex"
             aria-label="Stop"
+            disabled={recording}
             onClick={() => {
               transport.stop();
             }}
           >
             <Square className="fill-current" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-dense"
+            className={cn(loop !== null && "bg-raised text-ink")}
+            aria-label="Loop"
+            aria-pressed={loop !== null}
+            aria-keyshortcuts="L"
+            title={loopLabel}
+            disabled={!canLoop}
+            onClick={toggleLoop}
+          >
+            <Repeat />
           </Button>
           <Clock bpm={bpm} />
         </>
@@ -152,6 +193,12 @@ export function TransportBar() {
       {bpm !== null && (
         <span className="hidden type-data text-ink-soft md:inline">
           {String(Math.round(bpm))} BPM
+        </span>
+      )}
+      {loop !== null && bpm !== null && (
+        <span className="hidden type-data text-ink sm:inline">
+          Loop bars {String(Math.round(loop.start / barSeconds(bpm)) + 1)}–
+          {String(Math.round(loop.end / barSeconds(bpm)))}
         </span>
       )}
       <span className="flex min-w-0 items-center gap-2 type-ui text-ink">

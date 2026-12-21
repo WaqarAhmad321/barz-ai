@@ -83,3 +83,36 @@ export function barIdAtSeconds(draft: Draft, seconds: number, bpm: number | null
   }
   return draft.sections[block.section_index]?.bars[musicalBar - block.start_bar]?.id ?? null;
 }
+
+export interface SectionLoop {
+  readonly section_index: number;
+  readonly start: number;
+  readonly end: number;
+}
+
+// The loop the transport's Loop button sets: the section under the playhead, or the last one
+// when the playhead is past every section; null without a BPM or sections.
+export function sectionLoopAt(
+  draft: Draft,
+  seconds: number,
+  bpm: number | null,
+): SectionLoop | null {
+  if (!validBpm(bpm)) {
+    return null;
+  }
+  const blocks = sectionBlocks(draft);
+  const musicalBar = Math.max(0, Math.floor(seconds / barSeconds(bpm)));
+  const block =
+    blocks.find(
+      (candidate) =>
+        musicalBar >= candidate.start_bar && musicalBar < candidate.start_bar + candidate.bars,
+    ) ?? blocks.at(-1);
+  if (block === undefined) {
+    return null;
+  }
+  return {
+    section_index: block.section_index,
+    start: block.start_bar * barSeconds(bpm),
+    end: (block.start_bar + block.bars) * barSeconds(bpm),
+  };
+}

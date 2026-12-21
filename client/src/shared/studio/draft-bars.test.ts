@@ -6,6 +6,7 @@ import {
   barStartSeconds,
   filledBarCount,
   sectionBlocks,
+  sectionLoopAt,
 } from "./draft-bars";
 
 function draftOf(...sections: string[][]): Draft {
@@ -105,5 +106,24 @@ describe("barIdAtSeconds", () => {
   it("is null without a BPM or before zero", () => {
     expect(barIdAtSeconds(draft, 1, null)).toBeNull();
     expect(barIdAtSeconds(draft, -1, 120)).toBeNull();
+  });
+});
+
+describe("sectionLoopAt", () => {
+  // 120 BPM: a bar is 2 seconds.
+  const draft = draftOf(["a", "b", "c", "d"], ["e", "f"]);
+
+  it("loops the section under the playhead, on bar lines", () => {
+    expect(sectionLoopAt(draft, 9.5, 120)).toEqual({ section_index: 1, start: 8, end: 12 });
+    expect(sectionLoopAt(draft, 0, 120)).toEqual({ section_index: 0, start: 0, end: 8 });
+  });
+
+  it("takes the last section when the playhead is past every section", () => {
+    expect(sectionLoopAt(draft, 40, 120)).toEqual({ section_index: 1, start: 8, end: 12 });
+  });
+
+  it("has no loop without a BPM or without sections", () => {
+    expect(sectionLoopAt(draft, 3, null)).toBeNull();
+    expect(sectionLoopAt({ sections: [] }, 3, 120)).toBeNull();
   });
 });

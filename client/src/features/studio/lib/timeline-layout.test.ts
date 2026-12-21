@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Take } from "@barz/shared";
-import { clampDockHeight, pixelsPerSecond, takeLanes, timelineSeconds } from "./timeline-layout";
+import {
+  clampDockHeight,
+  lanePlayback,
+  pixelsPerSecond,
+  takeLanes,
+  timelineSeconds,
+} from "./timeline-layout";
 
 const NOW = "2026-12-21T00:00:00Z";
 
@@ -116,5 +122,37 @@ describe("clampDockHeight", () => {
     expect(clampDockHeight(300, 900)).toBe(300);
     expect(clampDockHeight(800, 900)).toBe(540);
     expect(clampDockHeight(300, 200)).toBe(160);
+  });
+});
+
+describe("lanePlayback", () => {
+  const files = (id: string) => ({
+    original_id: "o",
+    processing_id: null,
+    sync_id: `sync-${id}`,
+    stream_id: null,
+    peaks_id: `p-${id}`,
+  });
+
+  it("plays each lane's best take, else its newest ready one, at its beat time", () => {
+    const playing = lanePlayback([
+      take({ id: "1", role: "main", files: files("1"), created_at: "2026-12-01T00:00:00Z" }),
+      take({ id: "2", role: "main", files: files("2"), created_at: "2026-12-02T00:00:00Z" }),
+      take({ id: "3", role: "double", files: files("3"), offset_ms: -250, is_best: true }),
+      take({ id: "4", role: "double", files: files("4"), created_at: "2026-12-30T00:00:00Z" }),
+    ]);
+    expect(playing).toEqual([
+      { take_id: "2", role: "main", file_id: "sync-2", offset_seconds: 0 },
+      { take_id: "3", role: "double", file_id: "sync-3", offset_seconds: -0.25 },
+    ]);
+  });
+
+  it("skips takes that are not ready or have no sync copy yet", () => {
+    expect(
+      lanePlayback([
+        take({ id: "1", role: "main", status: "processing", files: files("1") }),
+        take({ id: "2", role: "adlib" }),
+      ]),
+    ).toEqual([]);
   });
 });

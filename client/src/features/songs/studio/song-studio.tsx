@@ -81,6 +81,19 @@ export interface StudioChrome {
   readonly Rail: ComponentType;
   readonly Dock: ComponentType;
   readonly Transport: ComponentType;
+  // Holds what the chrome and the step pages share inside the studio context (the transport's
+  // sources, lane mute and solo, the take being recorded).
+  readonly Session: ComponentType<{ children: ReactNode }>;
+}
+
+function ChromeSession({
+  chrome,
+  children,
+}: {
+  chrome: StudioChrome | undefined;
+  children: ReactNode;
+}) {
+  return chrome === undefined ? children : <chrome.Session>{children}</chrome.Session>;
 }
 
 interface StartingDraft {
@@ -388,175 +401,177 @@ function LoadedStudio({
   return (
     <StudioContext value={studio}>
       <SongEditorContext value={editor}>
-        <StudioFrame
-          songId={song.id}
-          title={<TitleField key={song.title} songId={song.id} title={song.title} />}
-          meta={beatMeta(song)}
-          status={<StatusMenu song={song} />}
-          rail={chrome === undefined ? undefined : <chrome.Rail />}
-          dock={chrome === undefined ? undefined : <chrome.Dock />}
-          transport={chrome === undefined ? undefined : <chrome.Transport />}
-          saveState={
-            <>
-              <SaveIndicator
-                snapshot={snapshot}
-                pending={pending}
-                onRetry={() => {
-                  controller.retryNow();
-                }}
-              />
-              <Button
-                variant="ghost"
-                size="dense"
-                onClick={() => {
-                  setBriefOpen(true);
-                }}
-              >
-                <NotebookPen aria-hidden />
-                <span className="hidden md:inline">Brief</span>
-              </Button>
-              <Button
-                variant="ghost"
-                size="dense"
-                onClick={() => {
-                  setVersionOpen(true);
-                }}
-              >
-                <History aria-hidden />
-                <span className="hidden md:inline">Save version</span>
-              </Button>
-              {slots.BeatPicker !== undefined && (
+        <ChromeSession chrome={chrome}>
+          <StudioFrame
+            songId={song.id}
+            title={<TitleField key={song.title} songId={song.id} title={song.title} />}
+            meta={beatMeta(song)}
+            status={<StatusMenu song={song} />}
+            rail={chrome === undefined ? undefined : <chrome.Rail />}
+            dock={chrome === undefined ? undefined : <chrome.Dock />}
+            transport={chrome === undefined ? undefined : <chrome.Transport />}
+            saveState={
+              <>
+                <SaveIndicator
+                  snapshot={snapshot}
+                  pending={pending}
+                  onRetry={() => {
+                    controller.retryNow();
+                  }}
+                />
                 <Button
                   variant="ghost"
                   size="dense"
                   onClick={() => {
-                    setBeatOpen(true);
+                    setBriefOpen(true);
                   }}
                 >
-                  <Disc3 aria-hidden />
-                  <span className="hidden md:inline">Beat</span>
+                  <NotebookPen aria-hidden />
+                  <span className="hidden md:inline">Brief</span>
                 </Button>
-              )}
-              {CowriterSlot !== undefined && (
                 <Button
-                  variant={panel?.pane === "cowriter" ? "secondary" : "ghost"}
+                  variant="ghost"
                   size="dense"
-                  aria-pressed={panel?.pane === "cowriter"}
                   onClick={() => {
-                    setPanel(panel?.pane === "cowriter" ? null : COWRITER_PANEL);
+                    setVersionOpen(true);
                   }}
                 >
-                  <Sparkles aria-hidden />
-                  <span className="hidden md:inline">Co-writer</span>
+                  <History aria-hidden />
+                  <span className="hidden md:inline">Save version</span>
                 </Button>
-              )}
-              {FlowPaneSlot !== undefined && (
-                <Button
-                  variant={panel?.pane === "flow" ? "secondary" : "ghost"}
-                  size="dense"
-                  aria-pressed={panel?.pane === "flow"}
-                  onClick={() => {
-                    setPanel(panel?.pane === "flow" ? null : FLOW_PANEL);
-                  }}
-                >
-                  <AudioLines aria-hidden />
-                  <span className="hidden md:inline">Flow</span>
-                </Button>
-              )}
-              <SongMenu song={song} draft={state.draft} flushDraft={flushDraft} />
-            </>
-          }
-          rightPanel={wide && panelContent !== null ? panelContent : undefined}
-        >
-          {showRecovered && (
-            <div
-              role="status"
-              className="flex items-center justify-between gap-3 border-b border-line bg-raised px-4 py-2 type-label text-ink"
-            >
-              Recovered unsaved lyrics from your last session.
-              <Button
-                variant="ghost"
-                size="dense"
-                onClick={() => {
-                  setShowRecovered(false);
-                }}
-              >
-                Dismiss
-              </Button>
-            </div>
-          )}
-          {snapshot.merged && (
-            <div
-              role="status"
-              className="border-b border-line bg-raised px-4 py-2 type-label text-ink"
-            >
-              Merged changes from another tab. Bars marked “two versions” hold both texts.
-            </div>
-          )}
-          {children}
-          {slots.LyricAnalyzer !== undefined && (
-            <Suspense fallback={null}>
-              <slots.LyricAnalyzer />
-            </Suspense>
-          )}
-        </StudioFrame>
-        {!wide && hasPanels && (
-          <Sheet
-            open={panelContent !== null}
-            onOpenChange={(open) => {
-              if (!open) {
-                setPanel(null);
-              }
-            }}
+                {slots.BeatPicker !== undefined && (
+                  <Button
+                    variant="ghost"
+                    size="dense"
+                    onClick={() => {
+                      setBeatOpen(true);
+                    }}
+                  >
+                    <Disc3 aria-hidden />
+                    <span className="hidden md:inline">Beat</span>
+                  </Button>
+                )}
+                {CowriterSlot !== undefined && (
+                  <Button
+                    variant={panel?.pane === "cowriter" ? "secondary" : "ghost"}
+                    size="dense"
+                    aria-pressed={panel?.pane === "cowriter"}
+                    onClick={() => {
+                      setPanel(panel?.pane === "cowriter" ? null : COWRITER_PANEL);
+                    }}
+                  >
+                    <Sparkles aria-hidden />
+                    <span className="hidden md:inline">Co-writer</span>
+                  </Button>
+                )}
+                {FlowPaneSlot !== undefined && (
+                  <Button
+                    variant={panel?.pane === "flow" ? "secondary" : "ghost"}
+                    size="dense"
+                    aria-pressed={panel?.pane === "flow"}
+                    onClick={() => {
+                      setPanel(panel?.pane === "flow" ? null : FLOW_PANEL);
+                    }}
+                  >
+                    <AudioLines aria-hidden />
+                    <span className="hidden md:inline">Flow</span>
+                  </Button>
+                )}
+                <SongMenu song={song} draft={state.draft} flushDraft={flushDraft} />
+              </>
+            }
+            rightPanel={wide && panelContent !== null ? panelContent : undefined}
           >
-            <SheetContent
-              side={tablet ? "right" : "bottom"}
-              className={tablet ? "w-full p-0 sm:max-w-md" : "flex h-[85dvh] flex-col p-0 pt-2"}
-            >
-              <SheetTitle className="sr-only">
-                {panel?.pane === "cowriter" ? "Co-writer" : "Flow and rhymes"}
-              </SheetTitle>
-              {panelContent}
-            </SheetContent>
-          </Sheet>
-        )}
-        {slots.BeatPicker !== undefined && (
-          <Sheet open={beatOpen} onOpenChange={setBeatOpen}>
-            <SheetContent side="right" className="w-full p-0 sm:max-w-md">
-              <SheetTitle className="sr-only">Beat</SheetTitle>
-              <Suspense fallback={<LoadingBlock label="Loading beats" className="p-4" />}>
-                <slots.BeatPicker
-                  value={song.beat?.id ?? null}
-                  onChange={(beatId) => {
-                    updateSong.mutate(
-                      { beat_id: beatId },
-                      {
-                        onError: (error) => {
-                          notifyError(toApiError(error));
-                        },
-                      },
-                    );
+            {showRecovered && (
+              <div
+                role="status"
+                className="flex items-center justify-between gap-3 border-b border-line bg-raised px-4 py-2 type-label text-ink"
+              >
+                Recovered unsaved lyrics from your last session.
+                <Button
+                  variant="ghost"
+                  size="dense"
+                  onClick={() => {
+                    setShowRecovered(false);
                   }}
-                  onClose={() => {
-                    setBeatOpen(false);
-                  }}
-                />
+                >
+                  Dismiss
+                </Button>
+              </div>
+            )}
+            {snapshot.merged && (
+              <div
+                role="status"
+                className="border-b border-line bg-raised px-4 py-2 type-label text-ink"
+              >
+                Merged changes from another tab. Bars marked “two versions” hold both texts.
+              </div>
+            )}
+            {children}
+            {slots.LyricAnalyzer !== undefined && (
+              <Suspense fallback={null}>
+                <slots.LyricAnalyzer />
               </Suspense>
-            </SheetContent>
-          </Sheet>
-        )}
-        <BriefSheet
-          song={song}
-          open={briefOpen}
-          focusTheme={focusTheme}
-          onOpenChange={setBriefOpen}
-        />
-        <VersionDialog
-          songId={song.id}
-          open={versionOpen}
-          onOpenChange={setVersionOpen}
-          flushDraft={flushDraft}
-        />
+            )}
+          </StudioFrame>
+          {!wide && hasPanels && (
+            <Sheet
+              open={panelContent !== null}
+              onOpenChange={(open) => {
+                if (!open) {
+                  setPanel(null);
+                }
+              }}
+            >
+              <SheetContent
+                side={tablet ? "right" : "bottom"}
+                className={tablet ? "w-full p-0 sm:max-w-md" : "flex h-[85dvh] flex-col p-0 pt-2"}
+              >
+                <SheetTitle className="sr-only">
+                  {panel?.pane === "cowriter" ? "Co-writer" : "Flow and rhymes"}
+                </SheetTitle>
+                {panelContent}
+              </SheetContent>
+            </Sheet>
+          )}
+          {slots.BeatPicker !== undefined && (
+            <Sheet open={beatOpen} onOpenChange={setBeatOpen}>
+              <SheetContent side="right" className="w-full p-0 sm:max-w-md">
+                <SheetTitle className="sr-only">Beat</SheetTitle>
+                <Suspense fallback={<LoadingBlock label="Loading beats" className="p-4" />}>
+                  <slots.BeatPicker
+                    value={song.beat?.id ?? null}
+                    onChange={(beatId) => {
+                      updateSong.mutate(
+                        { beat_id: beatId },
+                        {
+                          onError: (error) => {
+                            notifyError(toApiError(error));
+                          },
+                        },
+                      );
+                    }}
+                    onClose={() => {
+                      setBeatOpen(false);
+                    }}
+                  />
+                </Suspense>
+              </SheetContent>
+            </Sheet>
+          )}
+          <BriefSheet
+            song={song}
+            open={briefOpen}
+            focusTheme={focusTheme}
+            onOpenChange={setBriefOpen}
+          />
+          <VersionDialog
+            songId={song.id}
+            open={versionOpen}
+            onOpenChange={setVersionOpen}
+            flushDraft={flushDraft}
+          />
+        </ChromeSession>
       </SongEditorContext>
     </StudioContext>
   );

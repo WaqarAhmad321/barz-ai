@@ -1,0 +1,41 @@
+import { createContext, use, useSyncExternalStore } from "react";
+import type { LiveTake } from "./live-take";
+
+export interface PreparedSession {
+  // The beat's length on the transport, or null when the song has no playable beat.
+  readonly beat_seconds: number | null;
+}
+
+export interface RecordingControl {
+  readonly stop: () => void;
+}
+
+// What the song's shell gives pages that play on its transport (app-ui.md → Studio v2).
+export interface StudioSessionValue {
+  // Decodes the beat and each lane's playing take onto the shell transport; rejects when a file
+  // can't be loaded.
+  readonly prepare: () => Promise<PreparedSession>;
+  // A take is recording: the transport's sources hold still (a reschedule would move the beat
+  // under the capture) and the transport bar's stop and Space end the take.
+  readonly recording: boolean;
+  readonly setRecording: (control: RecordingControl | null) => void;
+  readonly stopRecording: () => void;
+  readonly setLiveTake: (take: LiveTake | null) => void;
+  readonly subscribeLiveTake: (listener: () => void) => () => void;
+  readonly getLiveTake: () => LiveTake | null;
+}
+
+export const StudioSessionContext = createContext<StudioSessionValue | null>(null);
+
+export function useStudioSession(): StudioSessionValue {
+  const session = use(StudioSessionContext);
+  if (session === null) {
+    throw new Error("useStudioSession needs the studio's session provider above it.");
+  }
+  return session;
+}
+
+export function useLiveTake(): LiveTake | null {
+  const session = useStudioSession();
+  return useSyncExternalStore(session.subscribeLiveTake, session.getLiveTake, session.getLiveTake);
+}
