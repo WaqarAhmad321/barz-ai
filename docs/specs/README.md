@@ -35,6 +35,7 @@ Every spec uses these sections, in this order:
 | mix | [mix.md](mix.md) |
 | ideas | [ideas.md](ideas.md) |
 | whatsapp | [whatsapp.md](whatsapp.md) |
+| stems | [stems.md](stems.md) |
 | landing | [../design/landing.md](../design/landing.md) |
 
 ## Words used everywhere

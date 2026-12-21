@@ -50,6 +50,7 @@ The index of every doc, grouped by who reads it. The code wins over any doc; whe
 | mix | [specs/mix.md](specs/mix.md) |
 | ideas | [specs/ideas.md](specs/ideas.md) |
 | whatsapp | [specs/whatsapp.md](specs/whatsapp.md) |
+| stems | [specs/stems.md](specs/stems.md) |
 | landing | [design/landing.md](design/landing.md) |
 
 ### Module skills

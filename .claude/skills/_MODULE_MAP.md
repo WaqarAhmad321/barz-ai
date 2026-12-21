@@ -1,6 +1,6 @@
 # Module map
 
-Fifteen modules. Each row says what the module does, which folders it owns, which collections it owns and which API paths it serves. A module writes only to its own collections; it reads another module's data only through that module's exported service functions.
+Sixteen modules. Each row says what the module does, which folders it owns, which collections it owns and which API paths it serves. A module writes only to its own collections; it reads another module's data only through that module's exported service functions.
 
 ## Modules
 
@@ -19,6 +19,7 @@ Fifteen modules. Each row says what the module does, which folders it owns, whic
 | ANA | analysis | Audio analysis of beats and takes: tempo, key, loudness, timing against the beat, lyric alignment, pauses, clarity, pitch; plain-language delivery feedback | `docs/specs/analysis.md` |
 | MIX | mix | Studio engineering: vocal enhancement chains, multi-track mix (beat, main, doubles, ad-libs), mastering, before and after, export, engineer feedback | `docs/specs/mix.md` |
 | IDEA | ideas | The idea inbox: notes and links saved from WhatsApp or the studio, turned into songs | `docs/specs/ideas.md` |
+| STEM | stems | Stem splits: split an upload or a take into vocals, drums, bass and other (Demucs in the audio service), instrumental to beat, clean my take, flow study on the vocal stem | `docs/specs/stems.md` |
 | WA | whatsapp | The pocket inbox: phone linking, the token-authenticated integration endpoint for n8n, lead greeting, plain-language commands, beat import replies | `docs/specs/whatsapp.md` |
 | LAND | landing | The public marketing site | `docs/design/landing.md` |
 
@@ -40,6 +41,7 @@ Fifteen modules. Each row says what the module does, which folders it owns, whic
 | mix | `server/src/modules/mix/` | `client/src/features/mix/` | `shared/src/contracts/mix.ts` | `audio/app/dsp/`, `audio/tests/dsp/` |
 | ideas | `server/src/modules/ideas/` | `client/src/features/ideas/` | `shared/src/contracts/ideas.ts` | |
 | whatsapp | `server/src/modules/whatsapp/` | `client/src/features/whatsapp/` (the Settings card) | `shared/src/contracts/whatsapp.ts` | `n8n/` (workflow JSON) |
+| stems | `server/src/modules/stems/` | — (the player waits for the studio redesign) | `shared/src/contracts/stems.ts` | `audio/app/stems/`, `audio/tests/stems/` |
 | landing | — | — | — | `landing/` |
 
 The scaffold creates every folder above, registers every module's router in `server/src/app.ts`, every page route in `client/src/app/router.tsx`, every contract export in `shared/src/index.ts`, and the audio service shell (`audio/app/main.py`, `audio/app/core/`), which core owns afterwards. After that, lanes touch only their own rows. Each lane adds its own migration files to `server/migrations/`, named `<timestamp>-<module>-<what>.ts` (TypeScript with erasable syntax only, run directly by Node's type stripping in production, and no relative imports, which lint enforces); core owns the runner and its config.
@@ -62,8 +64,9 @@ The scaffold creates every folder above, registers every module's router in `ser
 | `analyses` | analysis | results for one beat or take, versioned by `analyzer_version` |
 | `mixes` | mix | one mix per song: tracks, per-track chains and levels, master settings |
 | `renders` | mix | rendered files: enhanced vocals, mix previews, masters, with settings hash, plan and loudness |
-| `files` | core | every stored file: owner, kind (`avatar`, `beat`, `take`, `render`, `analysis`), mime, bytes, duration, storage key |
+| `files` | core | every stored file: owner, kind (`avatar`, `beat`, `take`, `render`, `analysis`, `stem`), mime, bytes, duration, storage key |
 | `ideas` | ideas | owner, text, links, source (`web`, `whatsapp`), song_id |
+| `stem_splits` | stems | owner, title, status, source (upload file or take), the four stem and peaks file ids, flow summary, beat_id and cleaned_take_id made from it |
 | `whatsapp_links` | whatsapp | user_id, phone (E.164, unique), linked_at |
 | `whatsapp_link_codes` | whatsapp | hashed 6-digit link code per user, expires_at (TTL, 10 minutes) |
 | `whatsapp_leads` | whatsapp | phone, first and last message time, message count, last greeting time |
@@ -96,6 +99,7 @@ All under `/api/v1`. Exact request and response shapes are the Zod contracts in 
 | `/songs/{song_id}/takes/*`, `/takes/{take_id}` | recordings |
 | `/takes/{take_id}/analysis` (and `/analysis/comparison`), `/beats/{beat_id}/analysis`, `/takes/{take_id}/feedback` | analysis |
 | `/songs/{song_id}/mix/*`, `/renders/{render_id}`, `/mix/presets` | mix |
+| `/stem-splits`, `/stem-splits/from-take`, `/stem-splits/{split_id}` (and `/beat`, `/cleaned-take`) | stems |
 
 ## Job types
 
@@ -114,12 +118,15 @@ The owner registers the handler. Concurrency, timeouts and attempts are in core 
 | `send_email` | core | deliver one queued email with retries |
 | `send_integration_event` | core | post one event (beat imported or failed) to n8n with retries |
 | `import_beat` | beats | download a WhatsApp attachment, a direct audio link or a YouTube audio track and create the beat, then queue the event |
+| `split_stems` | stems | split an upload or a take into four stems, then the flow study on the vocal stem |
+| `stems_to_beat` | stems (calls beats' store path) | sum drums, bass and other into a new beat with `import_source: "stems"` |
+| `clean_take` | stems (calls recordings) | save a split take's vocal stem as a new take with `cleaned_from` |
 | `cleanup_storage` | core | daily removal of orphaned and temp files, and the `ops_summary` log line |
 | `delete_account` | auth | run the account-deletion cascade, then remove the user's files |
 
 ## Audio service (internal)
 
-`audio/` is reachable only from the server on the internal network, authenticated by the shared token header `X-Audio-Token` (`AUDIO_SERVICE_TOKEN`). It is stateless: the server and the audio service share the storage volume, the server sends storage keys for inputs and output locations, and the audio service returns JSON. Server job workers call it; browsers never do. Endpoints are versioned under `/v1/` and grouped by owner: `/v1/ingest/*` and `/v1/analyze/*` (analysis), `/v1/dsp/*` (mix), `/v1/import/youtube` (beats).
+`audio/` is reachable only from the server on the internal network, authenticated by the shared token header `X-Audio-Token` (`AUDIO_SERVICE_TOKEN`). It is stateless: the server and the audio service share the storage volume, the server sends storage keys for inputs and output locations, and the audio service returns JSON. Server job workers call it; browsers never do. Endpoints are versioned under `/v1/` and grouped by owner: `/v1/ingest/*` and `/v1/analyze/*` (analysis), `/v1/dsp/*` (mix), `/v1/import/youtube` (beats), `/v1/stems/*` (stems).
 
 ## Main edges
 
@@ -133,4 +140,5 @@ The owner registers the handler. Concurrency, timeouts and attempts are in core 
 - whatsapp calls ideas (`createIdea`, `listRecent`), songs (`createSong`, `findSongsByTitle`, `appendSection`), beats (`enqueueImport`) and ai (`parsePocketMessage`); it never writes their collections. beats' `import_beat` sends its result through core's `send_integration_event`, and whatsapp supplies the phone and text.
 - ideas calls songs to start a song from an idea; dashboard reads ideas through `countForUser` and `listRecent`.
 - n8n and WAHA are outside the server: n8n calls whatsapp's integration endpoint with `INTEGRATION_TOKEN` and receives core's events with `N8N_EVENTS_TOKEN`. BARZ never calls WAHA except to fetch an attachment from `WHATSAPP_MEDIA_ORIGIN`.
+- stems reads takes (recordings) and calls beats' `storeReceived` (instrumental) and recordings' variant insert (clean my take), and the analysis endpoints of the audio service for the flow study; it never writes beats or takes directly. Song purge asks stems to delete the song's take splits.
 - Account deletion (auth) calls each module's `delete_all_for_user` and core storage cleanup.
