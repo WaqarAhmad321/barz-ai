@@ -20,14 +20,17 @@ test("E2E-SONG-05 the rail shows the song's steps, keys move between them and Ne
   const rail = page.getByRole("navigation", { name: "Song" });
   const next = page.locator("[data-next-row]");
 
-  await expect(rail.getByRole("button", { name: "Idea, done: Brief written" })).toBeVisible();
-  await expect(rail.getByRole("link", { name: "Write, not started: No bars yet" })).toHaveAttribute(
-    "aria-current",
-    "step",
-  );
-  await expect(rail.getByRole("link", { name: "Record, not started: No takes yet" })).toBeVisible();
-  await expect(rail.getByRole("link", { name: "Stems, optional: Optional" })).toBeVisible();
-  await expect(rail.getByRole("link", { name: "Mix, not started: Needs a take" })).toBeVisible();
+  await expect(rail.getByRole("button", { name: /^Idea\W+done\W+Brief written$/u })).toBeVisible();
+  await expect(
+    rail.getByRole("link", { name: /^Write\W+not started\W+No bars yet$/u }),
+  ).toHaveAttribute("aria-current", "step");
+  await expect(
+    rail.getByRole("link", { name: /^Record\W+not started\W+No takes yet$/u }),
+  ).toBeVisible();
+  await expect(rail.getByRole("link", { name: /^Stems\W+optional\W+Optional$/u })).toBeVisible();
+  await expect(
+    rail.getByRole("link", { name: /^Mix\W+not started\W+Needs a take$/u }),
+  ).toBeVisible();
   await expect(next).toHaveAttribute("data-next-row", "2b");
   await expect(next).toHaveAccessibleName("Write with the co-writer");
 
@@ -38,7 +41,7 @@ test("E2E-SONG-05 the rail shows the song's steps, keys move between them and Ne
   await expect(page).toHaveURL(`/songs/${song.id}/write`);
   await bar(page, 1).fill("dil ki baat hai");
   await waitForSaved(page);
-  await expect(rail.getByRole("link", { name: "Write, started: 1 of 16 bars" })).toBeVisible();
+  await expect(rail.getByRole("link", { name: /^Write\W+started\W+1 of 16 bars$/u })).toBeVisible();
 
   await leaveTextFields(page);
   await page.keyboard.press("4");
@@ -74,7 +77,7 @@ test("E2E-SONG-06 a written song with a beat asks for a take and the timeline sh
   await page.goto(`/songs/${songId}/write`);
   const rail = page.getByRole("navigation", { name: "Song" });
   const next = page.locator("[data-next-row]");
-  await expect(rail.getByRole("link", { name: "Write, done: 16 bars" })).toBeVisible();
+  await expect(rail.getByRole("link", { name: /^Write\W+done\W+16 bars$/u })).toBeVisible();
   await expect(next).toHaveAttribute("data-next-row", "4");
   await next.click();
   await expect(page).toHaveURL(`/songs/${songId}/record`);
@@ -112,7 +115,7 @@ test.describe("phone", () => {
 
     await compact.click();
     const steps = page.getByRole("dialog", { name: "Song steps" });
-    await steps.getByRole("link", { name: "Record, not started: No takes yet" }).click();
+    await steps.getByRole("link", { name: /^Record\W+not started\W+No takes yet$/u }).click();
     await expect(page).toHaveURL(`/songs/${song.id}/record`);
     await expect(steps).toHaveCount(0);
 

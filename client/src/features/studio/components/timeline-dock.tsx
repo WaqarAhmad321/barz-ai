@@ -82,7 +82,7 @@ function blockTitle(draft: Draft, index: number): string {
 
 function Lane({ children, width }: { children: ReactNode; width: number }) {
   return (
-    <div className="relative h-[50px] border-b border-line" style={{ width }}>
+    <div className="relative h-[50px] border-b border-line" style={{ minWidth: width }}>
       {children}
     </div>
   );
@@ -135,7 +135,7 @@ function TimelineView({ wide }: { wide: boolean }) {
   const sectionPx = bpm === null ? null : barSeconds(bpm) * pps;
   return (
     <div className="relative min-h-0 flex-1 overflow-auto" data-testid="timeline-lanes">
-      <div className="relative flex" style={{ width: width + 164 }}>
+      <div className="relative flex min-w-full" style={{ width: width + 164 }}>
         <div className="sticky left-0 z-20 flex w-24 shrink-0 flex-col bg-surface min-[900px]:w-[164px]">
           <div className="flex h-6 items-center border-r border-b border-line px-3 type-data text-[11px] text-ink-faint">
             {bpm === null ? "Time" : "Bar"}
@@ -157,7 +157,7 @@ function TimelineView({ wide }: { wide: boolean }) {
             />
           ))}
         </div>
-        <div className="relative">
+        <div className="relative flex-1">
           <div
             className="cursor-pointer"
             onPointerDown={seekAt}
@@ -166,7 +166,7 @@ function TimelineView({ wide }: { wide: boolean }) {
           >
             <TimelineRuler startSeconds={0} widthPx={width} pixelsPerSecond={pps} bpm={bpm} />
           </div>
-          <div className="relative h-7 border-b border-line" style={{ width }}>
+          <div className="relative h-7 border-b border-line" style={{ minWidth: width }}>
             {sectionPx !== null &&
               blocks.map((block) => (
                 <div

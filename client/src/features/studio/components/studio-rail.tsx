@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Sparkles } from "lucide-react";
+import { ArrowRight, WandSparkles } from "lucide-react";
 import { useLocation, useNavigate } from "react-router";
 import { useUpdateSong } from "@/features/songs";
 import { toApiError } from "@/shared/api/api-error";
@@ -116,7 +116,7 @@ export function StudioRail() {
             run(next);
           }}
         >
-          {!isStep && <Sparkles className="size-4" aria-hidden />}
+          {!isStep && <WandSparkles className="size-4" aria-hidden />}
           <span className="hidden min-[1240px]:inline">{next.label}</span>
           <span className="min-[1240px]:hidden">
             <span className="sr-only">{next.label}</span>

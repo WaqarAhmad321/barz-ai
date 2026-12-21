@@ -50,13 +50,6 @@ function StepDot({ state }: { state: StepState | null }) {
   );
 }
 
-function stepName(step: StudioStep, statuses: StepStatuses | null): string {
-  const status = statuses?.[step.id];
-  return status === undefined
-    ? step.label
-    : `${step.label}, ${STATE_WORDS[status.state]}: ${status.line}`;
-}
-
 function StepBody({ step, statuses }: { step: StudioStep; statuses: StepStatuses | null }) {
   const status = statuses?.[step.id] ?? null;
   return (
@@ -72,10 +65,10 @@ function StepBody({ step, statuses }: { step: StudioStep; statuses: StepStatuses
           )}
         </span>
         {status !== null && (
-          <span
-            aria-hidden
-            className="hidden type-data text-xs whitespace-nowrap text-ink-faint min-[1240px]:block"
-          >
+          // Named by its content: the state words are for screen readers, the line shows from
+          // 1240px and is read at every width.
+          <span className="sr-only type-data text-xs whitespace-nowrap text-ink-faint min-[1240px]:not-sr-only min-[1240px]:block">
+            <span className="sr-only">, {STATE_WORDS[status.state]}: </span>
             {status.line}
           </span>
         )}
@@ -106,10 +99,9 @@ function StepItem({
   onPick?: () => void;
 }) {
   const isCurrent = current === step.id;
-  const label = stepName(step, statuses);
   if (step.segment === null && onIdea !== undefined) {
     return (
-      <button type="button" aria-label={label} className={stepClass(false)} onClick={onIdea}>
+      <button type="button" className={stepClass(false)} onClick={onIdea}>
         <StepBody step={step} statuses={statuses} />
       </button>
     );
@@ -117,7 +109,6 @@ function StepItem({
   return (
     <Link
       to={studioPath(songId, step.segment ?? "write")}
-      aria-label={label}
       aria-current={isCurrent ? "step" : undefined}
       className={stepClass(isCurrent)}
       onClick={onPick}

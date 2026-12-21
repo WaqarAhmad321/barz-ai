@@ -84,14 +84,16 @@ export function StudioFrame({
         <Link to="/" aria-hidden tabIndex={-1} className="hidden text-ink lg:inline-flex">
           <Wordmark className="h-[18px] w-auto" />
         </Link>
-        <div className="flex min-w-0 flex-1 items-center gap-3 lg:border-l lg:border-line lg:pl-3">
+        <div className="flex min-w-[7.5rem] flex-1 items-center gap-3 lg:border-l lg:border-line lg:pl-3">
           <div className="flex min-w-0 flex-col md:flex-row md:items-baseline md:gap-3">
             {title}
             {meta !== undefined && <span className="truncate type-data text-ink-soft">{meta}</span>}
           </div>
-          {status}
+          <div className="hidden md:flex">{status}</div>
         </div>
-        <div className="ml-auto flex shrink-0 items-center gap-1 md:gap-2">
+        {/* On a phone the actions scroll sideways so the title keeps its room. */}
+        <div className="relative ml-auto flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] md:shrink-0 md:gap-2 md:overflow-visible [&>*]:shrink-0">
+          <div className="flex md:hidden">{status}</div>
           {saveState}
           <NavLink
             to={studioPath(songId, "history")}
@@ -105,8 +107,8 @@ export function StudioFrame({
             <History className="size-4" aria-hidden />
             <span className="sr-only md:not-sr-only">History</span>
           </NavLink>
-          <AvatarMenu />
         </div>
+        <AvatarMenu />
       </header>
 
       {rail ?? <StepRail songId={songId} current={stepAtPath(pathname)} statuses={null} />}
