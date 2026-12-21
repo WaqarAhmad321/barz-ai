@@ -16,7 +16,7 @@ import { usePeaks } from "@/shared/audio/use-peaks";
 import { useMediaQuery } from "@/shared/lib/use-media-query";
 import { barSeconds, sectionBlocks } from "@/shared/studio/draft-bars";
 import { cn } from "@/shared/lib/utils";
-import { useLaneMix, type LaneId } from "@/shared/studio/lane-mix";
+import { laneAudible, useLaneMix, type LaneId } from "@/shared/studio/lane-mix";
 import { liveTakeSeconds, type LiveTake } from "@/shared/studio/live-take";
 import { useStudio } from "@/shared/studio/studio-context";
 import { useLiveTake } from "@/shared/studio/studio-session";
@@ -200,9 +200,16 @@ function blockTitle(draft: Draft, index: number): string {
   return section === undefined ? "" : sectionTitle(draft, section);
 }
 
-function Lane({ children, width }: { children: ReactNode; width: number }) {
+function Lane({ children, width, lane }: { children: ReactNode; width: number; lane: LaneId }) {
+  const { mix } = useLaneMix();
+  const audible = laneAudible(mix, lane);
   return (
-    <div className="relative h-[50px] border-b border-line" style={{ minWidth: width }}>
+    <div
+      className={cn("relative h-[50px] border-b border-line", !audible && "opacity-45")}
+      style={{ minWidth: width }}
+      data-testid={`lane-${lane}`}
+      data-audible={audible}
+    >
       {children}
     </div>
   );
@@ -328,7 +335,7 @@ function TimelineView({ wide }: { wide: boolean }) {
                 </div>
               ))}
           </div>
-          <Lane width={width}>
+          <Lane width={width} lane="beat">
             {beatPeaks.kind === "ready" && (
               <div className="absolute top-1 bottom-1 left-0 overflow-hidden rounded-xs bg-raised">
                 <PeaksCanvas
@@ -346,7 +353,7 @@ function TimelineView({ wide }: { wide: boolean }) {
             )}
           </Lane>
           {LANE_ROLES.map(({ role }) => (
-            <Lane key={role} width={width}>
+            <Lane key={role} width={width} lane={role}>
               {lanes[role].map((clip) => (
                 <Clip
                   key={clip.id}

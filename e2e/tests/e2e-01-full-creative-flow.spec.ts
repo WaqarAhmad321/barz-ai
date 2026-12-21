@@ -169,7 +169,7 @@ test("E2E-01 the full creative flow, from sign-up to an exported master", async 
   await page.keyboard.press("Escape");
 
   // 13: calibrate, record a take over the beat, keep it.
-  await page.goto(`/songs/${songId}/record/new`);
+  await page.goto(`/songs/${songId}/record`);
   await page.getByRole("button", { name: "Use my microphone" }).click();
   await page.getByRole("button", { name: "Calibrate" }).click();
   const calibration = page.getByRole("dialog", { name: "Calibrate timing" });
@@ -183,9 +183,12 @@ test("E2E-01 the full creative flow, from sign-up to an exported master", async 
   await expect(record).toBeEnabled({ timeout: 30_000 });
   await record.click();
   await page.waitForTimeout(5000);
-  await page.getByRole("button", { name: "Stop" }).click();
+  await page
+    .getByRole("region", { name: "Booth" })
+    .getByRole("button", { name: "Stop recording" })
+    .click();
   await page.getByRole("button", { name: "Keep", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/songs/${songId}/record$`, "u"), { timeout: 30_000 });
+  await expect(page.getByRole("region", { name: "Review" })).toHaveCount(0, { timeout: 30_000 });
   await expect(page.getByRole("link", { name: "Take 1" })).toBeVisible();
 
   // 14: delivery analysis and feedback.
