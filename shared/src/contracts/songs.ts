@@ -216,6 +216,11 @@ export const brief = z
   .meta({ id: "Brief" });
 export type Brief = z.infer<typeof brief>;
 
+// The idea step of the progress formula (dashboard FR-DASH-03): the brief says what the song is.
+export function ideaDescribed(value: Pick<Brief, "theme" | "story" | "notes">): boolean {
+  return value.theme !== null || value.story !== null || value.notes !== null;
+}
+
 interface BpmRange {
   bpm_min?: number | null | undefined;
   bpm_max?: number | null | undefined;

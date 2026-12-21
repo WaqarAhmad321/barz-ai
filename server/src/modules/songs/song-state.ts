@@ -1,5 +1,5 @@
 import { Types } from "mongoose";
-import type { Brief, Draft, SongStatus } from "@barz/shared";
+import { ideaDescribed, type Brief, type Draft, type SongStatus } from "@barz/shared";
 import type { CoreServices } from "../../app.js";
 import { draftStats, hasText, searchText } from "./draft.js";
 import { automaticStatus, computeProgress, type Milestones } from "./progress.js";
@@ -32,10 +32,6 @@ export interface SongShape {
   beat_id: string | null;
   milestones: Milestones;
   status: SongStatus;
-}
-
-export function ideaDescribed(brief: Brief): boolean {
-  return brief.theme !== null || brief.story !== null || brief.notes !== null;
 }
 
 export function derive(song: SongShape): DerivedFields {

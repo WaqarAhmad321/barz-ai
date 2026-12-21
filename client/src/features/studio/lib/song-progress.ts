@@ -1,4 +1,4 @@
-import { WRITE_LYRICS_MIN_BARS, type Brief, type Draft, type SongDetail } from "@barz/shared";
+import { WRITE_LYRICS_MIN_BARS, ideaDescribed, type Draft, type SongDetail } from "@barz/shared";
 import type { StepStatuses, StudioStepId } from "@/shared/studio/studio-steps";
 
 const NON_SPACE = /\S/u;
@@ -25,11 +25,6 @@ export function filledBarCount(draft: Draft): number {
     (count, section) => count + section.bars.filter((bar) => NON_SPACE.test(bar.text)).length,
     0,
   );
-}
-
-// The server's `idea_described` (songs/song-state.ts).
-export function ideaDescribed(brief: Brief): boolean {
-  return brief.theme !== null || brief.story !== null || brief.notes !== null;
 }
 
 export function progressInput(
