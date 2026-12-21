@@ -18,7 +18,8 @@ test.use({
 });
 
 const JOB_TIMEOUT_MS = 120_000;
-const TAKE_MS = 4000;
+// Long enough for the flow study to find a steady pulse in the fake microphone's voice.
+const TAKE_MS = 8000;
 const IDEA = "raat ki shift, chai aur sapne";
 const MORE_BARS = Array.from({ length: 15 }, (_, index) => `shift ki line ${String(index + 2)}`);
 
