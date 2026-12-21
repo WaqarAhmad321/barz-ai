@@ -35,6 +35,7 @@ Indexes are built only by migrations in `server/migrations/`; J-CORE-14 fails wh
 | `timing` | Embedded | yes |  |
 | `capture` | Mixed | no |  |
 | `idempotency_key` | String | no | max length 64 |
+| `cleaned_from` | ObjectId | no |  |
 | `created_at` | Date | yes |  |
 | `updated_at` | Date | yes |  |
 | `_id` | ObjectId | no |  |

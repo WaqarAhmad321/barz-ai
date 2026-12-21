@@ -53,6 +53,7 @@ export const takeSchema = new Schema(
     timing: { type: timingSchema, required: true },
     capture: { type: Schema.Types.Mixed, default: null },
     idempotency_key: { type: String, default: null, maxlength: 64 },
+    cleaned_from: { type: Schema.Types.ObjectId, default: null },
     created_at: { type: Date, required: true },
     updated_at: { type: Date, required: true },
   },

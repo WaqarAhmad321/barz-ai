@@ -4,6 +4,7 @@ import {
   takeListQuery,
   takeMetadataField,
   TAKES_PER_SONG_MAX,
+  TAKE_NAME_MAX,
   takeOffsetMs,
   type JobRef,
   type Take,
@@ -34,6 +35,18 @@ import {
 
 const NUMBER_RETRIES = 3;
 const MIN_CONFIDENT_ANCHOR = 0.8;
+const CLEANED_SUFFIX = " (cleaned)";
+
+export interface CleanedTakeInput {
+  original_take_id: string;
+  stem_file_id: string;
+  // Scoped to the artist: a retried job finds the take its earlier attempt made.
+  idempotency_key: string;
+}
+
+export function cleanedTakeName(original: string): string {
+  return `${original.slice(0, TAKE_NAME_MAX - CLEANED_SUFFIX.length).trimEnd()}${CLEANED_SUFFIX}`;
+}
 
 export function toTakeDto(take: TakeRecord): Take {
   return {
@@ -58,6 +71,7 @@ export function toTakeDto(take: TakeRecord): Take {
     timing: take.timing,
     offset_ms: takeOffsetMs(take.timing),
     capture: take.capture,
+    cleaned_from: take.cleaned_from,
     created_at: take.created_at.toISOString(),
     updated_at: take.updated_at.toISOString(),
   };
@@ -159,6 +173,97 @@ export function createTakesService(core: CoreServices, repo: TakesRepository) {
     }
   }
 
+  function takeLimitReached(): ConflictError {
+    return new ConflictError(
+      "take_limit",
+      "This song has 300 takes. Delete takes you don't need, then record again.",
+    );
+  }
+
+  async function insertNumbered(userId: string, take: NewTake): Promise<TakeRecord> {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await repo.insert(userId, take);
+      } catch (error) {
+        if (!(
+          error instanceof DuplicateTakeError &&
+          error.index === "number" &&
+          attempt < NUMBER_RETRIES
+        )) {
+          throw error;
+        }
+      }
+    }
+  }
+
+  // Copies a stored file into a new `take` key, so the take outlives whatever owned the source.
+  async function copyIntoTake(userId: string, fileId: string): Promise<string> {
+    const source = await core.files.getFileForOwner(userId, fileId);
+    if (source === null) {
+      throw new NotFoundError();
+    }
+    await core.files.checkQuota(userId, source.bytes);
+    const key = core.storage.newKey("take", source.ext);
+    try {
+      const stored = await core.storage.put(key, core.storage.open(source.storage_key));
+      const file = await core.files.createFileRecord(userId, {
+        kind: "take",
+        storage_key: key,
+        mime: source.mime,
+        ext: source.ext,
+        bytes: stored.bytes,
+        sha256: stored.sha256,
+        duration_ms: source.duration_ms,
+      });
+      return file.id;
+    } catch (error) {
+      await core.storage.delete(key);
+      throw error;
+    }
+  }
+
+  // A cleaned take: the vocal stem of `original` as a new take beside it, with the same role,
+  // beat, lyrics and timing. The stem keeps the original's time origin, so no new calibration.
+  async function createCleanedTake(userId: string, input: CleanedTakeInput): Promise<TakeRecord> {
+    const earlier = await repo.findByIdempotencyKey(userId, input.idempotency_key);
+    if (earlier !== null) {
+      return earlier;
+    }
+    const original = await requireTake(userId, input.original_take_id);
+    if ((await repo.countForSong(userId, original.song_id)) >= TAKES_PER_SONG_MAX) {
+      throw takeLimitReached();
+    }
+    const fileId = await copyIntoTake(userId, input.stem_file_id);
+    let take: TakeRecord;
+    try {
+      take = await insertNumbered(userId, {
+        id: repo.newId(),
+        song_id: original.song_id,
+        beat_id: original.beat_id,
+        lyric_version_id: original.lyric_version_id,
+        lyric_scope: original.lyric_scope,
+        source: original.source,
+        timing_hint: original.timing_hint,
+        name: cleanedTakeName(original.name),
+        role: original.role,
+        original_id: fileId,
+        timing: original.timing,
+        capture: original.capture,
+        idempotency_key: input.idempotency_key,
+        cleaned_from: original.id,
+        now: core.clock.now(),
+      });
+    } catch (error) {
+      await core.files.deleteFileForOwner(userId, fileId);
+      const winner = await repo.findByIdempotencyKey(userId, input.idempotency_key);
+      if (error instanceof DuplicateTakeError && winner !== null) return winner;
+      throw error;
+    }
+    await updateMilestone(userId, original.song_id);
+    await analysis.enqueueIngest(userId, "take", take.id);
+    return take;
+  }
+
   const adapter: AudioSubjectAdapter = {
     async load(userId, id) {
       const take = await repo.find(userId, id);
@@ -253,6 +358,7 @@ export function createTakesService(core: CoreServices, repo: TakesRepository) {
   return {
     adapter,
     requireTake,
+    createCleanedTake,
 
     async create(req: Request, userId: string, songId: string): Promise<TakeCreated> {
       const song = await songs.getSongForOwner(userId, songId);
@@ -268,10 +374,7 @@ export function createTakesService(core: CoreServices, repo: TakesRepository) {
         return replayed;
       }
       if ((await repo.countForSong(userId, songId)) >= TAKES_PER_SONG_MAX) {
-        throw new ConflictError(
-          "take_limit",
-          "This song has 300 takes. Delete takes you don't need, then record again.",
-        );
+        throw takeLimitReached();
       }
       const received = await core.files.receiveUpload(req, userId, "take");
       const parsed = takeMetadataField.safeParse(received.fields.metadata ?? "");

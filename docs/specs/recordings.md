@@ -175,6 +175,7 @@ Calibration has no endpoint: it is a property of one browser on one machine and 
 | `timing` | `{ beat_anchor_ms: int −60000..600000, latency_ms: int 0–1000, latency_source: calibrated \| estimated \| none, nudge_ms: int −2000..2000, start_measure: int ≥ 1 \| null }` |
 | `capture` | `{ browser_family, context_sample_rate_hz, input_kind: builtin \| usb \| bluetooth \| unknown, applied: { echo_cancellation, noise_suppression, auto_gain_control, channel_count }, count_in_measures, click }` or null for uploads |
 | `idempotency_key` | string ≤ 64 or null |
+| `cleaned_from` | take id or null: the take whose vocal stem this one is (stems' "clean my take") |
 
 `offset_ms` is not stored; DTOs and `get_take_for_owner` add it through `take_offset_ms`. Device labels are never stored, only the coarse `input_kind`.
 
