@@ -54,7 +54,7 @@ test("E2E-SONG-08 the rail shows the song's steps, keys move between them and Ne
   await leaveTextFields(page);
   await page.keyboard.press("3");
   await expect(page).toHaveURL(`/songs/${song.id}/stems`);
-  await expect(page.getByRole("heading", { level: 1, name: "Stems" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Gaana chaar hisson mein todo.");
 
   // Without a beat the timeline says what it needs.
   await page.keyboard.press("t");
