@@ -24,8 +24,8 @@ OUTPUT_BIT_DEPTH = 16
 DECODE_SLACK_S = 1.0
 MIN_SECONDS = 1.0
 MS = 1000
-# Measured on a 60 s clip (see ADR 0015); always over the per-call budget, so a split holds the
-# host's heavy-memory lock and two splits never run at once on one host.
+# About 2.5 GiB at the 360 s cap (ADR 0015); always over the per-call budget, so a split holds
+# the host's heavy-memory lock and two splits never run at once on one host.
 SPLIT_GROWTH_MIB = 2560.0
 PEAK_CEILING_DBFS = -1.0
 FLAC_MIME = "audio/flac"

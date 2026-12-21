@@ -27,6 +27,10 @@ COPY app ./app
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-editable
 
+# The Demucs weights are baked in (torch.hub checks their hash on download), so a split never
+# reaches the internet at run time.
+RUN TORCH_HOME=/torch /app/.venv/bin/python -c "from demucs.pretrained import get_model; get_model('htdemucs')"
+
 FROM python:3.12-slim-trixie
 
 RUN apt-get update \
@@ -39,9 +43,11 @@ RUN apt-get update \
 
 COPY --from=builder /app/.venv /app/.venv
 COPY --from=models /models /models
+COPY --from=builder /torch /models/torch
 
 ENV STORAGE_DIR=/data/storage \
     MODEL_DIR=/models \
+    TORCH_HOME=/models/torch \
     HF_HUB_OFFLINE=1 \
     PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
