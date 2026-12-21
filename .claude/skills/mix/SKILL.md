@@ -65,6 +65,8 @@ Behaviour and acceptance criteria: `docs/specs/mix.md`. Explained for a human: [
 | Range pre-roll covers an 80 dB decay of the echoes and the reverb (3–10 s) | A 60 dB decay leaves the truncated tail right at the −60 dB null limit |
 | The effects rack is the mixer's main view and is data-driven: one `StageEntry` per chain stage in `client/src/features/mix/lib/stage-registry.ts`, one `MixEffectEntry` per mix card in `mix-effect-registry.ts`, knob bounds from `CHAIN_BOUNDS`/`MIX_BOUNDS` | A new stage is one entry; the knobs can never offer a value the server refuses |
 | A card switches a stage off with `bypass`, and on by clearing the bypass and setting the stage's `enabled` override | The bypass map can only turn a stage off, so stages a preset leaves off (gate, hum, breath, colour, doubler) need `enabled` |
+| The Mix step is a console over the shell transport: strips from `consoleStrips` (`lib/console-strips.ts`), M and S on the studio's one lane state, faders writing the mix and, while the page is open, the lane trims on the transport; meters tap `Transport.output`/`masterOutput` through the session; before/after and live sound stay page players, exclusive with the transport | One mute/solo state for lanes, stems and strips; the renders and the live engine keep their tested players, and two players never sound at once |
+| Render mix renders the full song bypass and processed as one compare pair; the processed render is the song's mix (`fullMixId`), and the Next button's row 5b runs it through the session's step action | "Before and after" works straight after a render, and the rail and the console run the same action |
 
 ## Read next
 
