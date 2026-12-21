@@ -51,7 +51,7 @@ A module enqueues a job (inside its MongoDB transaction when it passes `session`
 
 ## How modules plug in
 
-Each module has one factory that `createApp` calls once, auth first, with the core services: files, storage, jobs, email, the mailer, rate limits, the Claude and audio clients, transactions, the clock and the engine. The factory returns the module's router (auth also returns the session loader core mounts for every request), registers its job handlers, and may register startup work and a demo seeder. The exact calls are listed in [SKILL.md](SKILL.md).
+Each module has one factory that `createApp` calls once, auth first, with the core services: files, storage, jobs, email, the mailer, rate limits, the Claude and audio clients, the n8n event pipe, the safe downloader, transactions, the clock and the engine. The factory returns the module's router (auth also returns the session loader core mounts for every request), registers its job handlers, and may register startup work and a demo seeder. The exact calls are listed in [SKILL.md](SKILL.md).
 
 ## How it is deployed
 
@@ -108,11 +108,11 @@ Every edge is listed in [INTERLINKING.md](INTERLINKING.md). The important ones: 
 
 `GET /health` answers `{ status: "ok", version, ai_provider }`; `/health/ready` checks `database`, `storage`, `migrations`, `audio_service`, `mail` and `ai`.
 
-Journeys `J-CORE-01` to `J-CORE-15` run with Vitest and supertest against `createApp` and a real MongoDB replica set from mongodb-memory-server, with migrations applied first. Fakes stand in only at the edge: the mailer, Claude, the audio service and the clock. The startup and shutdown journeys start the real server process: SIGTERM with a slow request and a running job in flight, a crash with a job held, and production refusing test-only settings. `docker-compose.e2e.yml` runs the built server and web images with `AI_PROVIDER=stub`, `MAIL_TRANSPORT=file` and audio fault injection for the browser journeys; `pnpm --filter @barz/server migrate:check` runs every migration up, down and up on a scratch database; the seed script (`pnpm --filter @barz/server seed`) runs the modules' seeders through real services and refuses production. Unit tests cover config parsing, Range parsing, keys, backoff maths, email templates and log redaction. See [FLOWS.md](FLOWS.md).
+Journeys `J-CORE-01` to `J-CORE-18` run with Vitest and supertest against `createApp` and a real MongoDB replica set from mongodb-memory-server, with migrations applied first. Fakes stand in only at the edge: the mailer, Claude, the audio service, the clock and the download network (name resolution and the HTTPS connection). The startup and shutdown journeys start the real server process: SIGTERM with a slow request and a running job in flight, a crash with a job held, and production refusing test-only settings. `docker-compose.e2e.yml` runs the built server and web images with `AI_PROVIDER=stub`, `MAIL_TRANSPORT=file` and audio fault injection for the browser journeys; `pnpm --filter @barz/server migrate:check` runs every migration up, down and up on a scratch database; the seed script (`pnpm --filter @barz/server seed`) runs the modules' seeders through real services and refuses production. Unit tests cover config parsing, Range parsing, keys, backoff maths, email templates and log redaction. See [FLOWS.md](FLOWS.md).
 
 ## Where the code lives
 
-- `server/src/config.ts`, `server/src/main.ts`, `server/src/app.ts`, `server/src/runtime.ts`: config, startup and shutdown, wiring. `createApp(deps)` takes `config`, `logger`, `db`, `storage`, `mailer`, `ai`, `audio`, `clock` and `engine`; `runtime.ts` builds the real ones for the server and the seed (the engine is a placeholder until the lyric engine lands, then `createEngine(loadEngineData(files))`).
+- `server/src/config.ts`, `server/src/main.ts`, `server/src/app.ts`, `server/src/runtime.ts`: config, startup and shutdown, wiring. `createApp(deps)` takes `config`, `logger`, `db`, `storage`, `mailer`, `ai`, `audio`, `clock`, `engine` and an optional `network`; `runtime.ts` builds the real ones for the server and the seed (the engine is a placeholder until the lyric engine lands, then `createEngine(loadEngineData(files))`).
 - `server/src/modules/index.ts`: the module factory types and the order they run in.
 - `server/src/migrate.ts`, `server/src/seed.ts`, `server/src/core/seed.ts`: the migration runner (`up`, `down`, `status`, `check`) and the demo seed.
 - `server/src/core/http/`: errors, problem mapping, Origin check, request ids, 404 and 405.

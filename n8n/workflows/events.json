@@ -1,0 +1,240 @@
+{
+  "id": "barzWaEvents0001",
+  "name": "BARZ WhatsApp Events",
+  "active": true,
+  "nodes": [
+    {
+      "id": "3b8c7e82-56d0-53f1-9f5c-b413a2da2e08",
+      "name": "BARZ Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 200],
+      "webhookId": "9ca57b09-1fa1-5649-b24c-d1c2aedf046c",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "barz-events",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "5105baf8-2c6c-5989-9bc2-3dd100075814",
+      "name": "Token matches",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [220, 200],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "6a194786-b6c0-5bc6-b347-43d6f4c0a203",
+              "leftValue": "={{ !!$env.N8N_EVENTS_TOKEN && $json.headers['x-integration-token'] === $env.N8N_EVENTS_TOKEN }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "878cc119-a882-5ad8-b3ca-d845202c3319",
+      "name": "Respond 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [440, 400],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { error: \"invalid_integration_token\" } }}",
+        "options": {
+          "responseCode": 401
+        }
+      }
+    },
+    {
+      "id": "eb68346d-6712-5a26-8211-8e0ea1c7c0a1",
+      "name": "Phone and text present",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [440, 100],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "45cc5cec-e28a-56f7-9f85-f6891420294b",
+              "leftValue": "={{ !!$json.body.phone && !!$json.body.text }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "25555d86-1c36-595c-8e2d-aea945fda56e",
+      "name": "Respond 400",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [660, 300],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { error: \"invalid_event\" } }}",
+        "options": {
+          "responseCode": 400
+        }
+      }
+    },
+    {
+      "id": "a6e62a09-5590-57e5-9266-6bc47fc0d66f",
+      "name": "Send event text",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [660, 0],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WAHA_URL }}/api/sendText",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Api-Key",
+              "value": "={{ $env.WAHA_API_KEY }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { session: 'default', chatId: String($('BARZ Webhook').first().json.body.phone).replace(/\\D/g, '') + '@c.us', text: $('BARZ Webhook').first().json.body.text } }}"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "fb612d06-363d-5f77-8d82-444844c86752",
+      "name": "Respond 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [880, -60],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true } }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "b24c3bf6-c462-5770-9c4e-ad7026f1e62e",
+      "name": "Respond 502",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [880, 100],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { error: \"whatsapp_unavailable\" } }}",
+        "options": {
+          "responseCode": 502
+        }
+      }
+    }
+  ],
+  "connections": {
+    "BARZ Webhook": {
+      "main": [
+        [
+          {
+            "node": "Token matches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Token matches": {
+      "main": [
+        [
+          {
+            "node": "Phone and text present",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 401",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Phone and text present": {
+      "main": [
+        [
+          {
+            "node": "Send event text",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 400",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send event text": {
+      "main": [
+        [
+          {
+            "node": "Respond 200",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 502",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  },
+  "pinData": {}
+}

@@ -6,6 +6,7 @@ import { createChatRepository } from "./chat.repository.js";
 import { createChatService } from "./chat.service.js";
 import { createClaude } from "./claude.js";
 import { mixAdvice } from "./mix-advice.js";
+import { parsePocketMessage } from "./pocket.js";
 import { rankBeats, type RankBeatInput, type RankSongInput } from "./rank-beats.js";
 import { createRhymesService } from "./rhymes.service.js";
 import { createSongInputLoader } from "./song-input.js";
@@ -81,6 +82,9 @@ function build(core: CoreServices) {
       rankBeats(claude, userId, song, beats),
 
     mixAdvice: (userId: string, facts: string) => mixAdvice(claude, userId, facts),
+
+    parsePocketMessage: (userId: string, text: string, songTitles: readonly string[]) =>
+      parsePocketMessage({ claude, limits: core.limits }, userId, text, songTitles),
 
     async usage(userId: string): Promise<AiUsage> {
       const state = await budget.state(userId, core.clock.now());

@@ -44,7 +44,7 @@ Walk-through:
 ## Data
 
 - `songs`: one document per song with its brief, status and status history (last 50), the draft (sections and bars, bounded: 40 sections, 64 bars each, 400 bars, 300 characters a bar), `draft_revision`, stats, `search_text`, milestones from recordings and mix, stored `progress` and `next_step`, `beat_id`, archive and delete marks.
-- `song_versions`: snapshots of the draft with a number, an optional name, a reason (`manual`, `finished`, `before_restore`, `ai_accept`, `take`), a content hash and a take pin.
+- `song_versions`: snapshots of the draft with a number, an optional name, a reason (`manual`, `finished`, `before_restore`, `ai_accept`, `take`, `before_import`), a content hash and a take pin.
 - Field list and indexes: `docs/specs/songs.md` §5 and the generated `SCHEMA.md`.
 
 ## Connections

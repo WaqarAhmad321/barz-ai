@@ -17,7 +17,14 @@ import { AppError, ConflictError, NotFoundError, ValidationError } from "../../c
 import { analysisModule, type AudioSubjectAdapter } from "../analysis/index.js";
 import { songsModule } from "../songs/index.js";
 import type { BeatLibrary } from "../songs/links.js";
-import type { BeatRecord, BeatsRepository, BeatUpdate, PageCursor } from "./beats.repository.js";
+import type { ReceivedUpload } from "../../core/files/upload.js";
+import type {
+  BeatRecord,
+  BeatsRepository,
+  BeatUpdate,
+  NewBeat,
+  PageCursor,
+} from "./beats.repository.js";
 import { DuplicateBeatError } from "./beats.repository.js";
 import { countBeatUsage } from "./links.js";
 
@@ -84,6 +91,7 @@ export function toBeatDto(beat: BeatRecord): Beat {
     moods: beat.moods,
     genres: beat.genres,
     custom_tags: beat.custom_tags,
+    import_source: beat.import_source,
     archived_at: beat.archived_at?.toISOString() ?? null,
     last_used_at: beat.last_used_at?.toISOString() ?? null,
     created_at: beat.created_at.toISOString(),
@@ -133,9 +141,68 @@ function decodeCursor(cursor: string | undefined): PageCursor | null {
   throw new ValidationError({ cursor: ["Must be a cursor returned by a previous page."] });
 }
 
+export function duplicateBeat(existing: BeatRecord | null): AppError {
+  return new AppError("duplicate_beat", "This beat is already in your library.", {
+    extensions: { existing_beat_id: existing?.id ?? null },
+  });
+}
+
+// What an imported beat owes the artist once its processing ends, in either direction.
+export type ImportNotice =
+  { event: "beat_imported"; beat: BeatRecord } | { event: "beat_import_failed"; beat: BeatRecord };
+export type ImportNoticeSender = (userId: string, notice: ImportNotice) => Promise<void>;
+
+type BeatFields = Omit<NewBeat, "id" | "original_id" | "content_sha256" | "now">;
+
 export function createBeatsService(core: CoreServices, repo: BeatsRepository) {
   const songs = songsModule(core);
   const analysis = analysisModule(core);
+  let sendImportNotice: ImportNoticeSender | null = null;
+
+  async function noticeReady(userId: string, beatId: string): Promise<void> {
+    if (sendImportNotice === null) return;
+    const beat = await repo.claimImportNotice(userId, beatId);
+    if (beat !== null) await sendImportNotice(userId, { event: "beat_imported", beat });
+  }
+
+  async function noticeFailed(userId: string, beatId: string): Promise<void> {
+    if (sendImportNotice === null) return;
+    const beat = await repo.claimImportNotice(userId, beatId);
+    if (beat !== null) await sendImportNotice(userId, { event: "beat_import_failed", beat });
+  }
+
+  // The tail every new beat shares, from the form or an import: duplicate check, store, record,
+  // ingest. The received temp file is stored or deleted, never left behind.
+  async function storeReceived(
+    userId: string,
+    received: ReceivedUpload,
+    fields: BeatFields,
+  ): Promise<BeatUploaded> {
+    const existing = await repo.findBySha(userId, received.sha256);
+    if (existing !== null && existing.status !== "deleting") {
+      await core.files.discardUpload(received);
+      throw duplicateBeat(existing);
+    }
+    const file = await core.files.storeUpload(userId, received);
+    let beat: BeatRecord;
+    try {
+      beat = await repo.insert(userId, {
+        ...fields,
+        id: repo.newId(),
+        original_id: file.id,
+        content_sha256: received.sha256,
+        now: core.clock.now(),
+      });
+    } catch (error) {
+      await core.files.deleteFileForOwner(userId, file.id);
+      if (error instanceof DuplicateBeatError) {
+        throw duplicateBeat(await repo.findBySha(userId, received.sha256));
+      }
+      throw error;
+    }
+    const job = await analysis.enqueueIngest(userId, "beat", beat.id);
+    return { ...toBeatDto(beat), job };
+  }
 
   async function usageOf(userId: string, beatId: string) {
     const [songCounts, takes, mixes] = await Promise.all([
@@ -189,9 +256,13 @@ export function createBeatsService(core: CoreServices, repo: BeatsRepository) {
         failure_code: failure,
         updated_at: core.clock.now(),
       });
+      await noticeFailed(userId, id);
     },
     async setAnalysisStatus(userId, id, status) {
       await repo.update(userId, id, { analysis_status: status, updated_at: core.clock.now() });
+      if (status === "ready" || status === "failed") {
+        await noticeReady(userId, id);
+      }
     },
     async applyBeatAnalysis(userId, id, summary) {
       const beat = await repo.find(userId, id);
@@ -248,42 +319,20 @@ export function createBeatsService(core: CoreServices, repo: BeatsRepository) {
     library,
     requireBeat,
 
+    storeReceived,
+
+    setImportNoticeSender(sender: ImportNoticeSender): void {
+      sendImportNotice = sender;
+    },
+
     async upload(req: Request, userId: string): Promise<BeatUploaded> {
       const received = await core.files.receiveUpload(req, userId, "beat");
-      const existing = await repo.findBySha(userId, received.sha256);
-      if (existing !== null && existing.status !== "deleting") {
-        await core.files.discardUpload(received);
-        throw new AppError("duplicate_beat", "This beat is already in your library.", {
-          extensions: { existing_beat_id: existing.id },
-        });
-      }
-      const file = await core.files.storeUpload(userId, received);
       const requested = received.fields.title?.replace(CONTROL_CHARACTERS, "").trim();
       const title =
         requested === undefined || requested === ""
           ? titleFromFileName(received.download_name)
           : requested.slice(0, BEAT_TITLE_MAX);
-      let beat: BeatRecord;
-      try {
-        beat = await repo.insert(userId, {
-          id: repo.newId(),
-          title,
-          original_id: file.id,
-          content_sha256: received.sha256,
-          now: core.clock.now(),
-        });
-      } catch (error) {
-        await core.files.deleteFileForOwner(userId, file.id);
-        if (error instanceof DuplicateBeatError) {
-          const winner = await repo.findBySha(userId, received.sha256);
-          throw new AppError("duplicate_beat", "This beat is already in your library.", {
-            extensions: { existing_beat_id: winner?.id ?? null },
-          });
-        }
-        throw error;
-      }
-      const job = await analysis.enqueueIngest(userId, "beat", beat.id);
-      return { ...toBeatDto(beat), job };
+      return storeReceived(userId, received, { title });
     },
 
     async list(userId: string, rawQuery: unknown): Promise<BeatPage> {

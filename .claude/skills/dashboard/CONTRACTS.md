@@ -32,6 +32,7 @@ object \| object \| object \| object \| object \| object
 | `stats` | `StudioStats` | yes |  |
 | `continue` | `SongSummary`[] | yes |  |
 | `activity` | `ActivityItem`[] | yes |  |
+| `ideas` | object \| null | yes | `null` when the ideas lookup failed; the card hides. |
 
 ### DraftStats
 
@@ -40,6 +41,19 @@ object \| object \| object \| object \| object \| object
 | `section_count` | integer | yes | min 0 |
 | `bar_count` | integer | yes | Non-empty bars.; min 0 |
 | `word_count` | integer | yes | min 0 |
+
+### IdeaPreview
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `ObjectId` | yes |  |
+| `text` | string | yes | max length 120 |
+| `source` | `IdeaSource` | yes |  |
+| `created_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
+
+### IdeaSource
+
+`"web"` \| `"whatsapp"`
 
 ### KeyMode
 
@@ -147,4 +161,4 @@ Per status for unarchived songs, plus archived and total.
 
 ### VersionReason
 
-`"manual"` \| `"finished"` \| `"before_restore"` \| `"ai_accept"` \| `"take"`
+`"manual"` \| `"finished"` \| `"before_restore"` \| `"ai_accept"` \| `"take"` \| `"before_import"`

@@ -144,7 +144,7 @@ flowchart TB
 
 ### 4.3 audio service
 
-- `/v1/ingest/*` and `/v1/analyze/*` (analysis), `/v1/dsp/*` (enhance, mix, master). Every request names input keys, settings and an output key. The same input and settings give the same output, so a retried job is safe ([NFR-REL-01](../requirements/non-functional.md#4-reliability-nfr-rel)).
+- `/v1/ingest/*` and `/v1/analyze/*` (analysis), `/v1/dsp/*` (enhance, mix, master), `/v1/import/youtube` (beats). Every request names input keys, settings and an output key. The same input and settings give the same output, so a retried job is safe ([NFR-REL-01](../requirements/non-functional.md#4-reliability-nfr-rel)).
 - Libraries and licence note: [ADR-0009](../decisions/0009-dsp-with-pedalboard-pyloudnorm-and-librosa.md).
 - Reachable only from the server on the internal network, with the shared token header `X-Audio-Token`; every call also carries `X-Request-Id` and a deadline (`X-Deadline-Ms`). The server allocates output keys and registers the files afterwards; the service never deletes.
 

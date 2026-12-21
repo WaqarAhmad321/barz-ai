@@ -10,3 +10,4 @@
 - **L-BEAT-08** Text search is a case-insensitive regex on title, producer and custom tags, always with the owner equality first. *Prevents:* one artist's search scanning another's beats. *Test:* J-BEAT-06
 - **L-BEAT-09** A beat analysis run with the artist's BPM as a hint reports that BPM back (`tempo.source: "hint"`); it never overwrites `bpm_detected`. *Prevents:* clearing a confirmed BPM showing the artist's own number as "detected". *Test:* J-BEAT-04
 - **L-BEAT-10** A test fake that answers in queue order breaks when jobs from one test run inside the next; answer from the request instead (look up which beat a storage key belongs to). *Prevents:* beats in one journey getting another journey's BPM. *Test:* J-BEAT-06, J-BEAT-07
+- **L-BEAT-11** The import notice mark is claimed with one `findOneAndUpdate` so analysis re-runs never send a second message. *Prevents:* the artist getting the same "beat is in" message after every re-analysis. *Test:* J-BEAT-10

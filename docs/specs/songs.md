@@ -69,7 +69,7 @@ Out of scope: what the AI proposes (ai), rhyme highlights and the flow panel (ly
 - Version numbers count up per song (v1, v2, …) and are never reused.
 
 **FR-SONG-09 Automatic versions and retention.** The studio snapshots the lyrics automatically before every restore, before every accepted AI suggestion and for every recorded take, so any of them can be undone or revisited. (PRD §5 C "maintain a history of creative changes")
-- Reasons: `before_restore`, `ai_accept` (the draft just before the AI change), `take` (the lyrics a take was recorded against), `finished` (FR-SONG-03), `manual`.
+- Reasons: `before_restore`, `ai_accept` (the draft just before the AI change), `take` (the lyrics a take was recorded against), `finished` (FR-SONG-03), `manual`, `before_import` (the draft just before bars arrived from WhatsApp).
 - Given the newest version of the song has the same content hash as the draft being snapshotted, then no new version is made and the existing one is returned (and, for `take`, pinned).
 - Named versions (any version with a name, including `manual` and `finished`) and take-pinned versions are kept until the song is deleted. Other automatic versions are rolling: the newest 50 per song are kept and older ones are deleted in the same transaction that adds a new one.
 - A take-pinned version cannot be deleted: DELETE answers 409 `version_in_use`. Other versions can be deleted by the artist.
@@ -162,6 +162,15 @@ Out of scope: what the AI proposes (ai), rhyme highlights and the flow panel (ly
 **FR-SONG-24 Service functions.** Other modules reach songs only through the functions listed in §6 (and `INTERLINKING.md`), each scoped by `user_id` first.
 - `apply_suggestion` and `snapshot_version` run inside the caller's transaction when given a session, and leave nothing behind when it aborts.
 
+**FR-SONG-26 Pocket helpers.** Whatsapp adds bars to and finds songs through two functions, so the studio's rules (bounds, revisions, versions) apply to a message as they do to the editor. ([whatsapp.md](whatsapp.md) FR-WA-13, FR-WA-14)
+- `appendSection(user_id, song_id, section, source)`: given a living, unarchived song, then in one transaction it snapshots the draft as it was with reason `before_import` (written after the guarded draft update, so an abort leaves no document behind), appends the section (type, label, bars) with new server ids at the end, bumps the revision and moves `activity_at`. It reads the revision first and writes with the revision check; given a `revision_conflict` it re-reads and retries once, then throws `ConflictError("revision_conflict")`.
+- Given the section would break the draft bounds (FR-SONG-04), then `ConflictError("draft_limit_reached")` and nothing changes. Given an archived song, then `ConflictError("song_archived")`; given another user's or a deleted song, then `NotFoundError`.
+- Given the draft equals the newest version's content, then no duplicate version is made (the existing dedupe) and the restore path still works.
+- `findSongsByTitle(user_id, query)` returns up to 5 `{ id, title, status, activity_at, exact }` of the user's living, unarchived songs: an exact normalised match first, then songs where every query token starts a title token (case-insensitive, accents and punctuation ignored, doubled letters counted once for Roman Urdu spellings such as `raat`/`rat`), newest activity first. An empty query returns none. Regex characters in the query match literally.
+- `source` is `"whatsapp"` or `"web"`; it is logged with the change and not stored in a new field.
+- `createSong(user_id, { title, section? })` (the function behind `POST /songs`) is callable by whatsapp with a title and an optional first section; ideas calls the service's `create` with a brief.
+- Given an archived song, `song_archived` (409) is a new problem code; only `appendSection` raises it.
+
 **FR-SONG-25 Account deletion.** `delete_all_for_user(user_id)` removes every song, tombstone and version of the user and nothing of anyone else's. (Called by auth.)
 
 ## 3. Screens and interactions
@@ -251,7 +260,7 @@ Indexes (each serves the query beside it; all list queries also filter `deleted_
 | `owner_id`, `song_id` | ObjectId |
 | `number` | int, unique per song |
 | `name` | string 1–80 or null |
-| `reason` | `manual`, `finished`, `before_restore`, `ai_accept`, `take` |
+| `reason` | `manual`, `finished`, `before_restore`, `ai_accept`, `take`, `before_import` |
 | `context` | small object: `restored_from_version_id`, or `suggestion_id` and `suggestion_kind` |
 | `pinned_by_take` | boolean |
 | `draft`, `draft_revision`, `stats`, `content_hash` | snapshot, SHA-256 of the canonical draft JSON |
@@ -337,7 +346,8 @@ Journey tests (`server/test/journeys/songs.*.test.ts`), each run as anonymous (4
 - **J-SONG-13 Delete.** 204; detail, draft, versions, history and `get_song_for_owner` → 404 at once; after the purge job: no versions, takes, mix, renders, chat or suggestions for the song, the beat still exists; repeat DELETE → 204; another user 404; purge job run twice → no error.
 - **J-SONG-14 Beat link.** Own ready beat → detail shows title and BPM; another artist's or unknown beat → 404 `beat_not_found`, song unchanged; archived or processing beat → 409 `beat_unavailable`; `count_songs_by_beat` counts archived songs and skips deleted ones, per beat id; `clear_beat_references` unlinks every song of the owner and none of another user's; `null` unlinks.
 - **J-SONG-15 List.** `q` finds by title, theme and a lyric substring in Roman Urdu and Urdu script; `q` of `.*` and `{"$ne":1}` match literally; status filter; each sort pages to the end without duplicates; bad cursor, unknown sort, `limit=101` → 400; `explain` shows an index scan.
-- **J-SONG-16 Account deletion.** `delete_all_for_user(A)` removes A's songs, tombstones and versions; B's are untouched.
+- **J-SONG-18 Pocket helpers.** `appendSection` on a song with 5 bars → new section at the end, a `before_import` version holds the old draft, restoring it returns the old draft, revision bumped; a conflicting save between read and write → one retry succeeds; a draft at the bar limit → `draft_limit_reached`, nothing changed; an archived song → `song_archived`; another user's song → not found. `findSongsByTitle`: exact beats partial, token order ignored, case ignored, at most 5, other users' songs never returned, `.*` matches literally.
+- **J-SONG-16 Account deletion. `delete_all_for_user(A)` removes A's songs, tombstones and versions; B's are untouched.
 - **J-SONG-17 Limits.** `PUT /draft` past 120 per minute → 429 with `Retry-After`.
 
 Unit tests (Vitest): `mergeDrafts` (every rule in FR-SONG-06, plus retried save and bound overflow), `diffDrafts` and `diffBarWords` (Roman Urdu, English, Urdu script, whitespace-only, moved bars, identical), the autosave state machine (debounce, max wait, single flight, retry schedule, offline, conflict), paste parsing, split and merge id rules, `compute_progress`, content hash canonicalisation, NFC handling.

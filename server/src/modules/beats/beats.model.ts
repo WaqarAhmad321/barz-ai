@@ -1,5 +1,6 @@
 import { Schema, type Connection } from "mongoose";
 import {
+  BEAT_IMPORT_SOURCES,
   BEAT_STATUSES,
   BEAT_TITLE_MAX,
   CUSTOM_TAGS_MAX,
@@ -61,6 +62,9 @@ export const beatSchema = new Schema(
       default: [],
       validate: (tags: string[]) => tags.length <= CUSTOM_TAGS_MAX,
     },
+    import_source: { type: String, enum: BEAT_IMPORT_SOURCES, default: "upload" },
+    // Set while an imported beat still owes the artist a WhatsApp message; cleared once sent.
+    import_notify: { type: String, enum: ["whatsapp", null], default: null },
     archived_at: { type: Date, default: null },
     last_used_at: { type: Date, default: null },
     created_at: { type: Date, required: true },

@@ -6,6 +6,7 @@ export const REASON_LABELS: Record<VersionReason, string> = {
   before_restore: "Before a restore",
   ai_accept: "Before an AI change",
   take: "Recorded against",
+  before_import: "Before WhatsApp import",
 };
 
 export function versionName(version: {

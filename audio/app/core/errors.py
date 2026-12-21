@@ -25,6 +25,9 @@ class ErrorCode(StrEnum):
     INVALID_RANGE = "invalid_range"
     MIX_TOO_LONG = "mix_too_long"
     SILENT_INPUT = "silent_input"
+    YOUTUBE_UNAVAILABLE = "youtube_unavailable"
+    TOO_LONG = "too_long"
+    NOT_AUDIO = "not_audio"
     BUSY = "busy"
     NOT_READY = "not_ready"
     DEADLINE_EXCEEDED = "deadline_exceeded"
@@ -45,6 +48,9 @@ STATUS_BY_CODE: dict[ErrorCode, int] = {
     ErrorCode.INVALID_RANGE: 422,
     ErrorCode.MIX_TOO_LONG: 422,
     ErrorCode.SILENT_INPUT: 422,
+    ErrorCode.YOUTUBE_UNAVAILABLE: 502,
+    ErrorCode.TOO_LONG: 422,
+    ErrorCode.NOT_AUDIO: 422,
     ErrorCode.BUSY: 503,
     ErrorCode.NOT_READY: 503,
     ErrorCode.DEADLINE_EXCEEDED: 504,

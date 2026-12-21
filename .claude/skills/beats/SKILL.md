@@ -23,6 +23,7 @@ The artist's private beat library and the matching of beats to a song. How BPM, 
 - Delete sets `status: "deleting"` before counting usage, so no new take or song can attach mid-delete.
 - Timed playback (detail with click, recorder, synced takes) uses the sync FLAC, never the AAC stream copy.
 - Moods are `SONG_MOODS` (songs contract) and genres are `GENRES` (profile contract); beats has no vocabulary of its own.
+- Imports (WhatsApp attachment, direct audio link, YouTube) run as the `import_beat` job through `enqueueImport` and the same `storeReceived` path as an upload. The import notice is claimed once through `claimImportNotice`; the file's source is `import_source`. Downloads go through `core.downloads`, events through `core.events`, YouTube through the audio service's `POST /v1/import/youtube`.
 - Beats never imports analysis internals: it registers an adapter with `analysis.register_audio_subject("beat", adapter)`.
 
 ## Settled decisions
@@ -47,12 +48,14 @@ The artist's private beat library and the matching of beats to a song. How BPM, 
 | Requirements and acceptance criteria | `docs/specs/beats.md` |
 | How BPM, key, grid and sections are computed | `docs/specs/analysis.md` FR-ANA-02 to FR-ANA-06 |
 | Upload, quota and file rules | `docs/specs/core.md` FR-CORE-09, FR-CORE-10 |
+| Import from WhatsApp, links and YouTube | `docs/specs/beats.md` FR-BEAT-18 |
 | Generated contracts and schema | `CONTRACTS.md`, `SCHEMA.md` (`pnpm gen:docs`) |
 
 ## Verify
 
 ```bash
 pnpm --filter @barz/server test -- test/journeys/beats.test.ts
+pnpm --filter @barz/server test -- test/journeys/beats.import.test.ts
 pnpm --filter @barz/client test -- src/features/beats
 pnpm e2e -- beats.spec.ts
 pnpm check

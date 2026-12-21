@@ -1,7 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { APP_URL } from "../playwright.config";
-import { hero, writeSection } from "../src/content/home";
+import { hero, nav, whatsapp, writeSection } from "../src/content/home";
+import { createWhatsappLink } from "../src/lib/whatsapp-link";
 
 const LINE_1 = "Gira tha jab, koi na bana mera yaar";
 const LINE_2 = "Aaj wohi log kehte, bhai tu toh hai star";
@@ -416,5 +417,32 @@ test.describe("E2E-16 landing site", () => {
     expect(await context.cookies()).toEqual([]);
     expect(await page.evaluate(() => Object.keys(localStorage))).toEqual(["theme"]);
     expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+  });
+});
+
+// NEXT_PUBLIC_ variables are inlined by `next build`, so the build that serves these journeys and
+// this spec must see the same value.
+test.describe("J-LAND-15 WhatsApp us", () => {
+  const expected = createWhatsappLink(process.env.NEXT_PUBLIC_WHATSAPP_NUMBER, whatsapp.greeting);
+
+  test("the nav and the footer link to the number, or show no link without one", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const links = page.getByRole("link", { name: nav.whatsapp });
+    if (expected === null) {
+      await expect(links).toHaveCount(0);
+      return;
+    }
+    const navLink = page.getByRole("navigation", { name: nav.label }).getByRole("link", {
+      name: nav.whatsapp,
+    });
+    const footerLink = page.getByRole("contentinfo").getByRole("link", { name: nav.whatsapp });
+    for (const link of [navLink, footerLink]) {
+      await expect(link).toBeVisible();
+      await expect(link).toHaveAttribute("href", expected);
+      await expect(link).toHaveAttribute("rel", /noopener/);
+      await expect(link).toHaveAttribute("target", "_blank");
+    }
   });
 });

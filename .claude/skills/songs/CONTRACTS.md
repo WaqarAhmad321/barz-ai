@@ -681,7 +681,7 @@ JSON Merge Patch; `title` can't be cleared.
 
 ### VersionReason
 
-`"manual"` \| `"finished"` \| `"before_restore"` \| `"ai_accept"` \| `"take"`
+`"manual"` \| `"finished"` \| `"before_restore"` \| `"ai_accept"` \| `"take"` \| `"before_import"`
 
 ### VersionSummary
 

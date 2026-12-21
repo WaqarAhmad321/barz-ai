@@ -33,6 +33,8 @@ Every spec uses these sections, in this order:
 | recordings | [recordings.md](recordings.md) |
 | analysis | `analysis.md`: written, pending owner decision (not yet in the repo) |
 | mix | [mix.md](mix.md) |
+| ideas | [ideas.md](ideas.md) |
+| whatsapp | [whatsapp.md](whatsapp.md) |
 | landing | [../design/landing.md](../design/landing.md) |
 
 ## Words used everywhere

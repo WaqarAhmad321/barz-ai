@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { footer } from "@/content/home";
 import { appLinks } from "@/lib/app-links";
+import { whatsappLink } from "@/lib/whatsapp";
 import { Container } from "./container";
 import { Wordmark } from "./wordmark";
 
@@ -21,6 +22,18 @@ export function SiteFooter() {
               {footer.logIn}
             </a>
           </li>
+          {whatsappLink ? (
+            <li>
+              <a
+                href={whatsappLink}
+                target="_blank"
+                rel="noopener"
+                className="ui inline-flex min-h-11 items-center px-3 text-ink-soft transition-colors duration-150 hover:text-ink"
+              >
+                {footer.whatsapp}
+              </a>
+            </li>
+          ) : null}
           <li>
             <Link
               href="/credits"

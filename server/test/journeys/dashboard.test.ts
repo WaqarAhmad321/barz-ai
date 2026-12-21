@@ -40,6 +40,7 @@ describe("J-DASH-01 new artist", () => {
       stats: { in_progress: 0, finished: 0, bars_written: 0, takes_recorded: 0, ideas_kept: 0 },
       continue: [],
       activity: [],
+      ideas: { count: 0, recent: [] },
     });
     expectProblem(await ctx.agent().get("/dashboard"), 401, "unauthenticated");
   });

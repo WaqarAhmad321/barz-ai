@@ -41,6 +41,19 @@ Each flow lists the calls in the order the client or operator makes them, and th
 2. The `send_email` job renders and delivers; in development the message appears in `.data/mail/` as `.eml` and `.json`.
 3. On success the job document is deleted; on final failure its data is scrubbed.
 
+## Fetch a link safely (J-CORE-18)
+
+1. A module calls `core.downloads.safeDownload(link, { max_bytes, timeout_ms, accept })`.
+2. A non-https link, a user-info part, another port, a private or loopback address, a redirect to either, a wrong content type or a body past the cap → `UnsafeUrlError(reason)` and no temp file stays.
+3. A 5xx or network error → `DownloadFailedError(retryable)`; a normal audio answer → a temp file under `<STORAGE_DIR>/tmp/`.
+4. `fetchMedia` does the same for the one WhatsApp gateway origin, with its API key and no redirects.
+
+## Send an event to n8n (J-CORE-17)
+
+1. A module calls `core.events.enqueue(event, userId, data)`; with `N8N_EVENTS_URL` unset nothing is queued.
+2. The job reads the phone and text from the registered recipient resolver, POSTs to n8n with the token header, and is deleted.
+3. A 5xx or network error retries (5 attempts); a 4xx fails at once as `event_refused`; no recipient → dropped.
+
 ## Survive a restart (J-CORE-06, J-CORE-13)
 
 1. SIGTERM: readiness turns 503 (on connections already open), in-flight requests finish, new connections are refused.

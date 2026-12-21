@@ -28,6 +28,7 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 - Script direction is derived per bar from `detectScript`, never stored.
 - `apply_suggestion` accepts `replace_bars`, `insert_bars`, `insert_sections` (empty `bars` allowed), `set_title` and `update_brief`; the revision is checked for every kind, the draft revision bumps only when the draft changes.
 - Beat links: unknown or foreign beat 404 `beat_not_found`, archived or not-ready 409 `beat_unavailable`; `count_songs_by_beat` and `clear_beat_references` serve beats; `mark_beat_used` runs on link.
+- `appendSection` (whatsapp) is the only other draft writer: one transaction that checks archived and the draft bounds, writes with the revision guard, then takes the `before_import` version of the old draft; one revision conflict is retried, the second is thrown. Archived songs refuse it (`song_archived`) even though the editor still edits them.
 - `progress`, `next_step` and `milestones` are server-owned; PATCH cannot set them; only `compute_progress` and `set_song_milestones` change them.
 
 ## Settled decisions
@@ -38,7 +39,7 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 | Three-way merge in the client, conflict copies kept as extra bars | Never drops text; deterministic and unit-testable |
 | Device copy in `localStorage` (`barz:draft:<user_id>:<song_id>`) | Survives crashes, offline and expired sessions |
 | Compare in the browser with `diffDrafts` and shared `diffBarWords` (jsdiff) | Both drafts are loaded and bounded; one diff shared with the co-writer |
-| Automatic versions on restore, AI accept, take and finished; dedupe by content hash | Every big change is undoable without flooding the list |
+| Automatic versions on restore, AI accept, take, finished and WhatsApp import (`before_import`); dedupe by content hash | Every big change is undoable without flooding the list |
 | Archive is filing only; archived songs stay editable | No other module needs an archived check |
 | Delete hides at once, purges by job, leaves a 30-day tombstone | Crash-safe cascade; repeat DELETE is 204 for the owner, 404 for others |
 | Search is an escaped literal `$regex` on `search_text` within one owner | Substring match for Roman Urdu and Urdu script; bounded by the 500-song cap |

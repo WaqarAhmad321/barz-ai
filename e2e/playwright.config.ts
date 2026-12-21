@@ -38,6 +38,9 @@ function devServers(): NonNullable<PlaywrightTestConfig["webServer"]> {
     AUDIO_FAULT_INJECTION: "true",
     LOG_LEVEL: "warn",
     TRUST_PROXY_HOPS: "1",
+    WHATSAPP_ENABLED: "true",
+    INTEGRATION_TOKEN: "e2e-integration-token-0123456789abcdef",
+    WHATSAPP_BOT_NUMBER: "+923001234567",
   };
 
   return [

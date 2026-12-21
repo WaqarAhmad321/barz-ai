@@ -21,6 +21,10 @@ export const BEAT_STATUSES = ["processing", "ready", "failed", "deleting"] as co
 export const beatStatus = z.enum(BEAT_STATUSES).meta({ id: "BeatStatus" });
 export type BeatStatus = z.infer<typeof beatStatus>;
 
+export const BEAT_IMPORT_SOURCES = ["upload", "attachment", "link", "youtube"] as const;
+export const beatImportSource = z.enum(BEAT_IMPORT_SOURCES).meta({ id: "BeatImportSource" });
+export type BeatImportSource = z.infer<typeof beatImportSource>;
+
 export const ANALYSIS_STATUSES = ["pending", "running", "ready", "failed"] as const;
 export const subjectAnalysisStatus = z
   .enum(ANALYSIS_STATUSES)
@@ -133,6 +137,9 @@ export const beat = z
     moods: z.array(songMood),
     genres: z.array(genreId),
     custom_tags: z.array(z.string()),
+    import_source: beatImportSource.meta({
+      description: "How the beat arrived: the upload form, or an import from WhatsApp.",
+    }),
     archived_at: timestamp.nullable(),
     last_used_at: timestamp.nullable(),
     created_at: timestamp,

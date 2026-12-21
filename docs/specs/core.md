@@ -144,7 +144,24 @@ Out of scope: sign-in logic and sessions (auth owns them; core only mounts auth'
 - Given a running job at SIGTERM that doesn't finish in time, then it is put back to `queued` with its attempt refunded, so the next start runs it.
 - Given the timeout passes, then the process exits with code 1.
 
-**FR-CORE-24 App factory.** `createApp(deps)` builds the Express app and the job worker from injected collaborators (`config`, `logger`, `db`, `storage`, `mailer`, `ai`, `audio`, `clock`, `engine`); `main.ts` builds the real ones; tests build fakes at the process edge.
+**FR-CORE-25 Integration token.** `requireIntegrationToken` guards routes called by other services, not by browsers. It reads `X-Integration-Token` and compares it with `INTEGRATION_TOKEN` in constant time (both hashed first, so lengths do not leak).
+- Given a missing or wrong token, then 401 `invalid_integration_token` and the handler never runs. Given `WHATSAPP_ENABLED=false` or no `INTEGRATION_TOKEN`, then 503 `integration_unavailable`.
+- Given a session cookie and no token, then 401. The token never opens a session route.
+- The route sits outside the session guard and the Origin check; the header is redacted in logs.
+- Core mounts every integration route under `/api/v1/integrations` before CORS, the Origin check, the session loader and the general limiter, with its own 16 KB JSON body limit (`createIntegrationsRouter` in `core/http/integration-token.ts`). An unknown path there answers 401 without the token and 404 with it.
+
+**FR-CORE-26 Integration events.** `send_integration_event` (job) POSTs `{ event, phone, text, data }` to `N8N_EVENTS_URL` with `X-Integration-Token: <N8N_EVENTS_TOKEN>`. Its payload holds `{ event, data }`; the artist is the job's owner. The whatsapp module supplies the phone and text when the job runs, through `events.setRecipientResolver` ([whatsapp.md](whatsapp.md) §6.2). Modules call `events.enqueue(event, userId, data)`.
+- Given `N8N_EVENTS_URL` is unset, then `events.enqueue` does nothing and the caller carries on. Given no recipient (no resolver, or the artist has no linked phone), then the job ends without a request.
+- Given a 5xx, a timeout or a connection error, then it retries (5 attempts, core's backoff); given a 4xx, then `PermanentJobError`. The job is deleted on success, so no phone or text outlives it; a refused event fails with `event_refused`.
+
+**FR-CORE-27 Safe downloader.** `safeDownload(url, { max_bytes, timeout_ms, accept })` fetches a user-supplied link without letting it reach internal services. `fetchMedia(url, { origin, api_key, max_bytes, timeout_ms })` fetches a WhatsApp attachment from the one configured origin with the gateway key, no redirects; any other origin is `UnsafeUrlError("origin")`. Both are reached as `core.downloads.*`; name resolution and the HTTPS connection sit behind the injectable `DownloadNetwork` edge (`createApp` dep `network`). Beats' import uses them ([beats.md](beats.md) FR-BEAT-18).
+- Given a scheme other than https, a user-info part in the URL, or a port other than 443, then `UnsafeUrlError("scheme")`.
+- Given a host whose resolved addresses include a loopback, private, link-local, unique-local, multicast, unspecified or IPv4-mapped private address, then `UnsafeUrlError("address")`. Every returned address is checked and the connection is made to a checked address.
+- Given a redirect, then it is followed at most 3 times and each target is checked again; a redirect to http is refused.
+- Given a content type outside `accept`, then `UnsafeUrlError("content_type")` before the body is read. Given a body past `max_bytes` (declared or streamed), then `UnsafeUrlError("too_large")` and the temp file is deleted. Given the total time passes `timeout_ms`, then it aborts.
+- A non-2xx answer is `DownloadFailedError(retryable)`, retryable for 5xx and network errors. The result is a temp file under `<STORAGE_DIR>/tmp/` and the response's content type. URLs are never logged.
+
+**FR-CORE-24 App factory. `createApp(deps)` builds the Express app and the job worker from injected collaborators (`config`, `logger`, `db`, `storage`, `mailer`, `ai`, `audio`, `clock`, `engine`); `main.ts` builds the real ones; tests build fakes at the process edge.
 - Given `main.ts`, then it reads the lyric engine's data bundle (`shared/data/dist/engine-data.<hash>.txt`, path from the bundle manifest), builds `engine = createEngine(loadEngineData(files))` once, and passes it as `deps.engine`; a missing or mismatched bundle stops startup with exit code 1.
 - Given the test harness, then `createApp` gets a real MongoDB replica-set connection, a temp storage dir, the real engine with its packs, and the fakes for mailer, ai, audio and clock, and nothing reads globals.
 - Given the harness's `jobs.runUntilIdle()`, then every due job runs to a terminal or deferred state before it resolves.
@@ -238,6 +255,15 @@ Module variables are defined in their module's spec, added to `config.ts` and `.
 |---|---|---|---|---|
 | `AI_DAILY_BUDGET_USD` | ai | Spend cap per artist per UTC day | `1.00` | number 0.01–100 |
 | `AI_MONTHLY_BUDGET_USD` | ai | App-wide spend ceiling per UTC month; reaching it answers 503 `ai_paused` | `100` | number 1–100000 |
+| `WHATSAPP_ENABLED` | whatsapp | Turns the WhatsApp module and its routes on | `false` | boolean |
+| `INTEGRATION_TOKEN` | whatsapp | Token n8n sends to BARZ as `X-Integration-Token` (secret) | required when `WHATSAPP_ENABLED=true` | ≥ 32 characters |
+| `N8N_EVENTS_URL` | whatsapp | n8n webhook BARZ posts events to | unset: events are skipped | `http(s)` URL; set together with the token |
+| `N8N_EVENTS_TOKEN` | whatsapp | Token BARZ sends to n8n (secret) | with `N8N_EVENTS_URL` | ≥ 32 characters |
+| `WHATSAPP_BOT_NUMBER` | whatsapp | The bot's number shown in Settings | unset: no number is shown | E.164 |
+| `WHATSAPP_MEDIA_ORIGIN` | whatsapp | The only origin an attachment may be fetched from (the WAHA service) | unset: attachment imports fail with `download_failed` | URL origin, no path |
+| `WAHA_API_KEY` | whatsapp | Key BARZ sends to WAHA when fetching an attachment (secret) | optional | non-empty |
+| `BEAT_IMPORT_YOUTUBE` | beats | Allows YouTube imports through the audio service | `false` | boolean |
+| `BEAT_IMPORT_MAX_MB` | beats | Largest file an import accepts, in MiB | `50` | int 1–120 |
 | `MIX_RENDER_CONCURRENCY` | mix | Render jobs running at once in this process (the `render` concurrency group) | `2` | int 1–8 |
 
 The audio service reads its own environment with pydantic-settings, at startup, with no default for secrets or paths: `AUDIO_SERVICE_TOKEN` (the same secret), `STORAGE_DIR` (the same volume at the same path), `MODEL_DIR`, `AUDIO_WORKERS` (uvicorn worker processes, `2`), `AUDIO_THREADS_PER_WORKER` (`2`) and `LOG_LEVEL`. The analysis spec's audio service platform section defines them; `.env.example` lists them under an `# audio` heading.
@@ -273,11 +299,13 @@ Contract for every module:
 - Claim: one `findOneAndUpdate` on `{ status: "queued", type: { $in: types_with_capacity }, run_at: { $lte: now } }` sorted by `run_at`, setting `status: "running"`, a new `lease_token`, `worker_id`, `locked_until = now + lease` and `$inc attempts`.
 - Lease 60 s, heartbeat every 20 s filtered on `{ _id, lease_token, status: "running" }`; a failed heartbeat or `cancel_requested` aborts `ctx.signal`. Completion writes filter on the lease token too.
 - Backoff: `min(10 min, 15 s × 2^(attempt−1))`, times a random factor 0.8–1.2.
-- Per-user cap: 10 active (queued or running) jobs per type per user; system jobs and clean-up jobs (`purge_song`, `delete_account`, `cleanup_storage`, `render_sweep`) are exempt, so deleting never answers 429.
+- Per-user cap: 10 active (queued or running) jobs per type per user; system jobs, clean-up jobs (`purge_song`, `delete_account`, `cleanup_storage`, `render_sweep`) and `send_integration_event` are exempt, so deleting never answers 429 and a burst of finished imports never loses a message.
 
 | Type | Owner module (handler) | Enqueued by | Concurrency | Timeout | Max attempts | Schedule |
 |---|---|---|---|---|---|---|
 | `send_email` | core | `queueEmail` | 2 | 30 s | 6 | — |
+| `send_integration_event` | core | whatsapp, beats | 2 | 15 s | 5 | — |
+| `import_beat` | beats | beats, for whatsapp | 1 | 10 min | 3 | — |
 | `cleanup_storage` | core | `jobs.schedule` | 1 | 30 min | 3 | daily 03:00 Asia/Karachi |
 | `delete_account` | auth | auth | 1 | 10 min | 10 | — |
 | `purge_song` | songs | songs | 2 | 2 min | 5 | — |
@@ -314,6 +342,8 @@ Names are as the code spells them; modules reach them through `CoreServices` (`.
 - Files: `files.receiveUpload(req, ownerId, kind)`, `files.storeUpload(ownerId, received)`, `files.discardUpload(received)`, `files.storeBuffer(ownerId, kind, buffer, meta)`, `files.createFileRecord(ownerId, { kind, storage_key, mime, ext, bytes, sha256, duration_ms?, download_name? })` (registers a file the audio service wrote, after `storage.stat` confirms it), `files.getFileForOwner(ownerId, fileId)`, `files.sendFile(req, res, ownerId, fileId, { attachment_name?, as_attachment? })`, `files.checkQuota(ownerId, bytes)`, `files.deleteFileForOwner(ownerId, fileId)`, `files.deleteAllForUser(userId)`.
 - Jobs: `jobs.register(type, definition)`, `jobs.enqueue(type, payload, ownerId, { dedupe_key, run_at, session })`, `jobs.schedule(type, schedule)`, `jobs.getJobForOwner(ownerId, jobId)`, `jobs.cancelAllForUser(userId)`, `jobs.countRunningForUser(userId)`, `jobs.deleteAllForUser(userId)`.
 - Email: `email.queueEmail(template, to, data, ownerId, { session? })`; the edge collaborator is `mailer.send(to, message)`, called only by the `send_email` handler.
+- Events: `events.enqueue(event, userId, data, { session? })`, `events.setRecipientResolver(resolver)`, `events.enabled`.
+- Downloads: `downloads.safeDownload(link, { max_bytes, timeout_ms, accept, signal? })`, `downloads.fetchMedia(link, { origin, api_key, max_bytes, timeout_ms, signal? })`; both return a temp file and its content type.
 - Integrations: `createAiClient({ ai, logger })`, `toAiError(error)`, `audio.request(path, body, schema, { timeoutMs?, requestId?, jobId?, userId? })`, `audio.health()`, `engine`.
 - HTTP: `rateLimit(policy, { key, limit?, fail_open? })`, `limits.check/hit/reset(policy, key)`, `withTransaction(fn)`, the typed errors (`NotFoundError`, `ConflictError(code)`, `ForbiddenError(code)`, `ValidationError`, `PayloadTooLargeError(code)`, `UnsupportedMediaTypeError`, `ServiceUnavailableError(code)`), and `clock.now()`.
 
@@ -382,6 +412,11 @@ Names are as the code spells them; modules reach them through `CoreServices` (`.
 | `invalid_range` | 400 | mix | Preview range under 5 s, over 60 s or outside the song |
 | `mix_exists`, `nothing_to_mix`, `take_not_in_song`, `track_exists`, `track_limit`, `take_missing`, `mix_too_long`, `no_full_render`, `render_not_ready` | 409 | mix | See the mix spec |
 | `revision_required` | 428 | mix | Mix write without `If-Match` |
+| `invalid_integration_token` | 401 | core | Integration route without the right `X-Integration-Token` |
+| `integration_unavailable` | 503 | core | Integration route while `WHATSAPP_ENABLED=false` or no `INTEGRATION_TOKEN` |
+| `invalid_sender` | 400 | whatsapp | Inbound `from` is not a phone number (a group or hidden id) |
+| `already_linked` | 409 | whatsapp | Link code asked for while a number is linked |
+| `whatsapp_unavailable` | 503 | whatsapp | Link code asked for while WhatsApp is off |
 
 Job `error.code` values (shown through `/jobs/{id}`, not HTTP statuses): `job_timeout`, `lease_expired`, `deferred_too_long`, `payload_invalid`, `handler_failed`, `cancelled`, `mail_unavailable`, plus handler codes defined in the owning spec: `ingest_failed`, `audio_unreadable`, `no_audio_stream`, `duration_out_of_range`, `audio_response_invalid` (analysis), `render_failed` (mix), and `ai_unavailable`, `ai_budget_exceeded`, `ai_refused`, `ai_invalid_output`, `ai_paused` (ai, on `delivery_feedback`).
 
@@ -433,7 +468,10 @@ Journeys (`server/test/journeys/core.*.test.ts`, Vitest and supertest on `create
 - **J-CORE-12 Logs.** Capture pino output during a sign-up and a log-in: no cookie, password, token or email appears; `X-Request-Id` is echoed and matches the log line.
 - **J-CORE-13 Shutdown.** Start the real server on a free port with a slow request and a running job; send SIGTERM → the request completes, readiness 503, the job is back to `queued` with its attempt refunded, the process exits 0 within the timeout.
 - **J-CORE-14 Harness self-check.** The test database reports a replica set; its MongoDB major version equals the one pinned for production; a two-write transaction commits and a failing one rolls back; `autoIndex` is off and the migrated indexes exist.
-- **J-CORE-15 Integration clients.** Against a local stub HTTP server at the process edge: connection refused, a 5xx and a timeout → `AudioUnavailableError`; 503 `busy` → `AudioBusyError` with the wait; a 4xx problem → `AudioRejectedError` with its code; a body failing the schema → `audio_response_invalid`; `X-Audio-Token`, `X-Request-Id` and `X-Deadline-Ms` are sent and the token is never logged. `createAiClient` without a key → unavailable; with `AI_PROVIDER=stub` → the stub, answering by `kind`; `toAiError` maps SDK timeout, 429, 529 and 5xx errors, and an `overloaded_error`, `rate_limit_error`, `api_error` or `timeout_error` event inside a started stream (a status-less `APIError`), to `ai_unavailable`; through a route, the stub's `[[fail:midstream-overload]]` (the error event after the first text) answers 503 with `Retry-After`. Config with `NODE_ENV=production` and `AI_PROVIDER=stub`, or with `AUDIO_FAULT_INJECTION=true` → exit code 1. With the flag on in test: arm two `unavailable` faults for user A → A's next two audio calls fail without a network call and user B's succeed; with the flag off → `/test/audio-faults` is 404.
+- **J-CORE-16 Integration token.** Run on the real whatsapp route in J-WA-02 (`server/test/journeys/whatsapp.test.ts`): no header, wrong header, a session cookie alone → 401 `invalid_integration_token`; right header → 200; `WHATSAPP_ENABLED=false` → 503; the token never appears in captured logs.
+- **J-CORE-17 Integration events.** `events.enqueue` → job → the fake n8n receives the body and header; a 500 retries, a 400 fails at once; no `N8N_EVENTS_URL` → nothing queued; no linked phone → dropped; the job is deleted after sending. Runs in `server/test/journeys/beats.import.test.ts`.
+- **J-CORE-18 Safe downloader.** Against a local stub server and a fake resolver: `http://`, a port, user-info, 127.0.0.1, 10.0.0.1, 169.254.169.254, `::1`, `::ffff:10.0.0.1` and a name with one private address among several → refused; a redirect to a private address → refused; `text/html` → refused before the body; a body past the cap → refused with no temp file left; a slow body → timeout; a normal audio response → temp file and content type; `fetchMedia` from another origin → refused, from the set origin → the file with the API key sent. Runs in `server/test/journeys/core.downloads.test.ts`; address rules also in `server/src/core/net/address.test.ts`.
+- **J-CORE-15 Integration clients. Against a local stub HTTP server at the process edge: connection refused, a 5xx and a timeout → `AudioUnavailableError`; 503 `busy` → `AudioBusyError` with the wait; a 4xx problem → `AudioRejectedError` with its code; a body failing the schema → `audio_response_invalid`; `X-Audio-Token`, `X-Request-Id` and `X-Deadline-Ms` are sent and the token is never logged. `createAiClient` without a key → unavailable; with `AI_PROVIDER=stub` → the stub, answering by `kind`; `toAiError` maps SDK timeout, 429, 529 and 5xx errors, and an `overloaded_error`, `rate_limit_error`, `api_error` or `timeout_error` event inside a started stream (a status-less `APIError`), to `ai_unavailable`; through a route, the stub's `[[fail:midstream-overload]]` (the error event after the first text) answers 503 with `Retry-After`. Config with `NODE_ENV=production` and `AI_PROVIDER=stub`, or with `AUDIO_FAULT_INJECTION=true` → exit code 1. With the flag on in test: arm two `unavailable` faults for user A → A's next two audio calls fail without a network call and user B's succeed; with the flag off → `/test/audio-faults` is 404.
 
 Unit tests: config parsing (each rule in §6.1), problem mapping, Range parsing, key generation and validation, backoff maths, template rendering (escaping, links present), rate-limit window maths.
 

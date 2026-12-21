@@ -1,9 +1,11 @@
 import {
+  draft as draftSchema,
   purgeSongJobPayload,
   SONG_LIMIT,
   SONG_TITLE_MAX,
   type Brief,
   type BriefPatch,
+  type Draft,
   type DraftSaved,
   type DraftSaveRequest,
   type DraftState,
@@ -21,8 +23,10 @@ import { ConflictError, NotFoundError, ValidationError } from "../../core/http/e
 import { escapeRegex } from "../../core/text/regex.js";
 import { EMPTY_DRAFT, hasText } from "./draft.js";
 import { beatLibraryOf, songDataDeletersOf } from "./links.js";
+import type { NewSection } from "./pocket.js";
 import type { Milestones } from "./progress.js";
 import { toSongDetail, toSongSummary } from "./songs.dto.js";
+import { applyToDraft } from "./suggestions.js";
 import { autoAdvance, derive, statusPush, type SongsContext } from "./song-state.js";
 import {
   sortValueOf,
@@ -54,6 +58,15 @@ function songLimit(): ConflictError {
     "song_limit_reached",
     `Your studio holds at most ${String(SONG_LIMIT)} songs. Delete one you no longer need first.`,
   );
+}
+
+function draftWith(section: NewSection): Draft {
+  const { draft } = applyToDraft(EMPTY_DRAFT, {
+    kind: "insert_sections",
+    after_section_id: null,
+    sections: [{ ...section, bars: section.bars.map((text) => ({ text })) }],
+  });
+  return draftSchema.parse(draft);
 }
 
 function cutTitle(title: string): string {
@@ -239,7 +252,11 @@ export function createSongsService(ctx: SongsContext, versionsService: VersionsS
     setMilestones,
     liveWithDraft,
 
-    async create(userId: string, request: SongCreateRequest): Promise<SongDetail> {
+    async create(
+      userId: string,
+      request: SongCreateRequest,
+      firstSection?: NewSection,
+    ): Promise<SongDetail> {
       const input = request.brief ?? {};
       const brief: Brief = {
         theme: input.theme ?? null,
@@ -254,7 +271,7 @@ export function createSongsService(ctx: SongsContext, versionsService: VersionsS
       const song = await insertSong(userId, {
         title: request.title ?? DEFAULT_TITLE,
         brief,
-        draft: EMPTY_DRAFT,
+        draft: firstSection === undefined ? EMPTY_DRAFT : draftWith(firstSection),
         beat_id: null,
       });
       return detailOf(userId, song);

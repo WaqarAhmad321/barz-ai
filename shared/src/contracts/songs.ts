@@ -76,6 +76,7 @@ export const VERSION_REASONS = [
   "before_restore",
   "ai_accept",
   "take",
+  "before_import",
 ] as const;
 export const versionReason = z.enum(VERSION_REASONS).meta({ id: "VersionReason" });
 export type VersionReason = z.infer<typeof versionReason>;

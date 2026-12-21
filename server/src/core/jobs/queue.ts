@@ -38,8 +38,10 @@ import {
 export const PAYLOAD_MAX_BYTES = 16 * 1024;
 export const RESULT_MAX_BYTES = 16 * 1024;
 export const ACTIVE_JOBS_PER_USER_PER_TYPE = 10;
-// Clean-up work is never capped, so deleting a song or an account never answers 429.
+// Clean-up work is never capped, so deleting a song or an account never answers 429; events are
+// not capped either, so a burst of finished imports never loses its messages.
 const UNCAPPED_JOB_TYPES: ReadonlySet<JobType> = new Set([
+  "send_integration_event",
   "purge_song",
   "delete_account",
   "cleanup_storage",

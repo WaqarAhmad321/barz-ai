@@ -658,10 +658,11 @@ phone
 
 ### Settings
 
-Three pages with a section nav on the left (desktop) or a list of sections (phone): `/settings/account`, `/settings/sessions`, `/settings/appearance`.
+Pages with a section nav on the left (desktop) or a list of sections (phone): `/settings/account`, `/settings/sessions`, `/settings/whatsapp` (listed only when the server has WhatsApp on), `/settings/appearance`.
 
 - **Account:** email (shown), change password (current + new), delete account. The AlertDialog states what is deleted (songs, takes, beats, mixes) and that it can't be undone, and asks for the password and an "I understand" checkbox.
 - **Sessions:** the devices signed in, with "Sign out" for each and for all other devices.
+- **WhatsApp:** one card. Not linked: "Connect WhatsApp" and "Get a code"; the code shows large with a countdown, "Send `link 123456` to <bot number> on WhatsApp", Copy and "Open WhatsApp" (a `wa.me` link with the command typed in). Linked: the masked number, "Connected on <date>" and Unlink, which asks first.
 - **Appearance:** theme (System, Light, Dark), single-key shortcuts, lyric text size (S, M, L), "Always show rhyme letters".
 
 The audio device and latency calibration live on the record screen; the AI budget meter lives in the co-writer header. A credits link opens `/credits`, the public page listing the data licences.

@@ -62,3 +62,4 @@ Modules built after songs don't get imported: they register at start with `regis
 ## Shared vocabulary
 
 - `shared/src/contracts/songs.ts` exports `SONG_MOODS` (also used by beats for mood tags and beat matching) and `SONG_LANGUAGES` (`roman_urdu`, `english`, `punjabi`, `urdu`).
+- whatsapp → songs: `createSong(user_id, { title, section? })` (the function behind `POST /songs`, with an optional first section), `findSongsByTitle(user_id, query)` (living, unarchived, up to 5, exact normalised match first, then every query token starting a title token, accents, case, punctuation and doubled letters ignored; matched in memory over at most 500 songs, so regex characters are literal) and `appendSection(user_id, song_id, { type, label, bars }, "whatsapp")` (FR-SONG-26, `pocket.ts`).

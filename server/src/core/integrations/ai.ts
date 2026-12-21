@@ -31,6 +31,7 @@ export const AI_PROMPT_KINDS = [
   "rank_beats",
   "delivery_feedback",
   "mix_advice",
+  "pocket_parse",
 ] as const;
 export type AiPromptKind = (typeof AI_PROMPT_KINDS)[number];
 

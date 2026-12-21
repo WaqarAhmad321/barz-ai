@@ -8,6 +8,7 @@
 - songs `get_song_titles(user_id, song_ids)` → titles for activity items; missing ids (deleted songs) drop their items.
 - recordings `count_takes_for_user(user_id)` → stats "takes recorded".
 - recordings `list_recent_takes_for_user(user_id, { limit: 10 })` → `{ id, at, song_id, role, duration_ms }`.
+- ideas `countForUser(user_id)` and `listRecent(user_id, { limit: 3 })` → the Ideas inbox card.
 - ai `count_kept_suggestions_for_user(user_id)` → stats "AI ideas kept" (accepted or edited).
 - ai `list_recent_kept_suggestions_for_user(user_id, { limit: 10 })` → `{ id, at (decided_at), song_id, kind, status }`.
 - mix `list_recent_renders_for_user(user_id, { limit: 10 })` → ready full mixes and masters (renders with `in_history` true, newest by `finished_at`) `{ id, at (finished_at), song_id, kind }`.

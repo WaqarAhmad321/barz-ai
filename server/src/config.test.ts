@@ -71,6 +71,9 @@ describe("parseConfig", () => {
       },
       jobs: { workerEnabled: true, concurrency: 4, pollIntervalMs: 1_000 },
       mix: { renderConcurrency: 2 },
+      whatsapp: { enabled: false, botNumber: null, mediaOrigin: null, wahaApiKey: null },
+      integrations: { token: null, events: null },
+      beats: { importYoutube: false, importMaxBytes: 50 * 1024 * 1024 },
       shutdownTimeoutMs: 25_000,
     });
   });
@@ -167,5 +170,70 @@ describe("parseConfig", () => {
     expect(problemsOf({ ...PRODUCTION_ENV, [name]: value })).toEqual([
       expect.stringMatching(new RegExp(`^${name}: `)),
     ]);
+  });
+
+  it("turns WhatsApp on only with an integration token of 32 characters or more", () => {
+    const token = "t".repeat(32);
+    expect(problemsOf({ ...VALID_ENV, WHATSAPP_ENABLED: "true" })).toEqual([
+      "INTEGRATION_TOKEN: Required when WHATSAPP_ENABLED is true.",
+    ]);
+    expect(
+      problemsOf({ ...VALID_ENV, WHATSAPP_ENABLED: "true", INTEGRATION_TOKEN: "short" })[0],
+    ).toMatch(/^INTEGRATION_TOKEN: /);
+    const config = parseConfig({
+      ...VALID_ENV,
+      WHATSAPP_ENABLED: "true",
+      INTEGRATION_TOKEN: token,
+      WHATSAPP_BOT_NUMBER: "+923001234567",
+    });
+    expect(config.whatsapp).toEqual({
+      enabled: true,
+      botNumber: "+923001234567",
+      mediaOrigin: null,
+      wahaApiKey: null,
+    });
+    expect(config.integrations).toEqual({ token, events: null });
+  });
+
+  it("sends integration events only with both the n8n URL and a long token", () => {
+    const token = "e".repeat(32);
+    const url = "http://127.0.0.1:5678/webhook/barz-events";
+    expect(problemsOf({ ...VALID_ENV, N8N_EVENTS_URL: url })).toEqual([
+      "N8N_EVENTS_TOKEN: Set N8N_EVENTS_URL and N8N_EVENTS_TOKEN together, or neither.",
+    ]);
+    expect(problemsOf({ ...VALID_ENV, N8N_EVENTS_URL: url, N8N_EVENTS_TOKEN: "short" })).toEqual([
+      expect.stringMatching(/^N8N_EVENTS_TOKEN: /),
+    ]);
+    expect(
+      parseConfig({ ...VALID_ENV, N8N_EVENTS_URL: url, N8N_EVENTS_TOKEN: token }).integrations
+        .events,
+    ).toEqual({ url, token });
+  });
+
+  it("reads the beat import switches and the media origin", () => {
+    expect(parseConfig(VALID_ENV).beats).toEqual({
+      importYoutube: false,
+      importMaxBytes: 50 * 1024 * 1024,
+    });
+    const config = parseConfig({
+      ...VALID_ENV,
+      BEAT_IMPORT_YOUTUBE: "true",
+      BEAT_IMPORT_MAX_MB: "120",
+      WHATSAPP_MEDIA_ORIGIN: "http://waha:3000",
+    });
+    expect(config.beats).toEqual({ importYoutube: true, importMaxBytes: 120 * 1024 * 1024 });
+    expect(config.whatsapp.mediaOrigin).toBe("http://waha:3000");
+    expect(problemsOf({ ...VALID_ENV, BEAT_IMPORT_MAX_MB: "121" })).toEqual([
+      expect.stringMatching(/^BEAT_IMPORT_MAX_MB: /),
+    ]);
+    expect(problemsOf({ ...VALID_ENV, WHATSAPP_MEDIA_ORIGIN: "http://waha:3000/api" })).toEqual([
+      expect.stringMatching(/^WHATSAPP_MEDIA_ORIGIN: /),
+    ]);
+  });
+
+  it("names a bad WhatsApp setting without echoing its value", () => {
+    const problems = problemsOf({ ...VALID_ENV, WHATSAPP_BOT_NUMBER: "0300-1234567" });
+    expect(problems).toEqual([expect.stringMatching(/^WHATSAPP_BOT_NUMBER: /)]);
+    expect(problems.join()).not.toContain("0300-1234567");
   });
 });

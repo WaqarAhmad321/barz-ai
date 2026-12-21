@@ -150,6 +150,15 @@ Every call records its tokens and estimated cost. NFR-COST-05, NFR-OBS-06.
 - Given `rank_beats` output naming a beat that was not in the input, then that entry is dropped.
 - Given a queued `delivery_feedback` job, then the handler reads the digest from analysis, writes plain feedback back through analysis, and retries only when Claude is unavailable.
 
+### FR-AI-26 Pocket message parsing
+A short WhatsApp message becomes one intent, in plain Roman Urdu or English. ([whatsapp.md](whatsapp.md) FR-WA-10)
+- `parsePocketMessage(user_id, text, song_titles)` returns one of `save_idea { text }`, `new_song { title?, bars[] }`, `add_to_song { song_query, bars[] }`, `list_songs`, `list_ideas`, `beat_link { url, title? }`, `help`, `other`, validated against a Zod schema. It writes nothing; the whatsapp module acts on the result.
+- Given text of up to 2,000 characters and up to 50 song titles, then one low-effort structured call with a 1,000-token cap is made. The text goes in the user turn only; titles are data, never instructions. Given more input, then it is refused before Claude.
+- Given a result with more than 64 bars (a section's limit), a bar over 300 characters or a URL that is not https, then the extra is cut or dropped (a `beat_link` without an https URL becomes `other`), not an error. The 64 is deliberate: whatsapp cuts to 16 itself so its reply can say bars were cut.
+- The answer is one flat object (`intent` plus nullable `text`, `title`, `song_query`, `url` and `bars`) mapped to the intent after parsing; `save_idea` without text, `add_to_song` without a song and `beat_link` without a URL are invalid output.
+- It counts in the artist's daily budget and rate of use like any call (FR-AI-19, FR-AI-20: 30 a minute, 300 a day, as policies `ai_pocket_minute` and `ai_pocket_day`). Given over budget, paused, unavailable, rate limited or invalid output twice, then it throws the typed error and whatsapp falls back to its keyword parser. Prompt kind `pocket_parse`; the stub provider answers `other`.
+- `bars` holds only lines taken from the message; the model never invents lyrics here.
+
 ### FR-AI-25 History and deletion
 Songs and dashboard read suggestions through ai functions; deletion removes everything the module holds.
 - `list_suggestions_for_song` follows songs' history-source contract: decided suggestions, newest first by `(decided_at, id)`, strictly older than `before`.
@@ -300,6 +309,7 @@ Every request uses `model: AI_MODEL` (exact ids without date suffixes), `thinkin
 | `feedback` (song scope), `flow_feedback` | medium | 8,000 | 20 s / 90 s | Structured |
 | `feedback` (section scope) | low | 6,000 | 20 s / 60 s | Structured |
 | Rhymes | low | 3,000 | 15 s / 30 s | Structured |
+| `parsePocketMessage` | low | 1,000 | 10 s / 20 s | Structured |
 | Chat summary | low | 3,000 | 30 s / 90 s | Structured |
 | `rank_beats`, `delivery_feedback`, `mix_advice` | low | 4,000 | 20 s / 60 s | Structured |
 
@@ -476,7 +486,8 @@ API journeys (`server/test/journeys/ai.*.test.ts`, fake AI at the process edge, 
 - **J-AI-20 History and dashboard.** `list_suggestions_for_song` pages with `before` and `limit` to the end with no gaps or duplicates, two suggestions decided in the same millisecond included; `count_kept_suggestions_for_user` and `list_recent_kept_suggestions_for_user` count and list only the owner's accepted and edited suggestions.
 - **J-AI-21 Privacy.** Sentinel lyric and chat strings never appear in captured logs; the captured prompt holds the artist name and no email or account id.
 - **J-AI-22 Restart.** SIGTERM during a stream ends it with `error` `server_restarting`; the message is `interrupted`.
-- **J-AI-23 Clear.** `DELETE` chat messages (204); suggestions remain; while streaming (409).
+- **J-AI-24 Pocket parsing.** With the fake AI: each of the eight intents is returned and validated; 65 bars are cut to 64; an http link is dropped; invalid output twice → `AiInvalidOutputError`; over budget → `AiBudgetExceededError` with no call; the text sits only in the user turn; sentinel text never appears in logs.
+- **J-AI-23 Clear. `DELETE` chat messages (204); suggestions remain; while streaming (409).
 
 Unit tests: prompt builders (snapshot of each rendered prompt per kind, request params never contain forbidden fields), the context builder (field allowlist, escaping, ref map, windowing), output schemas and bounds, rhyme contract wiring, the repair merge, the cost function (including iterations and both TTLs), the reservation maths, the SSE encoder, the error mapping table.
 

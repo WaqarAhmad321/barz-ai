@@ -8,6 +8,8 @@
 - auth → core seed: `core.addSeeder("auth", ...)` makes the verified demo artist; profile, songs, beats and recordings add theirs after it.
 - profile → core files: `files.receiveUpload(req, ownerId, "avatar")`, `files.storeBuffer`, `files.deleteFileForOwner`.
 - beats → core files: `files.receiveUpload(req, ownerId, "beat")`, `files.storeUpload`, `files.checkQuota`.
+- beats → core events and downloads: `core.events.enqueue` for `beat_imported` and `beat_import_failed`; `core.downloads.safeDownload` and `fetchMedia` for imports; registers `import_beat`.
+- whatsapp → core events: `core.events.setRecipientResolver` supplies the phone and text for each event when the job runs.
 - songs → core jobs: registers `purge_song` (concurrency 2, 2 min, 5 attempts, never capped).
 - recordings → core files: `files.receiveUpload(req, ownerId, "take")`, `files.checkQuota`, `files.createFileRecord`.
 - analysis → core jobs: registers `ingest_audio`, `analyze_beat`, `analyze_take`; enqueues `delivery_feedback` (owned by ai) with `dedupe_key: "delivery_feedback:<analysis_id>"`; uses `core.audio.request` and `files.createFileRecord` for derived files (kind `analysis` for data files).

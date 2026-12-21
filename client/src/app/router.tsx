@@ -132,6 +132,13 @@ const appRoutes: RouteObject[] = [
     children: studioRoutes,
   },
   {
+    path: "ideas",
+    ...page(
+      () => import("@/features/ideas/routes/ideas-page"),
+      (m) => m.IdeasPage,
+    ),
+  },
+  {
     path: "beats",
     ...page(
       () => import("@/features/beats/routes/beat-library-page"),
@@ -172,6 +179,13 @@ const appRoutes: RouteObject[] = [
         ...page(
           () => import("@/features/auth/routes/sessions-settings-page"),
           (m) => m.SessionsSettingsPage,
+        ),
+      },
+      {
+        path: "whatsapp",
+        ...page(
+          () => import("@/features/whatsapp/routes/whatsapp-settings-page"),
+          (m) => m.WhatsappSettingsPage,
         ),
       },
       {

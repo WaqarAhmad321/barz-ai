@@ -47,6 +47,9 @@ The co-writer: a conversation per song, bar tools that return several directions
 | Rolling summary job past 16,000 tokens or 40 messages (`ai_chat_summary`: concurrency 2, 90 s, 3 attempts) | Keeps decisions without unbounded context |
 | Register is kept: formal or poetic drafts stay so, conversational stays conversational (engine `formal_share` in the context) | Natural code-switching (FR-AI-16) |
 | Rap is read as rap: violent metaphor and battle bravado are neither refused nor softened (E-39, a safety-gate case) | Content policy, FR-AI-18 |
+| Pocket parsing (`parsePocketMessage`) is a flat structured answer (`intent` plus nullable fields), mapped to the shared `PocketIntent` after parsing | A flat object is the safest structured-output root; per-intent required fields are Zod refinements, so a missing field still triggers the one retry |
+| Pocket parsing cuts bars at 64 (a section's limit), not 16 | Whatsapp caps at 16 itself and has to know bars were cut to say so in the reply |
+| Tests script the fake AI with `ctx.fakes.ai.answerNext(kind, ...answers)`; the stub provider answers `other` for pocket parsing | Journeys pick each intent; local and e2e runs fall through to keywords |
 | Tool mood option is `SONG_MOODS` (no `flex`; `hype` covers it) | Same words as the song brief |
 
 ## Read next

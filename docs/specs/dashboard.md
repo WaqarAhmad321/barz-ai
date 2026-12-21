@@ -66,6 +66,11 @@ Out of scope: song records, search and the list query (songs owns `GET /songs`; 
 - Delete asks first (what goes, that the beat stays, and Archive as the gentler option), then removes the card.
 - After any of these, and after any song change made in the studio, the `dashboard` and `songs` query roots are invalidated, so counts, progress, continue and activity are fresh when the artist comes back.
 
+**FR-DASH-12 Ideas inbox.** A small card shows the artist's newest ideas ([ideas.md](ideas.md)).
+- Given ideas exist, then `GET /dashboard` carries `ideas: { count, recent }` (the three newest, text cut to 120 characters, with `id`, `source`, `created_at`) from `ideas.countForUser` and `ideas.listRecent`; the card lists them with "Open Ideas" and a count.
+- Given none, then the card says "No ideas yet. Send 'idea …' on WhatsApp or add one here." linking to `/ideas`.
+- Another artist's ideas never count. A failed ideas lookup makes `ideas` `null` (the card hides) and does not fail the summary.
+
 ## 3. Screens and interactions
 
 Visual design is in `docs/design/app-ui.md`; this section is behaviour only.
@@ -126,6 +131,7 @@ Journey tests (`server/test/journeys/dashboard.test.ts`), as anonymous (401), ow
 - **J-DASH-04 Continue.** Four songs, edit one → it is first; three items; archived and deleted excluded.
 - **J-DASH-05 Activity.** Seed a named version, a status change, a kept suggestion, a take and a render through their services → ten newest by `(at, id)`, titles attached; delete a song → its items gone; second artist's absent.
 - **J-DASH-06 Stats.** Bars written counts non-empty bars only; takes and kept suggestions match their modules.
+- **J-DASH-08 Ideas inbox.** No ideas → `ideas.count` 0; four ideas → count 4 and the three newest first; another artist's ideas excluded.
 - **J-DASH-07 Quick create.** POST `/songs` with a theme → summary shows it in `idea` and first in `continue`.
 - Search, filter, sort and paging of the library: **J-SONG-15** (`docs/specs/songs.md`).
 

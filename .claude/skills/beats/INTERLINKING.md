@@ -19,11 +19,16 @@
 - profile `get_profile(user_id)` → genres for genre fit.
 - recordings `count_takes_for_beat(user_id, beat_id)` → delete guard and `usage.takes`.
 - mix `count_mixes_using_beat(user_id, beat_id)` → delete guard and `usage.mixes`.
+- core `downloads.safeDownload`, `downloads.fetchMedia` → fetch a link or a WhatsApp attachment for an import.
+- core `events.enqueue` → `beat_imported` and `beat_import_failed` events for n8n.
+- core `jobs.register("import_beat")` → the import job, deleted on success.
+- audio service `POST /v1/import/youtube` through `core.audio.request` → YouTube audio into a storage key.
 - ai `rank_beats(user_id, song, beats)` → `POST /songs/{song_id}/beat-matches/ai-rank`, top 20 only.
 
 ## Calls into beats
 
 - songs → `get_beat_for_owner(user_id, beat_id)` when a song's `beat_id` is set (FR-SONG-16); an unknown or foreign beat is songs' 404 `beat_not_found`, an archived or not-ready one 409 `beat_unavailable`. songs → `mark_beat_used` on link and `get_beat_summaries` for beat chips.
+- whatsapp → `enqueueImport(user_id, { source, url, title?, filename?, notify? })`; throws `YoutubeImportOffError` when YouTube import is off and 429 `rate_limited` over the upload limit.
 - recordings → `get_beat_for_owner` when a take is created or its beat changes, and `mark_beat_used` on take create.
 - mix → `get_beat_for_owner` for the mix's beat track.
 - analysis (through the adapter) → `load`, `apply_ingest`, `mark_ingest_failed`, `set_analysis_status`, `apply_beat_analysis`.
