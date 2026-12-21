@@ -214,4 +214,17 @@ describe("Transport", () => {
     expect(transport.contextTimeAt(1)).toBeCloseTo(1.05);
     expect(transport.transportTimeAt(3.05)).toBeCloseTo(3);
   });
+  it("starts at an exact context time from a given place, and stop returns there", () => {
+    context.currentTime = 1;
+    transport.playAt(3.5, 10);
+    const [beat, take] = context.starts;
+    expect(beat).toEqual({ when: 3.5, offset: 10, duration: 170 });
+    expect(take?.when).toBeCloseTo(3.5);
+    expect(take?.offset).toBeCloseTo(2);
+    expect(transport.contextTimeAt(10)).toBeCloseTo(3.5);
+    context.currentTime = 5.5;
+    expect(transport.position()).toBeCloseTo(12);
+    transport.stop();
+    expect(transport.position()).toBe(10);
+  });
 });

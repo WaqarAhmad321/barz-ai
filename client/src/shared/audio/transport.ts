@@ -181,6 +181,18 @@ export class Transport<
     return this.pendingPlay;
   }
 
+  // Starts at an exact audio-context time, for a recording whose capture and count-in are
+  // scheduled on the same clock; the context must already be running.
+  playAt(contextTime: number, position: number): void {
+    this.playWanted = false;
+    this.halt();
+    const from = clampPosition(position, this.duration);
+    this.returnPosition = from;
+    this.status = "playing";
+    this.startAt(from, contextTime);
+    this.publish();
+  }
+
   pause(): void {
     this.playWanted = false;
     if (this.status !== "playing") {
@@ -264,9 +276,10 @@ export class Transport<
     this.startAt(position);
   }
 
-  private startAt(position: number): void {
-    const context = this.getContext();
-    const when = context.currentTime + START_LEAD_SECONDS;
+  private startAt(
+    position: number,
+    when: number = this.getContext().currentTime + START_LEAD_SECONDS,
+  ): void {
     this.clock = { contextStart: when, positionAtStart: position, loop: this.loop };
     const loop = this.loop;
     const wrapAt = firstLoopWrapAt(this.clock);
