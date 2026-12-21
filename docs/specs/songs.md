@@ -120,9 +120,11 @@ Out of scope: what the AI proposes (ai), rhyme highlights and the flow panel (ly
 
 ### The studio editor
 
-**FR-SONG-18 Studio layout and tabs.** The studio is one screen per song with four tabs: Write, Record, Mix, History; everything stays connected to the song. (PRD §6)
-- Routes: `/songs/:songId/write`, `/record`, `/mix`, `/history` (plus `/history/versions/:versionId` and `/history/compare`); `/songs/:songId` redirects to `/write`. The tab is in the URL, so reload and back keep it.
-- The studio header shows the title (editable inline), the status menu, the beat chip (opens the beat picker), the save indicator, Brief, Save version and the song menu (Duplicate, Archive, Delete).
+**FR-SONG-18 Studio layout and steps.** The studio is one screen per song, laid out as Studio v2 (`docs/design/app-ui.md` → Studio v2): a top bar, a progress rail of six steps (Idea, Write, Record, Stems, Mix, Release) with a Next button, the step's page, a timeline dock and a transport bar; everything stays connected to the song. (PRD §6)
+- Routes: `/songs/:songId/write`, `/record` (and its children), `/stems`, `/mix`, `/history` (plus `/history/versions/:versionId` and `/history/compare`); `/songs/:songId` redirects to `/write`. Idea opens the brief sheet; Release opens `/mix` until `/release` exists. The step is in the URL, so reload and back keep it. History is a link in the top bar.
+- Given a song, then each rail step shows a status dot and line derived by `deriveStepStatuses` from the song, the live draft, its takes and its stem splits, and the Next button shows the first matching row of `decideNextAction` (app-ui.md → Studio v2 → Next action); N runs it, 1 to 5 (and Ctrl/Cmd+1 to 5) go to Write, Record, Stems, Mix, Release, T opens or closes the timeline. Single keys never fire while typing.
+- Given the artist opens the timeline, then it shows a ruler, the draft's sections, the beat's waveform and the ready takes by role; it is a resizable dock on desktop and a bottom sheet on a phone.
+- The studio header shows the title (editable inline), the status menu, the beat's BPM, key and title, the save indicator, Brief, Save version, Beat (opens the beat picker), Co-writer, Flow, History and the song menu (Duplicate, Archive, Delete).
 - Switching tabs flushes the draft save first. The autosave controller lives at the studio level, so it keeps running across tabs.
 - Write tab, wide screens: section outline on the left, the editor in the middle, and a side panel on the right with two panes, Co-writer (ai) and Flow and rhymes (lyric-engine). The panel's open state and pane are remembered per device.
 - A new song opens on Write with the Brief sheet open and the theme field focused ("What's this song about?"); closing it lands the caret in the first bar.
@@ -143,11 +145,11 @@ Out of scope: what the AI proposes (ai), rhyme highlights and the flow panel (ly
 
 **FR-SONG-21 Keyboard shortcuts.** Every studio action has a keyboard path; `?` lists them all.
 - While typing: Ctrl/Cmd+S save now; Ctrl/Cmd+Shift+S save a named version; Ctrl/Cmd+Z undo; Ctrl/Cmd+Shift+Z or Ctrl+Y redo; Enter new bar; Ctrl/Cmd+Enter new section after this one; Alt+Up/Down move the bar; Alt+Shift+Up/Down move the section; Ctrl/Cmd+K bar tools; Ctrl/Cmd+\ show or hide the side panel; Esc clear the selection, then leave the bar.
-- Outside a text field: 1 to 4 switch tabs; C open Co-writer; F open Flow and rhymes; B open the brief; ? show shortcuts.
+- Outside a text field: 1 to 5 go to the steps (Write, Record, Stems, Mix, Release); N runs the Next action; T opens or closes the timeline; Space plays or pauses the studio transport; B open the brief; ? show shortcuts.
 - Shortcuts never use combinations the browser reserves (Ctrl+1–9, Ctrl+L, Ctrl+T, Ctrl+W, Cmd+Option+arrows).
 
 **FR-SONG-22 Mobile behaviour.** The studio works on a phone. (PRD §6)
-- Below 768 px: one column; the studio tabs become a bottom bar; the side panel panes open as full-height sheets from the toolbar; the section outline opens from a sheet; the selection toolbar becomes a bottom action sheet; long-press on a bar number selects it.
+- Below 900 px: one column; the progress rail becomes one line ("2/6 Write · 12 of 16 bars") over six segments that opens a sheet of the steps, beside the Next button; the timeline opens as a bottom sheet; the side panel panes open as full-height sheets from the toolbar; the section outline opens from a sheet; the selection toolbar becomes a bottom action sheet; long-press on a bar number selects it.
 - Bar text is at least 16 px so iOS does not zoom; the active bar stays visible above the on-screen keyboard (`visualViewport`).
 - 768 to 1279 px: the editor fills the width and the side panel slides over it.
 
