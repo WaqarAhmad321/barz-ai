@@ -6,7 +6,7 @@ import { MAIN_CONTENT_ID } from "@/shared/a11y/page-title-utils";
 import { SkipLink } from "@/shared/a11y/skip-link";
 import { cn } from "@/shared/lib/utils";
 import { onSignedOutElsewhere } from "@/shared/session/sign-out";
-import { SONG_ROUTE_PATTERN, STUDIO_MAIN_ID } from "@/shared/studio/studio-tabs";
+import { SONG_ROUTE_PATTERN, STUDIO_MAIN_ID } from "@/shared/studio/studio-steps";
 import { OfflineBanner } from "../shell/offline-banner";
 
 export function RootLayout() {

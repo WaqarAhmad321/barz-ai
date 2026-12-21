@@ -10,7 +10,13 @@ import {
 } from "react";
 import { detectScript } from "@barz/shared/engine";
 import { SECTION_TYPES, type Draft, type Section, type SectionType } from "@barz/shared";
+import {
+  useTransport,
+  useTransportFrame,
+  useTransportState,
+} from "@/shared/audio/transport-context";
 import { cn } from "@/shared/lib/utils";
+import { barIdAtSeconds, barStartSeconds } from "@/shared/studio/draft-bars";
 import { useStudioSlots } from "@/shared/studio/slots";
 import { useStudio } from "@/shared/studio/studio-context";
 import { Button } from "@/shared/ui/button";
@@ -60,11 +66,22 @@ function allBarIds(draft: Draft): string[] {
   return draft.sections.flatMap((section) => section.bars.map((bar) => bar.id));
 }
 
+// The bar under the playhead while the studio transport plays; null otherwise.
+function usePlayingBarId(draft: Draft, bpm: number | null): string | null {
+  const { status } = useTransportState();
+  const [barId, setBarId] = useState<string | null>(null);
+  useTransportFrame((seconds) => {
+    setBarId(status === "playing" ? barIdAtSeconds(draft, seconds, bpm) : null);
+  });
+  return status === "playing" ? barId : null;
+}
+
 function BarRow({
   barId,
   text,
   number,
   selected,
+  playing,
   conflict,
   onSelect,
   register,
@@ -74,12 +91,15 @@ function BarRow({
   placeholder,
   decor,
   meta,
+  note,
+  seekTitle,
   onCaret,
 }: {
   barId: string;
   text: string;
   number: number;
   selected: boolean;
+  playing: boolean;
   conflict: boolean;
   onSelect: (extend: boolean) => void;
   register: (element: HTMLTextAreaElement | null) => void;
@@ -89,19 +109,36 @@ function BarRow({
   placeholder: string | undefined;
   decor: ReactNode;
   meta: ReactNode;
+  note: ReactNode;
+  seekTitle: string | undefined;
   onCaret: (at: number) => void;
 }) {
   const direction = directionOf(text);
   return (
-    <li className={cn("group flex items-start gap-3 rounded-sm px-1", selected && "bg-selection")}>
+    <li
+      aria-current={playing ? "true" : undefined}
+      data-playing={playing ? "" : undefined}
+      className={cn(
+        "group relative flex items-start gap-3 rounded-sm px-1",
+        selected && "bg-selection",
+        playing && !selected && "bg-raised",
+      )}
+    >
+      {playing && (
+        <span aria-hidden className="absolute inset-y-1 -left-2 w-1 rounded-full bg-ink" />
+      )}
       <button
         type="button"
         aria-label={`Select bar ${String(number)}`}
         aria-pressed={selected}
+        title={seekTitle}
         onClick={(event) => {
           onSelect(event.shiftKey);
         }}
-        className="mt-1.5 min-h-8 min-w-8 shrink-0 rounded-sm text-right type-data text-ink-faint hover:text-ink"
+        className={cn(
+          "mt-1.5 min-h-8 min-w-8 shrink-0 rounded-sm text-right type-data text-ink-faint hover:text-ink",
+          playing && "font-semibold text-ink",
+        )}
       >
         {number}
       </button>
@@ -134,6 +171,7 @@ function BarRow({
             Two versions: this is your copy. Edit or delete one.
           </span>
         )}
+        {note}
       </div>
       {meta}
     </li>
@@ -241,8 +279,11 @@ function SectionMenu({
 export function LyricEditor() {
   const { state, dispatch, autosave, openVersionDialog, trackCaret } = useSongEditor();
   const studio = useStudio();
-  const { BarDecor, BarMeta } = useStudioSlots();
+  const { BarDecor, BarMeta, BarNote } = useStudioSlots();
+  const transport = useTransport();
   const { draft, caret, conflict_bar_ids: conflicts } = state;
+  const bpm = studio.song.beat?.bpm ?? null;
+  const playingBarId = usePlayingBarId(draft, bpm);
   const inputs = useRef(new Map<string, HTMLTextAreaElement>());
   const [anchor, setAnchor] = useState<string | null>(null);
   const selectedIds = new Set(studio.selection?.bar_ids ?? []);
@@ -275,6 +316,11 @@ export function LyricEditor() {
     const section = draft.sections.find((s) => s.id === sectionId);
     if (section === undefined) {
       return;
+    }
+    // A bar number is also a place on the beat: the shell's playhead moves there.
+    const start = extend ? null : barStartSeconds(draft, barId, bpm);
+    if (start !== null) {
+      transport.seek(start);
     }
     const ids = section.bars.map((bar) => bar.id);
     let chosen = [barId];
@@ -474,6 +520,12 @@ export function LyricEditor() {
                   text={bar.text}
                   number={number}
                   selected={selectedIds.has(bar.id)}
+                  playing={bar.id === playingBarId}
+                  seekTitle={
+                    bpm === null
+                      ? undefined
+                      : `Select bar ${String(number)} and move the playhead to it`
+                  }
                   conflict={conflicts.has(bar.id)}
                   placeholder={number === 1 ? "Write your first bar…" : undefined}
                   register={(element) => {
@@ -505,6 +557,13 @@ export function LyricEditor() {
                     BarMeta === undefined ? null : (
                       <Suspense fallback={null}>
                         <BarMeta section_id={section.id} bar_id={bar.id} text={bar.text} />
+                      </Suspense>
+                    )
+                  }
+                  note={
+                    BarNote === undefined ? null : (
+                      <Suspense fallback={null}>
+                        <BarNote section_id={section.id} bar_id={bar.id} text={bar.text} />
                       </Suspense>
                     )
                   }

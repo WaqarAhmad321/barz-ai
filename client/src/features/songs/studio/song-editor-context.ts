@@ -8,6 +8,8 @@ export interface SongEditorContextValue {
   readonly state: EditorState;
   readonly dispatch: Dispatch<EditorAction>;
   readonly autosave: AutosaveController;
+  // When the server last confirmed the draft; null before the first save.
+  readonly saved_at: Date | null;
   readonly openVersionDialog: () => void;
   readonly openBrief: () => void;
   readonly trackCaret: (caret: { bar_id: string; at: number }) => void;

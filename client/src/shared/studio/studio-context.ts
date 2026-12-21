@@ -11,6 +11,8 @@ export interface StudioSelection {
 
 export interface CowriterPanelOptions {
   readonly tool_request?: { readonly tool: AiTool; readonly target: StudioSelection };
+  // Opens one suggestion's compare view, as a margin note's "See new wording" does.
+  readonly suggestion_id?: string;
 }
 
 export interface FlowPanelOptions {
@@ -34,8 +36,15 @@ export interface StudioContextValue {
   // Where the caret last was in the editor, for tools that insert at it.
   caret(): { readonly bar_id: string; readonly at: number } | null;
   focusBar(barId: string): void;
+  // The shell's sheets, for the progress rail and its Next button.
+  openBrief(): void;
+  openBeatPicker(): void;
   openPanel(pane: "cowriter", options?: CowriterPanelOptions): void;
   openPanel(pane: "flow", options?: FlowPanelOptions): void;
+  // Where a page shows a running co-writer card on the page itself (the Write page's paper);
+  // null on pages without one.
+  readonly page_card_target: HTMLElement | null;
+  readonly setPageCardTarget: (element: HTMLElement | null) => void;
 }
 
 export const StudioContext = createContext<StudioContextValue | null>(null);

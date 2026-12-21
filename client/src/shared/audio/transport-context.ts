@@ -23,14 +23,16 @@ export function useTransportState(): TransportSnapshot {
   return useSyncExternalStore(transport.subscribe, transport.getSnapshot, transport.getSnapshot);
 }
 
+// Calls back on every animation frame while playing, and once on each transport change (a seek
+// while stopped moves the position without any frames running).
 export function useTransportFrame(onFrame: (positionSeconds: number) => void): void {
   const transport = useTransport();
-  const { status } = useTransportState();
+  const snapshot = useTransportState();
   const frame = useEffectEvent(onFrame);
 
   useEffect(() => {
     frame(transport.position());
-    if (status !== "playing") {
+    if (snapshot.status !== "playing") {
       return;
     }
     let handle = requestAnimationFrame(function draw() {
@@ -40,7 +42,7 @@ export function useTransportFrame(onFrame: (positionSeconds: number) => void): v
     return () => {
       cancelAnimationFrame(handle);
     };
-  }, [transport, status]);
+  }, [transport, snapshot]);
 }
 
 export function useTransportPosition(): number {

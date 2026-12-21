@@ -29,5 +29,8 @@ test("E2E-UI-07 an unknown song shows the in-shell state", async ({ page, contex
   test.skip(!(await songsAvailable(context.request)), WAITS_ON_SONGS);
   await page.goto("/songs/65f1c0ffee0123456789abcd/write");
   await expect(page.getByText(/isn't in your studio/)).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+  // Inside a song the studio's own rail and back link replace the app rail (Studio v2).
+  await expect(page.getByRole("navigation", { name: "Song" })).toBeVisible();
+  await page.getByRole("link", { name: "Songs", exact: true }).click();
+  await expect(page).toHaveURL("/");
 });

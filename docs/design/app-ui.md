@@ -507,7 +507,7 @@ desktop
 
 ### Studio
 
-The heart of the app. One route per song with four tabs; the transport persists across them.
+The heart of the app. One route per song. The shell (top bar, rail, transport, timeline) is now [Studio v2](#studio-v2-the-hybrid-studio); the tab pages below render inside it until their slice replaces them.
 
 ```
 desktop
@@ -523,7 +523,7 @@ desktop
 
 - Studio bar: back, title (rename in place), status menu, tabs, autosave state ("Saving…", "Saved ✓", "Offline, changes kept here"), the song's beat (picker), avatar.
 - Autosave conflict (another tab saved first): a banner "This song changed in another tab. Reload to see it." with "Reload" and "Keep mine as a version".
-- Keys: Ctrl/Cmd+1 to 4 switch tabs, Ctrl/Cmd+S save a named version, Ctrl/Cmd+\ toggle the right panel, ? shows all shortcuts.
+- Keys: see the Studio v2 keyboard map (1 to 5 and Ctrl/Cmd+1 to 5 for the steps, N next, T timeline); Ctrl/Cmd+S save a named version, Ctrl/Cmd+\ toggle the right panel, ? shows all shortcuts.
 
 #### Write
 
@@ -681,6 +681,154 @@ The audio device and latency calibration live on the record screen; the AI budge
 ```
 
 - Signed out, the button reads "Go to log in". A song that doesn't exist or isn't yours shows the same page (the API answers 404 for both).
+
+### Studio v2 (the hybrid studio)
+
+The approved direction for the studio, from the hybrid prototype: the fullness of a session (a timeline and a console a real studio has), the guidance of a journey (the song always says what comes next), and the look of a notebook (paper page, margin notes, a booth teleprompter). It replaces the four-tab studio above in slices (see "Migration slices" below); until a slice lands, the page it replaces renders unchanged inside the new shell.
+
+```
+desktop (1440)
+┌──────────────────────────────────────────────────────────────────────────────────────┐
+│ ‹  BARZ │ Naukri  88 BPM · F minor · Raat Ki Shift      Saved ✓  Brief Beat … ◯     │ top bar 56
+├──────────────────────────────────────────────────────────────────────────────────────┤
+│ ◑ Idea ─ ◑ Write 1 ─ ○ Record 2 ─ ◌ Stems 3 ─ ○ Mix 4 ─ ○ Release 5   [✦ Next ▸ N]  │ rail 52
+│   Brief   12 of 16    No takes     Optional    Needs a    Not mastered               │
+├──────────────────────────────────────────────────────────────────────────────────────┤
+│                                                                │                     │
+│        the step's page (today: the existing tab page)          │ side panel (Write)  │
+│                                                                │                     │
+├──────────────────────────────────────────────────────────────────────────────────────┤
+│ Timeline  24 bars · 1:05 · 4/4                                  [resize ═]   close  │ dock, 300
+│ BAR  1    5    9    13   17   21                                                      │ ruler
+│ SONG [Hook 4][Verse 1 8 ][Verse 2 8 ]                                                 │ sections
+│ Beat ▁▃▅▇▅▃▁▃▅▇▅▃▁▃▅▇▅▃▁▃▅▇▅▃▁                                                       │ beat peaks
+│ Main      [Take 3 ▁▃▅▃▁]                                                              │ take lanes
+├──────────────────────────────────────────────────────────────────────────────────────┤
+│ ▶ ■  0:25.6  010.2.3 │ 88 BPM ♫ Raat Ki Shift          Space play · 1–5 steps · N  [Timeline T] │ transport 60
+└──────────────────────────────────────────────────────────────────────────────────────┘
+
+phone (390)
+┌──────────────────────────┐
+│ ‹ Naukri          ✓ ⋯ ◯  │ top bar 52
+│ 2/6 Write · 12 of 16 ⌄ [Next]│ rail 58: compact line + six segments
+│ ▬▬ ▭▭ ▬▬ ▭▭ ▭▭ ▭▭          │
+├──────────────────────────┤
+│ the step's page          │
+├──────────────────────────┤
+│ ▶ 0:25.6  Raat Ki Shift ≡│ transport; ≡ opens the timeline sheet
+└──────────────────────────┘
+```
+
+**Layout.** One column of fixed chrome around the page: the top bar, the progress rail under it, the page, the timeline dock (when open) and the transport bar at the bottom. The app's left navigation is not shown inside a song: the back link ("Songs") and the wordmark go home. The dock pushes the page up rather than covering it: the page area shrinks by the dock's height, so nothing behind the dock is unreachable. The Write side panel (co-writer, flow) keeps its place on the right at 1280 px and above.
+
+**Top bar.** Back link "Songs", the wordmark (desktop), the title (renamed in place) and a meta line in Data type (beat BPM · key · beat title, or "No beat yet"), the status menu, then on the right the save state, Brief, Save version, Beat, Co-writer, Flow, History (a link), the song menu and the avatar menu. On a phone the labels collapse to icons, the wordmark hides and the meta line moves under the title.
+
+**Progress rail.** The rail is the navigation (`<nav aria-label="Song">`). Six steps in order: Idea, Write, Record, Stems, Mix, Release, joined by short connectors (a connector after a done step is `ink-faint`, otherwise `line`). Each step is a link (Idea is a button that opens the brief) with a 16px status dot, the name in UI type, its number key in Data type (`ink-faint`), and a status line in Data type under it. The step for the current page has `aria-current="step"`, a `surface` fill and a 1px `line` inset ring; the dots say where the song is, the highlight says where the artist is. Below 1240 px the status lines hide and the Next button shows its short label.
+
+| Dot | Look | Meaning |
+|---|---|---|
+| done | filled `ink` with a check | the step's evidence exists |
+| partial | half filled `ink` | started, not enough yet |
+| optional | dashed `control` ring | nothing needed; the step is a tool, not a gate |
+| working | `ink` ring spinning (still under reduced motion: a static ring) | a job for this step is running |
+| todo | `control` ring | not started |
+
+Status is never colour alone: the dot shape differs and the status line says it in words.
+
+Step statuses come from the song (`GET /songs/{id}`: brief, `milestones`, `beat`, `status`), the live editor draft, the song's takes (`GET /songs/{id}/takes`) and the artist's stem splits (`GET /stem-splits`, the ones whose `source.song_id` is this song). No server field is added. The rules are the pure `deriveStepStatuses` in `client/src/features/studio/lib/song-progress.ts`:
+
+| Step | done | partial | working | optional | todo | Status line |
+|---|---|---|---|---|---|---|
+| Idea | the brief has a theme, story or notes (the server's `idea_described`) | — | — | — | otherwise | "Brief written" / "Add the brief" |
+| Write | at least 16 filled bars (`WRITE_LYRICS_MIN_BARS`, the dashboard's write step) | 1 to 15 filled bars | — | — | no filled bars | "24 bars" / "12 of 16 bars" / "No bars yet" |
+| Record | a main take that didn't fail (`has_main_take`) | takes exist, no main one yet | — | — | no takes | "Main take kept" / "3 takes, no main yet" / "No takes yet" |
+| Stems | a split from this song is ready | — | a split is queued or running | no split, or only failed ones | — | "4 stems" / "Splitting" / "Optional" |
+| Mix | a mix render exists (`has_mix`) | — | — | — | otherwise | "Mixed" / "Needs a take" / "Ready to mix" |
+| Release | a master exists (`has_master`), or the song is `finished` | — | — | — | otherwise | "Mastered" / "Finished" / "Not mastered" |
+
+A filled bar is one with at least one non-space character, as the server's `draft_stats.bar_count` counts it; the rail counts the live draft so it moves while the artist types.
+
+**Next action.** One primary button at the right end of the rail: the single best next action for the song as it is now. It never blocks: every step stays reachable from the rail and the keys. `N` runs it. The rows are checked in order and the first match wins (the pure `decideNextAction`, same file):
+
+| # | When | On the step already? | Label (phone label) | What it does |
+|---|---|---|---|---|
+| 1 | no brief and no filled bars | — | Write the brief (Brief) | opens the brief sheet |
+| 2 | fewer than 16 filled bars | not on Write | Next: Write (Write) | goes to Write |
+| 2b | fewer than 16 filled bars | on Write | Write with the co-writer (Co-writer) | opens the co-writer pane |
+| 3 | no beat linked | — | Pick a beat (Beat) | opens the beat picker |
+| 4 | no main take | not on Record | Next: Record (Record) | goes to Record |
+| 4b | no main take | on Record | Record a take (Record) | goes to Record → new take |
+| 5 | no mix render | not on Mix | Next: Mix (Mix) | goes to Mix |
+| 5b | no mix render | on Mix | Render the mix (Render) | focuses the Mix page, where the render action is |
+| 6 | no master | not on Release | Next: Master (Master) | goes to Release |
+| 6b | no master | on Release | Master the song (Master) | focuses the Release page |
+| 7 | not `finished` | — | Mark as finished (Finish) | sets the status to `finished` |
+| 8 | `finished` | — | Listen to the master (Listen) | goes to Release |
+
+Stems never appear in the table: splitting is optional. Until the Release slice adds `/release`, the Release step opens the Mix page, where the master lives today, so "on Release" means "on Mix" for rows 6 and 6b.
+
+**Headings in the artist's voice.** Each step page leads with a small context line (Data type, `ink-faint`, the facts: "Draft 7 · edited 4 min ago · Hook and Verse 1 are down") above a Display heading in Roman Urdu that says the job: "Verse 2 likho.", "Verse 2 record karo.", "Awaaz ko beat mein bithao.", "Sun lo, phir bhej do.". These arrive with each page's slice; the shell slice keeps the existing headings.
+
+**Timeline dock.** Available on every step: `T`, or the Timeline button at the right of the transport bar. Desktop: a panel docked above the transport bar, 300px by default, resized by dragging its top edge (a `separator` that also takes Arrow Up/Down in 24px steps), from 160px to 60% of the window; height and open state are remembered per device (`barz:timeline`). Phone: a bottom sheet over the page (one sheet at a time; opening the steps sheet closes it).
+- Header: "Timeline", then bars · length · meter in Data type, and a close button.
+- Ruler: bar numbers from the beat's BPM (4/4), seconds when the song has no beat; clicking it moves the playhead.
+- Song row: the draft's sections laid end to end from bar 1, each as wide as its bar count, named as in the editor ("Verse 2"). An empty section shows "not written" in `ink-faint` with a dashed edge.
+- Lanes: a 164px header column (96px phone) with the lane's icon, name and (from the Console slice) mute and solo; then the lane. Beat: the beat's peaks across its length. Main, Doubles, Ad-libs: each ready take of that role as a clip at its beat time (`offset_ms`), drawn from its peaks, named "Take 3". Stem lanes join after a split (Stems slice).
+- The playhead is one `ink` line across the ruler and lanes, driven by the shared transport.
+- Empty: with no beat, the lanes say "Pick a beat to see the song on a timeline" with the Beat action.
+- The Write page's bar numbers move the playhead and the bar under it is marked while playing (see Write page below). A seek made before the beat has loaded keeps its place for the first play.
+- Later slices: a recording grows live on its lane, mute and solo are one state shared by lanes, console strips and the stems tray, and the Console stacks above the dock (the dock compacts to 160px when both are open).
+
+**Transport bar.** 60px, `surface`, top border `line`: play/pause (a 40px round `ink` button), stop, the clock (`0:25.6`) over the musical position (`010.2.3`) in Data type, the beat's BPM and title, the key hints (desktop) and the Timeline toggle with its `T` key; loop joins it with the Booth slice. The shell owns one transport for the song; it plays the beat's sync copy, decoded the first time the artist presses play (nothing autoplays). Pages that still own their own player (Mix, a take, take analysis, A/B, compare, the recorder) keep it until their slice moves them onto the shell's transport; on those pages the shell's play, stop, clock and Space are hidden (the bar says "This page has its own player") and the shell's transport stops on arrival, so two players never sound at once.
+
+**Write page.** The first step page on the new shell (slice 2). It keeps the editor, autosave, highlights, selection, the flow panel and the rhyme finder as they were; what changes is the page around them.
+- Paper: the lyric sheet sits on a `surface` page (1px `line` border, `radius-md`, soft shadow) centred on the `page` background, `max-w-lyrics`; on a phone it runs edge to edge with an 8px gutter.
+- Context line, Data type in `ink-faint`: "Draft 7 · edited 4 min ago · Hook and Verse 1 are down" (the draft revision, or "New draft"; the last confirmed save; the written sections, named as in the editor, as a count past three, or "Nothing down yet").
+- Heading, Display type, `lang="ur-Latn"`: the pure `writeHeading` in `client/src/features/songs/lib/write-heading.ts`, first match wins: no filled bars → "Pehla bar likho."; a section with no filled bars → "<its name> likho." ("Verse 2 likho."); 16 or more filled bars → "Likh liya. Ab record karo."; no hook or chorus section → "Hook likho."; otherwise "Agla verse likho.".
+- Flow strip (lyric-engine, the `EditorLegend` slot) under the heading: a 3px-gap row of 6px columns, one per written bar, as tall as its syllables (full height at 20), coloured by the bar's rhyme family while Rhymes is on and `ink-faint` otherwise; then the syllable range and "Scheme AABB CCDD" (one letter group per written section) in Data type; then the Rhymes switch and the family legend.
+- Bar numbers: a click selects the bar (as before) and, with a beat BPM, moves the playhead to the bar's start: bars run end to end from bar 1 exactly as the timeline lays them out (an empty section takes one bar), through `barStartSeconds` in `client/src/shared/studio/draft-bars.ts`. While the transport plays, `barIdAtSeconds` marks the bar under the playhead: a 4px `ink` bar at the row's left edge, a `raised` row and a bold number, with `aria-current`.
+- The margin: at 1280 px and up the side panel is the page's margin, `page` background with a dashed `line` rule, holding the co-writer or the flow panel. The co-writer's latest feedback (the newest `info` suggestion) is pinned beside the lyrics: each report item sits under the first bar it names, `ink-soft` Label type behind a 2px `ink-faint` rule, with "See new wording" opening its rewrite's compare view in the co-writer.
+- The writer loop's progress card (verse, hook, chorus) renders on the paper under the lyrics while the margin co-writer runs it; "Why this won" stays in the compare view. Below 1280 px the card stays in the tool's form inside the sheet.
+- Phone (below 768 px): the co-writer and flow panels open as a bottom sheet, 85% of the screen tall.
+
+**Keyboard map (studio).** Single keys never fire while typing in a field, the editor or a dialog, and obey the shortcuts toggle; Ctrl/Cmd combinations work while typing.
+
+| Key | Does |
+|---|---|
+| 1 to 5, Ctrl/Cmd+1 to 5 | Write, Record, Stems, Mix, Release |
+| N | run the Next action |
+| T | open or close the timeline |
+| Space | play or pause the shell transport (pages with their own player keep their own Space) |
+| B | open the brief |
+| ? | all shortcuts |
+| Ctrl/Cmd+S, Ctrl/Cmd+Shift+S, Ctrl/Cmd+\, Ctrl/Cmd+Alt+K/F/R | as before (save, named version, side panel, co-writer, flow, rhymes) |
+
+Idea has no number key: it is the brief, on B.
+
+**Phone.** Below 900px the rail is one button, "2/6 Write · 12 of 16 bars ⌄", over six 4px segments (filled done, half partial, ringed current), with the Next button (short label, no key hint) beside it. The button opens a bottom sheet listing the six steps with their dots and status lines; picking one goes there and closes the sheet. The timeline is a bottom sheet from the transport bar's timeline button. Only one sheet is open at a time.
+
+**Tokens and type.** No new tokens. Surfaces `page` (rail, top bar), `surface` (current step, transport bar, dock), `raised` (hover); `line` for borders and connectors; `control` for empty dots; `ink`, `ink-soft`, `ink-faint` for text and dots; `kashi` for the Next button (the one main action on screen). Type: Title for the song name, UI for step names and buttons, Data (`tnum`, 85% width) for step numbers, status lines, the clock, bars and BPM, Label for lane names. Sizes: top bar 56px (52 phone), rail 52px (58 phone), transport 60px, dock 300px default, lane 50px, lane header 164px (96 phone), 30px per bar at the default zoom (24 phone).
+
+**What replaces what.**
+
+| Today | Studio v2 |
+|---|---|
+| Studio bar tabs Write · Record · Mix · History, and the phone bottom tab bar | the progress rail (desktop) and the compact rail with its steps sheet (phone); History becomes a top-bar link |
+| Ctrl/Cmd+1 to 4 (Write, Record, Mix, History) | 1 to 5 and Ctrl/Cmd+1 to 5 (Write, Record, Stems, Mix, Release) |
+| The compact app rail beside the studio | hidden in a song; the back link and wordmark go home |
+| No studio-wide transport; each page has its own | the shell's transport bar; pages move onto it slice by slice |
+| The Record tab's lanes | the timeline dock, on every step |
+| Dashboard `next_step` only on the home page | the Next button, from the same evidence plus the live draft |
+
+**Migration slices.** Each slice keeps every existing feature reachable and lands with its unit tests, API journeys and browser journeys green.
+
+1. **Shell** (this slice): the top bar, the progress rail with real statuses, the Next button and its decision table, the step routes (`/stems` as a placeholder page), the transport bar on the shell's transport, the timeline dock (open, close, resize, `T`, ruler, sections, the Beat lane and take lanes from real takes), the phone rail, steps sheet and timeline sheet. Existing pages render inside the shell unchanged.
+2. **Write**: the paper page and the Roman Urdu heading, the margin co-writer (notes pinned to bars instead of the side panel), the writer-loop card's place on the page, the flow strip under the heading, bar numbers that move the playhead and the current line highlighted while playing.
+3. **Record (Booth)**: the booth stage (teleprompter over the beat and take waves, count-in, live REC), recording onto the shell's transport, a take growing live on its lane, take lanes that open and star takes, the record pages' own players retired.
+4. **Stems**: the stems tray on the stems API (split a song or a take, progress, the four stems with mute and solo, "use as beat", "clean my take"), stem lanes on the timeline, the Stems step's live status.
+5. **Mix (Console)**: the console sliding up above the dock, strips sharing one mute/solo state with the lanes and the stems tray, render and before/after on the shell's transport, the Mix page's own player retired, row 5b running the render.
+6. **Release (Master)**: `/release` with the master listening page ("Sun lo, phir bhej do."), export and share, row 6b running the master, the Release step leaving the Mix page.
+7. **Polish and journeys**: motion, the empty and error states of each step reviewed in both themes, axe on every step, the full idea-to-master browser journey on the new shell, the old studio frame code removed.
 
 ## Accessibility floor
 

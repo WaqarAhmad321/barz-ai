@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AudioLines, Disc3, FileQuestion, History, NotebookPen, Sparkles } from "lucide-react";
 import {
   Suspense,
+  type ComponentType,
   useCallback,
   useDeferredValue,
   useMemo,
@@ -11,7 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { Link, useLocation } from "react-router";
-import type { AiTool, Draft, DraftState, SongDetail } from "@barz/shared";
+import { keyName, type AiTool, type Draft, type DraftState, type SongDetail } from "@barz/shared";
 import { z } from "zod";
 import { ApiError, toApiError } from "@/shared/api/api-error";
 import { messageForError } from "@/shared/api/error-message";
@@ -52,6 +53,7 @@ import { deviceCopyKey, useAutosave } from "./use-autosave";
 
 const NOT_FOUND = 404;
 const WIDE_QUERY = "(min-width: 1280px)";
+const TABLET_QUERY = "(min-width: 768px)";
 const PANEL_KEY = "barz:studio-panel";
 // "open" is the flow panel, as stored before the co-writer had a panel.
 const panelFlag = z.enum(["open", "closed", "cowriter"]);
@@ -60,6 +62,7 @@ type PanelState =
   | {
       readonly pane: "cowriter";
       readonly tool_request?: { readonly tool: AiTool; readonly request_key: number };
+      readonly suggestion_request?: { readonly id: string; readonly request_key: number };
     }
   | { readonly pane: "flow"; readonly tab: "flow" | "rhymes"; readonly query: string | null };
 
@@ -70,6 +73,14 @@ function storedPanel(flag: z.infer<typeof panelFlag> | null): PanelState | null 
   if (flag === "cowriter") return COWRITER_PANEL;
   if (flag === "open") return FLOW_PANEL;
   return null;
+}
+
+// Studio v2's chrome (rail, timeline dock, transport bar), drawn inside the studio context by
+// the studio feature, so songs never imports it.
+export interface StudioChrome {
+  readonly Rail: ComponentType;
+  readonly Dock: ComponentType;
+  readonly Transport: ComponentType;
 }
 
 interface StartingDraft {
@@ -105,13 +116,29 @@ function startingDraft(userId: string | null, songId: string, server: DraftState
   return { draft: merged.draft, recovered: !sameDraft(merged.draft, server.draft) };
 }
 
+function beatMeta(song: SongDetail): string {
+  if (song.beat === null) {
+    return "No beat yet";
+  }
+  const { bpm, key, title } = song.beat;
+  return [
+    bpm === null ? null : `${String(Math.round(bpm))} BPM`,
+    key === null ? null : keyName(key),
+    title,
+  ]
+    .filter((part) => part !== null)
+    .join(" · ");
+}
+
 function LoadedStudio({
   song,
   initial,
+  chrome,
   children,
 }: {
   song: SongDetail;
   initial: DraftState;
+  chrome: StudioChrome | undefined;
   children: ReactNode;
 }) {
   const session = useSession();
@@ -147,6 +174,8 @@ function LoadedStudio({
   const toolRequestCount = useRef(0);
   const slots = useStudioSlots();
   const wide = useMediaQuery(WIDE_QUERY);
+  const tablet = useMediaQuery(TABLET_QUERY);
+  const [cardTarget, setCardTarget] = useState<HTMLElement | null>(null);
   const [panel, setPanelState] = useState<PanelState | null>(() =>
     storedPanel(readStored("local", PANEL_KEY, panelFlag)),
   );
@@ -250,10 +279,30 @@ function LoadedStudio({
           ?.focus();
       },
       caret: () => caretRef.current,
+      openBrief: () => {
+        setBriefOpen(true);
+      },
+      openBeatPicker: () => {
+        setBeatOpen(true);
+      },
       openPanel: (pane: "cowriter" | "flow", options?: CowriterPanelOptions | FlowPanelOptions) => {
         if (pane === "cowriter") {
-          const request =
-            options !== undefined && "tool_request" in options ? options.tool_request : undefined;
+          const cowriter: CowriterPanelOptions =
+            options !== undefined && ("tool_request" in options || "suggestion_id" in options)
+              ? options
+              : {};
+          const request = cowriter.tool_request;
+          if (cowriter.suggestion_id !== undefined) {
+            toolRequestCount.current += 1;
+            setPanel({
+              pane: "cowriter",
+              suggestion_request: {
+                id: cowriter.suggestion_id,
+                request_key: toolRequestCount.current,
+              },
+            });
+            return;
+          }
           if (request === undefined) {
             setPanel(COWRITER_PANEL);
             return;
@@ -270,8 +319,12 @@ function LoadedStudio({
           options !== undefined && ("tab" in options || "query" in options) ? options : {};
         setPanel({ pane: "flow", tab: flow.tab ?? "flow", query: flow.query ?? null });
       },
+      // Only beside the margin co-writer: on narrower screens the panel is a sheet over the page.
+      page_card_target: wide ? cardTarget : null,
+      setPageCardTarget: setCardTarget,
     }),
     [
+      cardTarget,
       controller,
       deferredDraft,
       flushDraft,
@@ -281,6 +334,7 @@ function LoadedStudio({
       snapshot.revision,
       song,
       state.draft,
+      wide,
     ],
   );
 
@@ -290,6 +344,7 @@ function LoadedStudio({
       state,
       dispatch,
       autosave: controller,
+      saved_at: snapshot.saved_at,
       openVersionDialog: () => {
         setVersionOpen(true);
       },
@@ -300,7 +355,7 @@ function LoadedStudio({
         caretRef.current = caret;
       },
     }),
-    [controller, song, state],
+    [controller, snapshot.saved_at, song, state],
   );
 
   const FlowPaneSlot = slots.FlowPane;
@@ -310,7 +365,10 @@ function LoadedStudio({
   if (panel?.pane === "cowriter" && CowriterSlot !== undefined) {
     panelContent = (
       <Suspense fallback={<LoadingBlock label="Loading the co-writer" className="p-4" />}>
-        <CowriterSlot tool_request={panel.tool_request ?? null} />
+        <CowriterSlot
+          tool_request={panel.tool_request ?? null}
+          suggestion_request={panel.suggestion_request ?? null}
+        />
       </Suspense>
     );
   } else if (panel?.pane === "flow" && FlowPaneSlot !== undefined) {
@@ -333,7 +391,11 @@ function LoadedStudio({
         <StudioFrame
           songId={song.id}
           title={<TitleField key={song.title} songId={song.id} title={song.title} />}
+          meta={beatMeta(song)}
           status={<StatusMenu song={song} />}
+          rail={chrome === undefined ? undefined : <chrome.Rail />}
+          dock={chrome === undefined ? undefined : <chrome.Dock />}
+          transport={chrome === undefined ? undefined : <chrome.Transport />}
           saveState={
             <>
               <SaveIndicator
@@ -405,14 +467,6 @@ function LoadedStudio({
             </>
           }
           rightPanel={wide && panelContent !== null ? panelContent : undefined}
-          beat={
-            song.beat === null ? null : (
-              <span className="type-label text-ink-soft">
-                {song.beat.title}
-                {song.beat.bpm === null ? "" : ` · ${String(Math.round(song.beat.bpm))} BPM`}
-              </span>
-            )
-          }
         >
           {showRecovered && (
             <div
@@ -455,7 +509,10 @@ function LoadedStudio({
               }
             }}
           >
-            <SheetContent side="right" className="w-full p-0 sm:max-w-md">
+            <SheetContent
+              side={tablet ? "right" : "bottom"}
+              className={tablet ? "w-full p-0 sm:max-w-md" : "flex h-[85dvh] flex-col p-0 pt-2"}
+            >
               <SheetTitle className="sr-only">
                 {panel?.pane === "cowriter" ? "Co-writer" : "Flow and rhymes"}
               </SheetTitle>
@@ -505,7 +562,15 @@ function LoadedStudio({
   );
 }
 
-export function SongStudio({ songId, children }: { songId: string; children: ReactNode }) {
+export function SongStudio({
+  songId,
+  chrome,
+  children,
+}: {
+  songId: string;
+  chrome?: StudioChrome;
+  children: ReactNode;
+}) {
   const song = useQuery(songQuery(songId));
   const draft = useQuery(draftQuery(songId));
 
@@ -552,7 +617,7 @@ export function SongStudio({ songId, children }: { songId: string; children: Rea
     );
   }
   return (
-    <LoadedStudio key={songId} song={song.data} initial={draft.data}>
+    <LoadedStudio key={songId} song={song.data} initial={draft.data} chrome={chrome}>
       {children}
     </LoadedStudio>
   );

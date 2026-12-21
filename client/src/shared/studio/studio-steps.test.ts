@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+import { pageHasOwnPlayer, stepAtPath, studioPath } from "./studio-steps";
+
+const SONG = "/songs/65f1c0ffee0123456789abcd";
+
+describe("stepAtPath", () => {
+  it("maps each studio page to its step", () => {
+    expect(stepAtPath(`${SONG}/write`)).toBe("write");
+    expect(stepAtPath(`${SONG}/record`)).toBe("record");
+    expect(stepAtPath(`${SONG}/record/takes/abc/analysis`)).toBe("record");
+    expect(stepAtPath(`${SONG}/stems`)).toBe("stems");
+    expect(stepAtPath(`${SONG}/mix`)).toBe("mix");
+  });
+
+  it("puts History and pages outside a song on no step", () => {
+    expect(stepAtPath(`${SONG}/history`)).toBeNull();
+    expect(stepAtPath(SONG)).toBeNull();
+    expect(stepAtPath("/beats")).toBeNull();
+  });
+});
+
+describe("pageHasOwnPlayer", () => {
+  it("is true for Mix and the record child pages, which still run their own transport", () => {
+    expect(pageHasOwnPlayer(`${SONG}/mix`)).toBe(true);
+    expect(pageHasOwnPlayer(`${SONG}/record/new`)).toBe(true);
+    expect(pageHasOwnPlayer(`${SONG}/record/takes/abc`)).toBe(true);
+  });
+
+  it("is false where the studio's transport plays", () => {
+    expect(pageHasOwnPlayer(`${SONG}/write`)).toBe(false);
+    expect(pageHasOwnPlayer(`${SONG}/record`)).toBe(false);
+    expect(pageHasOwnPlayer(`${SONG}/stems`)).toBe(false);
+    expect(pageHasOwnPlayer(`${SONG}/history`)).toBe(false);
+  });
+});
+
+describe("studioPath", () => {
+  it("builds the step's address", () => {
+    expect(studioPath("65f1c0ffee0123456789abcd", "stems")).toBe(`${SONG}/stems`);
+  });
+});

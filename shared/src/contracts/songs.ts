@@ -70,6 +70,9 @@ export const NEXT_STEPS = [
 ] as const;
 export const nextStep = z.enum(NEXT_STEPS).meta({ id: "NextStep" });
 
+// The write step of the progress formula (dashboard FR-DASH-03) is met at one verse of bars.
+export const WRITE_LYRICS_MIN_BARS = 16;
+
 export const VERSION_REASONS = [
   "manual",
   "finished",
@@ -212,6 +215,11 @@ export const brief = z
   })
   .meta({ id: "Brief" });
 export type Brief = z.infer<typeof brief>;
+
+// The idea step of the progress formula (dashboard FR-DASH-03): the brief says what the song is.
+export function ideaDescribed(value: Pick<Brief, "theme" | "story" | "notes">): boolean {
+  return value.theme !== null || value.story !== null || value.notes !== null;
+}
 
 interface BpmRange {
   bpm_min?: number | null | undefined;

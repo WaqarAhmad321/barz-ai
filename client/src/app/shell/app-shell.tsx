@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { Outlet, useLocation, useMatch, useNavigate } from "react-router";
 import { signInPathFor } from "@/shared/api/http";
 import { MAIN_CONTENT_ID } from "@/shared/a11y/page-title-utils";
-import { SONG_ROUTE_PATTERN } from "@/shared/studio/studio-tabs";
+import { SONG_ROUTE_PATTERN } from "@/shared/studio/studio-steps";
 import { cn } from "@/shared/lib/utils";
 import { sessionQuery } from "@/shared/session/session-query";
 import { notifyError } from "@/shared/ui/notify";
@@ -38,7 +38,7 @@ export function AppShell() {
   return (
     <TooltipProvider>
       <div className={cn("flex flex-1 bg-page", inSong ? "min-h-0" : "min-h-svh")}>
-        <NavRail inSong={inSong} />
+        {!inSong && <NavRail />}
         <div className="flex min-w-0 flex-1 flex-col">
           {!inSong && <PhoneTopBar />}
           <main

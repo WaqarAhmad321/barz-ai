@@ -114,6 +114,22 @@ describe("Transport", () => {
     expect(context.starts.map((call) => call.offset)).toEqual([10, 2]);
   });
 
+  it("clamps a seek to the end of what is loaded", () => {
+    transport.seek(500);
+    expect(transport.position()).toBe(180);
+  });
+
+  it("keeps a seek made before any source loads and plays from it", async () => {
+    const empty = new Transport<FakeBuffer, FakeNode>(() => context);
+    empty.seek(12);
+    expect(empty.position()).toBe(12);
+    empty.setSource({ id: "beat", buffer: buffer(60), offset_seconds: 0, gain: 1, muted: false });
+    context.starts.length = 0;
+    await empty.play();
+    expect(context.starts[0]?.offset).toBeCloseTo(12);
+    empty.dispose();
+  });
+
   it("returns to where play started on stop", async () => {
     transport.seek(5);
     await transport.play();

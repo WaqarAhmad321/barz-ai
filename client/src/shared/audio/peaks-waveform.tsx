@@ -3,12 +3,9 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { formatDuration } from "./musical-time";
+import { drawBars, themeColor, useThemeVersion } from "./peaks-drawing";
 import { peaksDurationSeconds, resamplePeaks, type PeaksDocument } from "./peaks";
 import {
-  BAR_GAP_PX,
-  BAR_RADIUS_PX,
-  BAR_WIDTH_PX,
-  MIN_BAR_HEIGHT_PX,
   barCount,
   extendSelection,
   isSeekKey,
@@ -45,49 +42,6 @@ export interface PeaksWaveformProps {
 
 const MIN_DRAG_PX = 4;
 const PERCENT = 100;
-
-function themeColor(element: Element, token: string): string {
-  return getComputedStyle(element).getPropertyValue(token).trim();
-}
-
-function drawBars(canvas: HTMLCanvasElement, bars: readonly number[], color: string): void {
-  const context = canvas.getContext("2d");
-  if (context === null) {
-    return;
-  }
-  const ratio = window.devicePixelRatio;
-  const width = canvas.clientWidth;
-  const height = canvas.clientHeight;
-  canvas.width = Math.round(width * ratio);
-  canvas.height = Math.round(height * ratio);
-  context.setTransform(ratio, 0, 0, ratio, 0, 0);
-  context.clearRect(0, 0, width, height);
-  context.fillStyle = color;
-  bars.forEach((peak, index) => {
-    const barHeight = Math.max(MIN_BAR_HEIGHT_PX, peak * height);
-    const x = index * (BAR_WIDTH_PX + BAR_GAP_PX);
-    context.beginPath();
-    context.roundRect(x, (height - barHeight) / 2, BAR_WIDTH_PX, barHeight, BAR_RADIUS_PX);
-    context.fill();
-  });
-}
-
-function useThemeVersion(): number {
-  const [version, setVersion] = useState(0);
-  useEffect(() => {
-    const observer = new MutationObserver(() => {
-      setVersion((current) => current + 1);
-    });
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class", "data-theme"],
-    });
-    return () => {
-      observer.disconnect();
-    };
-  }, []);
-  return version;
-}
 
 function useElementWidth(element: HTMLElement | null): number {
   const [width, setWidth] = useState(0);

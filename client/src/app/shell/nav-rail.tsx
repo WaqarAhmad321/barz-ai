@@ -63,11 +63,11 @@ function RailLink({ item, mode }: { item: NavItem; mode: RailMode }) {
   );
 }
 
-export function NavRail({ inSong }: { inSong: boolean }) {
+export function NavRail() {
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const [pinned, setPinned] = useState(false);
   const startNewSong = useStartNewSong();
-  const autoExpanded = isDesktop && !inSong;
+  const autoExpanded = isDesktop;
   const mode: RailMode = autoExpanded || pinned ? "expanded" : "compact";
 
   return (
