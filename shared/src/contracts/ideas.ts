@@ -20,9 +20,7 @@ export const ideaLink = z
   .string()
   .trim()
   .max(IDEA_LINK_MAX)
-  .refine((value) => URL.canParse(value) && new URL(value).protocol === "https:", {
-    error: "Must be an https link.",
-  })
+  .pipe(z.url({ protocol: /^https$/, error: "Must be an https link." }))
   .meta({ description: "An https URL of at most 2,048 characters." });
 
 export const idea = z
