@@ -1,6 +1,6 @@
-import { AxeBuilder } from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { voiceLike } from "./support/audio-files.js";
+import { axeViolations } from "./support/axe.js";
 import { openArtistSession } from "./support/session.js";
 import { API, setTheme, writeHeaders } from "./support/stack.js";
 import { analysedTake, readyBeat, saveLyrics, songWithBeat } from "./support/takes.js";
@@ -10,17 +10,6 @@ const WIDTHS = [
   { name: "desktop", width: 1440, height: 900 },
   { name: "phone", width: 390, height: 844 },
 ] as const;
-
-// Every rule axe reports, at any impact: the studio's steps are the app's busiest screens.
-async function violations(page: Page, where: string): Promise<string[]> {
-  const result = await new AxeBuilder({ page }).analyze();
-  return result.violations.map(
-    (violation) =>
-      `${where}: ${violation.id} (${violation.impact ?? "unknown"}) ${violation.nodes
-        .map((node) => node.target.join(" "))
-        .join(", ")}`,
-  );
-}
 
 for (const theme of ["dark", "light"] as const) {
   for (const size of WIDTHS) {
@@ -55,26 +44,28 @@ for (const theme of ["dark", "light"] as const) {
         await expect(
           page.getByRole("status").filter({ hasText: /^(Loading|Opening)/u }),
         ).toHaveCount(0, { timeout: 15_000 });
-        found.push(...(await violations(page, segment)));
+        found.push(...(await axeViolations(page, segment)));
       };
 
       await step("write");
       if (size.name === "desktop") {
         await page.getByRole("button", { name: "Co-writer", exact: true }).click();
         await expect(page.getByRole("complementary", { name: "Studio panel" })).toBeVisible();
-        found.push(...(await violations(page, "write + co-writer")));
+        found.push(...(await axeViolations(page, "write + co-writer")));
         await page.getByRole("button", { name: /^Timeline/u }).click();
         await expect(page.getByRole("region", { name: "Timeline" })).toBeVisible();
-        found.push(...(await violations(page, "write + timeline")));
+        found.push(...(await axeViolations(page, "write + timeline")));
       } else {
         const rail = page.getByRole("navigation", { name: "Song" });
         await rail.getByRole("button", { name: /^2\/6/u }).click();
         await expect(page.getByRole("dialog", { name: "Song steps" })).toBeVisible();
-        found.push(...(await violations(page, "steps sheet")));
+        found.push(...(await axeViolations(page, "steps sheet")));
         await page.keyboard.press("Escape");
         await page.getByRole("button", { name: "Timeline" }).click();
-        await expect(page.getByRole("dialog", { name: "Timeline" })).toBeVisible();
-        found.push(...(await violations(page, "timeline sheet")));
+        const sheet = page.getByRole("dialog", { name: "Timeline" });
+        await expect(sheet).toBeVisible();
+        await expect(sheet.getByRole("heading", { name: "Timeline" })).toHaveCount(1);
+        found.push(...(await axeViolations(page, "timeline sheet")));
         await page.getByRole("button", { name: "Close the timeline" }).click();
       }
       await step("record");
