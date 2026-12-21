@@ -1,13 +1,12 @@
 import { RefreshCw, Trash2 } from "lucide-react";
-import { MACROS, MIX_BOUNDS, type MixPresets, type MixTrack, type TrackPatch } from "@barz/shared";
+import { MACROS, type MixPresets, type MixTrack, type TrackPatch } from "@barz/shared";
 import { cn } from "@/shared/lib/utils";
-import { faderText } from "../lib/fader";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Knob } from "@/shared/ui/knob";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
-import { Slider } from "@/shared/ui/slider";
-import { Toggle } from "@/shared/ui/toggle";
+import { Label } from "@/shared/ui/label";
+import { Switch } from "@/shared/ui/switch";
 
 const ROLE_LABELS: Record<MixTrack["role"], string> = {
   main: "Main",
@@ -16,16 +15,13 @@ const ROLE_LABELS: Record<MixTrack["role"], string> = {
 };
 const FOLLOW_STYLE = "style";
 const MACRO_BASELINE = 50;
-const GAIN_STEP_DB = 0.5;
 
 export interface TrackStripProps {
   readonly track: MixTrack;
   readonly name: string;
   readonly presets: MixPresets;
   readonly selected: boolean;
-  readonly soloed: boolean;
   readonly onSelect: () => void;
-  readonly onSolo: () => void;
   readonly onEdit: (patch: TrackPatch) => void;
   readonly onRerunAuto: () => void;
   readonly onRemove: () => void;
@@ -36,9 +32,7 @@ export function TrackStrip({
   name,
   presets,
   selected,
-  soloed,
   onSelect,
-  onSolo,
   onEdit,
   onRerunAuto,
   onRemove,
@@ -116,47 +110,15 @@ export function TrackStrip({
           </div>
         ))}
       </div>
-      <div className="grid gap-1">
-        <span className="type-data text-ink-soft">{faderText(track)}</span>
-        <Slider
-          thumbLabels={[`${name} trim`]}
-          min={MIX_BOUNDS.track_gain_trim_db.min}
-          max={MIX_BOUNDS.track_gain_trim_db.max}
-          step={GAIN_STEP_DB}
-          value={[track.gain_trim_db]}
-          onValueChange={([value]) => {
-            if (value !== undefined) onEdit({ gain_trim_db: value });
-          }}
-        />
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Knob
-          dense
-          label="Pan"
-          value={track.pan}
-          min={MIX_BOUNDS.pan.min}
-          max={MIX_BOUNDS.pan.max}
-          step={1}
-          defaultValue={0}
-          format={(value) =>
-            value === 0 ? "C" : `${value < 0 ? "L" : "R"}${String(Math.abs(Math.round(value)))}`
-          }
-          onValueChange={(value) => {
-            onEdit({ pan: Math.round(value) });
-          }}
-        />
-        <Toggle
-          aria-label={`Mute ${name}`}
-          pressed={track.mute}
-          onPressedChange={(mute) => {
+      <div className="flex items-center gap-2">
+        <Switch
+          id={`render-mute-${track.id}`}
+          checked={track.mute}
+          onCheckedChange={(mute) => {
             onEdit({ mute });
           }}
-        >
-          M
-        </Toggle>
-        <Toggle aria-label={`Solo ${name}`} pressed={soloed} onPressedChange={onSolo}>
-          S
-        </Toggle>
+        />
+        <Label htmlFor={`render-mute-${track.id}`}>Leave out of the render</Label>
       </div>
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" size="dense" onClick={onRerunAuto}>

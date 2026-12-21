@@ -147,7 +147,11 @@ export function TransportBar() {
         : "Looping needs the beat's BPM and a section of lyrics";
 
   return (
-    <div className="flex h-[60px] items-center gap-3 px-3 sm:gap-4 sm:px-5">
+    <div
+      role="group"
+      aria-label="Transport"
+      className="flex h-[60px] items-center gap-3 px-3 sm:gap-4 sm:px-5"
+    >
       {/* A page with its own player keeps the only play and stop buttons on screen. */}
       {!ownPlayer && (
         <>

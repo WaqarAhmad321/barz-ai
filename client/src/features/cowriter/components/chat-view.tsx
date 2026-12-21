@@ -15,6 +15,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { messagesQuery, usageQuery } from "../api/cowriter-keys";
 import { useChat } from "../api/use-chat";
 import { replyErrorText } from "../lib/copy";
+import { pendingSuggestions } from "../lib/live-turn";
 import { barRange, startersFor } from "../lib/tools";
 import { BarTools } from "./bar-tools";
 import { LiveBubble, MessageBubble, ReplyText } from "./message-bubble";
@@ -154,7 +155,7 @@ export function ChatView({
               </div>
             )}
             <LiveBubble text={turn.text} drafting={turn.drafting} />
-            {turn.suggestions.map((suggestion) => (
+            {pendingSuggestions(turn.suggestions, messages).map((suggestion) => (
               <SuggestionCardView
                 key={suggestion.id}
                 suggestion={suggestion}

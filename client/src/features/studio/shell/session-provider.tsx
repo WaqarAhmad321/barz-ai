@@ -8,7 +8,7 @@ import {
   LaneMixContext,
   dropLanes,
   laneAudible,
-  laneVolume,
+  laneGain,
   muteLanes,
   setLaneVolume,
   stemLaneId,
@@ -18,6 +18,7 @@ import {
   type LaneId,
   type LaneMix,
   type LaneMixValue,
+  type LaneTrims,
 } from "@/shared/studio/lane-mix";
 import type { LiveTake } from "@/shared/studio/live-take";
 import { BeatDownbeatsContext } from "@/shared/studio/bar-clock-context";
@@ -25,7 +26,9 @@ import { useStudio } from "@/shared/studio/studio-context";
 import {
   StudioSessionContext,
   type PreparedSession,
+  type MeterPoint,
   type RecordingControl,
+  type StepAction,
   type StudioSessionValue,
 } from "@/shared/studio/studio-session";
 import { beatAnalysisQuery, beatQuery, songTakesQuery } from "../api/studio-api";
@@ -106,6 +109,8 @@ export function StudioSession({ children }: { children: ReactNode }) {
   const [recording, setRecordingControl] = useState<RecordingControl | null>(null);
   const [liveTakes] = useState(createLiveTakeStore);
   const [openSplit, setOpenSplit] = useState<StemSplit | null>(null);
+  const [trims, setTrims] = useState<LaneTrims | null>(null);
+  const stepAction = useRef<StepAction | null>(null);
   const quieted = useRef<readonly LaneId[]>([]);
   const loaded = useRef(new Map<string, string>());
 
@@ -151,14 +156,14 @@ export function StudioSession({ children }: { children: ReactNode }) {
           id: source.id,
           buffer,
           offset_seconds: source.offset_seconds,
-          gain: laneVolume(mix, source.lane),
+          gain: laneGain(mix, trims, source.lane),
           muted: !laneAudible(mix, source.lane),
         });
         loaded.current.set(source.id, sourceKey(source));
       });
       return { beat_seconds: beatSeconds };
     },
-    [queryClient, transport, mix],
+    [queryClient, transport, mix, trims],
   );
 
   // After the first play the sources follow the takes (a kept take joins its lane), except while
@@ -173,9 +178,9 @@ export function StudioSession({ children }: { children: ReactNode }) {
   useEffect(() => {
     for (const source of wanted) {
       transport.setMuted(source.id, !laneAudible(mix, source.lane));
-      transport.setGain(source.id, laneVolume(mix, source.lane));
+      transport.setGain(source.id, laneGain(mix, trims, source.lane));
     }
-  }, [mix, wanted, transport]);
+  }, [mix, trims, wanted, transport]);
 
   const laneMix = useMemo<LaneMixValue>(
     () => ({
@@ -208,6 +213,24 @@ export function StudioSession({ children }: { children: ReactNode }) {
     [mix, studio.song_id, takes.data?.items],
   );
 
+  const meterTap = useCallback(
+    (point: MeterPoint): AudioNode | null => {
+      if (point === "master") {
+        return transport.masterOutput();
+      }
+      const source = wanted.find((item) => item.lane === point);
+      return source === undefined ? null : transport.output(source.id);
+    },
+    [transport, wanted],
+  );
+  const setLaneTrims = useCallback((next: LaneTrims | null) => {
+    setTrims(next);
+  }, []);
+  const setStepAction = useCallback((action: StepAction | null) => {
+    stepAction.current = action;
+  }, []);
+  const runStepAction = useCallback((row: string) => stepAction.current?.(row) ?? false, []);
+
   // Stable, so a page can register and clear its recording from an effect.
   const setRecording = useCallback((control: RecordingControl | null) => {
     setRecordingControl(control);
@@ -237,6 +260,10 @@ export function StudioSession({ children }: { children: ReactNode }) {
       getLiveTake: liveTakes.get,
       open_split: openSplit,
       openSplit: openSplitOnTransport,
+      meterTap,
+      setLaneTrims,
+      setStepAction,
+      runStepAction,
     }),
     [
       load,
@@ -248,6 +275,10 @@ export function StudioSession({ children }: { children: ReactNode }) {
       liveTakes,
       openSplit,
       openSplitOnTransport,
+      meterTap,
+      setLaneTrims,
+      setStepAction,
+      runStepAction,
     ],
   );
 

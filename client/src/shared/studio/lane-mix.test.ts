@@ -3,6 +3,7 @@ import {
   EMPTY_LANE_MIX,
   dropLanes,
   laneAudible,
+  laneGain,
   laneVolume,
   muteLanes,
   setLaneVolume,
@@ -70,5 +71,16 @@ describe("stem lanes in the lane mix", () => {
     expect(laneVolume(setLaneVolume(EMPTY_LANE_MIX, vocals, 0.4), vocals)).toBe(0.4);
     expect(laneVolume(setLaneVolume(EMPTY_LANE_MIX, vocals, 3), vocals)).toBe(1.5);
     expect(laneVolume(setLaneVolume(EMPTY_LANE_MIX, vocals, -1), vocals)).toBe(0);
+  });
+});
+
+describe("laneGain", () => {
+  it("is the lane's volume without trims", () => {
+    expect(laneGain(setLaneVolume(EMPTY_LANE_MIX, "beat", 0.5), null, "beat")).toBe(0.5);
+  });
+
+  it("multiplies the volume by the trim's gain", () => {
+    expect(laneGain(EMPTY_LANE_MIX, { main: -6 }, "main")).toBeCloseTo(0.501, 3);
+    expect(laneGain(EMPTY_LANE_MIX, { main: -6 }, "double")).toBe(1);
   });
 });

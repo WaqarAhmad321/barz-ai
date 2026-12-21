@@ -83,3 +83,12 @@ export function failTurn(turn: LiveTurn, error: TurnError): LiveTurn {
 export function isRunning(turn: LiveTurn | null): boolean {
   return turn !== null && (turn.phase === "sending" || turn.phase === "streaming");
 }
+
+// Once the refetched history carries a streamed suggestion, only the history renders it.
+export function pendingSuggestions<T extends Pick<Suggestion, "id">>(
+  streamed: readonly T[],
+  messages: readonly Pick<ChatMessage, "suggestion_ids">[],
+): readonly T[] {
+  const stored = new Set(messages.flatMap((message) => message.suggestion_ids));
+  return streamed.filter((suggestion) => !stored.has(suggestion.id));
+}

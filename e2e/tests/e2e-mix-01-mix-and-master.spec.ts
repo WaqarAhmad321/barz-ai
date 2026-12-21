@@ -13,7 +13,7 @@ async function waitForRenders(page: Page) {
   await expect(status.getByRole("alert")).toHaveCount(0);
 }
 
-test("E2E-MIX-01 mix a song: auto values, style, preview, before and after, full mix, master and export", async ({
+test("E2E-MIX-01 mix a song: auto values, style, preview, before and after, render mix, master and export", async ({
   page,
   context,
   request,
@@ -29,8 +29,11 @@ test("E2E-MIX-01 mix a song: auto values, style, preview, before and after, full
   await page.getByRole("button", { name: "Mix this song" }).click();
   const strip = page.getByRole("region", { name: /track$/u }).first();
   await expect(strip).toBeVisible({ timeout: 30_000 });
-  await expect(strip.getByText(/^Auto \(after first mix\) · Trim/u)).toBeVisible();
   await expect(strip.getByRole("slider", { name: "Presence" })).toBeVisible();
+  const mainStrip = page.getByRole("region", { name: "Console" }).getByRole("region", {
+    name: "Main strip",
+  });
+  await expect(mainStrip.getByText(/^Auto \(after first mix\) · Trim/u)).toBeVisible();
 
   await page.getByRole("combobox", { name: "Song style" }).click();
   await page.getByRole("option", { name: "Trap" }).click();
@@ -50,7 +53,10 @@ test("E2E-MIX-01 mix a song: auto values, style, preview, before and after, full
   );
   await playback.getByRole("button", { name: "Pause" }).click();
 
-  await playback.getByRole("button", { name: "Full mix" }).click();
+  await page
+    .getByRole("region", { name: "Master section" })
+    .getByRole("button", { name: "Render mix" })
+    .click();
   await waitForRenders(page);
   await playback.getByRole("button", { name: "Master", exact: true }).click();
   await waitForRenders(page);

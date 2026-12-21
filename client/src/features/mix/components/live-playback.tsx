@@ -2,6 +2,7 @@ import { Pause, Play, Repeat, RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Mix } from "@barz/shared";
 import type { TimeRange } from "@/shared/audio/peaks-waveform";
+import { useTransport, useTransportState } from "@/shared/audio/transport-context";
 import { Button } from "@/shared/ui/button";
 import { Slider } from "@/shared/ui/slider";
 import { SpectrumView, useLiveEngine } from "../live";
@@ -50,6 +51,15 @@ export function LivePlayback({
   const playing = live.playback === "playing";
   const position = usePlayhead(live.currentTime, playing);
   const shown = playing ? position : live.currentTime();
+  const transport = useTransport();
+  const shellPlaying = useTransportState().status === "playing";
+
+  // One player at a time: the studio's transport starting pauses live sound, and Play live
+  // pauses the transport.
+  const { pause } = live;
+  useEffect(() => {
+    if (shellPlaying) pause();
+  }, [shellPlaying, pause]);
 
   const toggleLoop = () => {
     if (live.loop !== null) live.setLoop(null);
@@ -74,8 +84,12 @@ export function LivePlayback({
         <Button
           disabled={live.status !== "ready"}
           onClick={() => {
-            if (playing) live.pause();
-            else void live.play();
+            if (playing) {
+              live.pause();
+              return;
+            }
+            transport.pause();
+            void live.play();
           }}
         >
           {playing ? <Pause aria-hidden /> : <Play aria-hidden />}

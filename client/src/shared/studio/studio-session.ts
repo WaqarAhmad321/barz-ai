@@ -1,11 +1,19 @@
 import { createContext, use, useSyncExternalStore } from "react";
 import type { StemSplit } from "@barz/shared";
+import type { LaneId, LaneTrims } from "./lane-mix";
 import type { LiveTake } from "./live-take";
 
 export interface PreparedSession {
   // The beat's length on the transport, or null when the song has no playable beat.
   readonly beat_seconds: number | null;
 }
+
+// Where a meter listens on the transport: one lane's playing source, or the whole output.
+export type MeterPoint = LaneId | "master";
+
+// A page's own run for a Next action row that means "on this step" (5b: render the mix); true
+// when it handled the row.
+export type StepAction = (row: string) => boolean;
 
 export interface RecordingControl {
   readonly stop: () => void;
@@ -28,6 +36,12 @@ export interface StudioSessionValue {
   // opens one); opening a split quiets the lanes that would play over it.
   readonly open_split: StemSplit | null;
   readonly openSplit: (split: StemSplit | null) => void;
+  // The post-fader node a meter can listen to, or null while that lane has nothing loaded.
+  readonly meterTap: (point: MeterPoint) => AudioNode | null;
+  // The console's faders on the transport while it is open; null gives the lanes back their level.
+  readonly setLaneTrims: (trims: LaneTrims | null) => void;
+  readonly setStepAction: (action: StepAction | null) => void;
+  readonly runStepAction: (row: string) => boolean;
 }
 
 export const StudioSessionContext = createContext<StudioSessionValue | null>(null);

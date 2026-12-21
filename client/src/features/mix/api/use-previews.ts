@@ -33,7 +33,7 @@ export function usePreviews(songId: string) {
   const heardA = useQuery({ ...renderQuery(heard?.a ?? ""), enabled: heard !== null });
   const heardB = useQuery({ ...renderQuery(heard?.b ?? ""), enabled: heard !== null });
 
-  async function request(before: RenderRequest, after: RenderRequest): Promise<void> {
+  async function request(before: RenderRequest, after: RenderRequest): Promise<Pair | null> {
     setRequesting(true);
     try {
       const [first, second] = await Promise.all([
@@ -43,9 +43,12 @@ export function usePreviews(songId: string) {
       queryClient.setQueryData(mixKeys.render(first.id), first);
       queryClient.setQueryData(mixKeys.render(second.id), second);
       if (readyIn(cached, current)) setPrevious(current);
-      setCurrent({ a: first.id, b: second.id });
+      const pair = { a: first.id, b: second.id };
+      setCurrent(pair);
+      return pair;
     } catch (error) {
       notifyError(toApiError(error));
+      return null;
     } finally {
       setRequesting(false);
     }

@@ -63,6 +63,16 @@ export function laneVolume(mix: LaneMix, lane: LaneId): number {
   return mix.volumes[lane] ?? 1;
 }
 
+// A page's level offset per lane on the transport, in dB (the console's faders while it is open).
+export type LaneTrims = Readonly<Partial<Record<LaneId, number>>>;
+
+const DB_PER_GAIN_DECADE = 20;
+
+export function laneGain(mix: LaneMix, trims: LaneTrims | null, lane: LaneId): number {
+  const trimDb = trims?.[lane] ?? 0;
+  return laneVolume(mix, lane) * 10 ** (trimDb / DB_PER_GAIN_DECADE);
+}
+
 // Mute wins over solo; while any lane is soloed, only soloed lanes sound.
 export function laneAudible(mix: LaneMix, lane: LaneId): boolean {
   if (mix.muted.includes(lane)) {

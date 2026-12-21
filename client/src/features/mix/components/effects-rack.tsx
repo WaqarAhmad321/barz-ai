@@ -32,6 +32,7 @@ import {
   type ReorderableStage,
   type StageEntry,
 } from "../lib/stage-registry";
+import { EFFECTS_RACK_ID, stageAnchorId } from "../lib/console-strips";
 import { OFFLINE_ONLY_STAGES } from "../live";
 import { EffectCard, FamilyLegend, ParamKnob, SourceMarker } from "./effect-card";
 import { FrequencyScale, ResponseCurve, TransferCurve } from "./stage-visuals";
@@ -357,7 +358,12 @@ export function EffectsRack({
     if (patch !== null) onEdit(patch);
   };
   return (
-    <section aria-labelledby="effects-rack-title" className="grid gap-3">
+    <section
+      id={EFFECTS_RACK_ID}
+      tabIndex={-1}
+      aria-labelledby="effects-rack-title"
+      className="grid gap-3 outline-none"
+    >
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="grid gap-1">
           <h2 id="effects-rack-title" className="type-title">
@@ -385,7 +391,7 @@ export function EffectsRack({
       </div>
       <ol aria-label="Vocal chain" className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {chainInOrder(track.stage_order).map((entry, index) => (
-          <li key={entry.id}>
+          <li key={entry.id} id={stageAnchorId(entry.id)} tabIndex={-1} className="outline-none">
             <StageCard
               entry={entry}
               step={index + 1}

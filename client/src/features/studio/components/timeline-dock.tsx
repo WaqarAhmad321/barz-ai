@@ -24,6 +24,7 @@ import { useTransport, useTransportState } from "@/shared/audio/transport-contex
 import { usePeaks } from "@/shared/audio/use-peaks";
 import { useMediaQuery } from "@/shared/lib/use-media-query";
 import { useBarClock } from "@/shared/studio/bar-clock-context";
+import { useConsoleSlot } from "@/shared/studio/console-slot";
 import { barSeconds, sectionBlocks } from "@/shared/studio/draft-bars";
 import { cn } from "@/shared/lib/utils";
 import { laneAudible, useLaneMix, type LaneId } from "@/shared/studio/lane-mix";
@@ -39,6 +40,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/shared/ui/sheet";
 import { setBestTake, songTakesQuery, studioKeys } from "../api/studio-api";
 import {
   DOCK_STEP_PX,
+  MIN_DOCK_PX,
   clampDockHeight,
   lanePlayback,
   pixelsPerSecond,
@@ -502,6 +504,7 @@ function ResizeHandle() {
 // app-ui.md → Studio v2 → Timeline dock: a resizable dock on desktop, a bottom sheet on a phone.
 export function TimelineDock() {
   const timeline = useTimeline();
+  const consoleSlot = useConsoleSlot();
   const wide = useMediaQuery(WIDE_QUERY);
   const close = () => {
     timeline.setOpen(false);
@@ -534,7 +537,11 @@ export function TimelineDock() {
     <section
       aria-label="Timeline"
       className="relative flex shrink-0 flex-col border-t border-line bg-surface"
-      style={{ height: clampDockHeight(timeline.heightPx, window.innerHeight) }}
+      style={{
+        height: consoleSlot.shown
+          ? MIN_DOCK_PX
+          : clampDockHeight(timeline.heightPx, window.innerHeight),
+      }}
     >
       <ResizeHandle />
       <DockHeader onClose={close} />

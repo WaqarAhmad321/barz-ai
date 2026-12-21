@@ -152,6 +152,17 @@ export class Transport<
     }
   }
 
+  // The source's post-fader output (its gain node), for a meter to listen to; null for an unknown
+  // source.
+  output(id: string): Node | null {
+    const channel = this.channels.get(id);
+    return channel === undefined ? null : this.gainFor(channel);
+  }
+
+  masterOutput(): Node {
+    return this.masterNode();
+  }
+
   position(): number {
     if (this.clock === null) {
       return this.restingPosition;
