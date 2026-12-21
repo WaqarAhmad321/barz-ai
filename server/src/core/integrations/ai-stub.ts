@@ -16,8 +16,11 @@ export const STUB_TRIGGERS = {
   invalid: "[[fail:invalid]]",
   largeUsage: "[[usage:large]]",
   tool: "[[tool]]",
+  slow: "[[slow]]",
 } as const;
 
+// Each answer to a prompt with the slow trigger takes this long, so a browser can watch stages.
+const SLOW_ANSWER_MS = 700;
 const SMALL_USAGE = { input: 1_200, output: 300 };
 const LARGE_USAGE = { input: 400_000, output: 60_000 };
 const OVERLOAD_RETRY_AFTER_SECONDS = "30";
@@ -390,9 +393,15 @@ function toReadable(events: readonly RawEvent[], prompt: string): ReadableStream
   const failure = failureFor(prompt);
   const failsMidStream = prompt.includes(STUB_TRIGGERS.midStreamOverload);
   const delivered = deliveredEvents(events, failsMidStream);
+  const delayMs = prompt.includes(STUB_TRIGGERS.slow) ? SLOW_ANSWER_MS : 0;
   let next = 0;
+  let waited = delayMs === 0;
   return new ReadableStream<Uint8Array>({
-    pull(controller) {
+    async pull(controller) {
+      if (!waited) {
+        waited = true;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
       if (failure !== null) {
         controller.error(failure);
         return;
