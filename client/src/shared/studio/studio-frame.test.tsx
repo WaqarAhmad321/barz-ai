@@ -45,10 +45,9 @@ describe("StudioFrame", () => {
       "href",
       `/songs/${SONG_ID}/stems`,
     );
-    // Release opens Mix until the Release slice.
     expect(within(rail).getByRole("link", { name: "Release" })).toHaveAttribute(
       "href",
-      `/songs/${SONG_ID}/mix`,
+      `/songs/${SONG_ID}/release`,
     );
     expect(screen.getByRole("link", { name: "History" })).toHaveAttribute(
       "href",

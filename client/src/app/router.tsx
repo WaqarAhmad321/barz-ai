@@ -94,6 +94,14 @@ const studioRoutes: RouteObject[] = [
     ),
   },
   {
+    path: "release",
+    errorElement: tabErrorElement,
+    ...page(
+      () => import("@/features/mix/routes/release-page"),
+      (m) => m.ReleasePage,
+    ),
+  },
+  {
     path: "history",
     errorElement: tabErrorElement,
     children: [

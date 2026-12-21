@@ -10,6 +10,7 @@ describe("stepAtPath", () => {
     expect(stepAtPath(`${SONG}/record/takes/abc/analysis`)).toBe("record");
     expect(stepAtPath(`${SONG}/stems`)).toBe("stems");
     expect(stepAtPath(`${SONG}/mix`)).toBe("mix");
+    expect(stepAtPath(`${SONG}/release`)).toBe("release");
   });
 
   it("puts History and pages outside a song on no step", () => {
@@ -23,6 +24,10 @@ describe("pageHasOwnPlayer", () => {
   it("is true for the record child pages, which still run their own transport", () => {
     expect(pageHasOwnPlayer(`${SONG}/record/ab`)).toBe(true);
     expect(pageHasOwnPlayer(`${SONG}/record/takes/abc`)).toBe(true);
+  });
+
+  it("is true on Release, which auditions the master against the mix", () => {
+    expect(pageHasOwnPlayer(`${SONG}/release`)).toBe(true);
   });
 
   it("is false where the studio's transport plays", () => {
