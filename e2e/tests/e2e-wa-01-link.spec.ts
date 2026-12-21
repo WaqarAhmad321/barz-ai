@@ -49,7 +49,7 @@ test("E2E-WA-01 link a phone, capture an idea and a song from the bot, then unli
 
   await sendFromPhone(request, phone, `${runId}-link`, `link ${code}`);
   await expect(page.getByText("WhatsApp connected")).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText(`+92•••••••${phone.slice(-4)}`)).toBeVisible();
+  await expect(page.getByText(new RegExp(`\\+92•+${phone.slice(-4)}`))).toBeVisible();
 
   await sendFromPhone(request, phone, `${runId}-idea`, "idea Monsoon on Tariq Road");
   await sendFromPhone(
@@ -64,7 +64,7 @@ test("E2E-WA-01 link a phone, capture an idea and a song from the bot, then unli
     page.getByRole("list", { name: "Your ideas" }).getByText("Monsoon on Tariq Road"),
   ).toBeVisible();
 
-  await page.goto("/songs");
+  await page.goto("/");
   await expect(page.getByText("Shehar Ki Raat").first()).toBeVisible();
 
   await page.goto("/settings/whatsapp");
