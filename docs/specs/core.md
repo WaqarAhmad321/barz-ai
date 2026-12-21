@@ -195,7 +195,7 @@ File responses carry `Content-Type` from the record, `Accept-Ranges: bytes`, `ET
 Core owns `files`, `jobs` and `rate_limits`, plus migrate-mongo's `changelog` (no `changelog_lock`: the run lock is off, FR-CORE-07).
 
 **files**
-- `owner_id` ObjectId, required. `kind` enum `avatar | beat | take | render | analysis` (a beat's or take's derived copies keep the subject's kind; a render's audio, listen copy and peaks are `render`; analysis data files are `analysis`; the role of each file is its slot in the owning record). `storage_key` string, unique, matches the key pattern. `mime` string ≤ 100. `ext` string ≤ 8. `bytes` int ≥ 1. `sha256` 64-hex. `duration_ms` int or null (audio, set by ingest). `download_name` string ≤ 120 or null. `created_at`.
+- `owner_id` ObjectId, required. `kind` enum `avatar | beat | take | render | analysis | stem` (a beat's or take's derived copies keep the subject's kind; a render's audio, listen copy and peaks are `render`; analysis data files are `analysis`; a split's uploaded source, stems and their peaks are `stem`; the role of each file is its slot in the owning record). `storage_key` string, unique, matches the key pattern. `mime` string ≤ 100. `ext` string ≤ 8. `bytes` int ≥ 1. `sha256` 64-hex. `duration_ms` int or null (audio, set by ingest). `download_name` string ≤ 120 or null. `created_at`.
 - Indexes: `{ storage_key: 1 }` unique (sweep lookups); `{ owner_id: 1, created_at: -1 }` (quota sum, user cleanup).
 - Deletion: by the owning module through `delete_file_for_owner`, and by `delete_all_for_user` at account deletion.
 
@@ -265,6 +265,9 @@ Module variables are defined in their module's spec, added to `config.ts` and `.
 | `BEAT_IMPORT_YOUTUBE` | beats | Allows YouTube imports through the audio service | `false` | boolean |
 | `BEAT_IMPORT_MAX_MB` | beats | Largest file an import accepts, in MiB | `50` | int 1–120 |
 | `MIX_RENDER_CONCURRENCY` | mix | Render jobs running at once in this process (the `render` concurrency group) | `2` | int 1–8 |
+| `STEMS_ENABLED` | stems | Allows stem splits; `false` answers `stems_unavailable` to every split, beat and cleaned-take request | `true` (production compose sets `false`) | boolean |
+| `STEMS_BACKEND` | stems | `local` runs Demucs in the audio service; `remote` is reserved and answers `stems_unavailable` | `local` | `local`, `remote` |
+| `STEMS_MAX_SECONDS` | stems | Longest input a split accepts | `360` | int 1–900 |
 
 The audio service reads its own environment with pydantic-settings, at startup, with no default for secrets or paths: `AUDIO_SERVICE_TOKEN` (the same secret), `STORAGE_DIR` (the same volume at the same path), `MODEL_DIR`, `AUDIO_WORKERS` (uvicorn worker processes, `2`), `AUDIO_THREADS_PER_WORKER` (`2`) and `LOG_LEVEL`. The analysis spec's audio service platform section defines them; `.env.example` lists them under an `# audio` heading.
 
@@ -319,6 +322,9 @@ Contract for every module:
 | `render_master` | mix | mix | group `render` | 15 min | 3 | — |
 | `mix_feedback` | mix (calls `ai.mix_advice`) | mix | 2 | 2 min | 2 | — |
 | `render_sweep` | mix | `jobs.schedule` | 1 | 10 min | 3 | hourly |
+| `split_stems` | stems | stems | 1 | 20 min | 3 | — |
+| `stems_to_beat` | stems (calls beats' `importFromStorage`) | stems | 1 | 5 min | 3 | — |
+| `clean_take` | stems (calls recordings' `createCleanedTake`) | stems | 1 | 5 min | 3 | — |
 
 Each row matches its owning spec, which explains the numbers; a change to a row changes that spec and this table together. `JOB_TYPES` in `shared/src/contracts/core.ts` lists every type, and the registry in code is checked against it at startup.
 
@@ -417,8 +423,11 @@ Names are as the code spells them; modules reach them through `CoreServices` (`.
 | `invalid_sender` | 400 | whatsapp | Inbound `from` is not a phone number (a group or hidden id) |
 | `already_linked` | 409 | whatsapp | Link code asked for while a number is linked |
 | `whatsapp_unavailable` | 503 | whatsapp | Link code asked for while WhatsApp is off |
+| `split_in_progress`, `split_limit_reached`, `split_not_ready`, `already_converted` | 409 | stems | See the stems spec |
+| `audio_too_long` | 422 | stems | A take longer than `STEMS_MAX_SECONDS` sent to split |
+| `stems_unavailable` | 503 | stems | A split, beat or cleaned-take request while `STEMS_ENABLED=false` or `STEMS_BACKEND=remote` |
 
-Job `error.code` values (shown through `/jobs/{id}`, not HTTP statuses): `job_timeout`, `lease_expired`, `deferred_too_long`, `payload_invalid`, `handler_failed`, `cancelled`, `mail_unavailable`, plus handler codes defined in the owning spec: `ingest_failed`, `audio_unreadable`, `no_audio_stream`, `duration_out_of_range`, `audio_response_invalid` (analysis), `render_failed` (mix), and `ai_unavailable`, `ai_budget_exceeded`, `ai_refused`, `ai_invalid_output`, `ai_paused` (ai, on `delivery_feedback`).
+Job `error.code` values (shown through `/jobs/{id}`, not HTTP statuses): `job_timeout`, `lease_expired`, `deferred_too_long`, `payload_invalid`, `handler_failed`, `cancelled`, `mail_unavailable`, plus handler codes defined in the owning spec: `ingest_failed`, `audio_unreadable`, `no_audio_stream`, `duration_out_of_range`, `audio_response_invalid` (analysis), `render_failed` (mix), `too_long`, `quota_exceeded`, `split_failed`, `split_not_ready`, `duplicate_beat`, `take_missing`, `take_limit` (stems), and `ai_unavailable`, `ai_budget_exceeded`, `ai_refused`, `ai_invalid_output`, `ai_paused` (ai, on `delivery_feedback`).
 
 The audio service answers its own problem codes to the server only, never to browsers: `invalid_request`, `invalid_storage_key` (400), `unauthorized` (401), `input_not_found` (404), `unsupported_audio_format` (415), `audio_unreadable`, `no_audio_stream`, `duration_out_of_range` (422), `busy` (503 with `Retry-After`), `deadline_exceeded` (504), `internal_error` (500). The calling job maps them as FR-CORE-21 says.
 

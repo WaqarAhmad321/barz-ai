@@ -32,7 +32,7 @@ Out of scope for this slice: the 4-stem player UI (mute, solo, volume on the sha
 - A retry never leaves stem files behind: the job allocates fresh keys each attempt and deletes every written key when an attempt fails.
 
 **FR-STEM-04 Flow study on the vocal stem.** After the stems are stored, the same job runs the analysis the takes use:
-- `/v1/analyze/beat` on the drums stem gives the tempo and beat grid; if it can't (a split with no drums), the vocal stem's own tempo estimate is used and `flow.tempo_source` says `vocals`.
+- `/v1/analyze/beat` on the drums stem gives the tempo and beat grid; if it can't (the service refuses, or the drums stem is quieter than −50 LUFS: a split with no drums), the vocal stem's own tempo estimate is used and `flow.tempo_source` says `vocals`.
 - `/v1/analyze/take/signal` on the vocal stem gives the syllable nuclei.
 - The split's `flow` is `{ status, tempo_source, bpm, syllable_count, syllables_per_beat, pocket_ms, tightness_ms }`: syllables per beat over the vocal's active span, and the median offset (pocket) and median absolute spread (tightness) of syllable onsets from the nearest sixteenth note.
 - A flow study failure never fails the split: `flow.status` is `failed` and the stems stay.
@@ -40,7 +40,7 @@ Out of scope for this slice: the 4-stem player UI (mute, solo, volume on the sha
 **FR-STEM-05 List, read and delete.** `GET /stem-splits` lists the artist's splits newest first with cursor paging (`limit` 1 to 100, default 20). `GET /stem-splits/{split_id}` returns one. `DELETE /stem-splits/{split_id}` removes the split and its stem, peaks and uploaded source files (204, idempotent: a second delete is 404 like any unknown id). A queued or running split answers 409 `split_in_progress`. Beats and takes made from a split are not touched.
 
 **FR-STEM-06 Instrumental → beat.** Given a `ready` split, when the artist POSTs `/stem-splits/{split_id}/beat` (optional `{ "title" }`), then 202 with the `stems_to_beat` job.
-- The job asks the audio service to sum drums, bass and other (peak kept under −1 dBFS), then creates a beat through beats' own store path with `import_source: "stems"`, `license_note: "Made from stems; only use music you have the rights to."` and the title (default "<split title> (instrumental)"). The beat goes through ingest and analysis like any upload.
+- The job asks the audio service to sum drums, bass and other (peak kept under −1 dBFS), then creates a beat through beats' own store path (`importFromStorage`, which shares `storeReceived` with the upload form) with `import_source: "stems"`, `license_note: "Made from stems; only use music you have the rights to."` and the title (default "<split title> (instrumental)"). The beat goes through ingest and analysis like any upload.
 - The split's `beat_id` is set when the job succeeds. Asking again while `beat_id` points at a beat that still exists is 409 `already_converted`; a duplicate of an existing beat ends the job with `duplicate_beat`.
 - A split that isn't `ready` is 409 `split_not_ready`.
 
@@ -83,7 +83,7 @@ Job progress is polled at `/jobs/{job_id}` or through the split's `status`.
 
 ## 5. Data
 
-`stem_splits` (owner: stems): `owner_id`, `title`, `status`, `failure_code`, `source { kind, file_id, take_id, song_id }`, `duration_ms`, `stems` (null or the four entries), `flow` (null or the summary), `beat_id`, `cleaned_take_id`, `created_at`, `updated_at`. Indexes: `{ owner_id, created_at: -1, _id: -1 }` (list), `{ owner_id, status }` (in-progress check), `{ owner_id, "source.song_id" }` (song purge).
+`stem_splits` (owner: stems): `owner_id`, `title`, `status`, `failure_code`, `source { kind, file_id, take_id, song_id }`, `duration_ms`, `stems` (null or the four entries), `flow` (null or the summary), `beat_id`, `cleaned_take_id`, `job_id` (the `split_stems` job, written in the same transaction), `created_at`, `updated_at`. Indexes: `{ owner_id, created_at: -1, _id: -1 }` (list), `{ owner_id, status }` (in-progress check), `{ owner_id, "source.song_id" }` (song purge).
 
 `takes` gains `cleaned_from` (take id or null). `beats.import_source` gains `stems`. `files.kind` gains `stem`.
 
@@ -104,6 +104,8 @@ Audio service (internal, `X-Audio-Token`):
 - Stems never overwrite the source (L-GLOBAL-23): every output is a new key.
 - A split from a take keeps the take's time origin: Demucs returns the same length as its input, so the cleaned take copies the original's timing and lines up with the beat without a new calibration.
 - Deleting the source take later leaves the split and its stems; only "clean my take" needs the take and answers 409 `take_missing`.
+- A split still `queued` or `running` whose job has failed or been cancelled (a timeout on its last attempt) is marked `failed` with `split_failed` the next time it is read or a new split is asked for, so it never blocks the artist.
+- The cleaned take gets its own copy of the vocal stem (a `take` file), so deleting the split leaves it playable.
 
 ## 8. Security and limits
 
