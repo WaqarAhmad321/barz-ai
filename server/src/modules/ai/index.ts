@@ -12,6 +12,7 @@ import { createRhymesService } from "./rhymes.service.js";
 import { createSongInputLoader } from "./song-input.js";
 import { createSuggestionsRepository, type SuggestionRecord } from "./suggestions.repository.js";
 import { createSuggestionsService } from "./suggestions.service.js";
+import { createWriterLoop } from "./writer/loop.js";
 
 const KEPT_STATUSES: ReadonlySet<string> = new Set(["accepted", "edited"]);
 
@@ -75,7 +76,19 @@ function build(core: CoreServices) {
       suggestions: suggestionsRepo,
       loadSong,
     }),
-    suggestions: createSuggestionsService({ core, claude, repo: suggestionsRepo, loadSong }),
+    suggestions: createSuggestionsService({
+      core,
+      claude,
+      repo: suggestionsRepo,
+      writer: createWriterLoop({
+        core,
+        claude,
+        budget,
+        judgeModel: core.config.ai.judgeModel,
+        timeoutMs: core.config.ai.writerTimeoutMs,
+      }),
+      loadSong,
+    }),
     rhymes: createRhymesService({ claude, loadSong }),
 
     rankBeats: (userId: string, song: RankSongInput, beats: readonly RankBeatInput[]) =>
