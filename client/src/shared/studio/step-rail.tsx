@@ -50,7 +50,15 @@ function StepDot({ state }: { state: StepState | null }) {
   );
 }
 
-function StepBody({ step, statuses }: { step: StudioStep; statuses: StepStatuses | null }) {
+function StepBody({
+  step,
+  statuses,
+  lineShown,
+}: {
+  step: StudioStep;
+  statuses: StepStatuses | null;
+  lineShown: "wide" | "always";
+}) {
   const status = statuses?.[step.id] ?? null;
   return (
     <>
@@ -67,7 +75,14 @@ function StepBody({ step, statuses }: { step: StudioStep; statuses: StepStatuses
         {status !== null && (
           // Named by its content: the state words are for screen readers, the line shows from
           // 1240px and is read at every width.
-          <span className="sr-only type-data text-xs whitespace-nowrap text-ink-faint min-[1240px]:not-sr-only min-[1240px]:block">
+          <span
+            className={cn(
+              "type-data text-xs whitespace-nowrap text-ink-faint",
+              lineShown === "always"
+                ? "block"
+                : "sr-only min-[1240px]:not-sr-only min-[1240px]:block",
+            )}
+          >
             <span className="sr-only">, {STATE_WORDS[status.state]}: </span>
             {status.line}
           </span>
@@ -90,6 +105,7 @@ function StepItem({
   statuses,
   onIdea,
   onPick,
+  lineShown = "wide",
 }: {
   step: StudioStep;
   songId: string;
@@ -97,12 +113,13 @@ function StepItem({
   statuses: StepStatuses | null;
   onIdea: (() => void) | undefined;
   onPick?: () => void;
+  lineShown?: "wide" | "always";
 }) {
   const isCurrent = current === step.id;
   if (step.segment === null && onIdea !== undefined) {
     return (
       <button type="button" className={stepClass(false)} onClick={onIdea}>
-        <StepBody step={step} statuses={statuses} />
+        <StepBody step={step} statuses={statuses} lineShown={lineShown} />
       </button>
     );
   }
@@ -113,7 +130,7 @@ function StepItem({
       className={stepClass(isCurrent)}
       onClick={onPick}
     >
-      <StepBody step={step} statuses={statuses} />
+      <StepBody step={step} statuses={statuses} lineShown={lineShown} />
     </Link>
   );
 }
@@ -204,6 +221,7 @@ function CompactRail({ songId, current, statuses, onIdea }: Omit<StepRailProps, 
                   onPick={() => {
                     setOpen(false);
                   }}
+                  lineShown="always"
                 />
               </li>
             ))}
