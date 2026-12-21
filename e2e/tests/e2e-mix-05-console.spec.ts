@@ -1,0 +1,135 @@
+import { expect, test } from "@playwright/test";
+import { voiceLike } from "./support/audio-files.js";
+import { openArtistSession } from "./support/session.js";
+import { API } from "./support/stack.js";
+import { analysedTake, readyBeat, saveLyrics, songWithBeat } from "./support/takes.js";
+
+const RENDER_TIMEOUT_MS = 180_000;
+const COMPACT_DOCK_PX = 160;
+const METER_FLOOR_DB = -60;
+// Sixteen written bars, so the Next button's first open row on Mix is "Render the mix".
+const LYRICS = Array.from({ length: 16 }, (_, index) => `Bar ${String(index + 1)} raat ki shift`);
+
+test("E2E-MIX-05 mix on the console: strips, fader, live effect, shared mute and solo, render via Next, before and after", async ({
+  page,
+  context,
+  request,
+}) => {
+  test.setTimeout(420_000);
+  const session = await openArtistSession(context, request);
+  await session.signIn();
+  const beatId = await readyBeat(context.request);
+  const songId = await songWithBeat(context.request, beatId);
+  await saveLyrics(context.request, songId, LYRICS);
+  await analysedTake(context.request, songId, beatId, voiceLike(8));
+
+  await page.goto(`/songs/${songId}/mix`);
+  await expect(page.getByRole("heading", { name: "Awaaz ko beat mein bithao." })).toBeVisible();
+  await page.getByRole("button", { name: "Mix this song" }).click();
+
+  // One strip per track of the song, docked over the timeline, which compacts beside it.
+  const mixConsole = page.getByRole("region", { name: "Console" });
+  await expect(mixConsole.getByRole("region", { name: "Beat strip" })).toBeVisible({
+    timeout: 30_000,
+  });
+  const main = mixConsole.getByRole("region", { name: "Main strip" });
+  await expect(main).toBeVisible();
+  await expect(main.getByText(/^Auto \(after first mix\) · Trim 0\.0 dB$/u)).toBeVisible();
+  await page.getByRole("button", { name: /^Timeline/u }).click();
+  const timeline = page.getByRole("region", { name: "Timeline" });
+  await expect(timeline).toBeVisible();
+  expect((await timeline.boundingBox())?.height).toBe(COMPACT_DOCK_PX);
+
+  // The fader writes the mix.
+  await main.getByRole("slider", { name: "Main fader" }).focus();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  await expect(main.getByText(/· Trim \+1\.0 dB$/u)).toBeVisible();
+  await expect(page.getByText(/^Saving…$/u)).toHaveCount(0, { timeout: 10_000 });
+  const saved = await context.request.get(`${API}/songs/${songId}/mix`);
+  expect(JSON.stringify(await saved.json())).toContain('"gain_trim_db":1,');
+
+  // An effect chip opens its card in the rack; switching it off with live sound on drops the chip.
+  await page.getByRole("switch", { name: "Live sound" }).click();
+  const playLive = page.getByRole("button", { name: "Play live" });
+  await expect(playLive).toBeEnabled({ timeout: 60_000 });
+  await playLive.click();
+  await expect(page.getByRole("button", { name: "Pause live" })).toBeVisible();
+  const chips = main.getByRole("list", { name: "Main effects" });
+  const firstChip = chips.getByRole("listitem").first().getByRole("button");
+  const stage = (await firstChip.textContent()) ?? "";
+  expect(stage.length).toBeGreaterThan(0);
+  await firstChip.click();
+  const stageSwitch = page.getByRole("switch", { name: `${stage} on` });
+  await expect(stageSwitch).toBeInViewport();
+  await expect(stageSwitch).toBeChecked();
+  await stageSwitch.click();
+  await expect(stageSwitch).not.toBeChecked();
+  await expect(chips.getByRole("button", { name: stage, exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Pause live" }).click();
+  await page.getByRole("switch", { name: "Live sound" }).click();
+
+  // Mute and solo are one state with the timeline's lanes.
+  const lanes = timeline.getByTestId("timeline-lanes");
+  await main.getByRole("button", { name: "Mute Main" }).click();
+  await expect(lanes.getByRole("button", { name: "Mute Main" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(lanes.getByTestId("lane-main")).toHaveAttribute("data-audible", "false");
+  await lanes.getByRole("button", { name: "Mute Main" }).click();
+  await expect(main.getByRole("button", { name: "Mute Main" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await lanes.getByRole("button", { name: "Solo Beat" }).click();
+  await expect(
+    mixConsole.getByRole("region", { name: "Beat strip" }).getByRole("button", {
+      name: "Solo Beat",
+    }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(lanes.getByTestId("lane-main")).toHaveAttribute("data-audible", "false");
+  await lanes.getByRole("button", { name: "Solo Beat" }).click();
+
+  // The meters follow the studio's transport.
+  const transport = page.getByRole("group", { name: "Transport" });
+  await transport.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(transport.getByRole("button", { name: "Pause", exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect
+    .poll(
+      async () =>
+        Number(
+          await mixConsole
+            .getByRole("meter", { name: "Master level" })
+            .getAttribute("aria-valuenow"),
+        ),
+      { timeout: 15_000 },
+    )
+    .toBeGreaterThan(METER_FLOOR_DB);
+  await transport.getByRole("button", { name: "Pause", exact: true }).click();
+
+  // The Next button renders the mix; then before and after play.
+  const rail = page.getByRole("navigation", { name: "Song" });
+  await page.getByRole("button", { name: /^Render the mix/u }).click();
+  const masterSection = mixConsole.getByRole("region", { name: "Master section" });
+  await expect(masterSection.getByText("Mix rendered. Before and after are ready.")).toBeVisible({
+    timeout: RENDER_TIMEOUT_MS,
+  });
+  await expect(masterSection.getByText(/^Mix −?\d+\.\d LUFS$/u)).toBeVisible();
+  await expect(rail.getByRole("link", { name: /^Mix , done: Mixed$/u })).toBeVisible({
+    timeout: 15_000,
+  });
+  const playback = page.getByRole("region", { name: "Playback" });
+  const play = playback.getByRole("button", { name: "Play", exact: true });
+  await expect(play).toBeEnabled({ timeout: RENDER_TIMEOUT_MS });
+  await play.click();
+  await expect(playback.getByRole("button", { name: "Pause" })).toBeVisible();
+  await playback.getByRole("radio", { name: "Before" }).click();
+  await expect(playback.getByRole("radio", { name: "Before" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await playback.getByRole("button", { name: "Pause" }).click();
+});

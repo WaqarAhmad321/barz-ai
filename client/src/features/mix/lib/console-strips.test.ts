@@ -81,6 +81,7 @@ describe("chainChips", () => {
     const all = chainChips(main, 99);
     expect(all.more).toBe(0);
     expect(all.shown.some((entry) => entry.toggle === "locked")).toBe(false);
+    expect(all.shown.map((entry) => entry.id)).not.toContain("input");
     const few = chainChips(main, 2);
     expect(few.shown).toEqual(all.shown.slice(0, 2));
     expect(few.more).toBe(all.shown.length - 2);

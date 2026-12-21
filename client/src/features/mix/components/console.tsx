@@ -1,7 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { MIX_BOUNDS, type MixPatch, type TrackPatch } from "@barz/shared";
+import { MIX_BOUNDS, type Mix, type MixPatch, type TrackPatch } from "@barz/shared";
 import { useTransportState } from "@/shared/audio/transport-context";
 import { cn } from "@/shared/lib/utils";
 import { useConsoleSlot } from "@/shared/studio/console-slot";
@@ -23,7 +23,7 @@ const MS_PER_SECOND = 1000;
 const GAIN_STEP_DB = 0.5;
 const VOLUME_STEP = 0.01;
 const PERCENT = 100;
-const CHIPS_PER_STRIP = 3;
+const CHIPS_PER_STRIP = 1;
 const MASTER_ID = "master";
 
 // A level meter on the shell transport: listens to the point's post-fader output while the
@@ -169,7 +169,7 @@ export interface ConsoleActions {
   readonly onOpenStage: (trackId: string, stage: ChainStageId | null) => void;
   readonly onEditTrack: (trackId: string, patch: TrackPatch) => void;
   readonly onEditMix: (patch: MixPatch) => void;
-  readonly beat: { readonly gain_trim_db: number };
+  readonly beat: Pick<Mix["beat"], "gain_trim_db" | "auto_level">;
 }
 
 function StripBody({
@@ -189,7 +189,7 @@ function StripBody({
           min: MIX_BOUNDS.beat_gain_trim_db.min,
           max: MIX_BOUNDS.beat_gain_trim_db.max,
           step: GAIN_STEP_DB,
-          text: `Trim ${actions.beat.gain_trim_db.toFixed(1)} dB`,
+          text: `Trim ${actions.beat.gain_trim_db.toFixed(1)} dB${actions.beat.auto_level ? " · auto level" : ""}`,
           onChange: (gain_trim_db: number) => {
             actions.onEditMix({ beat: { gain_trim_db } });
           },
@@ -247,12 +247,12 @@ function StripBody({
         </span>
       </div>
       {chips !== null && strip.kind === "track" && (
-        <ul aria-label={`${strip.label} effects`} className="flex flex-wrap gap-1">
+        <ul aria-label={`${strip.label} effects`} className="flex min-w-0 gap-1">
           {chips.shown.map((entry) => (
-            <li key={entry.id}>
+            <li key={entry.id} className="min-w-0">
               <button
                 type="button"
-                className="max-w-[8.5rem] truncate rounded-xs border border-line px-1.5 type-data text-ink-soft hover:bg-raised hover:text-ink"
+                className="block max-w-full truncate rounded-xs border border-line px-1.5 type-data text-ink-soft hover:bg-raised hover:text-ink"
                 onClick={() => {
                   actions.onOpenStage(strip.track.id, entry.id);
                 }}
@@ -261,7 +261,7 @@ function StripBody({
               </button>
             </li>
           ))}
-          <li>
+          <li className="shrink-0">
             <button
               type="button"
               aria-label={`Open the effects rack for ${strip.label}`}
@@ -275,11 +275,13 @@ function StripBody({
           </li>
         </ul>
       )}
-      <div className="flex min-h-24 flex-1 justify-center gap-3">
+      <div className="flex min-h-0 flex-1 justify-center gap-3">
         <LevelMeter point={strip.lane} label={strip.label} />
         <StripFader label={strip.label} {...fader} />
       </div>
-      <span className="truncate type-data text-ink-soft">{fader.text}</span>
+      <span title={fader.text} className="truncate type-data text-ink-soft">
+        {fader.text}
+      </span>
       <div className="flex items-center justify-between gap-1">
         {strip.kind === "track" ? (
           <Knob
@@ -310,7 +312,7 @@ function StripFrame({ label, children }: { readonly label: string; readonly chil
   return (
     <section
       aria-label={`${label} strip`}
-      className="flex w-40 shrink-0 flex-col rounded-md border border-line bg-surface p-2"
+      className="flex w-44 shrink-0 flex-col rounded-md border border-line bg-surface p-2"
     >
       {children}
     </section>
@@ -359,7 +361,7 @@ export function DockedConsole({ strips, actions, master, onHide }: ConsoleProps)
   return createPortal(
     <section
       aria-label="Console"
-      className="flex h-[19rem] flex-col border-t border-line bg-page motion-safe:animate-in motion-safe:slide-in-from-bottom-8 motion-safe:duration-200"
+      className="flex h-[20rem] flex-col border-t border-line bg-page motion-safe:animate-in motion-safe:slide-in-from-bottom-8 motion-safe:duration-200"
     >
       <header className="flex h-9 shrink-0 items-center gap-3 px-4">
         <h2 className="type-ui text-ink">Console</h2>

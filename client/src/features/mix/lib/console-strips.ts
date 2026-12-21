@@ -99,11 +99,15 @@ export interface ChainChips {
   readonly more: number;
 }
 
+// Input level is gain staging every track has, not an effect worth a chip.
+const UNCHIPPED_STAGES: ReadonlySet<string> = new Set(["input"]);
+
 // A strip's effect chain at a glance: the stages that are on, in the order they run, past the
-// always-on ones.
+// always-on ones and the input level.
 export function chainChips(track: MixTrack, max: number): ChainChips {
   const on = chainInOrder(track.stage_order).filter(
-    (entry) => entry.toggle !== "locked" && stageIsOn(track, entry),
+    (entry) =>
+      entry.toggle !== "locked" && !UNCHIPPED_STAGES.has(entry.id) && stageIsOn(track, entry),
   );
   return { shown: on.slice(0, max), more: Math.max(0, on.length - max) };
 }

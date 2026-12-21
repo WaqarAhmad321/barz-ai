@@ -861,31 +861,39 @@ function MixScreen() {
   if (mix.data === null) {
     const nothing = studio.song.beat === null && takes.data.items.length === 0;
     return (
-      <EmptyState
-        icon={SlidersVertical}
-        title={nothing ? "Record a take first" : "Mix this song"}
-        description={
-          nothing
-            ? "A mix needs a beat or a take. Record one, then come back."
-            : "The mixer starts with the newest take of each role and sets everything automatically."
-        }
-        action={
-          nothing ? (
-            <Button asChild>
-              <Link to={`/songs/${songId}/record`}>Go to Record</Link>
-            </Button>
-          ) : (
-            <Button
-              disabled={create.isPending}
-              onClick={() => {
-                create.mutate();
-              }}
-            >
-              Mix this song
-            </Button>
-          )
-        }
-      />
+      <>
+        <header className="flex flex-col gap-2">
+          <p className="type-data text-ink-faint">No mix yet</p>
+          <h1 lang="ur-Latn" className="type-display text-ink">
+            {MIX_HEADING}
+          </h1>
+        </header>
+        <EmptyState
+          icon={SlidersVertical}
+          title={nothing ? "Record a take first" : "Mix this song"}
+          description={
+            nothing
+              ? "A mix needs a beat or a take. Record one, then come back."
+              : "The mixer starts with the newest take of each role and sets everything automatically."
+          }
+          action={
+            nothing ? (
+              <Button asChild>
+                <Link to={`/songs/${songId}/record`}>Go to Record</Link>
+              </Button>
+            ) : (
+              <Button
+                disabled={create.isPending}
+                onClick={() => {
+                  create.mutate();
+                }}
+              >
+                Mix this song
+              </Button>
+            )
+          }
+        />
+      </>
     );
   }
   return (

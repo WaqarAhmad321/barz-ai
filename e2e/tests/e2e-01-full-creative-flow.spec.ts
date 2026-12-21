@@ -230,21 +230,25 @@ test("E2E-01 the full creative flow, from sign-up to an exported master", async 
   await playback.getByRole("radio", { name: "Before" }).click();
   await playback.getByRole("button", { name: "Pause" }).click();
 
-  await page.getByRole("tab", { name: "Mix" }).click();
-  const trim = page.getByRole("slider", { name: "Beat trim" });
+  const mixConsole = page.getByRole("region", { name: "Console" });
+  const trim = mixConsole.getByRole("slider", { name: "Beat fader" });
   await trim.focus();
-  await page.keyboard.press("ArrowLeft");
-  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
   await expect(page.getByText(/^Saving…$/u)).toHaveCount(0, { timeout: 10_000 });
   await playback.getByRole("button", { name: "Preview", exact: true }).click();
   await waitForRenders(page);
   await page.reload();
-  await page.getByRole("tab", { name: "Mix" }).click();
-  await expect(page.getByText("Trim -1.0 dB · auto level")).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Console" }).getByText("Trim -1.0 dB · auto level"),
+  ).toBeVisible();
 
   // 17: master and compare it with the full mix.
   const playbackAgain = page.getByRole("region", { name: "Playback" });
-  await playbackAgain.getByRole("button", { name: "Full mix" }).click();
+  await page
+    .getByRole("region", { name: "Master section" })
+    .getByRole("button", { name: "Render mix" })
+    .click();
   await waitForRenders(page);
   await playbackAgain.getByRole("button", { name: "Master", exact: true }).click();
   await waitForRenders(page);
@@ -254,6 +258,7 @@ test("E2E-01 the full creative flow, from sign-up to an exported master", async 
   });
   await playbackAgain.getByRole("radio", { name: "Before" }).click();
   await playbackAgain.getByRole("radio", { name: "After" }).click();
+  await page.getByRole("tab", { name: "Mix" }).click();
   await expect(
     page.getByRole("region", { name: "Master limiter & loudness" }).getByText(/LUFS/u).first(),
   ).toBeVisible();
