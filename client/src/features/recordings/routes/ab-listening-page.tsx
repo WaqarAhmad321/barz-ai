@@ -158,9 +158,9 @@ function Loader() {
 export function AbListeningPage() {
   return (
     <TransportProvider>
-      <main className="mx-auto grid w-full max-w-4xl gap-6 px-4 py-6">
+      <div className="mx-auto grid w-full max-w-4xl gap-6 px-4 py-6">
         <Loader />
-      </main>
+      </div>
     </TransportProvider>
   );
 }

@@ -268,7 +268,7 @@ function StripBody({
           <li className="shrink-0">
             <button
               type="button"
-              aria-label={`Open the effects rack for ${strip.label}`}
+              aria-label={`${chips.more > 0 ? `+${String(chips.more)} more effects` : "Rack"} for ${strip.label}`}
               className="rounded-xs border border-dashed border-line px-1.5 type-data text-ink-soft hover:bg-raised hover:text-ink"
               onClick={() => {
                 actions.onOpenStage(strip.track.id, null);

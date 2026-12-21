@@ -41,7 +41,8 @@ export function SaveIndicator({
         {snapshot.kind === "saved" && (
           <>
             <Check className="size-4 text-success" aria-hidden />
-            {relative(snapshot.saved_at, now)}
+            {/* A phone's top bar keeps the tick; the words would push the title out. */}
+            <span className="sr-only md:not-sr-only">{relative(snapshot.saved_at, now)}</span>
           </>
         )}
         {snapshot.kind === "unsaved" && "Unsaved changes"}

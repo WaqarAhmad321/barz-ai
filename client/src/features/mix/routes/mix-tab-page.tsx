@@ -33,7 +33,7 @@ import { LoadingBlock } from "@/shared/ui/loading-block";
 import { notifyError } from "@/shared/ui/notify";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { Switch } from "@/shared/ui/switch";
-import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { Label } from "@/shared/ui/label";
 import { SlidersVertical } from "lucide-react";
 import {
@@ -734,72 +734,74 @@ function Mixer({
           <TabsTrigger value="enhance">Enhance</TabsTrigger>
           <TabsTrigger value="mix">Mix</TabsTrigger>
         </TabsList>
-      </Tabs>
-      <div className="mt-3 flex gap-3 overflow-x-auto pb-3">
-        {tab === "mix" && <BeatStrip mix={mix} onEdit={editor.editMix} />}
-        {(tab === "enhance" ? tracks : mix.tracks).map((track) => (
-          <TrackStrip
-            key={track.id}
-            track={track}
-            name={nameOf(track.take_id)}
-            presets={presets}
-            selected={track.id === selected}
-            onSelect={() => {
-              setSelected(track.id);
-            }}
-            onEdit={(patch) => {
-              editor.editTrack(track.id, patch);
-            }}
-            onRerunAuto={() => {
-              action.mutate(() => rerunAuto(songId, mix.revision, track.id));
-            }}
-            onRemove={() => {
-              action.mutate(async () => {
-                await removeTrack(songId, mix.revision, track.id);
-                return undefined;
-              });
-            }}
-          />
-        ))}
-        {tab === "enhance" && mix.tracks.length > 1 && (
-          <div className="grid content-start gap-2">
-            <SlidersVertical aria-hidden className="text-ink-faint" />
-            <span className="type-data text-ink-soft">
-              Pick a track with ↑ and ↓, or open Mix for all of them.
-            </span>
+        <TabsContent value={tab}>
+          <div className="mt-3 flex gap-3 overflow-x-auto pb-3">
+            {tab === "mix" && <BeatStrip mix={mix} onEdit={editor.editMix} />}
+            {(tab === "enhance" ? tracks : mix.tracks).map((track) => (
+              <TrackStrip
+                key={track.id}
+                track={track}
+                name={nameOf(track.take_id)}
+                presets={presets}
+                selected={track.id === selected}
+                onSelect={() => {
+                  setSelected(track.id);
+                }}
+                onEdit={(patch) => {
+                  editor.editTrack(track.id, patch);
+                }}
+                onRerunAuto={() => {
+                  action.mutate(() => rerunAuto(songId, mix.revision, track.id));
+                }}
+                onRemove={() => {
+                  action.mutate(async () => {
+                    await removeTrack(songId, mix.revision, track.id);
+                    return undefined;
+                  });
+                }}
+              />
+            ))}
+            {tab === "enhance" && mix.tracks.length > 1 && (
+              <div className="grid content-start gap-2">
+                <SlidersVertical aria-hidden className="text-ink-faint" />
+                <span className="type-data text-ink-soft">
+                  Pick a track with ↑ and ↓, or open Mix for all of them.
+                </span>
+              </div>
+            )}
           </div>
-        )}
-      </div>
-      {tab === "enhance" && selectedTrack !== null && (
-        <div className="grid gap-4">
-          <EffectsRack
-            track={selectedTrack}
-            name={nameOf(selectedTrack.take_id)}
-            presets={presets}
-            live={liveMode}
-            onEdit={(patch) => {
-              editor.editTrack(selectedTrack.id, patch);
-            }}
-          />
-          <MyPresets
-            track={selectedTrack}
-            onApply={(userPresetId) => {
-              action.mutate(() =>
-                applyUserPreset(songId, mix.revision, selectedTrack.id, userPresetId),
-              );
-            }}
-          />
-        </div>
-      )}
-      {tab === "mix" && (
-        <MixEffects
-          mix={mix}
-          names={(track) => nameOf(track.take_id)}
-          lastMaster={master.data ?? null}
-          onEditMix={editor.editMix}
-          onEditTrack={editor.editTrack}
-        />
-      )}
+          {tab === "enhance" && selectedTrack !== null && (
+            <div className="grid gap-4">
+              <EffectsRack
+                track={selectedTrack}
+                name={nameOf(selectedTrack.take_id)}
+                presets={presets}
+                live={liveMode}
+                onEdit={(patch) => {
+                  editor.editTrack(selectedTrack.id, patch);
+                }}
+              />
+              <MyPresets
+                track={selectedTrack}
+                onApply={(userPresetId) => {
+                  action.mutate(() =>
+                    applyUserPreset(songId, mix.revision, selectedTrack.id, userPresetId),
+                  );
+                }}
+              />
+            </div>
+          )}
+          {tab === "mix" && (
+            <MixEffects
+              mix={mix}
+              names={(track) => nameOf(track.take_id)}
+              lastMaster={master.data ?? null}
+              onEditMix={editor.editMix}
+              onEditTrack={editor.editTrack}
+            />
+          )}
+        </TabsContent>
+      </Tabs>
       <FeedbackDrawer
         open={feedbackOpen}
         mix={mix}
@@ -827,6 +829,18 @@ function Mixer({
   );
 }
 
+// The page keeps its heading while it loads, fails or waits for a mix.
+function MixHeader({ context }: { readonly context: string }) {
+  return (
+    <header className="flex flex-col gap-2">
+      <p className="type-data text-ink-faint">{context}</p>
+      <h1 lang="ur-Latn" className="type-display text-ink">
+        {MIX_HEADING}
+      </h1>
+    </header>
+  );
+}
+
 function MixScreen() {
   const studio = useStudio();
   const songId = studio.song_id;
@@ -845,20 +859,28 @@ function MixScreen() {
   });
 
   if (mix.isPending || presets.isPending || takes.isPending) {
-    return <LoadingBlock label="Loading the mixer" />;
+    return (
+      <>
+        <MixHeader context="Mix" />
+        <LoadingBlock label="Loading the mixer" />
+      </>
+    );
   }
   if (mix.isError || presets.isError || takes.isError) {
     const error = mix.error ?? presets.error ?? takes.error;
     return (
-      <ErrorState
-        title="Couldn't load the mixer"
-        detail={messageForError(toApiError(error))}
-        onRetry={() => {
-          void mix.refetch();
-          void presets.refetch();
-          void takes.refetch();
-        }}
-      />
+      <>
+        <MixHeader context="Mix" />
+        <ErrorState
+          title="Couldn't load the mixer"
+          detail={messageForError(toApiError(error))}
+          onRetry={() => {
+            void mix.refetch();
+            void presets.refetch();
+            void takes.refetch();
+          }}
+        />
+      </>
     );
   }
   const byId = new Map(takes.data.items.map((take) => [take.id, take]));
@@ -866,12 +888,7 @@ function MixScreen() {
     const nothing = studio.song.beat === null && takes.data.items.length === 0;
     return (
       <>
-        <header className="flex flex-col gap-2">
-          <p className="type-data text-ink-faint">No mix yet</p>
-          <h1 lang="ur-Latn" className="type-display text-ink">
-            {MIX_HEADING}
-          </h1>
-        </header>
+        <MixHeader context="No mix yet" />
         <EmptyState
           icon={SlidersVertical}
           title={nothing ? "Record a take first" : "Mix this song"}
@@ -914,7 +931,7 @@ function MixScreen() {
 export function MixTabPage() {
   const studio = useStudio();
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-col px-2 py-4 md:px-8 md:py-8">
+    <div className="mx-auto flex w-full max-w-6xl flex-col px-2 py-4 md:px-8 md:py-8">
       <PageTitle parts={["Mix", studio.song.title]} />
       <article
         aria-label="Mix"
@@ -922,6 +939,6 @@ export function MixTabPage() {
       >
         <MixScreen />
       </article>
-    </main>
+    </div>
   );
 }

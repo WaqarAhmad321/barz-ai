@@ -175,13 +175,13 @@ export function BeatDetailPage() {
   const { beatId = "" } = useParams();
   return (
     <TransportProvider>
-      <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8 md:px-8">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8 md:px-8">
         <Link to="/beats" className="flex items-center gap-1 type-ui text-ink-soft hover:text-ink">
           <ArrowLeft aria-hidden className="size-4" />
           All beats
         </Link>
         <BeatDetail key={beatId} beatId={beatId} />
-      </main>
+      </div>
     </TransportProvider>
   );
 }

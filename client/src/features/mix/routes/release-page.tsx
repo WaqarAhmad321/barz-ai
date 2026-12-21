@@ -283,24 +283,22 @@ function ReleaseScreen() {
   const studio = useStudio();
   const songId = studio.song_id;
   const mix = useQuery(mixQuery(songId));
+  // The render lists answer 404 without a mix, so they wait only once the song is known to have
+  // none; otherwise they load beside the mix, and the page is ready for the Next button sooner.
+  const hasMix = mix.data !== null;
   const presets = useQuery(presetsQuery());
-  const masters = useQuery(mastersQuery(songId));
-  const mixes = useQuery(recentMixesQuery(songId));
+  const masters = useQuery({ ...mastersQuery(songId), enabled: hasMix });
+  const mixes = useQuery({ ...recentMixesQuery(songId), enabled: hasMix });
 
-  if (mix.isPending || presets.isPending || masters.isPending || mixes.isPending) {
-    return <LoadingBlock label="Loading the master" />;
+  if (mix.isPending) {
+    return <ReleaseLoading />;
   }
-  if (mix.isError || presets.isError || masters.isError || mixes.isError) {
-    const error = mix.error ?? presets.error ?? masters.error ?? mixes.error;
+  if (mix.isError) {
     return (
-      <ErrorState
-        title="Couldn't load the master"
-        detail={messageForError(toApiError(error))}
+      <ReleaseError
+        error={mix.error}
         onRetry={() => {
           void mix.refetch();
-          void presets.refetch();
-          void masters.refetch();
-          void mixes.refetch();
         }}
       />
     );
@@ -328,6 +326,21 @@ function ReleaseScreen() {
       </>
     );
   }
+  if (presets.isPending || masters.isPending || mixes.isPending) {
+    return <ReleaseLoading />;
+  }
+  if (presets.isError || masters.isError || mixes.isError) {
+    return (
+      <ReleaseError
+        error={presets.error ?? masters.error ?? mixes.error}
+        onRetry={() => {
+          void presets.refetch();
+          void masters.refetch();
+          void mixes.refetch();
+        }}
+      />
+    );
+  }
   return (
     <Release
       mix={mix.data}
@@ -338,12 +351,40 @@ function ReleaseScreen() {
   );
 }
 
+function ReleaseLoading() {
+  return (
+    <>
+      <Header context="Release" />
+      <LoadingBlock label="Loading the master" />
+    </>
+  );
+}
+
+function ReleaseError({
+  error,
+  onRetry,
+}: {
+  readonly error: unknown;
+  readonly onRetry: () => void;
+}) {
+  return (
+    <>
+      <Header context="Release" />
+      <ErrorState
+        title="Couldn't load the master"
+        detail={messageForError(toApiError(error))}
+        onRetry={onRetry}
+      />
+    </>
+  );
+}
+
 // The Release step (app-ui.md → Studio v2 → Release page): listen to the master against the mix,
 // master to a loudness target, export, finish and share.
 export function ReleasePage() {
   const studio = useStudio();
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col px-2 py-4 md:px-8 md:py-8">
+    <div className="mx-auto flex w-full max-w-5xl flex-col px-2 py-4 md:px-8 md:py-8">
       <PageTitle parts={["Release", studio.song.title]} />
       <article
         aria-labelledby="release-heading"
@@ -351,6 +392,6 @@ export function ReleasePage() {
       >
         <ReleaseScreen />
       </article>
-    </main>
+    </div>
   );
 }

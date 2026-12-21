@@ -49,7 +49,7 @@ Out of scope: each feature's own screens (their specs), the visual design system
 
 **FR-UI-02 App shell and navigation.** One shell frames every app page so moving around feels like walking between rooms of one studio. (PRD §6)
 - Wide screens (≥ 1024 px): a left rail with Studio (home), Ideas, Beats, and the avatar menu (Profile, Settings, theme switch, Sign out); New song at the top of the rail. Inside a song the rail collapses to icons so the editor gets the room; it expands on hover or focus and with a toggle.
-- Phones (< 768 px): a bottom bar with Studio, Ideas, Beats, New song, Profile. Inside a song the studio's own bottom tabs replace it (`docs/specs/songs.md` FR-SONG-22).
+- Phones (< 768 px): a bottom bar with Studio, Ideas, Beats, New song, Profile. Inside a song the studio's own rail and transport bar replace it (`docs/specs/songs.md` FR-SONG-22).
 - The current page is marked in the navigation with `aria-current="page"`.
 - Each page sets `document.title` ("Write · Dhoka · BARZ AI"), and after navigation focus moves to the page's `h1` and a polite live region announces the title.
 
@@ -126,7 +126,7 @@ Out of scope: each feature's own screens (their specs), the visual design system
 - Every input has a label; errors are text linked with `aria-describedby`; required fields are marked in text, not only by colour.
 
 **FR-UI-14 Code splitting and performance.** The app opens fast on a mid-range phone and typing never lags.
-- Every route is `lazy`; studio tabs and slots load on demand; heavy libraries (jsdiff) live only in the chunks that use them. Waveforms draw the server's peaks files on canvas (`shared/audio/peaks-waveform.tsx`) on the shared transport's clock.
+- Every route is `lazy`; studio steps and slots load on demand; heavy libraries (jsdiff) live only in the chunks that use them. Waveforms draw the server's peaks files on canvas (`shared/audio/peaks-waveform.tsx`) on the shared transport's clock.
 - Focusing or hovering a song card prefetches the studio chunk and the song's detail and draft queries.
 - Budgets, gzip: the sign-in route's initial JavaScript ≤ 220 KB (the library floor, react-dom, TanStack Query with axios, zod and react-router, is about 170 KB, and react-hook-form with its zod resolver adds about 20 KB; sonner loads after first paint, so toasts stay out of it); any route chunk ≤ 250 KB; checked after `vite build` by `client/scripts/check-bundle-budgets.ts`, which follows each route's static imports in the Vite manifest.
 - Targets: home LCP ≤ 2.5 s on a mid phone over 4G; typing in a 400-bar song keeps INP ≤ 200 ms (analysis reads `deferred_draft`).
@@ -233,7 +233,9 @@ Browser journeys (`e2e/tests/e2e-ui-NN-<slug>.spec.ts`, Playwright against the r
 - **E2E-UI-09 Server down.** Stop the API → each main page shows its retryable error, no blank screen; start it → Retry works.
 - **E2E-UI-10 Offline.** `context.setOffline(true)` → banner; back online → banner gone, "Back online".
 - **E2E-UI-11 Keyboard and axe.** Tab through shell, home, studio, beats, profile and settings: skip link works, focus visible, dialogs trap and return focus; axe reports no serious or critical issue on each page in both themes.
-- **E2E-UI-12 Phone.** At 375 × 812: bottom bar, studio bottom tabs, no horizontal scroll on any page.
+- **E2E-UI-16 Studio axe.** At 1440 and 390, light and dark, on a song with a beat, lyrics, a take and a mix: Write (with the co-writer panel and the timeline dock open on desktop; the steps sheet and the timeline sheet on a phone, the sheet with one "Timeline" heading), Record, Stems, Mix and Release report no axe violation at any impact.
+- **E2E-STUDIO-01 Idea to master.** At 1440, from the home page's idea line to a finished master, led by the Next button: the brief opens with the idea (Idea done), Next is "Write with the co-writer" (2b) and the writer loop's verse is accepted, the rest of sixteen bars are typed (Write done), "Pick a beat" (3) opens the picker, "Next: Record" (4) then "Record a take" (4b) lead to the booth where a fake-mic take is kept (Record "Main take kept"), the take is split on Stems and its flow studied (Stems "4 stems", no axe violation), "Next: Mix" (5) then "Render the mix" (5b) render it (Mix done), "Next: Master" (6) then "Master the song" (6b) master it (Release "Mastered"), the WAV downloads (no axe violation), "Mark as finished" (7) finishes it and Next becomes "Listen to the master" (8).
+- **E2E-UI-12 Phone.** At 375 × 812: bottom bar, the studio's own rail, no horizontal scroll on any page.
 - **E2E-UI-13 Shortcuts toggle.** Turn off single-key shortcuts → `n` on home types into nothing and opens nothing; Ctrl/Cmd shortcuts still work.
 - **E2E-UI-14 Credits.** Signed out, open `/credits` → one table row per source in FR-UI-20 with its licence, the source links with `rel="noopener noreferrer"`; the CMUdict notice equals the fenced block in `shared/data/NOTICE.md`; no raw Markdown shows; the page passes axe.
 - **E2E-UI-15 Landing intent.** From a landing page, follow `/sign-up?service=record&bars=a%5Cnb&bpm=300` → the address bar shows `/sign-up` only, the hand-off adds one history entry (`/sign-up`) and Back returns to the landing page; a signed-in unverified artist following the same link lands on `/verify-email` with one entry added and Back returns to the landing page; `sessionStorage` holds `service` and `bars` but not the out-of-range `bpm`; a second user signing in on the device clears it. The full hand-off from the landing site is E2E-18.

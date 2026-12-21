@@ -59,6 +59,8 @@ export function Teleprompter({
     <ol
       ref={list}
       aria-label="Teleprompter"
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- axe scrollable-region-focusable: keyboard users read a long verse ahead from here.
+      tabIndex={0}
       className="relative flex max-h-[min(42svh,360px)] flex-col gap-4 overflow-y-auto px-3 py-6 md:px-6"
     >
       {sections.map((section) => (

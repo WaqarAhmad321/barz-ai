@@ -498,14 +498,15 @@ function TimelineView({ wide }: { wide: boolean }) {
   );
 }
 
-function DockHeader({ onClose }: { onClose: () => void }) {
+// The phone sheet's title is the dialog's own heading, so the sheet names itself once.
+function DockHeader({ heading, onClose }: { heading: ReactNode; onClose: () => void }) {
   const studio = useStudio();
   const { link } = useStudioBeat();
   const bpm = link?.bpm ?? null;
   const bars = sectionBlocks(studio.draft).reduce((sum, block) => sum + block.bars, 0);
   return (
     <div className="flex h-11 shrink-0 items-center gap-3 border-b border-line px-4">
-      <h2 className="type-heading">Timeline</h2>
+      {heading}
       <span className="type-data text-ink-faint">
         {String(bars)} bars
         {bpm === null ? "" : ` · ${String(Math.round(bpm))} BPM`} · 4/4
@@ -576,8 +577,10 @@ export function TimelineDock() {
           className="h-[min(58svh,470px)] gap-0 p-0"
           aria-describedby={undefined}
         >
-          <SheetTitle className="sr-only">Timeline</SheetTitle>
-          <DockHeader onClose={close} />
+          <DockHeader
+            heading={<SheetTitle className="type-heading">Timeline</SheetTitle>}
+            onClose={close}
+          />
           <TimelineView wide={false} />
         </SheetContent>
       </Sheet>
@@ -597,7 +600,7 @@ export function TimelineDock() {
       }}
     >
       <ResizeHandle />
-      <DockHeader onClose={close} />
+      <DockHeader heading={<h2 className="type-heading">Timeline</h2>} onClose={close} />
       <TimelineView wide />
     </section>
   );

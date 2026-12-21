@@ -12,7 +12,7 @@ test("E2E-UI-12 public pages fit a phone", async ({ page }) => {
   }
 });
 
-test("E2E-UI-12 the app uses the bottom bar and the studio its own tabs", async ({
+test("E2E-UI-12 the app uses the bottom bar and the studio its own rail", async ({
   page,
   context,
   request,
