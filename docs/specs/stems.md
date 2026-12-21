@@ -11,7 +11,7 @@ An artist splits a song into four stems (vocals, drums, bass, other) and uses th
 
 The engine is Demucs `htdemucs` running in the audio service on the CPU, one split at a time (ADR 0015). A hosted backend is a later option behind `STEMS_BACKEND`; only `local` is built.
 
-Out of scope for this slice: the 4-stem player UI (mute, solo, volume on the shared transport). It waits for the studio redesign; this slice exposes everything that player needs (stem file ids, peaks file ids, durations).
+The 4-stem player (mute, solo, volume on the shared transport) is the Stems page of Studio v2: `docs/design/app-ui.md` → Studio v2 → Stems page.
 
 ## 2. Requirements
 
@@ -61,7 +61,7 @@ Out of scope for this slice: the 4-stem player UI (mute, solo, volume on the sha
 
 ## 3. Screens and interactions
 
-None in this slice. The studio redesign adds the split library, the 4-stem player and the three actions, using the API below.
+The Stems step of the studio (`docs/design/app-ui.md` → Studio v2 → Stems page): upload or pick a take, progress by stage with elapsed time, the four stems on the shell transport and timeline, the three actions, the list of splits. Browser journeys: `e2e/tests/e2e-stem-01-tray.spec.ts` (E2E-STEM-01 split, play, mute/solo, beat, flow, delete; E2E-STEM-02 clean my take).
 
 ## 4. API
 

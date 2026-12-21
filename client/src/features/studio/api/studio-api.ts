@@ -1,5 +1,12 @@
 import { queryOptions } from "@tanstack/react-query";
-import { beatDetail, stemSplitPage, take, takePage, type StemSplit } from "@barz/shared";
+import {
+  beatAnalysisState,
+  beatDetail,
+  stemSplitPage,
+  take,
+  takePage,
+  type StemSplit,
+} from "@barz/shared";
 import { queryKeyRoots } from "@/shared/api/query-keys";
 import { request } from "@/shared/api/request";
 import type { SplitProgress } from "../lib/song-progress";
@@ -19,6 +26,8 @@ export const studioKeys = {
   takes: (songId: string) => [...songTakeLists(songId), "studio"] as const,
   splits: () => [...queryKeyRoots.stems, "studio"] as const,
   beat: (beatId: string) => [...queryKeyRoots.beats, "studio", beatId] as const,
+  // The beats and recordings features read the analysis under this key too.
+  beatAnalysis: (beatId: string) => [...queryKeyRoots.beats, "analysis", beatId] as const,
 };
 
 export function songTakesQuery(songId: string) {
@@ -73,6 +82,18 @@ export function beatQuery(beatId: string) {
     queryKey: studioKeys.beat(beatId),
     queryFn: ({ signal }) =>
       request(beatDetail, { method: "GET", url: `/beats/${encodeURIComponent(beatId)}`, signal }),
+  });
+}
+
+export function beatAnalysisQuery(beatId: string) {
+  return queryOptions({
+    queryKey: studioKeys.beatAnalysis(beatId),
+    queryFn: ({ signal }) =>
+      request(beatAnalysisState, {
+        method: "GET",
+        url: `/beats/${encodeURIComponent(beatId)}/analysis`,
+        signal,
+      }),
   });
 }
 

@@ -7,6 +7,7 @@ import {
   takeLanes,
   timelineSeconds,
 } from "./timeline-layout";
+import { barClock } from "@/shared/studio/draft-bars";
 
 const NOW = "2026-12-21T00:00:00Z";
 
@@ -106,13 +107,24 @@ describe("timelineSeconds", () => {
     const lanes = takeLanes([
       take({ id: "1", role: "main", offset_ms: 50_000, duration_ms: 20_000 }),
     ]);
-    expect(timelineSeconds({ beat_seconds: 60, section_bars: 10, bpm: 120, lanes })).toBe(70);
+    const clips = Object.values(lanes).flat();
+    const at120 = barClock(120, null);
+    expect(timelineSeconds({ beat_seconds: 60, section_bars: 10, clock: at120, clips })).toBe(70);
+    expect(timelineSeconds({ beat_seconds: 10, section_bars: 40, clock: at120, clips: [] })).toBe(
+      80,
+    );
+    expect(timelineSeconds({ beat_seconds: 0, section_bars: 4, clock: null, clips: [] })).toBe(0);
+  });
+
+  it("ends the sections after the first downbeat's offset", () => {
     expect(
-      timelineSeconds({ beat_seconds: 10, section_bars: 40, bpm: 120, lanes: takeLanes([]) }),
-    ).toBe(80);
-    expect(
-      timelineSeconds({ beat_seconds: 0, section_bars: 4, bpm: null, lanes: takeLanes([]) }),
-    ).toBe(0);
+      timelineSeconds({
+        beat_seconds: 10,
+        section_bars: 40,
+        clock: barClock(120, [500]),
+        clips: [],
+      }),
+    ).toBe(80.5);
   });
 });
 

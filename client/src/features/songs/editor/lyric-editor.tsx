@@ -16,7 +16,8 @@ import {
   useTransportState,
 } from "@/shared/audio/transport-context";
 import { cn } from "@/shared/lib/utils";
-import { barIdAtSeconds, barStartSeconds } from "@/shared/studio/draft-bars";
+import { useBarClock } from "@/shared/studio/bar-clock-context";
+import { barIdAtSeconds, barStartSeconds, type BarClock } from "@/shared/studio/draft-bars";
 import { useStudioSlots } from "@/shared/studio/slots";
 import { useStudio } from "@/shared/studio/studio-context";
 import { Button } from "@/shared/ui/button";
@@ -67,11 +68,11 @@ function allBarIds(draft: Draft): string[] {
 }
 
 // The bar under the playhead while the studio transport plays; null otherwise.
-function usePlayingBarId(draft: Draft, bpm: number | null): string | null {
+function usePlayingBarId(draft: Draft, clock: BarClock | null): string | null {
   const { status } = useTransportState();
   const [barId, setBarId] = useState<string | null>(null);
   useTransportFrame((seconds) => {
-    setBarId(status === "playing" ? barIdAtSeconds(draft, seconds, bpm) : null);
+    setBarId(status === "playing" ? barIdAtSeconds(draft, seconds, clock) : null);
   });
   return status === "playing" ? barId : null;
 }
@@ -282,8 +283,8 @@ export function LyricEditor() {
   const { BarDecor, BarMeta, BarNote } = useStudioSlots();
   const transport = useTransport();
   const { draft, caret, conflict_bar_ids: conflicts } = state;
-  const bpm = studio.song.beat?.bpm ?? null;
-  const playingBarId = usePlayingBarId(draft, bpm);
+  const clock = useBarClock();
+  const playingBarId = usePlayingBarId(draft, clock);
   const inputs = useRef(new Map<string, HTMLTextAreaElement>());
   const [anchor, setAnchor] = useState<string | null>(null);
   const selectedIds = new Set(studio.selection?.bar_ids ?? []);
@@ -318,7 +319,7 @@ export function LyricEditor() {
       return;
     }
     // A bar number is also a place on the beat: the shell's playhead moves there.
-    const start = extend ? null : barStartSeconds(draft, barId, bpm);
+    const start = extend ? null : barStartSeconds(draft, barId, clock);
     if (start !== null) {
       transport.seek(start);
     }
@@ -522,7 +523,7 @@ export function LyricEditor() {
                   selected={selectedIds.has(bar.id)}
                   playing={bar.id === playingBarId}
                   seekTitle={
-                    bpm === null
+                    clock === null
                       ? undefined
                       : `Select bar ${String(number)} and move the playhead to it`
                   }

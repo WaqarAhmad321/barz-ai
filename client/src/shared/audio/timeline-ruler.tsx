@@ -7,6 +7,7 @@ export interface TimelineRulerProps {
   readonly pixelsPerSecond: number;
   readonly bpm?: number | null;
   readonly beatsPerBar?: number;
+  readonly originSeconds?: number;
   readonly className?: string;
 }
 
@@ -18,6 +19,7 @@ export function TimelineRuler({
   pixelsPerSecond,
   bpm,
   beatsPerBar,
+  originSeconds,
   className,
 }: TimelineRulerProps) {
   const ticks = rulerTicks({
@@ -26,6 +28,7 @@ export function TimelineRuler({
     pixelsPerSecond,
     bpm: bpm ?? null,
     ...(beatsPerBar === undefined ? {} : { beatsPerBar }),
+    ...(originSeconds === undefined ? {} : { originSeconds }),
   });
   return (
     <div

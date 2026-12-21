@@ -27,6 +27,7 @@ import { CalibrationDialog } from "./calibration-dialog";
 import { InputMeter } from "./input-meter";
 import { RecoveryBanner } from "./recovery-banner";
 import { Teleprompter } from "./teleprompter";
+import { useBarClock } from "@/shared/studio/bar-clock-context";
 
 const MAX_SECONDS = 600;
 const WARN_SECONDS = 570;
@@ -87,7 +88,7 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
   const songId = studio.song_id;
   const beatLink = studio.song.beat;
   const beatId = beatLink?.id ?? null;
-  const bpm = beatLink?.bpm ?? null;
+  const barClock = useBarClock();
   const beat = useQuery({ ...songBeatQuery(beatId ?? ""), enabled: beatId !== null });
   const analysis = useQuery({ ...songBeatAnalysisQuery(beatId ?? ""), enabled: beatId !== null });
   const grid = analysis.data?.analysis?.grid ?? null;
@@ -539,7 +540,7 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
       >
         <Teleprompter
           draft={studio.draft}
-          bpm={bpm}
+          clock={barClock}
           startBar={startBar}
           disabled={phase !== "setup" || grid === null}
           onPickBar={(bar) => {

@@ -1,19 +1,26 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { Take } from "@barz/shared";
+import { STEM_NAMES, type StemSplit, type Take } from "@barz/shared";
 import { useTransport } from "@/shared/audio/transport-context";
 import { decodedFileQuery } from "@/shared/audio/use-decoded";
 import {
   EMPTY_LANE_MIX,
   LaneMixContext,
+  dropLanes,
   laneAudible,
+  laneVolume,
+  muteLanes,
+  setLaneVolume,
+  stemLaneId,
   toggleMute,
   toggleSolo,
+  unmuteLanes,
   type LaneId,
   type LaneMix,
   type LaneMixValue,
 } from "@/shared/studio/lane-mix";
 import type { LiveTake } from "@/shared/studio/live-take";
+import { BeatDownbeatsContext } from "@/shared/studio/bar-clock-context";
 import { useStudio } from "@/shared/studio/studio-context";
 import {
   StudioSessionContext,
@@ -21,8 +28,9 @@ import {
   type RecordingControl,
   type StudioSessionValue,
 } from "@/shared/studio/studio-session";
-import { beatQuery, songTakesQuery } from "../api/studio-api";
+import { beatAnalysisQuery, beatQuery, songTakesQuery } from "../api/studio-api";
 import { useStudioBeat } from "../api/use-studio-beat";
+import { splitLayout, type SplitLayout } from "@/shared/studio/split-layout";
 import { lanePlayback } from "../lib/timeline-layout";
 
 export const BEAT_SOURCE_ID = "studio-beat";
@@ -34,7 +42,13 @@ interface WantedSource {
   readonly offset_seconds: number;
 }
 
-function wantedSources(beatFileId: string | null, takes: readonly Take[]): WantedSource[] {
+const STEM_LANES = STEM_NAMES.map(stemLaneId);
+
+function wantedSources(
+  beatFileId: string | null,
+  takes: readonly Take[],
+  split: SplitLayout | null,
+): WantedSource[] {
   return [
     ...(beatFileId === null
       ? []
@@ -44,6 +58,12 @@ function wantedSources(beatFileId: string | null, takes: readonly Take[]): Wante
       lane: take.role,
       file_id: take.file_id,
       offset_seconds: take.offset_seconds,
+    })),
+    ...(split?.stems ?? []).map((stem) => ({
+      id: `stem:${stem.name}`,
+      lane: stem.lane,
+      file_id: stem.file_id,
+      offset_seconds: stem.start_seconds,
     })),
   ];
 }
@@ -72,8 +92,9 @@ function createLiveTakeStore() {
   };
 }
 
-// The song's session on the shell transport: the beat and each lane's playing take, decoded the
-// first time anything plays and kept in step with the takes after that; lane mute and solo.
+// The song's session on the shell transport: the beat, each lane's playing take and the open
+// split's stems, decoded the first time anything plays and kept in step after that; the lanes'
+// mute, solo and volume.
 export function StudioSession({ children }: { children: ReactNode }) {
   const studio = useStudio();
   const transport = useTransport();
@@ -84,12 +105,23 @@ export function StudioSession({ children }: { children: ReactNode }) {
   const [armed, setArmed] = useState(false);
   const [recording, setRecordingControl] = useState<RecordingControl | null>(null);
   const [liveTakes] = useState(createLiveTakeStore);
+  const [openSplit, setOpenSplit] = useState<StemSplit | null>(null);
+  const quieted = useRef<readonly LaneId[]>([]);
   const loaded = useRef(new Map<string, string>());
 
   const beatId = studio.song.beat?.id ?? null;
+  const analysis = useQuery({ ...beatAnalysisQuery(beatId ?? ""), enabled: beatId !== null });
+  const downbeats = beatId === null ? null : (analysis.data?.analysis?.grid.downbeats_ms ?? null);
   const beatFileId = beat?.files.sync_id ?? null;
   const takeItems = takes.data?.items;
-  const wanted = useMemo(() => wantedSources(beatFileId, takeItems ?? []), [beatFileId, takeItems]);
+  const layout = useMemo(
+    () => (openSplit === null ? null : splitLayout(openSplit, studio.song_id, takeItems ?? [])),
+    [openSplit, studio.song_id, takeItems],
+  );
+  const wanted = useMemo(
+    () => wantedSources(beatFileId, takeItems ?? [], layout),
+    [beatFileId, takeItems, layout],
+  );
 
   const load = useCallback(
     async (sources: readonly WantedSource[]): Promise<PreparedSession> => {
@@ -119,7 +151,7 @@ export function StudioSession({ children }: { children: ReactNode }) {
           id: source.id,
           buffer,
           offset_seconds: source.offset_seconds,
-          gain: 1,
+          gain: laneVolume(mix, source.lane),
           muted: !laneAudible(mix, source.lane),
         });
         loaded.current.set(source.id, sourceKey(source));
@@ -141,6 +173,7 @@ export function StudioSession({ children }: { children: ReactNode }) {
   useEffect(() => {
     for (const source of wanted) {
       transport.setMuted(source.id, !laneAudible(mix, source.lane));
+      transport.setGain(source.id, laneVolume(mix, source.lane));
     }
   }, [mix, wanted, transport]);
 
@@ -153,8 +186,26 @@ export function StudioSession({ children }: { children: ReactNode }) {
       toggleSolo: (lane) => {
         setMix((current) => toggleSolo(current, lane));
       },
+      setVolume: (lane, volume) => {
+        setMix((current) => setLaneVolume(current, lane, volume));
+      },
     }),
     [mix],
+  );
+
+  // A new split replaces the old one's lanes and gives back the lanes the old one quieted; the
+  // lanes it quiets itself are only those the artist hadn't muted already.
+  const openSplitOnTransport = useCallback(
+    (split: StemSplit | null) => {
+      const next =
+        split === null ? null : splitLayout(split, studio.song_id, takes.data?.items ?? []);
+      const base = unmuteLanes(dropLanes(mix, STEM_LANES), quieted.current);
+      const quiet = (next?.quiet_lanes ?? []).filter((lane) => !base.muted.includes(lane));
+      quieted.current = quiet;
+      setMix(muteLanes(base, quiet));
+      setOpenSplit(next === null ? null : split);
+    },
+    [mix, studio.song_id, takes.data?.items],
   );
 
   // Stable, so a page can register and clear its recording from an effect.
@@ -172,7 +223,9 @@ export function StudioSession({ children }: { children: ReactNode }) {
           beatId === null ? null : queryClient.query(beatQuery(beatId)),
           queryClient.query(songTakesQuery(studio.song_id)),
         ]);
-        return load(wantedSources(beatDetail?.files.sync_id ?? null, takeList.items));
+        const splitNow =
+          openSplit === null ? null : splitLayout(openSplit, studio.song_id, takeList.items);
+        return load(wantedSources(beatDetail?.files.sync_id ?? null, takeList.items, splitNow));
       },
       recording: recording !== null,
       setRecording,
@@ -182,13 +235,27 @@ export function StudioSession({ children }: { children: ReactNode }) {
       setLiveTake: liveTakes.set,
       subscribeLiveTake: liveTakes.subscribe,
       getLiveTake: liveTakes.get,
+      open_split: openSplit,
+      openSplit: openSplitOnTransport,
     }),
-    [load, beatId, queryClient, studio.song_id, recording, setRecording, liveTakes],
+    [
+      load,
+      beatId,
+      queryClient,
+      studio.song_id,
+      recording,
+      setRecording,
+      liveTakes,
+      openSplit,
+      openSplitOnTransport,
+    ],
   );
 
   return (
     <StudioSessionContext value={session}>
-      <LaneMixContext value={laneMix}>{children}</LaneMixContext>
+      <LaneMixContext value={laneMix}>
+        <BeatDownbeatsContext value={downbeats}>{children}</BeatDownbeatsContext>
+      </LaneMixContext>
     </StudioSessionContext>
   );
 }

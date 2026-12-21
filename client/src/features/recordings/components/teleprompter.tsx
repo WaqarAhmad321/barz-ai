@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Draft } from "@barz/shared";
 import { useTransport, useTransportFrame } from "@/shared/audio/transport-context";
 import { cn } from "@/shared/lib/utils";
-import { barIdAtSeconds, barStartSeconds } from "@/shared/studio/draft-bars";
+import { barIdAtSeconds, barStartSeconds, type BarClock } from "@/shared/studio/draft-bars";
 import { prompterSections } from "../lib/booth";
 
 // The booth's lyric teleprompter (app-ui.md → Record): the bar under the shell's playhead is
@@ -10,13 +10,13 @@ import { prompterSections } from "../lib/booth";
 // moves the playhead there and picks it as the take's start.
 export function Teleprompter({
   draft,
-  bpm,
+  clock,
   startBar,
   disabled,
   onPickBar,
 }: {
   draft: Draft;
-  bpm: number | null;
+  clock: BarClock | null;
   startBar: number;
   disabled: boolean;
   onPickBar: (barNumber: number) => void;
@@ -27,7 +27,7 @@ export function Teleprompter({
   const sections = prompterSections(draft);
 
   useTransportFrame((seconds) => {
-    setCurrentId(barIdAtSeconds(draft, seconds, bpm));
+    setCurrentId(barIdAtSeconds(draft, seconds, clock));
   });
 
   useEffect(() => {
@@ -84,7 +84,7 @@ export function Teleprompter({
                       bar.number === startBar && "font-semibold text-ink",
                     )}
                     onClick={() => {
-                      const seconds = barStartSeconds(draft, bar.id, bpm);
+                      const seconds = barStartSeconds(draft, bar.id, clock);
                       if (seconds !== null) {
                         transport.seek(seconds);
                       }

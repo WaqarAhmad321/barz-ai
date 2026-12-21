@@ -1,5 +1,5 @@
 import { TAKE_ROLES, type Take, type TakeRole } from "@barz/shared";
-import { barSeconds } from "@/shared/studio/draft-bars";
+import { barSeconds, musicalBarStart, type BarClock } from "@/shared/studio/draft-bars";
 
 const MS_PER_SECOND = 1000;
 // Without a BPM the ruler counts seconds at this scale.
@@ -13,12 +13,15 @@ export function pixelsPerSecond(bpm: number | null, pixelsPerBar: number): numbe
   return bpm === null || bpm <= 0 ? SECONDS_SCALE_PX : pixelsPerBar / barSeconds(bpm);
 }
 
-export interface TakeClip {
+export interface ClipSpan {
+  readonly start_seconds: number;
+  readonly duration_seconds: number;
+}
+
+export interface TakeClip extends ClipSpan {
   readonly id: string;
   readonly name: string;
   readonly peaks_id: string;
-  readonly start_seconds: number;
-  readonly duration_seconds: number;
   readonly is_best: boolean;
 }
 
@@ -85,14 +88,12 @@ export function lanePlayback(takes: readonly Take[]): LaneTake[] {
 export function timelineSeconds(parts: {
   beat_seconds: number;
   section_bars: number;
-  bpm: number | null;
-  lanes: TakeLanes;
+  clock: BarClock | null;
+  clips: readonly ClipSpan[];
 }): number {
-  const sections = parts.bpm === null ? 0 : parts.section_bars * barSeconds(parts.bpm);
-  const takes = Object.values(parts.lanes)
-    .flat()
-    .map((clip) => clip.start_seconds + clip.duration_seconds);
-  return Math.max(parts.beat_seconds, sections, ...takes, 0);
+  const sections = parts.clock === null ? 0 : musicalBarStart(parts.clock, parts.section_bars);
+  const clips = parts.clips.map((clip) => clip.start_seconds + clip.duration_seconds);
+  return Math.max(parts.beat_seconds, sections, ...clips, 0);
 }
 
 export function clampDockHeight(heightPx: number, windowHeightPx: number): number {

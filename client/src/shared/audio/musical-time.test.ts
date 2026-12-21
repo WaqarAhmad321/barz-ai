@@ -56,6 +56,24 @@ describe("musical time", () => {
     expect(labels).toEqual(["1", "17"]);
   });
 
+  it("numbers bars from the origin and leaves the pickup unnumbered", () => {
+    const ticks = rulerTicks({
+      startSeconds: 0,
+      endSeconds: 4,
+      pixelsPerSecond: 100,
+      bpm: 120,
+      originSeconds: 0.75,
+    });
+    const bars = ticks.filter((tick) => tick.kind === "bar");
+    expect(bars.map((tick) => [tick.seconds, tick.label])).toEqual([
+      [0.75, "1"],
+      [2.75, "2"],
+    ]);
+    expect(ticks.filter((tick) => tick.seconds < 0.75).map((tick) => tick.seconds)).toEqual([
+      0.25,
+    ]);
+  });
+
   it("uses mm:ss marks without a tempo", () => {
     const ticks = rulerTicks({ startSeconds: 0, endSeconds: 30, pixelsPerSecond: 10, bpm: null });
     expect(ticks.map((tick) => tick.label)).toEqual([
