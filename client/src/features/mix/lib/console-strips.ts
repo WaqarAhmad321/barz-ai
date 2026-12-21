@@ -26,6 +26,10 @@ export type ConsoleStrip =
       readonly lane: MixTrack["role"];
       readonly label: string;
       readonly track: MixTrack;
+      // Another track of this role shares its lane's mute, solo and meter.
+      readonly shares_lane: boolean;
+      // The lane's playing take: its meter and fader act on the shell transport too.
+      readonly on_transport: boolean;
     }
   | {
       readonly kind: "stem";
@@ -38,6 +42,7 @@ export type ConsoleStrip =
 export function consoleStrips(
   mix: Pick<Mix, "beat_id" | "tracks">,
   openStems: readonly StemName[],
+  playingTakeIds: ReadonlySet<string>,
 ): ConsoleStrip[] {
   const beat: ConsoleStrip[] =
     mix.beat_id === null ? [] : [{ kind: "beat", id: "beat", lane: "beat", label: "Beat" }];
@@ -49,6 +54,8 @@ export function consoleStrips(
       lane: role,
       label: ofRole.length > 1 ? `${ROLE_LABELS[role]} ${String(index + 1)}` : ROLE_LABELS[role],
       track,
+      shares_lane: ofRole.length > 1,
+      on_transport: playingTakeIds.has(track.take_id),
     }));
   });
   const stems = STEM_NAMES.filter((name) => openStems.includes(name)).map((name): ConsoleStrip => ({
@@ -61,12 +68,17 @@ export function consoleStrips(
   return [...beat, ...tracks, ...stems];
 }
 
-// The faders' trims on the shell transport: the beat's, and per vocal lane the first track of
-// that role (the lane plays one take).
-export function laneTrims(mix: Pick<Mix, "beat" | "tracks">): LaneTrims {
+// The faders' trims on the shell transport: the beat's, and per vocal lane the track of the
+// take that lane plays (a lane plays one take).
+export function laneTrims(
+  mix: Pick<Mix, "beat" | "tracks">,
+  playingTakeIds: ReadonlySet<string>,
+): LaneTrims {
   const roles = Object.fromEntries(
     TAKE_ROLES.flatMap((role) => {
-      const track = mix.tracks.find((item) => item.role === role);
+      const track = mix.tracks.find(
+        (item) => item.role === role && playingTakeIds.has(item.take_id),
+      );
       return track === undefined ? [] : [[role, track.gain_trim_db]];
     }),
   );

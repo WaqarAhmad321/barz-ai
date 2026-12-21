@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetTitle } from "@/shared/ui/sheet";
 import { Slider } from "@/shared/ui/slider";
 import { Toggle } from "@/shared/ui/toggle";
-import { chainChips, type ConsoleStrip } from "../lib/console-strips";
+import { ROLE_LABELS, chainChips, type ConsoleStrip } from "../lib/console-strips";
 import { faderText } from "../lib/fader";
 import { METER_FLOOR_DB, fallTo, meterFraction, meterText, peakDb } from "../lib/meter";
 import type { ChainStageId } from "../lib/stage-registry";
@@ -104,12 +104,16 @@ function LevelMeter({
 
 function MuteSolo({ strip }: { readonly strip: ConsoleStrip }) {
   const lanes = useLaneMix();
+  const name =
+    strip.kind === "track" && strip.shares_lane
+      ? `the ${ROLE_LABELS[strip.lane]} lane`
+      : strip.label;
   return (
     <div className="flex items-center gap-1">
       <Toggle
         look="plain"
         className="size-8 border-line px-0"
-        aria-label={`Mute ${strip.label}`}
+        aria-label={`Mute ${name}`}
         pressed={lanes.mix.muted.includes(strip.lane)}
         onPressedChange={() => {
           lanes.toggleMute(strip.lane);
@@ -120,7 +124,7 @@ function MuteSolo({ strip }: { readonly strip: ConsoleStrip }) {
       <Toggle
         look="plain"
         className="size-8 border-line px-0"
-        aria-label={`Solo ${strip.label}`}
+        aria-label={`Solo ${name}`}
         pressed={lanes.mix.soloed.includes(strip.lane)}
         onPressedChange={() => {
           lanes.toggleSolo(strip.lane);
@@ -240,7 +244,7 @@ function StripBody({
         )}
         <span className="truncate type-data text-ink-faint">
           {strip.kind === "track"
-            ? actions.nameOf(strip.track.take_id)
+            ? `${actions.nameOf(strip.track.take_id)}${strip.shares_lane ? ` · ${ROLE_LABELS[strip.lane]} lane` : ""}`
             : strip.kind === "beat"
               ? "Beat bus"
               : "Open split"}
@@ -276,7 +280,13 @@ function StripBody({
         </ul>
       )}
       <div className="flex min-h-0 flex-1 justify-center gap-3">
-        <LevelMeter point={strip.lane} label={strip.label} />
+        {strip.kind === "track" && !strip.on_transport ? (
+          <p className="w-12 self-center text-center type-data text-ink-faint">
+            Plays in the render, not on the timeline
+          </p>
+        ) : (
+          <LevelMeter point={strip.lane} label={strip.label} />
+        )}
         <StripFader label={strip.label} {...fader} />
       </div>
       <span title={fader.text} className="truncate type-data text-ink-soft">

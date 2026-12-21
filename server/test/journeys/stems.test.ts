@@ -262,6 +262,9 @@ describe("J-STEM-03 instrumental to beat", () => {
       beatDetail.parse((await artist.browser.get(`/beats/${String(beatId)}`)).body).title,
     ).toBe("Mera Beat");
     expect((await artist.browser.delete(`/beats/${String(beatId)}`)).status).toBe(204);
+    expect((await getSplit(artist, split.id)).beat_id).toBeNull();
+    const listed = stemSplitPage.parse((await artist.browser.get("/stem-splits")).body);
+    expect(listed.items.find((item) => item.id === split.id)?.beat_id).toBeNull();
     expect((await artist.browser.post(`/stem-splits/${split.id}/beat`, {})).status).toBe(202);
   });
 });
@@ -312,6 +315,17 @@ describe("J-STEM-04 clean my take", () => {
       409,
       "already_converted",
     );
+    expect((await artist.browser.delete(`/takes/${String(cleanedId)}`)).status).toBe(204);
+    expect((await getSplit(artist, split.id)).cleaned_take_id).toBeNull();
+    expect((await artist.browser.post(`/stem-splits/${split.id}/cleaned-take`)).status).toBe(202);
+    await ctx.core.jobs.runUntilIdle();
+    const again = (await getSplit(artist, split.id)).cleaned_take_id;
+    expect(again).not.toBeNull();
+    expect(again).not.toBe(cleanedId);
+    const recleaned = takeContract.parse(
+      (await artist.browser.get(`/takes/${String(again)}`)).body,
+    );
+
     const upload = await readySplit(artist);
     expectProblem(
       await artist.browser.post(`/stem-splits/${upload.id}/cleaned-take`),
@@ -320,7 +334,7 @@ describe("J-STEM-04 clean my take", () => {
     );
 
     expect((await artist.browser.delete(`/stem-splits/${split.id}`)).status).toBe(204);
-    expect((await artist.browser.get(`/files/${cleaned.files.original_id}`)).status).toBe(200);
+    expect((await artist.browser.get(`/files/${recleaned.files.original_id}`)).status).toBe(200);
     expect((await artist.browser.get(`/files/${take.files.original_id}`)).status).toBe(200);
   });
 });

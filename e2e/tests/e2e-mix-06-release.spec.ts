@@ -32,7 +32,7 @@ async function mixedSong(request: APIRequestContext, songId: string): Promise<vo
     .toBe("ready");
 }
 
-test("E2E-MIX-06 release: master via Next, listen, compare with the mix, export, finish", async ({
+test("E2E-MIX-06 release: master via Next, listen, compare, export, copy, re-master, finish", async ({
   page,
   context,
   request,
@@ -101,6 +101,26 @@ test("E2E-MIX-06 release: master via Next, listen, compare with the mix, export,
   const share = page.getByRole("region", { name: "Share" });
   await expect(share.getByText("Record me")).toBeVisible();
   await expect(share.getByText(/LUFS$/u)).toBeVisible();
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await share.getByRole("button", { name: "Copy the summary" }).click();
+  await expect(page.getByText("Copied the summary")).toBeVisible();
+  // A string expression: the journeys compile without the DOM's types.
+  const clipboard: unknown = await page.evaluate("navigator.clipboard.readText()");
+  const copied = typeof clipboard === "string" ? clipboard : "";
+  expect(copied).toContain("Record me");
+  expect(copied).toMatch(/LUFS/u);
+
+  // A new target marks the master out of date until it is mastered again.
+  const master = page.getByRole("region", { name: "Master" });
+  await master.getByRole("radio", { name: /^Loud\b/u }).click();
+  const stale = master.getByText("The target changed since this master. Master again to hear it.");
+  await expect(stale).toBeVisible({ timeout: 15_000 });
+  await master.getByRole("button", { name: "Master again" }).click();
+  await expect(stale).toBeHidden();
+  await expect(rail.getByRole("link", { name: /^Release.*Mastered$/u })).toBeVisible({
+    timeout: RENDER_TIMEOUT_MS,
+  });
+  await expect(page.getByText(/mastered for Loud/u)).toBeVisible();
 
   // Marking it finished saves the Finished version and the rail says so.
   await page

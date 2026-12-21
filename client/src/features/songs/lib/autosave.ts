@@ -182,8 +182,10 @@ export class AutosaveController {
 
   // A draft the server produced (restore, AI accept) joins the editor merged with local edits.
   adoptServer(remote: Confirmed): Draft {
-    const local = this.local;
-    const merged = mergeDrafts(this.confirmed.draft, local, remote.draft);
+    // Unedited, the editor's blank starter verse would merge in as a new section ahead of the server's.
+    const merged = sameDraft(this.local, this.confirmed.draft)
+      ? { draft: remote.draft, conflict_bar_ids: [] }
+      : mergeDrafts(this.confirmed.draft, this.local, remote.draft);
     this.confirmed = remote;
     this.announce(remote);
     this.local = merged.draft;

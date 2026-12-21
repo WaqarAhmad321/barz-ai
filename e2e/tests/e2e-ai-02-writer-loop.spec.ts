@@ -41,11 +41,11 @@ test("E2E-AI-02 a verse runs through the writer loop and the winner goes into th
 
   await tray.getByRole("button", { name: "Accept", exact: true }).click();
   await expect(tray).toBeHidden();
-  await expect(bar(page, 2)).toHaveValue(/Stub/u);
+  await expect(bar(page, 1)).toHaveValue(/Stub/u);
   await waitForSaved(page);
 
   await page.reload();
-  await expect(bar(page, 2)).toHaveValue(/Stub/u);
+  await expect(bar(page, 1)).toHaveValue(/Stub/u);
   await page.getByRole("tab", { name: "Suggestions" }).click();
   await expect(
     page.getByRole("article", { name: "Verse suggestion" }).getByText("Accepted", { exact: true }),

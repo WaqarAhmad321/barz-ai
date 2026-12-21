@@ -112,6 +112,21 @@ export function createStemsService(core: CoreServices, repo: StemsRepository, jo
     return (await repo.find(userId, split.id)) ?? split;
   }
 
+  // A beat or cleaned take the artist deleted no longer counts as made, so it can be made again.
+  async function withLiveLinks(userId: string, split: StemSplitRecord): Promise<StemSplitRecord> {
+    const beatGone =
+      split.beat_id !== null && (await beatLibrary().findBeat(userId, split.beat_id)) === null;
+    const takeGone =
+      split.cleaned_take_id !== null &&
+      (await recordings().repo.find(userId, split.cleaned_take_id)) === null;
+    if (!beatGone && !takeGone) return split;
+    return {
+      ...split,
+      beat_id: beatGone ? null : split.beat_id,
+      cleaned_take_id: takeGone ? null : split.cleaned_take_id,
+    };
+  }
+
   async function requireSplit(userId: string, splitId: string): Promise<StemSplitRecord> {
     const split = await repo.find(userId, splitId);
     if (split === null) throw new NotFoundError();
@@ -220,7 +235,7 @@ export function createStemsService(core: CoreServices, repo: StemsRepository, jo
       const page = rows.slice(0, query.limit);
       const items: StemSplit[] = [];
       for (const split of page) {
-        items.push(toDto(await settle(userId, split)));
+        items.push(toDto(await withLiveLinks(userId, await settle(userId, split))));
       }
       const last = page.at(-1);
       return {
@@ -230,7 +245,7 @@ export function createStemsService(core: CoreServices, repo: StemsRepository, jo
     },
 
     async get(userId: string, splitId: string): Promise<StemSplit> {
-      return toDto(await requireSplit(userId, splitId));
+      return toDto(await withLiveLinks(userId, await requireSplit(userId, splitId)));
     },
 
     async remove(userId: string, splitId: string): Promise<void> {
@@ -246,12 +261,9 @@ export function createStemsService(core: CoreServices, repo: StemsRepository, jo
 
     async toBeat(userId: string, splitId: string, body: StemBeatRequest): Promise<JobRef> {
       requireAvailable();
-      const split = await requireSplit(userId, splitId);
+      const split = await withLiveLinks(userId, await requireSplit(userId, splitId));
       if (split.status !== "ready") throw splitNotReady();
-      if (
-        split.beat_id !== null &&
-        (await beatLibrary().findBeat(userId, split.beat_id)) !== null
-      ) {
+      if (split.beat_id !== null) {
         throw alreadyConverted("This split's instrumental is already in your beat library.");
       }
       const title =
@@ -264,7 +276,7 @@ export function createStemsService(core: CoreServices, repo: StemsRepository, jo
 
     async toCleanedTake(userId: string, splitId: string): Promise<JobRef> {
       requireAvailable();
-      const split = await requireSplit(userId, splitId);
+      const split = await withLiveLinks(userId, await requireSplit(userId, splitId));
       if (split.status !== "ready") throw splitNotReady();
       const { repo: takesRepo } = recordings();
       const take =
@@ -275,10 +287,7 @@ export function createStemsService(core: CoreServices, repo: StemsRepository, jo
           "This split isn't from a take you still have, so there's nothing to clean.",
         );
       }
-      if (
-        split.cleaned_take_id !== null &&
-        (await takesRepo.find(userId, split.cleaned_take_id)) !== null
-      ) {
+      if (split.cleaned_take_id !== null) {
         throw alreadyConverted("The cleaned take is already on the song.");
       }
       if ((await takesRepo.countForSong(userId, take.song_id)) >= TAKES_PER_SONG_MAX) {

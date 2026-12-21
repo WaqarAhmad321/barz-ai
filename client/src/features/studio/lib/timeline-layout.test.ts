@@ -1,13 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Take } from "@barz/shared";
-import {
-  clampDockHeight,
-  lanePlayback,
-  pixelsPerSecond,
-  takeLanes,
-  timelineSeconds,
-} from "./timeline-layout";
+import { clampDockHeight, pixelsPerSecond, takeLanes, timelineSeconds } from "./timeline-layout";
 import { barClock } from "@/shared/studio/draft-bars";
+import { lanePlayback } from "@/shared/studio/lane-playback";
 
 const NOW = "2026-12-21T00:00:00Z";
 

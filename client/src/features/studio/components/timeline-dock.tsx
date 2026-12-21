@@ -9,9 +9,17 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 import { Link } from "react-router";
 import type { Draft, TakeRole } from "@barz/shared";
+import { lanePlayback } from "@/shared/studio/lane-playback";
 import { sectionTitle } from "@/shared/studio/section-title";
 import { formatDuration } from "@/shared/audio/musical-time";
 import { resamplePeaks } from "@/shared/audio/peaks";
@@ -37,12 +45,12 @@ import { studioPath } from "@/shared/studio/studio-steps";
 import { notifyError } from "@/shared/ui/notify";
 import { Button } from "@/shared/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/shared/ui/sheet";
+import { ToggleGroup, ToggleGroupItem } from "@/shared/ui/toggle-group";
 import { setBestTake, songTakesQuery, studioKeys } from "../api/studio-api";
 import {
   DOCK_STEP_PX,
   MIN_DOCK_PX,
   clampDockHeight,
-  lanePlayback,
   pixelsPerSecond,
   takeLanes,
   timelineSeconds,
@@ -79,7 +87,8 @@ function MixToggle({
       title={label}
       onClick={onPress}
       className={cn(
-        "flex size-6 items-center justify-center rounded-xs border type-data text-[11px] font-semibold",
+        // On touch the 24px box keeps the 50px lane, and a 44px pseudo-element takes the tap.
+        "relative flex size-6 items-center justify-center rounded-xs border type-data text-[11px] font-semibold pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5 pointer-coarse:after:content-['']",
         pressed ? "border-ink bg-ink text-page" : "border-line text-ink-soft hover:bg-raised",
       )}
     >
@@ -111,7 +120,7 @@ function LaneHeader({
           {note}
         </span>
       </div>
-      <div className="flex shrink-0 gap-1">
+      <div className="flex shrink-0 gap-1 pointer-coarse:gap-5">
         <MixToggle
           letter="M"
           label={`Mute ${label}`}
@@ -255,6 +264,7 @@ function TimelineView({ wide }: { wide: boolean }) {
   const liveTake = useLiveTake();
   const { open_split: openSplit } = useStudioSession();
   const queryClient = useQueryClient();
+  const [pickedLane, setPickedLane] = useState<LaneId | null>(null);
   const star = useMutation({
     mutationFn: (clip: TakeClip) => setBestTake(clip.id, !clip.is_best),
     onSuccess: () =>
@@ -274,6 +284,17 @@ function TimelineView({ wide }: { wide: boolean }) {
     openSplit === null ? null : splitLayout(openSplit, studio.song_id, takes.data?.items ?? []);
   const stemClips = split?.stems ?? [];
   const playingIds = new Set(lanePlayback(takes.data?.items ?? []).map((take) => take.take_id));
+  const laneChoices: readonly { lane: LaneId; label: string }[] = [
+    { lane: "beat", label: "Beat" },
+    ...LANE_ROLES.map(({ role, label }) => ({ lane: role, label })),
+    ...stemClips.map((clip) => ({ lane: clip.lane, label: STEM_LANE_LOOKS[clip.name].label })),
+  ];
+  const firstTakeLane = LANE_ROLES.find(({ role }) => lanes[role].length > 0)?.role ?? "beat";
+  const phoneLane = laneChoices.some((choice) => choice.lane === pickedLane)
+    ? (pickedLane ?? firstTakeLane)
+    : firstTakeLane;
+  // A phone shows one lane at a time, picked above the lanes.
+  const shows = (lane: LaneId) => wide || lane === phoneLane;
   const beatSeconds = (beat?.duration_ms ?? 0) / MS_PER_SECOND;
   const seconds = timelineSeconds({
     beat_seconds: beatSeconds,
@@ -310,138 +331,170 @@ function TimelineView({ wide }: { wide: boolean }) {
   const sectionPx = clock === null ? null : barSeconds(clock.bpm) * pps;
   const originPx = (clock?.origin_seconds ?? 0) * pps;
   return (
-    <div className="relative min-h-0 flex-1 overflow-auto" data-testid="timeline-lanes">
-      <div className="relative flex min-w-full" style={{ width: width + 164 }}>
-        <div className="sticky left-0 z-20 flex w-24 shrink-0 flex-col bg-surface min-[900px]:w-[164px]">
-          <div className="flex h-6 items-center border-r border-b border-line px-3 type-data text-[11px] text-ink-faint">
-            {bpm === null ? "Time" : "Bar"}
-          </div>
-          <div className="flex h-7 items-center border-r border-b border-line px-3 type-data text-[11px] text-ink-faint">
-            Song
-          </div>
-          <LaneHeader
-            icon={AudioWaveform}
-            label="Beat"
-            note={link?.title ?? "No beat yet"}
-            lane="beat"
-          />
-          {LANE_ROLES.map(({ role, label, icon }) => (
-            <LaneHeader
-              key={role}
-              icon={icon}
-              label={label}
-              lane={role}
-              note={
-                lanes[role].length === 0
-                  ? "No takes"
-                  : `${String(lanes[role].length)} take${lanes[role].length === 1 ? "" : "s"}`
-              }
-            />
+    <>
+      {!wide && (
+        <ToggleGroup
+          type="single"
+          aria-label="Lane"
+          value={phoneLane}
+          onValueChange={(value) => {
+            const choice = laneChoices.find((item) => item.lane === value);
+            if (choice !== undefined) setPickedLane(choice.lane);
+          }}
+          className="flex shrink-0 flex-wrap gap-1 border-b border-line px-3 py-2"
+        >
+          {laneChoices.map((choice) => (
+            <ToggleGroupItem
+              key={choice.lane}
+              value={choice.lane}
+              className="h-11 rounded-full px-3"
+            >
+              {choice.label}
+            </ToggleGroupItem>
           ))}
-          {stemClips.map((clip) => (
-            <LaneHeader
-              key={clip.lane}
-              icon={STEM_LANE_LOOKS[clip.name].icon}
-              label={STEM_LANE_LOOKS[clip.name].label}
-              lane={clip.lane}
-              note={split?.title ?? ""}
-            />
-          ))}
-        </div>
-        <div className="relative flex-1">
-          <div
-            className="cursor-pointer"
-            onPointerDown={seekAt}
-            role="presentation"
-            title="Move the playhead"
-          >
-            <TimelineRuler
-              startSeconds={0}
-              widthPx={width}
-              pixelsPerSecond={pps}
-              bpm={clock?.bpm ?? null}
-              originSeconds={clock?.origin_seconds ?? 0}
-            />
+        </ToggleGroup>
+      )}
+      <div className="relative min-h-0 flex-1 overflow-auto" data-testid="timeline-lanes">
+        <div className="relative flex min-w-full" style={{ width: width + 164 }}>
+          <div className="sticky left-0 z-20 flex w-24 shrink-0 flex-col bg-surface min-[900px]:w-[164px]">
+            <div className="flex h-6 items-center border-r border-b border-line px-3 type-data text-[11px] text-ink-faint">
+              {bpm === null ? "Time" : "Bar"}
+            </div>
+            <div className="flex h-7 items-center border-r border-b border-line px-3 type-data text-[11px] text-ink-faint">
+              Song
+            </div>
+            {shows("beat") && (
+              <LaneHeader
+                icon={AudioWaveform}
+                label="Beat"
+                note={link?.title ?? "No beat yet"}
+                lane="beat"
+              />
+            )}
+            {LANE_ROLES.filter(({ role }) => shows(role)).map(({ role, label, icon }) => (
+              <LaneHeader
+                key={role}
+                icon={icon}
+                label={label}
+                lane={role}
+                note={
+                  lanes[role].length === 0
+                    ? "No takes"
+                    : `${String(lanes[role].length)} take${lanes[role].length === 1 ? "" : "s"}`
+                }
+              />
+            ))}
+            {stemClips
+              .filter((clip) => shows(clip.lane))
+              .map((clip) => (
+                <LaneHeader
+                  key={clip.lane}
+                  icon={STEM_LANE_LOOKS[clip.name].icon}
+                  label={STEM_LANE_LOOKS[clip.name].label}
+                  lane={clip.lane}
+                  note={split?.title ?? ""}
+                />
+              ))}
           </div>
-          {loop !== null && (
+          <div className="relative flex-1">
             <div
-              className="pointer-events-none absolute inset-y-0 z-0 border-x border-ink-faint bg-ink/5"
-              style={{ left: loop.start * pps, width: (loop.end - loop.start) * pps }}
-              data-testid="loop-region"
-              aria-hidden
-            />
-          )}
-          <div className="relative h-7 border-b border-line" style={{ minWidth: width }}>
-            {sectionPx !== null &&
-              blocks.map((block) => (
-                <div
-                  key={block.id}
-                  className={cn(
-                    "absolute top-1 bottom-1 flex items-center gap-1.5 overflow-hidden rounded-xs border px-1.5 type-data text-[11px] whitespace-nowrap",
-                    block.written
-                      ? "border-line bg-raised text-ink"
-                      : "border-dashed border-control text-ink-faint",
-                  )}
-                  style={{
-                    left: originPx + block.start_bar * sectionPx,
-                    width: block.bars * sectionPx - 2,
-                  }}
-                >
-                  <b className="font-semibold">{blockTitle(studio.draft, block.section_index)}</b>
-                  <span className="text-ink-faint">
-                    {block.written ? String(block.bars) : "not written"}
+              className="cursor-pointer"
+              onPointerDown={seekAt}
+              role="presentation"
+              title="Move the playhead"
+            >
+              <TimelineRuler
+                startSeconds={0}
+                widthPx={width}
+                pixelsPerSecond={pps}
+                bpm={clock?.bpm ?? null}
+                originSeconds={clock?.origin_seconds ?? 0}
+              />
+            </div>
+            {loop !== null && (
+              <div
+                className="pointer-events-none absolute inset-y-0 z-0 border-x border-ink-faint bg-ink/5"
+                style={{ left: loop.start * pps, width: (loop.end - loop.start) * pps }}
+                data-testid="loop-region"
+                aria-hidden
+              />
+            )}
+            <div className="relative h-7 border-b border-line" style={{ minWidth: width }}>
+              {sectionPx !== null &&
+                blocks.map((block) => (
+                  <div
+                    key={block.id}
+                    className={cn(
+                      "absolute top-1 bottom-1 flex items-center gap-1.5 overflow-hidden rounded-xs border px-1.5 type-data text-[11px] whitespace-nowrap",
+                      block.written
+                        ? "border-line bg-raised text-ink"
+                        : "border-dashed border-control text-ink-faint",
+                    )}
+                    style={{
+                      left: originPx + block.start_bar * sectionPx,
+                      width: block.bars * sectionPx - 2,
+                    }}
+                  >
+                    <b className="font-semibold">{blockTitle(studio.draft, block.section_index)}</b>
+                    <span className="text-ink-faint">
+                      {block.written ? String(block.bars) : "not written"}
+                    </span>
+                  </div>
+                ))}
+            </div>
+            {shows("beat") && (
+              <Lane width={width} lane="beat">
+                {beatPeaks.kind === "ready" && (
+                  <div className="absolute top-1 bottom-1 left-0 overflow-hidden rounded-xs bg-raised">
+                    <PeaksCanvas
+                      peaks={beatPeaks.peaks}
+                      widthPx={Math.max(4, Math.round(beatSeconds * pps))}
+                    />
+                  </div>
+                )}
+                {link !== null && beatPeaks.kind !== "ready" && (
+                  <span className="absolute inset-y-0 left-2 flex items-center type-label text-ink-faint">
+                    {beatPeaks.kind === "error"
+                      ? "Couldn't load the beat's waveform"
+                      : "Loading the beat"}
                   </span>
-                </div>
+                )}
+              </Lane>
+            )}
+            {LANE_ROLES.filter(({ role }) => shows(role)).map(({ role }) => (
+              <Lane key={role} width={width} lane={role}>
+                {lanes[role].map((clip) => (
+                  <Clip
+                    key={clip.id}
+                    clip={clip}
+                    pps={pps}
+                    playing={playingIds.has(clip.id)}
+                    songId={studio.song_id}
+                    onStar={(target) => {
+                      star.mutate(target);
+                    }}
+                  />
+                ))}
+                {liveTake !== null && liveTake.role === role && (
+                  <LiveClip take={liveTake} pps={pps} />
+                )}
+              </Lane>
+            ))}
+            {stemClips
+              .filter((clip) => shows(clip.lane))
+              .map((clip) => (
+                <Lane key={clip.lane} width={width} lane={clip.lane}>
+                  <StemLaneClip clip={clip} pps={pps} />
+                </Lane>
               ))}
+            <Playhead pixelsPerSecond={pps} />
           </div>
-          <Lane width={width} lane="beat">
-            {beatPeaks.kind === "ready" && (
-              <div className="absolute top-1 bottom-1 left-0 overflow-hidden rounded-xs bg-raised">
-                <PeaksCanvas
-                  peaks={beatPeaks.peaks}
-                  widthPx={Math.max(4, Math.round(beatSeconds * pps))}
-                />
-              </div>
-            )}
-            {link !== null && beatPeaks.kind !== "ready" && (
-              <span className="absolute inset-y-0 left-2 flex items-center type-label text-ink-faint">
-                {beatPeaks.kind === "error"
-                  ? "Couldn't load the beat's waveform"
-                  : "Loading the beat"}
-              </span>
-            )}
-          </Lane>
-          {LANE_ROLES.map(({ role }) => (
-            <Lane key={role} width={width} lane={role}>
-              {lanes[role].map((clip) => (
-                <Clip
-                  key={clip.id}
-                  clip={clip}
-                  pps={pps}
-                  playing={playingIds.has(clip.id)}
-                  songId={studio.song_id}
-                  onStar={(target) => {
-                    star.mutate(target);
-                  }}
-                />
-              ))}
-              {liveTake !== null && liveTake.role === role && (
-                <LiveClip take={liveTake} pps={pps} />
-              )}
-            </Lane>
-          ))}
-          {stemClips.map((clip) => (
-            <Lane key={clip.lane} width={width} lane={clip.lane}>
-              <StemLaneClip clip={clip} pps={pps} />
-            </Lane>
-          ))}
-          <Playhead pixelsPerSecond={pps} />
         </div>
+        <p className="sr-only">
+          {formatDuration(seconds)} long, {String(sectionBars)} bars of lyrics
+        </p>
       </div>
-      <p className="sr-only">
-        {formatDuration(seconds)} long, {String(sectionBars)} bars of lyrics
-      </p>
-    </div>
+    </>
   );
 }
 

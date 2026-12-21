@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { STEM_NAMES, type StemSplit, type Take } from "@barz/shared";
+import { lanePlayback } from "@/shared/studio/lane-playback";
 import { useTransport } from "@/shared/audio/transport-context";
 import { decodedFileQuery } from "@/shared/audio/use-decoded";
 import {
@@ -34,7 +35,6 @@ import {
 import { beatAnalysisQuery, beatQuery, songTakesQuery } from "../api/studio-api";
 import { useStudioBeat } from "../api/use-studio-beat";
 import { splitLayout, type SplitLayout } from "@/shared/studio/split-layout";
-import { lanePlayback } from "../lib/timeline-layout";
 
 export const BEAT_SOURCE_ID = "studio-beat";
 

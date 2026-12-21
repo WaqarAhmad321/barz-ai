@@ -124,4 +124,37 @@ test.describe("phone", () => {
     await page.getByRole("button", { name: "Close the timeline" }).click();
     await expect(page.getByRole("dialog", { name: "Timeline" })).toHaveCount(0);
   });
+
+  test("E2E-SONG-11 the phone timeline shows one lane at a time, with 44px mute and solo", async ({
+    page,
+    context,
+    request,
+  }) => {
+    test.setTimeout(150_000);
+    const session = await openArtistSession(context, request);
+    await session.signIn();
+    const songId = await songWithBeat(context.request, await readyBeat(context.request));
+    await page.goto(`/songs/${songId}/record`);
+    await page.getByRole("button", { name: "Timeline" }).click();
+    const sheet = page.getByRole("dialog", { name: "Timeline" });
+    const picker = sheet.getByRole("radiogroup", { name: "Lane" });
+    await expect(picker.getByRole("radio", { name: "Beat" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await expect(sheet.getByTestId("lane-beat")).toBeVisible();
+    await expect(sheet.getByTestId("lane-main")).toHaveCount(0);
+
+    await picker.getByRole("radio", { name: "Main" }).click();
+    await expect(sheet.getByTestId("lane-main")).toBeVisible();
+    await expect(sheet.getByTestId("lane-beat")).toHaveCount(0);
+
+    // A tap 8px left of the 24px box still lands on Mute: the touch target is 44px.
+    const mute = sheet.getByRole("button", { name: "Mute Main" });
+    const box = await mute.boundingBox();
+    expect(box?.height).toBe(24);
+    await page.touchscreen.tap((box?.x ?? 0) - 8, (box?.y ?? 0) + 12);
+    await expect(mute).toHaveAttribute("aria-pressed", "true");
+    expect(await hasNoHorizontalScroll(page)).toBe(true);
+  });
 });
