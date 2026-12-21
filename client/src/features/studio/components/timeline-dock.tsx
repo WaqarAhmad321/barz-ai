@@ -10,6 +10,7 @@ import { TimelineRuler } from "@/shared/audio/timeline-ruler";
 import { useTransport } from "@/shared/audio/transport-context";
 import { usePeaks } from "@/shared/audio/use-peaks";
 import { useMediaQuery } from "@/shared/lib/use-media-query";
+import { barSeconds, sectionBlocks } from "@/shared/studio/draft-bars";
 import { cn } from "@/shared/lib/utils";
 import { useStudio } from "@/shared/studio/studio-context";
 import { Button } from "@/shared/ui/button";
@@ -17,10 +18,8 @@ import { Sheet, SheetContent, SheetTitle } from "@/shared/ui/sheet";
 import { songTakesQuery } from "../api/studio-api";
 import {
   DOCK_STEP_PX,
-  barSeconds,
   clampDockHeight,
   pixelsPerSecond,
-  sectionBlocks,
   takeLanes,
   timelineSeconds,
   type TakeClip,

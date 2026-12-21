@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Draft } from "@barz/shared";
-import {
-  decideNextAction,
-  deriveStepStatuses,
-  filledBarCount,
-  type SongProgressInput,
-} from "./song-progress";
+import { decideNextAction, deriveStepStatuses, type SongProgressInput } from "./song-progress";
 
 const EMPTY: SongProgressInput = {
   idea_described: false,
@@ -25,31 +19,6 @@ const WITH_BEAT: SongProgressInput = { ...WRITTEN, has_beat: true };
 const RECORDED: SongProgressInput = { ...WITH_BEAT, has_main_take: true, take_count: 2 };
 const MIXED: SongProgressInput = { ...RECORDED, has_mix: true };
 const MASTERED: SongProgressInput = { ...MIXED, has_master: true };
-
-function bar(id: string, text: string) {
-  return { id, text };
-}
-
-describe("filledBarCount", () => {
-  it("counts bars with any non-space character, in every section", () => {
-    const draft: Draft = {
-      sections: [
-        {
-          id: "s1",
-          type: "hook",
-          label: "",
-          bars: [bar("b1", "Ammi kehti naukri pakki"), bar("b2", "   "), bar("b3", "")],
-        },
-        { id: "s2", type: "verse", label: "", bars: [bar("b4", "raat"), bar("b5", "ہم")] },
-      ],
-    };
-    expect(filledBarCount(draft)).toBe(3);
-  });
-
-  it("is zero for an empty draft", () => {
-    expect(filledBarCount({ sections: [] })).toBe(0);
-  });
-});
 
 describe("deriveStepStatuses", () => {
   it("shows a fresh song as not started, with stems optional", () => {

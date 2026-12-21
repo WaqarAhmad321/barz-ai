@@ -1,7 +1,6 @@
 import { WRITE_LYRICS_MIN_BARS, ideaDescribed, type Draft, type SongDetail } from "@barz/shared";
+import { filledBarCount } from "@/shared/studio/draft-bars";
 import type { StepStatuses, StudioStepId } from "@/shared/studio/studio-steps";
-
-const NON_SPACE = /\S/u;
 
 export type SplitProgress = "none" | "working" | "ready";
 
@@ -17,14 +16,6 @@ export interface SongProgressInput {
   readonly has_mix: boolean;
   readonly has_master: boolean;
   readonly finished: boolean;
-}
-
-// A filled bar has at least one non-space character, as the server's draft_stats counts it.
-export function filledBarCount(draft: Draft): number {
-  return draft.sections.reduce(
-    (count, section) => count + section.bars.filter((bar) => NON_SPACE.test(bar.text)).length,
-    0,
-  );
 }
 
 export function progressInput(

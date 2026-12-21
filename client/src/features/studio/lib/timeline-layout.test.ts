@@ -1,24 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Draft, Take } from "@barz/shared";
-import {
-  barSeconds,
-  clampDockHeight,
-  pixelsPerSecond,
-  sectionBlocks,
-  takeLanes,
-  timelineSeconds,
-} from "./timeline-layout";
-
-function draftOf(...sections: string[][]): Draft {
-  return {
-    sections: sections.map((bars, index) => ({
-      id: `s${String(index)}`,
-      type: "verse",
-      label: "",
-      bars: bars.map((text, barIndex) => ({ id: `s${String(index)}b${String(barIndex)}`, text })),
-    })),
-  };
-}
+import type { Take } from "@barz/shared";
+import { clampDockHeight, pixelsPerSecond, takeLanes, timelineSeconds } from "./timeline-layout";
 
 const NOW = "2026-12-21T00:00:00Z";
 
@@ -62,28 +44,8 @@ function take(partial: Partial<Take> & Pick<Take, "id" | "role">): Take {
   };
 }
 
-describe("sectionBlocks", () => {
-  it("lays sections end to end from bar 1", () => {
-    const blocks = sectionBlocks(draftOf(["a", "b", "c", "d"], ["e", "f"]));
-    expect(blocks.map((block) => [block.start_bar, block.bars])).toEqual([
-      [0, 4],
-      [4, 2],
-    ]);
-  });
-
-  it("gives an empty section one bar and marks blank ones unwritten", () => {
-    const blocks = sectionBlocks(draftOf([], ["  ", ""], ["line"]));
-    expect(blocks.map((block) => [block.start_bar, block.bars, block.written])).toEqual([
-      [0, 1, false],
-      [1, 2, false],
-      [3, 1, true],
-    ]);
-  });
-});
-
 describe("scale", () => {
   it("makes a 4/4 bar at 120 BPM two seconds", () => {
-    expect(barSeconds(120)).toBe(2);
     expect(pixelsPerSecond(120, 30)).toBe(15);
   });
 

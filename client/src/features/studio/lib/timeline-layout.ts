@@ -1,45 +1,13 @@
-import type { Draft, Take, TakeRole } from "@barz/shared";
-import { DEFAULT_BEATS_PER_BAR, secondsPerBeat } from "@/shared/audio/musical-time";
+import type { Take, TakeRole } from "@barz/shared";
+import { barSeconds } from "@/shared/studio/draft-bars";
 
 const MS_PER_SECOND = 1000;
-const NON_SPACE = /\S/u;
 // Without a BPM the ruler counts seconds at this scale.
 export const SECONDS_SCALE_PX = 10;
 export const MIN_DOCK_PX = 160;
 export const DEFAULT_DOCK_PX = 300;
 export const MAX_DOCK_SHARE = 0.6;
 export const DOCK_STEP_PX = 24;
-
-export interface SectionBlock {
-  readonly id: string;
-  readonly section_index: number;
-  // 0-based bar the section starts on, counting every earlier section's bars end to end.
-  readonly start_bar: number;
-  readonly bars: number;
-  readonly written: boolean;
-}
-
-// The draft's sections laid end to end from bar 1: no arrangement exists yet, so a lyric bar is
-// one musical bar. An empty section still takes one bar so it can be seen.
-export function sectionBlocks(draft: Draft): SectionBlock[] {
-  let start = 0;
-  return draft.sections.map((section, index) => {
-    const bars = Math.max(1, section.bars.length);
-    const block = {
-      id: section.id,
-      section_index: index,
-      start_bar: start,
-      bars,
-      written: section.bars.some((bar) => NON_SPACE.test(bar.text)),
-    };
-    start += bars;
-    return block;
-  });
-}
-
-export function barSeconds(bpm: number): number {
-  return secondsPerBeat(bpm) * DEFAULT_BEATS_PER_BAR;
-}
 
 export function pixelsPerSecond(bpm: number | null, pixelsPerBar: number): number {
   return bpm === null || bpm <= 0 ? SECONDS_SCALE_PX : pixelsPerBar / barSeconds(bpm);
