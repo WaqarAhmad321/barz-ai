@@ -151,9 +151,7 @@ const envSchema = z
     ),
     STEMS_ENABLED: booleanString.default(true),
     STEMS_BACKEND: z.enum(STEMS_BACKENDS).default("local"),
-    STEMS_MAX_SECONDS: wholeNumber(1, STEMS_MAX_SECONDS_CEILING).default(
-      DEFAULT_STEMS_MAX_SECONDS,
-    ),
+    STEMS_MAX_SECONDS: wholeNumber(1, STEMS_MAX_SECONDS_CEILING).default(DEFAULT_STEMS_MAX_SECONDS),
   })
   .superRefine((env, ctx) => {
     const smtp = {
