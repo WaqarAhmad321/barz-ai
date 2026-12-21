@@ -139,6 +139,9 @@ export const take = z
       description: "Beat time of the take's first sample: beat_anchor_ms − latency_ms + nudge_ms.",
     }),
     capture: captureSettings.nullable(),
+    cleaned_from: objectId.nullable().meta({
+      description: "The take this one was cleaned from (its vocal stem); null for ordinary takes.",
+    }),
     created_at: timestamp,
     updated_at: timestamp,
   })

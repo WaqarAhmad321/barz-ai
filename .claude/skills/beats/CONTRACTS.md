@@ -250,7 +250,7 @@ Core file ids, streamed from `/files/{file_id}`; all but the original are null u
 | `moods` | `SongMood`[] | yes |  |
 | `genres` | `GenreId`[] | yes |  |
 | `custom_tags` | string[] | yes |  |
-| `import_source` | `"upload"` \| `"attachment"` \| `"link"` \| `"youtube"` | yes | How the beat arrived: the upload form, or an import from WhatsApp. |
+| `import_source` | `"upload"` \| `"attachment"` \| `"link"` \| `"youtube"` \| `"stems"` | yes | How the beat arrived: the upload form, or an import from WhatsApp. |
 | `archived_at` | string \| null (date-time) | yes | An RFC 3339 timestamp in UTC. |
 | `last_used_at` | string \| null (date-time) | yes | An RFC 3339 timestamp in UTC. |
 | `created_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
@@ -284,7 +284,7 @@ Core file ids, streamed from `/files/{file_id}`; all but the original are null u
 | `moods` | `SongMood`[] | yes |  |
 | `genres` | `GenreId`[] | yes |  |
 | `custom_tags` | string[] | yes |  |
-| `import_source` | `"upload"` \| `"attachment"` \| `"link"` \| `"youtube"` | yes | How the beat arrived: the upload form, or an import from WhatsApp. |
+| `import_source` | `"upload"` \| `"attachment"` \| `"link"` \| `"youtube"` \| `"stems"` | yes | How the beat arrived: the upload form, or an import from WhatsApp. |
 | `archived_at` | string \| null (date-time) | yes | An RFC 3339 timestamp in UTC. |
 | `last_used_at` | string \| null (date-time) | yes | An RFC 3339 timestamp in UTC. |
 | `created_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
@@ -391,7 +391,7 @@ JSON Merge Patch. `bpm_confirmed`, `downbeat_shift` and `key_confirmed` need a r
 | `moods` | `SongMood`[] | yes |  |
 | `genres` | `GenreId`[] | yes |  |
 | `custom_tags` | string[] | yes |  |
-| `import_source` | `"upload"` \| `"attachment"` \| `"link"` \| `"youtube"` | yes | How the beat arrived: the upload form, or an import from WhatsApp. |
+| `import_source` | `"upload"` \| `"attachment"` \| `"link"` \| `"youtube"` \| `"stems"` | yes | How the beat arrived: the upload form, or an import from WhatsApp. |
 | `archived_at` | string \| null (date-time) | yes | An RFC 3339 timestamp in UTC. |
 | `last_used_at` | string \| null (date-time) | yes | An RFC 3339 timestamp in UTC. |
 | `created_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |

@@ -21,7 +21,7 @@ export const BEAT_STATUSES = ["processing", "ready", "failed", "deleting"] as co
 export const beatStatus = z.enum(BEAT_STATUSES).meta({ id: "BeatStatus" });
 export type BeatStatus = z.infer<typeof beatStatus>;
 
-export const BEAT_IMPORT_SOURCES = ["upload", "attachment", "link", "youtube"] as const;
+export const BEAT_IMPORT_SOURCES = ["upload", "attachment", "link", "youtube", "stems"] as const;
 export const beatImportSource = z.enum(BEAT_IMPORT_SOURCES).meta({ id: "BeatImportSource" });
 export type BeatImportSource = z.infer<typeof beatImportSource>;
 

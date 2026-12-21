@@ -12,6 +12,7 @@ import { profileEndpoints } from "../contracts/profile.js";
 import { recordingsEndpoints } from "../contracts/recordings.js";
 import { songHistoryEndpoints } from "../contracts/song-history.js";
 import { songsEndpoints } from "../contracts/songs.js";
+import { stemsEndpoints } from "../contracts/stems.js";
 import { whatsappEndpoints } from "../contracts/whatsapp.js";
 
 export const apiEndpoints: readonly RouteConfig[] = [
@@ -29,4 +30,5 @@ export const apiEndpoints: readonly RouteConfig[] = [
   ...recordingsEndpoints,
   ...analysisEndpoints,
   ...mixEndpoints,
+  ...stemsEndpoints,
 ];
