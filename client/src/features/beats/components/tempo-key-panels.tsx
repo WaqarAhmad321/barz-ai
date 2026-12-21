@@ -8,7 +8,7 @@ import {
   type BeatPatch,
 } from "@barz/shared";
 import { Button } from "@/shared/ui/button";
-import { fieldClass } from "@/shared/ui/field-styles";
+import { nativeSelectClass } from "@/shared/ui/field-styles";
 import { Input } from "@/shared/ui/input";
 import { addTap, clampBpm, formatBpm, tapBpm } from "../lib/tempo";
 
@@ -132,7 +132,7 @@ export function BpmPanel({
       <label className="flex items-center gap-2 type-body text-ink">
         <span>The one is on beat</span>
         <select
-          className={`${fieldClass} w-auto`}
+          className={`${nativeSelectClass} w-auto`}
           value={beat.downbeat_shift}
           disabled={saving}
           onChange={(event) => {
@@ -176,7 +176,7 @@ export function KeyPanel({
         <label className="grid gap-1">
           <span className="type-label text-ink-soft">Key</span>
           <select
-            className={`${fieldClass} w-auto`}
+            className={`${nativeSelectClass} w-auto`}
             value={current}
             disabled={saving || beat.key_detected === null}
             onChange={(event) => {

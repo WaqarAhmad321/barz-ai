@@ -15,7 +15,7 @@ import { useStudio } from "@/shared/studio/studio-context";
 import { useStudioSession, type PreparedSession } from "@/shared/studio/studio-session";
 import { readStored, writeStored } from "@/shared/storage/device-storage";
 import { Button } from "@/shared/ui/button";
-import { fieldClass } from "@/shared/ui/field-styles";
+import { nativeSelectClass } from "@/shared/ui/field-styles";
 import { contextLatency, Microphone, type CapturedTake, type RecordingPlan } from "../api/recorder";
 import { songBeatAnalysisQuery, songBeatQuery } from "../api/recordings-api";
 import { useSaveTake } from "../api/use-save-take";
@@ -670,7 +670,7 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
             <label className="grid gap-1">
               <span className="type-label text-ink-soft">Input</span>
               <select
-                className={fieldClass}
+                className={nativeSelectClass}
                 value={device ?? ""}
                 disabled={phase !== "setup"}
                 onChange={(event) => {
@@ -725,7 +725,7 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
           <label className="grid gap-1">
             <span className="type-label text-ink-soft">Start at bar</span>
             <select
-              className={fieldClass}
+              className={nativeSelectClass}
               value={startBar}
               disabled={grid === null || phase !== "setup"}
               onChange={(event) => {
@@ -742,7 +742,7 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
           <label className="grid gap-1">
             <span className="type-label text-ink-soft">Count-in</span>
             <select
-              className={fieldClass}
+              className={nativeSelectClass}
               value={countIn}
               disabled={grid === null || phase !== "setup"}
               onChange={(event) => {

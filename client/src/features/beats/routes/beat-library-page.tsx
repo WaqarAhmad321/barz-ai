@@ -10,7 +10,7 @@ import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/empty-state";
 import { ErrorState } from "@/shared/ui/error-state";
-import { fieldClass } from "@/shared/ui/field-styles";
+import { nativeSelectClass } from "@/shared/ui/field-styles";
 import { Input } from "@/shared/ui/input";
 import { notifyError } from "@/shared/ui/notify";
 import { Skeleton } from "@/shared/ui/skeleton";
@@ -80,7 +80,7 @@ function Filters() {
         <label className="grid gap-1">
           <span className="type-label text-ink-soft">Sort</span>
           <select
-            className={fieldClass}
+            className={nativeSelectClass}
             value={`${params.sort ?? "created_at"}:${params.order ?? "desc"}`}
             onChange={(event) => {
               const [sort = "created_at", order = "desc"] = event.target.value.split(":");
@@ -114,7 +114,7 @@ function Filters() {
         <label className="flex items-center gap-2 type-body text-ink">
           <span>Key</span>
           <select
-            className={cn(fieldClass, "w-auto")}
+            className={cn(nativeSelectClass, "w-auto")}
             value={params.key === undefined ? "" : `${params.key}:${params.mode ?? ""}`}
             onChange={(event) => {
               const [key = "", mode = ""] = event.target.value.split(":");

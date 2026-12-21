@@ -19,7 +19,7 @@ import { toApiError } from "@/shared/api/api-error";
 import { messageForError } from "@/shared/api/error-message";
 import { useStudio } from "@/shared/studio/studio-context";
 import { Button } from "@/shared/ui/button";
-import { fieldClass } from "@/shared/ui/field-styles";
+import { nativeSelectClass } from "@/shared/ui/field-styles";
 import { Input } from "@/shared/ui/input";
 import { useSuggestionActions } from "../api/use-suggestion-actions";
 import { useWriterRun } from "../api/use-writer-run";
@@ -132,7 +132,7 @@ function ToolOptionsPanel({
         {!SINGLE_ANSWER_TOOLS.has(choice.tool) && (
           <label className="grid gap-1">
             <span className="type-label text-ink-soft">Directions</span>
-            <select className={fieldClass} {...register("directions")}>
+            <select className={nativeSelectClass} {...register("directions")}>
               {directionRange(choice).map((count) => (
                 <option key={count} value={count}>
                   {count}
@@ -143,7 +143,7 @@ function ToolOptionsPanel({
         )}
         <label className="grid gap-1">
           <span className="type-label text-ink-soft">Language</span>
-          <select className={fieldClass} {...register("language_mix")}>
+          <select className={nativeSelectClass} {...register("language_mix")}>
             {LANGUAGE_MIX_OPTIONS.map((option) => (
               <option key={option} value={option}>
                 {MIX_LABELS[option]}

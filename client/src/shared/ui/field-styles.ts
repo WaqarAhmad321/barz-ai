@@ -5,3 +5,6 @@ export const fieldClass = [
   "aria-invalid:border-danger",
   "disabled:cursor-not-allowed disabled:bg-raised disabled:text-ink-faint",
 ].join(" ");
+
+// A native <select> sized like Input and the Radix Select trigger (44px touch, 36px from sm).
+export const nativeSelectClass = `${fieldClass} h-11 sm:h-9`;

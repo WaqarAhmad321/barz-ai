@@ -11,7 +11,7 @@ import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/empty-state";
 import { ErrorState } from "@/shared/ui/error-state";
-import { fieldClass } from "@/shared/ui/field-styles";
+import { nativeSelectClass } from "@/shared/ui/field-styles";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { notifyError } from "@/shared/ui/notify";
 import {
@@ -63,7 +63,7 @@ function UploadTake({ songId, beatId }: { songId: string; beatId: string | null 
         <label className="flex items-center gap-2 type-label text-ink-soft">
           <span>The file</span>
           <select
-            className={`${fieldClass} w-auto`}
+            className={`${nativeSelectClass} w-auto`}
             value={hint}
             onChange={(event) => {
               const value = event.target.value;
@@ -260,7 +260,7 @@ export function TakesPanel() {
                     )}
                     <select
                       aria-label={`Role of ${take.name}`}
-                      className={`${fieldClass} w-auto`}
+                      className={`${nativeSelectClass} w-auto`}
                       value={take.role}
                       onChange={(event) => {
                         const next = TAKE_ROLES.find((item) => item === event.target.value);
