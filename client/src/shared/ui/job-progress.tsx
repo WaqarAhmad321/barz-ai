@@ -107,7 +107,8 @@ export function JobProgress({
       {status === "running" && (
         <div className="relative h-1 overflow-hidden rounded-full bg-raised" aria-hidden>
           {fraction === null ? (
-            <div className="absolute inset-y-0 left-0 w-1/3 animate-pulse rounded-full bg-ink-soft" />
+            // Without a fraction the whole bar pulses: a part-filled bar would read as a percentage.
+            <div className="absolute inset-0 animate-pulse rounded-full bg-ink-faint motion-reduce:animate-none" />
           ) : (
             <div
               className="absolute inset-0 origin-left rounded-full bg-ink transition-transform duration-state"
