@@ -41,12 +41,12 @@ The 4-stem player (mute, solo, volume on the shared transport) is the Stems page
 
 **FR-STEM-06 Instrumental → beat.** Given a `ready` split, when the artist POSTs `/stem-splits/{split_id}/beat` (optional `{ "title" }`), then 202 with the `stems_to_beat` job.
 - The job asks the audio service to sum drums, bass and other (peak kept under −1 dBFS), then creates a beat through beats' own store path (`importFromStorage`, which shares `storeReceived` with the upload form) with `import_source: "stems"`, `license_note: "Made from stems; only use music you have the rights to."` and the title (default "<split title> (instrumental)"). The beat goes through ingest and analysis like any upload.
-- The split's `beat_id` is set when the job succeeds. Asking again while `beat_id` points at a beat that still exists is 409 `already_converted`; a duplicate of an existing beat ends the job with `duplicate_beat`.
+- The split's `beat_id` is set when the job succeeds. Asking again while `beat_id` points at a beat that still exists is 409 `already_converted`; a duplicate of an existing beat ends the job with `duplicate_beat`. Once that beat is deleted the split reads `beat_id: null` and the instrumental can be made again.
 - A split that isn't `ready` is 409 `split_not_ready`.
 
 **FR-STEM-07 Clean my take.** Given a `ready` split whose source is a take that still exists, when the artist POSTs `/stem-splits/{split_id}/cleaned-take`, then 202 with the `clean_take` job.
 - The job copies the vocal stem into a new take on the same song: same role, beat, lyric version and timing as the original, name "<original name> (cleaned)", `cleaned_from: <original take id>`, `source` as the original. It queues ingest and analysis for the new take. The original take is unchanged.
-- The split's `cleaned_take_id` is set when the job succeeds. Asking again while that take still exists is 409 `already_converted`.
+- The split's `cleaned_take_id` is set when the job succeeds. Asking again while that take still exists is 409 `already_converted`; once it is deleted the split reads `cleaned_take_id: null` and the take can be cleaned again.
 - A split from an upload, or whose take was deleted, is 409 `take_missing`. The take limit (300 a song) applies (409 `take_limit`).
 
 **FR-STEM-08 Limits.**
