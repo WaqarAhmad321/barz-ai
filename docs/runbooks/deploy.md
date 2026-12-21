@@ -234,7 +234,7 @@ BARZ runs as its own compose project on a server that Dokploy manages for other 
 
 First time, from a checkout on your machine (`HOST=root@<server>`):
 
-1. Copy the source: `rsync -az --delete --exclude node_modules --exclude .git --exclude '.env*' --exclude .data --exclude .claude ./ "$HOST:/opt/barz/src/"`, then `ssh "$HOST" 'cp -r /opt/barz/src/deploy/. /opt/barz/'`.
+1. Copy the tracked source only (never `.env` or local data): `ssh "$HOST" 'rm -rf /opt/barz/src && mkdir -p /opt/barz/src'`, `git ls-files -z | rsync -az --from0 --files-from=- ./ "$HOST:/opt/barz/src/"`, then `ssh "$HOST" 'cp -r /opt/barz/src/deploy/. /opt/barz/'`.
 2. Build the images on the server, tagged with the commit (`TAG=$(git rev-parse --short HEAD)`):
    `ssh "$HOST" "cd /opt/barz/src && docker build -f server/Dockerfile -t barz-local/server:$TAG . && docker build -t barz-local/audio:$TAG audio && docker build -f deploy/web.Dockerfile -t barz-local/web:$TAG ."`
 3. Secrets: pipe the Anthropic key in; everything else is generated on the server and never printed: `ssh "$HOST" 'IMAGE_TAG=<TAG> /opt/barz/setup-dokploy.sh secrets' < file-holding-the-key`.
