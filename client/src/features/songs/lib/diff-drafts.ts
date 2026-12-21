@@ -1,6 +1,6 @@
 import type { Draft, Section } from "@barz/shared";
 import { diffBarWords, type WordPart } from "@/shared/lib/text-diff";
-import { sectionTitle } from "./section-title";
+import { sectionTitle } from "@/shared/studio/section-title";
 
 export type BarChange = "unchanged" | "changed" | "added" | "removed" | "moved";
 

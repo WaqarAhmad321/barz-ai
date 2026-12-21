@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AudioWaveform, Layers, MessageCircle, Mic, Music, X } from "lucide-react";
 import { useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import type { Draft, TakeRole } from "@barz/shared";
-import { sectionTitle } from "@/features/songs";
+import { sectionTitle } from "@/shared/studio/section-title";
 import { formatDuration } from "@/shared/audio/musical-time";
 import { PeaksCanvas } from "@/shared/audio/peaks-canvas";
 import { Playhead } from "@/shared/audio/playhead";

@@ -1,6 +1,6 @@
 import { WRITE_LYRICS_MIN_BARS, type Draft } from "@barz/shared";
 import { filledBarCount, isFilledBar } from "@/shared/studio/draft-bars";
-import { sectionTitle } from "./section-title";
+import { sectionTitle } from "@/shared/studio/section-title";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;

@@ -44,7 +44,7 @@ import {
   splitBar,
   updateSection,
 } from "../lib/editor-ops";
-import { SECTION_TYPE_LABELS, sectionTitle } from "../lib/section-title";
+import { SECTION_TYPE_LABELS, sectionTitle } from "@/shared/studio/section-title";
 import { useSongEditor } from "../studio/song-editor-context";
 
 const LINE_BREAK = /[\r\n]/u;

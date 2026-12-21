@@ -23,7 +23,7 @@ import {
 import { notifySuccess } from "@/shared/ui/notify";
 import { useCopySong, useDeleteSong, useUpdateSong } from "../api/use-song-mutations";
 import { draftAsText } from "../lib/editor-ops";
-import { sectionTitle } from "../lib/section-title";
+import { sectionTitle } from "@/shared/studio/section-title";
 
 const FILE_NAME_UNSAFE = /[\\/:*?"<>|]+/gu;
 

@@ -12,7 +12,7 @@ import { LoadingBlock } from "@/shared/ui/loading-block";
 import { versionQuery } from "../api/songs-keys";
 import { RestoreDialog, type RestoreTarget } from "../components/restore-dialog";
 import { formatWhen, REASON_LABELS, versionName } from "../components/version-labels";
-import { sectionTitle } from "../lib/section-title";
+import { sectionTitle } from "@/shared/studio/section-title";
 
 export function VersionPage() {
   const studio = useStudio();
