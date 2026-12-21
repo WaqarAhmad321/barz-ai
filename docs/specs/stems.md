@@ -32,7 +32,7 @@ Out of scope for this slice: the 4-stem player UI (mute, solo, volume on the sha
 - A retry never leaves stem files behind: the job allocates fresh keys each attempt and deletes every written key when an attempt fails.
 
 **FR-STEM-04 Flow study on the vocal stem.** After the stems are stored, the same job runs the analysis the takes use:
-- `/v1/analyze/beat` on the drums stem gives the tempo and beat grid; if it can't (the service refuses, or the drums stem is quieter than −50 LUFS: a split with no drums), the vocal stem's own tempo estimate is used and `flow.tempo_source` says `vocals`.
+- `/v1/analyze/beat` on the drums stem gives the tempo and beat grid; if it can't (the service refuses, or the drums stem is quieter than −50 LUFS: a split with no drums), the vocal stem's own tempo estimate is used and `flow.tempo_source` says `vocals`. A drums tempo above 160 BPM is read as double time: it is halved, keeping every other beat of the grid, until it fits (an isolated drums stem often has only off-beat hats).
 - `/v1/analyze/take/signal` on the vocal stem gives the syllable nuclei.
 - The split's `flow` is `{ status, tempo_source, bpm, syllable_count, syllables_per_beat, pocket_ms, tightness_ms }`: syllables per beat over the vocal's active span, and the median offset (pocket) and median absolute spread (tightness) of syllable onsets from the nearest sixteenth note.
 - A flow study failure never fails the split: `flow.status` is `failed` and the stems stay.

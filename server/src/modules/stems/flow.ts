@@ -67,6 +67,24 @@ export function sixteenthOffsetMs(
 
 const roundHundredths = (value: number) => Math.round(value * HUNDREDTHS) / HUNDREDTHS;
 
+// Above this a rap tempo is almost always a double-time reading (an isolated drums stem has only
+// the hats on the off-beats), so the grid is halved until it fits.
+export const RAP_TEMPO_MAX_BPM = 160;
+
+export function foldToRapTempo(
+  bpm: number,
+  beatsMs: readonly number[],
+): { bpm: number; beats_ms: number[] } {
+  let folded = { bpm, beats_ms: [...beatsMs] };
+  while (folded.bpm > RAP_TEMPO_MAX_BPM && folded.beats_ms.length >= 4) {
+    folded = {
+      bpm: folded.bpm / 2,
+      beats_ms: folded.beats_ms.filter((_, index) => index % 2 === 0),
+    };
+  }
+  return folded;
+}
+
 export function flowMetrics(input: FlowInput): FlowMetrics {
   const count = input.onsets_ms.length;
   const periodMs = MS_PER_MINUTE / input.bpm;

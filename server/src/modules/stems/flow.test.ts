@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { flowMetrics, median, sixteenthOffsetMs } from "./flow.js";
+import { flowMetrics, foldToRapTempo, median, sixteenthOffsetMs } from "./flow.js";
 
 // 100 BPM: a 600 ms beat, so sixteenths fall every 150 ms from each beat.
 const PERIOD_MS = 600;
@@ -74,5 +74,22 @@ describe("flowMetrics", () => {
       pocket_ms: null,
       tightness_ms: null,
     });
+  });
+});
+
+describe("foldToRapTempo", () => {
+  it("halves a double-time reading and keeps every other beat", () => {
+    expect(foldToRapTempo(180, [0, 333, 667, 1000, 1333])).toEqual({
+      bpm: 90,
+      beats_ms: [0, 667, 1333],
+    });
+  });
+
+  it("leaves a rap tempo alone", () => {
+    expect(foldToRapTempo(88, [0, 682, 1364])).toEqual({ bpm: 88, beats_ms: [0, 682, 1364] });
+  });
+
+  it("keeps a short grid it cannot halve safely", () => {
+    expect(foldToRapTempo(180, [0, 333, 667])).toEqual({ bpm: 180, beats_ms: [0, 333, 667] });
   });
 });

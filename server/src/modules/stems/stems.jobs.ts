@@ -23,7 +23,7 @@ import {
   type SplitResponse,
   type StemKeys,
 } from "./audio.js";
-import { flowMetrics } from "./flow.js";
+import { flowMetrics, foldToRapTempo } from "./flow.js";
 import type { StemSplitRecord, StemsRepository } from "./stems.repository.js";
 
 const MINUTE_MS = 60 * 1000;
@@ -202,7 +202,7 @@ export function createStemsJobs(core: CoreServices, repo: StemsRepository) {
       const beat = await audio.beatTempo(newAnalysisId(), drumsKey, dataKey, ctx);
       const lufs = beat.loudness.integrated_lufs;
       if (lufs === null || lufs < SILENT_DRUMS_LUFS || beat.grid.beats_ms.length < 2) return null;
-      return { bpm: beat.tempo.bpm, beats_ms: beat.grid.beats_ms };
+      return foldToRapTempo(beat.tempo.bpm, beat.grid.beats_ms);
     } catch (error) {
       if (error instanceof AudioRejectedError) return null;
       throw error;
