@@ -102,7 +102,7 @@ function scriptLoop(app: AuthTestApp, options: { judge?: unknown[]; plan?: unkno
   });
 }
 
-async function stream(app: AuthTestApp, artist: Artist, songId: string, body: object) {
+async function stream(artist: Artist, songId: string, body: object) {
   const response = await artist.browser
     .postText(`/songs/${songId}/suggestions`, body)
     .set("Accept", "text/event-stream");
@@ -122,7 +122,7 @@ describe("J-AI-26 writer loop", () => {
     const artist = await newArtist(ctx);
     const song = await songWithDraft(artist);
     scriptLoop(ctx);
-    const response = await stream(ctx, artist, song.id, {
+    const response = await stream(artist, song.id, {
       tool: "verse",
       target: {},
       options: { bar_count: 8 },
@@ -183,7 +183,7 @@ describe("J-AI-26 writer loop", () => {
     const song = await songWithDraft(artist);
     for (const tool of ["hook", "chorus"]) {
       scriptLoop(ctx);
-      const response = await stream(ctx, artist, song.id, {
+      const response = await stream(artist, song.id, {
         tool,
         target: {},
         options: { bar_count: 4 },
@@ -218,7 +218,7 @@ describe("J-AI-27 writer loop fail-soft", () => {
     const artist = await newArtist(ctx);
     const song = await songWithDraft(artist);
     scriptLoop(ctx, { judge: [{}, {}] });
-    const response = await stream(ctx, artist, song.id, {
+    const response = await stream(artist, song.id, {
       tool: "verse",
       target: {},
       options: { bar_count: 8 },
@@ -241,7 +241,7 @@ describe("J-AI-27 writer loop fail-soft", () => {
     };
     // The four-bar answer misses the eight-bar contract, so the repair round answers too.
     ctx.fakes.ai.answerNext("verse", single, single);
-    const response = await stream(ctx, artist, song.id, {
+    const response = await stream(artist, song.id, {
       tool: "verse",
       target: {},
       options: { bar_count: 8 },
@@ -260,7 +260,7 @@ describe("J-AI-27 writer loop fail-soft", () => {
       const song = await songWithDraft(artist);
       scriptLoop(slow);
       slow.fakes.ai.delay("writer_judge", 10_000);
-      const response = await stream(slow, artist, song.id, {
+      const response = await stream(artist, song.id, {
         tool: "verse",
         target: {},
         options: { bar_count: 8 },
@@ -283,7 +283,7 @@ describe("J-AI-28 writer loop limits", () => {
       const artist = await newArtist(poor);
       const song = await songWithDraft(artist);
       const before = poor.fakes.ai.calls.length;
-      const response = await stream(poor, artist, song.id, { tool: "verse", target: {} });
+      const response = await stream(artist, song.id, { tool: "verse", target: {} });
       expect(response.status).toBe(429);
       expect(response.headers["content-type"]).toContain("application/problem+json");
       expect(JSON.parse(response.text)).toMatchObject({ code: "ai_budget_exceeded" });
@@ -295,7 +295,7 @@ describe("J-AI-28 writer loop limits", () => {
     const owner = await newArtist(ctx);
     const other = await newArtist(ctx);
     const song = await songWithDraft(owner);
-    const hidden = await stream(ctx, other, song.id, { tool: "verse", target: {} });
+    const hidden = await stream(other, song.id, { tool: "verse", target: {} });
     expect(hidden.status).toBe(404);
   });
 });
