@@ -35,7 +35,11 @@ function useSongProgress() {
   const studio = useStudio();
   const takes = useQuery(songTakesQuery(studio.song_id));
   const splits = useQuery(stemSplitsQuery());
-  const masters = useQuery(songMastersQuery(studio.song_id));
+  // A song without a mix has no renders to list (the API answers 404), so nothing is asked.
+  const masters = useQuery({
+    ...songMastersQuery(studio.song_id),
+    enabled: studio.song.milestones.has_mix,
+  });
   const split = songSplitProgress(splits.data?.items ?? [], studio.song_id);
   return progressInput(
     studio.song,

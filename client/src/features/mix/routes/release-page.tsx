@@ -283,34 +283,18 @@ function ReleaseScreen() {
   const studio = useStudio();
   const songId = studio.song_id;
   const mix = useQuery(mixQuery(songId));
-  const presets = useQuery(presetsQuery());
-  const masters = useQuery(mastersQuery(songId));
-  const mixes = useQuery(recentMixesQuery(songId));
 
-  if (mix.isPending || presets.isPending || masters.isPending || mixes.isPending) {
-    return (
-      <>
-        <Header context="Release" />
-        <LoadingBlock label="Loading the master" />
-      </>
-    );
+  if (mix.isPending) {
+    return <ReleaseLoading />;
   }
-  if (mix.isError || presets.isError || masters.isError || mixes.isError) {
-    const error = mix.error ?? presets.error ?? masters.error ?? mixes.error;
+  if (mix.isError) {
     return (
-      <>
-        <Header context="Release" />
-        <ErrorState
-          title="Couldn't load the master"
-          detail={messageForError(toApiError(error))}
-          onRetry={() => {
-            void mix.refetch();
-            void presets.refetch();
-            void masters.refetch();
-            void mixes.refetch();
-          }}
-        />
-      </>
+      <ReleaseError
+        error={mix.error}
+        onRetry={() => {
+          void mix.refetch();
+        }}
+      />
     );
   }
   if (mix.data === null) {
@@ -336,9 +320,62 @@ function ReleaseScreen() {
       </>
     );
   }
+  return <MixedRelease mix={mix.data} />;
+}
+
+function ReleaseLoading() {
+  return (
+    <>
+      <Header context="Release" />
+      <LoadingBlock label="Loading the master" />
+    </>
+  );
+}
+
+function ReleaseError({
+  error,
+  onRetry,
+}: {
+  readonly error: unknown;
+  readonly onRetry: () => void;
+}) {
+  return (
+    <>
+      <Header context="Release" />
+      <ErrorState
+        title="Couldn't load the master"
+        detail={messageForError(toApiError(error))}
+        onRetry={onRetry}
+      />
+    </>
+  );
+}
+
+// Renders exist only once the song has a mix (the API answers 404 before that).
+function MixedRelease({ mix }: { readonly mix: Mix }) {
+  const songId = mix.song_id;
+  const presets = useQuery(presetsQuery());
+  const masters = useQuery(mastersQuery(songId));
+  const mixes = useQuery(recentMixesQuery(songId));
+
+  if (presets.isPending || masters.isPending || mixes.isPending) {
+    return <ReleaseLoading />;
+  }
+  if (presets.isError || masters.isError || mixes.isError) {
+    return (
+      <ReleaseError
+        error={presets.error ?? masters.error ?? mixes.error}
+        onRetry={() => {
+          void presets.refetch();
+          void masters.refetch();
+          void mixes.refetch();
+        }}
+      />
+    );
+  }
   return (
     <Release
-      mix={mix.data}
+      mix={mix}
       presets={presets.data}
       masters={masters.data.items}
       mixes={mixes.data.items}

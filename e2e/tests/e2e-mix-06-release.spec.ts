@@ -132,3 +132,19 @@ test("E2E-MIX-06 release: master via Next, listen, compare, export, copy, re-mas
   await expect(rail.getByRole("link", { name: /^Release.*done.*Finished$/u })).toBeVisible();
   await expect(page.locator('[data-next-row="8"]')).toBeVisible();
 });
+
+test("E2E-MIX-06 release before a mix asks for one instead of failing", async ({
+  page,
+  context,
+  request,
+}) => {
+  const session = await openArtistSession(context, request);
+  await session.signIn();
+  const songId = await songWithBeat(context.request, await readyBeat(context.request));
+  await page.goto(`/songs/${songId}/release`);
+  await expect(page.getByRole("heading", { name: "Sun lo, phir bhej do." })).toBeVisible();
+  await expect(page.getByText("Mix the song first")).toBeVisible();
+  await expect(page.getByText("Couldn't load the master")).toHaveCount(0);
+  await page.getByRole("link", { name: "Go to Mix" }).click();
+  await expect(page).toHaveURL(`/songs/${songId}/mix`);
+});
