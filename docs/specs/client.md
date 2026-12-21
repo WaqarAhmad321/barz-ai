@@ -28,6 +28,7 @@ Out of scope: each feature's own screens (their specs), the visual design system
 | `/songs/:songId/record/ab?a=&b=` | A/B listening | recordings | app |
 | `/songs/:songId/record/compare?a=&b=` | Bar-by-bar take comparison | analysis | app |
 | `/songs/:songId/mix` | Mix tab | mix | app |
+| `/songs/:songId/release` | Release step: listen to the master, master, export, finish, share | mix | app |
 | `/songs/:songId/history` | History tab | songs | app |
 | `/songs/:songId/history/versions/:versionId` | Version view | songs | app |
 | `/songs/:songId/history/compare?from=&to=` | Compare | songs | app |

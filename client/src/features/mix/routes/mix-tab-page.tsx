@@ -246,6 +246,8 @@ function Mixer({
     onSuccess: (result) => {
       queryClient.setQueryData(mixKeys.render(result.id), result);
       setMasterId(result.id);
+      // The rail's Release step reads the song's masters under this key.
+      return queryClient.invalidateQueries({ queryKey: mixKeys.masters(songId) });
     },
     onError: (error) => {
       notifyError(toApiError(error));

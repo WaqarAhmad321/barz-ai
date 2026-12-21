@@ -8,6 +8,7 @@ import {
   render,
   renderPage,
   renderQueued,
+  songPatchResult,
   takePage,
   userPreset,
   userPresetList,
@@ -24,6 +25,8 @@ import { request } from "@/shared/api/request";
 
 const POLL_MS = 1500;
 const LATEST_MIXES = 5;
+// Enough mix renders that previews made since the last full mix don't push it off the page.
+const RECENT_MIXES = 50;
 const NOT_FOUND = 404;
 const MERGE_PATCH = { "Content-Type": "application/merge-patch+json" };
 
@@ -39,6 +42,7 @@ export const mixKeys = {
   render: (renderId: string) => [...queryKeyRoots.mix, "render", renderId] as const,
   masters: (songId: string) => [...queryKeyRoots.mix, "masters", songId] as const,
   latestMix: (songId: string) => [...queryKeyRoots.mix, "latest-mix", songId] as const,
+  recentMixes: (songId: string) => [...queryKeyRoots.mix, "recent-mixes", songId] as const,
   takes: (songId: string) => [...queryKeyRoots.mix, "takes", songId] as const,
 };
 
@@ -158,6 +162,30 @@ export const latestMixQuery = (songId: string) =>
         signal,
       }),
   });
+
+// Recent mix renders, newest first, for the Release page's "before": the last full mix.
+export const recentMixesQuery = (songId: string) =>
+  queryOptions({
+    queryKey: mixKeys.recentMixes(songId),
+    queryFn: ({ signal }) =>
+      request(renderPage, {
+        method: "GET",
+        url: `${songPath(songId)}/renders`,
+        params: { kind: "mix", limit: RECENT_MIXES },
+        signal,
+      }),
+  });
+
+// Release marks the song finished through the songs endpoint; the server saves the "Finished"
+// version (songs FR-SONG-03).
+export function markSongFinished(songId: string) {
+  return request(songPatchResult, {
+    method: "PATCH",
+    url: `/songs/${encodeURIComponent(songId)}`,
+    data: { status: "finished" },
+    headers: MERGE_PATCH,
+  });
+}
 
 export function createMix(songId: string) {
   return request(mix, { method: "POST", url: songPath(songId), data: {} });

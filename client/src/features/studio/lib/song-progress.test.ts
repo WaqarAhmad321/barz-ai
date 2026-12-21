@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
+import type { Draft } from "@barz/shared";
 import {
   decideNextAction,
   deriveStepStatuses,
   hasMainTake,
+  masterProgress,
+  progressInput,
   type SongProgressInput,
 } from "./song-progress";
 
@@ -16,6 +19,7 @@ const EMPTY: SongProgressInput = {
   stem_count: 0,
   has_mix: false,
   has_master: false,
+  mastering: false,
   finished: false,
 };
 
@@ -84,6 +88,47 @@ describe("deriveStepStatuses", () => {
       line: "Finished",
     });
   });
+
+  it("says Release is ready once mixed, and spins while a master renders", () => {
+    expect(deriveStepStatuses(RECORDED).release).toEqual({ state: "todo", line: "Not mastered" });
+    expect(deriveStepStatuses(MIXED).release).toEqual({ state: "todo", line: "Ready to master" });
+    expect(deriveStepStatuses({ ...MASTERED, mastering: true, finished: true }).release).toEqual({
+      state: "working",
+      line: "Mastering",
+    });
+  });
+});
+
+describe("masterProgress", () => {
+  it("is working while any master renders, ready with one done, none otherwise", () => {
+    expect(masterProgress([])).toBe("none");
+    expect(masterProgress([{ status: "failed" }])).toBe("none");
+    expect(masterProgress([{ status: "ready" }, { status: "failed" }])).toBe("ready");
+    expect(masterProgress([{ status: "running" }, { status: "ready" }])).toBe("working");
+    expect(masterProgress([{ status: "queued" }])).toBe("working");
+  });
+});
+
+describe("progressInput", () => {
+  const song = {
+    brief: { theme: null, story: null, notes: null },
+    beat: null,
+    milestones: { has_main_take: false, has_mix: true, has_master: false },
+    status: "mixing" as const,
+  };
+  const draft: Draft = { sections: [] };
+  const none = { progress: "none" as const, stem_count: 0 };
+
+  it("counts a ready master before the song's milestone catches up", () => {
+    expect(progressInput(song, draft, [], none, "ready")).toMatchObject({
+      has_master: true,
+      mastering: false,
+    });
+    expect(progressInput(song, draft, [], none, "working")).toMatchObject({
+      has_master: false,
+      mastering: true,
+    });
+  });
 });
 
 describe("decideNextAction", () => {
@@ -145,17 +190,21 @@ describe("decideNextAction", () => {
     });
   });
 
-  it("row 6: no master goes to Release, which is the Mix page for now", () => {
+  it("row 6: no master goes to Release, where the Next button masters the song", () => {
     expect(decideNextAction(MIXED, "write")).toMatchObject({
       row: "6",
       label: "Next: Master",
       target: { kind: "step", step: "release" },
     });
     expect(decideNextAction(MIXED, "mix")).toMatchObject({
+      row: "6",
+      target: { kind: "step", step: "release" },
+    });
+    expect(decideNextAction(MIXED, "release")).toMatchObject({
       row: "6b",
+      label: "Master the song",
       target: { kind: "focus_page" },
     });
-    expect(decideNextAction(MIXED, "release").row).toBe("6b");
   });
 
   it("rows 7 and 8: a mastered song is marked finished, then listened to", () => {

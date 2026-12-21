@@ -1,7 +1,7 @@
 export const STUDIO_MAIN_ID = "studio-main";
 export const SONG_ROUTE_PATTERN = "/songs/:songId/*";
 
-export type StudioSegment = "write" | "record" | "stems" | "mix" | "history";
+export type StudioSegment = "write" | "record" | "stems" | "mix" | "release" | "history";
 
 export const STUDIO_STEP_IDS = ["idea", "write", "record", "stems", "mix", "release"] as const;
 export type StudioStepId = (typeof STUDIO_STEP_IDS)[number];
@@ -15,14 +15,13 @@ export interface StudioStep {
   readonly segment: StudioSegment | null;
 }
 
-// Release opens Mix, where the master lives, until the Release slice adds its own page.
 export const STUDIO_STEPS: readonly StudioStep[] = [
   { id: "idea", label: "Idea", key: null, segment: null },
   { id: "write", label: "Write", key: "1", segment: "write" },
   { id: "record", label: "Record", key: "2", segment: "record" },
   { id: "stems", label: "Stems", key: "3", segment: "stems" },
   { id: "mix", label: "Mix", key: "4", segment: "mix" },
-  { id: "release", label: "Release", key: "5", segment: "mix" },
+  { id: "release", label: "Release", key: "5", segment: "release" },
 ];
 
 export type StepState = "done" | "partial" | "working" | "optional" | "todo";
@@ -51,15 +50,18 @@ export function stepAtPath(pathname: string): StudioStepId | null {
     case "record":
     case "stems":
     case "mix":
+    case "release":
       return segment;
     default:
       return null;
   }
 }
 
-// Pages that run their own transport: the take pages under Record
-// (a take, its analysis, A/B and compare), which audition one or two takes on their own.
+// Pages that run their own player: the take pages under Record (a take, its analysis, A/B and
+// compare), which audition one or two takes on their own, and Release, which auditions the
+// master against the mix.
 export function pageHasOwnPlayer(pathname: string): boolean {
   const [segment, child] = songSegments(pathname);
+  if (segment === "release") return true;
   return segment === "record" && child !== undefined && child !== "new";
 }

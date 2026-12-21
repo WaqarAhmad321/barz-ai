@@ -11,7 +11,7 @@ import {
 } from "@/shared/ui/dropdown-menu";
 import { notifySuccess } from "@/shared/ui/notify";
 import { useUpdateSong } from "../api/use-song-mutations";
-import { STATUS_LABELS } from "@/shared/lib/song-status";
+import { STATUS_LABELS, finishedNotice } from "@/shared/lib/song-status";
 
 function isStatus(value: string): value is SongStatus {
   return SONG_STATUSES.some((status) => status === value);
@@ -30,11 +30,7 @@ export function StatusMenu({ song }: { song: SongDetail }) {
           if (status !== "finished") {
             return;
           }
-          notifySuccess(
-            result.finished_version_id === null
-              ? "Marked finished. No version saved: this song already has 200 named versions."
-              : "Saved a version: Finished",
-          );
+          notifySuccess(finishedNotice(result.finished_version_id));
         },
       },
     );

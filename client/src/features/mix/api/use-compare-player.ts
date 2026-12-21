@@ -36,6 +36,8 @@ function channel(output: AudioNode): Channel {
 // 20 ms crossfade, at matched loudness unless turned off. The browser only plays files.
 export function useComparePlayer(a: Render | null, b: Render | null) {
   const channels = useRef<Record<Side, Channel> | null>(null);
+  // Where a seek made before the first play starts playback.
+  const startAt = useRef(0);
   const [side, setSide] = useState<Side>("b");
   const [playing, setPlaying] = useState(false);
   const [loop, setLoop] = useState(true);
@@ -162,18 +164,27 @@ export function useComparePlayer(a: Render | null, b: Render | null) {
       if (!ready) return;
       await resumeAudioContext();
       const current = ensure();
+      const fresh = current[side].element.src === "";
       for (const which of ["a", "b"] as const) {
         if (current[which].element.src === "") {
           current[which].element.src = which === "a" ? urlA : urlB;
         }
         current[which].element.loop = loop;
       }
-      const start = current[side].element.currentTime;
+      const start = fresh ? startAt.current : current[side].element.currentTime;
       current.a.element.currentTime = start;
       current.b.element.currentTime = start;
       applyGains(side);
       await Promise.all([current.a.element.play(), current.b.element.play()]);
       setPlaying(true);
+    },
+    seek(seconds: number) {
+      startAt.current = seconds;
+      setPosition(seconds);
+      const current = channels.current;
+      if (current === null || current.a.element.src === "") return;
+      current.a.element.currentTime = seconds;
+      current.b.element.currentTime = seconds;
     },
     pause() {
       const current = channels.current;

@@ -15,11 +15,18 @@ import {
   type StudioStepId,
 } from "@/shared/studio/studio-steps";
 import { Button } from "@/shared/ui/button";
-import { notifyError } from "@/shared/ui/notify";
-import { songSplitProgress, songTakesQuery, stemSplitsQuery } from "../api/studio-api";
+import { finishedNotice } from "@/shared/lib/song-status";
+import { notifyError, notifySuccess } from "@/shared/ui/notify";
+import {
+  songMastersQuery,
+  songSplitProgress,
+  songTakesQuery,
+  stemSplitsQuery,
+} from "../api/studio-api";
 import {
   decideNextAction,
   deriveStepStatuses,
+  masterProgress,
   progressInput,
   type NextAction,
 } from "../lib/song-progress";
@@ -28,8 +35,15 @@ function useSongProgress() {
   const studio = useStudio();
   const takes = useQuery(songTakesQuery(studio.song_id));
   const splits = useQuery(stemSplitsQuery());
+  const masters = useQuery(songMastersQuery(studio.song_id));
   const split = songSplitProgress(splits.data?.items ?? [], studio.song_id);
-  return progressInput(studio.song, studio.draft, takes.data?.items ?? null, split);
+  return progressInput(
+    studio.song,
+    studio.draft,
+    takes.data?.items ?? null,
+    split,
+    masterProgress(masters.data?.items ?? []),
+  );
 }
 
 function useRunNext(current: StudioStepId | null) {
@@ -71,6 +85,9 @@ function useRunNext(current: StudioStepId | null) {
         updateSong.mutate(
           { status: "finished" },
           {
+            onSuccess: (result) => {
+              notifySuccess(finishedNotice(result.finished_version_id));
+            },
             onError: (error) => {
               notifyError(toApiError(error));
             },

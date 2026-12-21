@@ -2,6 +2,7 @@ import {
   WRITE_LYRICS_MIN_BARS,
   ideaDescribed,
   type Draft,
+  type Render,
   type SongDetail,
   type Take,
 } from "@barz/shared";
@@ -9,6 +10,7 @@ import { filledBarCount } from "@/shared/studio/draft-bars";
 import type { StepStatuses, StudioStepId } from "@/shared/studio/studio-steps";
 
 export type SplitProgress = "none" | "working" | "ready";
+export type MasterProgress = "none" | "working" | "ready";
 
 export interface SongProgressInput {
   readonly idea_described: boolean;
@@ -21,6 +23,8 @@ export interface SongProgressInput {
   readonly stem_count: number;
   readonly has_mix: boolean;
   readonly has_master: boolean;
+  // A master render of this song is queued or running.
+  readonly mastering: boolean;
   readonly finished: boolean;
 }
 
@@ -36,11 +40,16 @@ export function hasMainTake(
     : takes.some((take) => take.role === "main" && take.status !== "failed");
 }
 
+type ProgressSong = Pick<SongDetail, "beat" | "milestones" | "status"> & {
+  readonly brief: Parameters<typeof ideaDescribed>[0];
+};
+
 export function progressInput(
-  song: SongDetail,
+  song: ProgressSong,
   draft: Draft,
   takes: readonly Pick<Take, "role" | "status">[] | null,
   split: { readonly progress: SplitProgress; readonly stem_count: number },
+  master: MasterProgress,
 ): SongProgressInput {
   return {
     idea_described: ideaDescribed(song.brief),
@@ -51,9 +60,18 @@ export function progressInput(
     split: split.progress,
     stem_count: split.stem_count,
     has_mix: song.milestones.has_mix,
-    has_master: song.milestones.has_master,
+    has_master: song.milestones.has_master || master === "ready",
+    mastering: master === "working",
     finished: song.status === "finished",
   };
+}
+
+// A master queued or running wins; otherwise any ready master counts.
+export function masterProgress(masters: readonly Pick<Render, "status">[]): MasterProgress {
+  if (masters.some((item) => item.status === "queued" || item.status === "running")) {
+    return "working";
+  }
+  return masters.some((item) => item.status === "ready") ? "ready" : "none";
 }
 
 function plural(count: number, word: string): string {
@@ -88,11 +106,13 @@ export function deriveStepStatuses(input: SongProgressInput): StepStatuses {
     mix: input.has_mix
       ? { state: "done", line: "Mixed" }
       : { state: "todo", line: input.has_main_take ? "Ready to mix" : "Needs a take" },
-    release: input.has_master
-      ? { state: "done", line: "Mastered" }
+    release: input.mastering
+      ? { state: "working", line: "Mastering" }
       : input.finished
         ? { state: "done", line: "Finished" }
-        : { state: "todo", line: "Not mastered" },
+        : input.has_master
+          ? { state: "done", line: "Mastered" }
+          : { state: "todo", line: input.has_mix ? "Ready to master" : "Not mastered" },
   };
 }
 
@@ -112,11 +132,7 @@ export interface NextAction {
   readonly target: NextTarget;
 }
 
-// Release opens the Mix page until the Release slice, so being on Mix counts as being on Release.
 function isOn(current: StudioStepId | null, step: StudioStepId): boolean {
-  if (step === "release") {
-    return current === "release" || current === "mix";
-  }
   return current === step;
 }
 
