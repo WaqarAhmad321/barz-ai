@@ -42,7 +42,7 @@ export function createAuthController({ accounts, sessions, deletion }: AuthServi
     const { account, session_id } = await sessions.signIn(req, res, signInRequest.parse(req.body));
     res.status(201).location(`${API_BASE_PATH}/auth/sessions/${session_id}`).json(account);
   };
-
+  
   const listSessions: RequestHandler = async (req, res) => {
     const user = getRequestUser(req);
     const query = paginationQuery.parse(req.query);
