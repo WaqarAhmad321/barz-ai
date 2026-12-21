@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { REJECT_REASONS, type Direction, type Suggestion } from "@barz/shared";
 import { toApiError } from "@/shared/api/api-error";
@@ -22,7 +23,9 @@ import { Textarea } from "@/shared/ui/textarea";
 import { suggestionQuery } from "../api/cowriter-keys";
 import { moreOptionsRequest, useSuggestionActions } from "../api/use-suggestion-actions";
 import { barRange } from "../lib/tools";
+import { runnerUps } from "../lib/why-won";
 import { kindLabel, statusLabel } from "./suggestion-labels";
+import { WhyThisWon } from "./why-this-won";
 
 const REASON_LABELS: Record<(typeof REJECT_REASONS)[number], string> = {
   not_my_style: "Not my style",
@@ -203,6 +206,86 @@ function ReportBody({
   );
 }
 
+// The loop's other drafts stay collapsed under the winner; picking one swaps it into the main view.
+function RunnerUps({
+  suggestion,
+  index,
+  onPick,
+}: {
+  suggestion: Suggestion;
+  index: number;
+  onPick: (position: number) => void;
+}) {
+  const [open, setOpen] = useState(index > 0);
+  const others = runnerUps(suggestion);
+  if (others.length === 0) {
+    return null;
+  }
+  const winnerPosition = suggestion.directions.findIndex(
+    (direction) => direction.index === suggestion.writer_loop?.winner,
+  );
+  return (
+    <div className="grid gap-2">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => {
+          setOpen(!open);
+        }}
+        className="flex min-h-9 items-center gap-1 justify-self-start type-ui text-ink-soft hover:text-ink"
+      >
+        {String(others.length)} more {others.length === 1 ? "draft" : "drafts"}
+        <ChevronDown
+          aria-hidden
+          className={cn(
+            "size-4 transition-transform motion-reduce:transition-none",
+            open && "rotate-180",
+          )}
+        />
+      </button>
+      {open && (
+        <ul aria-label="More drafts" className="grid gap-1">
+          {others.map((option) => {
+            const position = suggestion.directions.indexOf(option);
+            return (
+              <li key={option.index}>
+                <button
+                  type="button"
+                  aria-pressed={position === index}
+                  onClick={() => {
+                    onPick(position);
+                  }}
+                  className={cn(
+                    "grid min-h-11 w-full gap-0.5 rounded-sm border border-line p-2 text-left",
+                    position === index ? "bg-raised" : "hover:bg-raised",
+                  )}
+                >
+                  <span className="type-ui text-ink">{option.label}</span>
+                  <span className="line-clamp-1 type-body text-ink-soft">
+                    {option.lines?.[0] ?? ""}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {index !== winnerPosition && winnerPosition >= 0 && (
+        <Button
+          variant="ghost"
+          size="dense"
+          className="justify-self-start"
+          onClick={() => {
+            onPick(winnerPosition);
+          }}
+        >
+          Back to the winner
+        </Button>
+      )}
+    </div>
+  );
+}
+
 function TrayBody({
   suggestion,
   onOpen,
@@ -243,7 +326,7 @@ function TrayBody({
 
   return (
     <>
-      {suggestion.directions.length > 1 && (
+      {suggestion.directions.length > 1 && suggestion.writer_loop === null && (
         <div role="tablist" aria-label="Directions" className="flex flex-wrap gap-1">
           {suggestion.directions.map((option, position) => (
             <button
@@ -288,12 +371,31 @@ function TrayBody({
         </div>
       ) : (
         <div className="grid gap-3">
+          {suggestion.writer_loop !== null && (
+            <p className="type-label text-ink-soft">
+              {direction.label}
+              {direction.index === suggestion.writer_loop.winner ? " · Winner" : ""}
+            </p>
+          )}
           <DirectionBody suggestion={suggestion} direction={direction} />
           <CheckBadges direction={direction} />
           {direction.explanation !== "" && (
             <p className="type-body text-ink-soft">{direction.explanation}</p>
           )}
         </div>
+      )}
+      {suggestion.writer_loop !== null && suggestion.status !== "info" && (
+        <>
+          <RunnerUps
+            suggestion={suggestion}
+            index={index}
+            onPick={(position) => {
+              setIndex(position);
+              setEditing(null);
+            }}
+          />
+          <WhyThisWon suggestion={suggestion} />
+        </>
       )}
       {failure !== null && (
         <p role="alert" className="type-body text-danger">

@@ -1,4 +1,12 @@
-import type { ChatRetryRequest, ChatSendRequest, ChatStreamEvent } from "@barz/shared";
+import {
+  chatStreamEvent,
+  writerStreamEvent,
+  type ChatRetryRequest,
+  type ChatSendRequest,
+  type ToolRunRequest,
+  type WriterStreamEvent,
+} from "@barz/shared";
+import type { z } from "zod";
 import { ApiError, apiErrorFromResponse, contractError } from "@/shared/api/api-error";
 import { clientConfig } from "@/shared/config";
 import { createSseParser } from "../lib/sse";
@@ -25,13 +33,14 @@ function transportFailure(signal: AbortSignal, cause: unknown): ApiError {
       });
 }
 
-// The chat reply streams as server-sent events over a POST, which EventSource can't send, so
-// this reads the response body directly. Errors found before the stream opens are problems.
-async function stream(
+// Replies stream as server-sent events over a POST, which EventSource can't send, so this reads
+// the response body directly. Errors found before the stream opens are problems.
+async function stream<Event>(
   path: string,
   body: object,
   signal: AbortSignal,
-  onEvent: (event: ChatStreamEvent) => void,
+  schema: z.ZodType<Event>,
+  onEvent: (event: Event) => void,
 ): Promise<void> {
   let response: Response;
   try {
@@ -50,7 +59,7 @@ async function stream(
     throw apiErrorFromResponse(response.status, problem, response.headers.get("retry-after"), null);
   }
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-  const parser = createSseParser();
+  const parser = createSseParser(schema);
   try {
     for (;;) {
       const { value, done } = await reader.read();
@@ -73,16 +82,26 @@ export function sendChatMessage(
   songId: string,
   body: ChatSendRequest,
   signal: AbortSignal,
-  onEvent: (event: ChatStreamEvent) => void,
+  onEvent: (event: z.infer<typeof chatStreamEvent>) => void,
 ) {
-  return stream(`${songPath(songId)}/chat/messages`, body, signal, onEvent);
+  return stream(`${songPath(songId)}/chat/messages`, body, signal, chatStreamEvent, onEvent);
 }
 
 export function retryChatReply(
   songId: string,
   body: ChatRetryRequest,
   signal: AbortSignal,
-  onEvent: (event: ChatStreamEvent) => void,
+  onEvent: (event: z.infer<typeof chatStreamEvent>) => void,
 ) {
-  return stream(`${songPath(songId)}/chat/retry`, body, signal, onEvent);
+  return stream(`${songPath(songId)}/chat/retry`, body, signal, chatStreamEvent, onEvent);
+}
+
+// The writer loop's stages for a verse, hook or chorus.
+export function runWriterTool(
+  songId: string,
+  body: ToolRunRequest,
+  signal: AbortSignal,
+  onEvent: (event: WriterStreamEvent) => void,
+) {
+  return stream(`${songPath(songId)}/suggestions`, body, signal, writerStreamEvent, onEvent);
 }

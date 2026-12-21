@@ -1,8 +1,8 @@
-import { chatStreamEvent, type ChatStreamEvent } from "@barz/shared";
+import type { z } from "zod";
 
 const FRAME_END = /\r?\n\r?\n/u;
 
-function parseFrame(frame: string): ChatStreamEvent | null {
+function parseFrame<Event>(frame: string, schema: z.ZodType<Event>): Event | null {
   const fields = new Map<string, string>();
   for (const line of frame.split(/\r?\n/u)) {
     if (line === "" || line.startsWith(":")) {
@@ -22,19 +22,19 @@ function parseFrame(frame: string): ChatStreamEvent | null {
     return null;
   }
   const payload: unknown = JSON.parse(data);
-  return chatStreamEvent.parse({ event, id: Number(fields.get("id") ?? 0), data: payload });
+  return schema.parse({ event, id: Number(fields.get("id") ?? 0), data: payload });
 }
 
 // Server-sent events arrive in arbitrary chunks; a frame is complete at a blank line. Comments
 // (": ping") carry no event. A frame that breaks the stream contract throws.
-export function createSseParser() {
+export function createSseParser<Event>(schema: z.ZodType<Event>) {
   let buffer = "";
   return {
-    push(chunk: string): ChatStreamEvent[] {
+    push(chunk: string): Event[] {
       buffer += chunk;
       const frames = buffer.split(FRAME_END);
       buffer = frames.pop() ?? "";
-      return frames.flatMap((frame) => parseFrame(frame) ?? []);
+      return frames.flatMap((frame) => parseFrame(frame, schema) ?? []);
     },
   };
 }
