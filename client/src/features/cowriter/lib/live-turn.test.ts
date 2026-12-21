@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "@barz/shared";
-import { applyEvent, failTurn, isRunning, startTurn } from "./live-turn";
+import { applyEvent, failTurn, isRunning, pendingSuggestions, startTurn } from "./live-turn";
 
 const userMessage: ChatMessage = {
   id: "65a000000000000000000001",
@@ -63,5 +63,18 @@ describe("live turn", () => {
     expect(failTurn(failed, { code: "network_error", detail: "Dropped." }).error?.code).toBe(
       "ai_budget_exceeded",
     );
+  });
+});
+
+describe("pendingSuggestions", () => {
+  const streamed = { id: "65a000000000000000000009" };
+
+  it("keeps a streamed suggestion the history does not hold yet", () => {
+    expect(pendingSuggestions([streamed], [reply])).toEqual([streamed]);
+  });
+
+  it("drops a streamed suggestion once a fetched message carries it", () => {
+    const fetched = { ...reply, suggestion_ids: [streamed.id] };
+    expect(pendingSuggestions([streamed], [userMessage, fetched])).toEqual([]);
   });
 });
