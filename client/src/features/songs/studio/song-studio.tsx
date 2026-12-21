@@ -427,7 +427,7 @@ function LoadedStudio({
                   }}
                 >
                   <NotebookPen aria-hidden />
-                  <span className="hidden md:inline">Brief</span>
+                  <span className="sr-only md:not-sr-only">Brief</span>
                 </Button>
                 <Button
                   variant="ghost"
@@ -437,7 +437,7 @@ function LoadedStudio({
                   }}
                 >
                   <History aria-hidden />
-                  <span className="hidden md:inline">Save version</span>
+                  <span className="sr-only md:not-sr-only">Save version</span>
                 </Button>
                 {slots.BeatPicker !== undefined && (
                   <Button
@@ -448,7 +448,7 @@ function LoadedStudio({
                     }}
                   >
                     <Disc3 aria-hidden />
-                    <span className="hidden md:inline">Beat</span>
+                    <span className="sr-only md:not-sr-only">Beat</span>
                   </Button>
                 )}
                 {CowriterSlot !== undefined && (
@@ -461,7 +461,7 @@ function LoadedStudio({
                     }}
                   >
                     <Sparkles aria-hidden />
-                    <span className="hidden md:inline">Co-writer</span>
+                    <span className="sr-only md:not-sr-only">Co-writer</span>
                   </Button>
                 )}
                 {FlowPaneSlot !== undefined && (
@@ -474,7 +474,7 @@ function LoadedStudio({
                     }}
                   >
                     <AudioLines aria-hidden />
-                    <span className="hidden md:inline">Flow</span>
+                    <span className="sr-only md:not-sr-only">Flow</span>
                   </Button>
                 )}
                 <SongMenu song={song} draft={state.draft} flushDraft={flushDraft} />

@@ -18,7 +18,7 @@ export function IdeasPage() {
   const ideas = list.data?.pages.flatMap((page) => page.items) ?? [];
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8 md:px-8">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8 md:px-8">
       <PageTitle parts={["Ideas"]} />
       <h1 className="type-display">Ideas</h1>
       <IdeaComposer />
@@ -63,6 +63,6 @@ export function IdeasPage() {
           {list.isFetchingNextPage ? "Loading…" : "Load more"}
         </Button>
       )}
-    </main>
+    </div>
   );
 }

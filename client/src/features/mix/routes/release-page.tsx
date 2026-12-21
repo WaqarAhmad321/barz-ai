@@ -288,21 +288,29 @@ function ReleaseScreen() {
   const mixes = useQuery(recentMixesQuery(songId));
 
   if (mix.isPending || presets.isPending || masters.isPending || mixes.isPending) {
-    return <LoadingBlock label="Loading the master" />;
+    return (
+      <>
+        <Header context="Release" />
+        <LoadingBlock label="Loading the master" />
+      </>
+    );
   }
   if (mix.isError || presets.isError || masters.isError || mixes.isError) {
     const error = mix.error ?? presets.error ?? masters.error ?? mixes.error;
     return (
-      <ErrorState
-        title="Couldn't load the master"
-        detail={messageForError(toApiError(error))}
-        onRetry={() => {
-          void mix.refetch();
-          void presets.refetch();
-          void masters.refetch();
-          void mixes.refetch();
-        }}
-      />
+      <>
+        <Header context="Release" />
+        <ErrorState
+          title="Couldn't load the master"
+          detail={messageForError(toApiError(error))}
+          onRetry={() => {
+            void mix.refetch();
+            void presets.refetch();
+            void masters.refetch();
+            void mixes.refetch();
+          }}
+        />
+      </>
     );
   }
   if (mix.data === null) {
@@ -343,7 +351,7 @@ function ReleaseScreen() {
 export function ReleasePage() {
   const studio = useStudio();
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col px-2 py-4 md:px-8 md:py-8">
+    <div className="mx-auto flex w-full max-w-5xl flex-col px-2 py-4 md:px-8 md:py-8">
       <PageTitle parts={["Release", studio.song.title]} />
       <article
         aria-labelledby="release-heading"
@@ -351,6 +359,6 @@ export function ReleasePage() {
       >
         <ReleaseScreen />
       </article>
-    </main>
+    </div>
   );
 }

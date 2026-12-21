@@ -80,7 +80,10 @@ export function ChatView({
     <div className="flex min-h-0 flex-1 flex-col">
       <div
         className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4"
+        role="region"
         aria-label="Conversation"
+        // Keyboard users scroll the history from here.
+        tabIndex={0}
       >
         {history.hasNextPage && (
           <Button

@@ -59,6 +59,8 @@ export function Teleprompter({
     <ol
       ref={list}
       aria-label="Teleprompter"
+      // A long verse scrolls; keyboard users read ahead from here.
+      tabIndex={0}
       className="relative flex max-h-[min(42svh,360px)] flex-col gap-4 overflow-y-auto px-3 py-6 md:px-6"
     >
       {sections.map((section) => (
