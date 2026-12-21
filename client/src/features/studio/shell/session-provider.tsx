@@ -14,6 +14,7 @@ import {
   type LaneMixValue,
 } from "@/shared/studio/lane-mix";
 import type { LiveTake } from "@/shared/studio/live-take";
+import { BeatDownbeatsContext } from "@/shared/studio/bar-clock-context";
 import { useStudio } from "@/shared/studio/studio-context";
 import {
   StudioSessionContext,
@@ -21,7 +22,7 @@ import {
   type RecordingControl,
   type StudioSessionValue,
 } from "@/shared/studio/studio-session";
-import { beatQuery, songTakesQuery } from "../api/studio-api";
+import { beatAnalysisQuery, beatQuery, songTakesQuery } from "../api/studio-api";
 import { useStudioBeat } from "../api/use-studio-beat";
 import { lanePlayback } from "../lib/timeline-layout";
 
@@ -87,6 +88,8 @@ export function StudioSession({ children }: { children: ReactNode }) {
   const loaded = useRef(new Map<string, string>());
 
   const beatId = studio.song.beat?.id ?? null;
+  const analysis = useQuery({ ...beatAnalysisQuery(beatId ?? ""), enabled: beatId !== null });
+  const downbeats = beatId === null ? null : (analysis.data?.analysis?.grid.downbeats_ms ?? null);
   const beatFileId = beat?.files.sync_id ?? null;
   const takeItems = takes.data?.items;
   const wanted = useMemo(() => wantedSources(beatFileId, takeItems ?? []), [beatFileId, takeItems]);
@@ -188,7 +191,9 @@ export function StudioSession({ children }: { children: ReactNode }) {
 
   return (
     <StudioSessionContext value={session}>
-      <LaneMixContext value={laneMix}>{children}</LaneMixContext>
+      <LaneMixContext value={laneMix}>
+        <BeatDownbeatsContext value={downbeats}>{children}</BeatDownbeatsContext>
+      </LaneMixContext>
     </StudioSessionContext>
   );
 }

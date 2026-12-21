@@ -47,13 +47,43 @@ export function barSeconds(bpm: number): number {
   return secondsPerBeat(bpm) * DEFAULT_BEATS_PER_BAR;
 }
 
-function validBpm(bpm: number | null): bpm is number {
-  return bpm !== null && Number.isFinite(bpm) && bpm > 0;
+const MS_PER_SECOND = 1000;
+
+// Where bar 1 sits on the beat and how long a bar lasts: the booth starts a take on the beat's
+// detected downbeats, so every bar number in the studio counts from the first of them.
+export interface BarClock {
+  readonly bpm: number;
+  readonly origin_seconds: number;
 }
 
-// Where a lyric bar starts on the beat, or null without a BPM or for a bar not in the draft.
-export function barStartSeconds(draft: Draft, barId: string, bpm: number | null): number | null {
-  if (!validBpm(bpm)) {
+// Bar 1 on the beat's first detected downbeat; on 0 s while the beat has no analysis yet.
+export function barClock(
+  bpm: number | null,
+  downbeatsMs: readonly number[] | null,
+): BarClock | null {
+  if (bpm === null || !Number.isFinite(bpm) || bpm <= 0) {
+    return null;
+  }
+  const first = downbeatsMs?.[0] ?? 0;
+  return { bpm, origin_seconds: Math.max(0, first / MS_PER_SECOND) };
+}
+
+// The 0-based musical bar at a transport time; negative before bar 1.
+export function musicalBarAt(clock: BarClock, seconds: number): number {
+  return Math.floor((seconds - clock.origin_seconds) / barSeconds(clock.bpm));
+}
+
+export function musicalBarStart(clock: BarClock, musicalBar: number): number {
+  return clock.origin_seconds + musicalBar * barSeconds(clock.bpm);
+}
+
+// Where a lyric bar starts on the beat, or null without a clock or for a bar not in the draft.
+export function barStartSeconds(
+  draft: Draft,
+  barId: string,
+  clock: BarClock | null,
+): number | null {
+  if (clock === null) {
     return null;
   }
   const blocks = sectionBlocks(draft);
@@ -61,19 +91,26 @@ export function barStartSeconds(draft: Draft, barId: string, bpm: number | null)
     const offset = section.bars.findIndex((bar) => bar.id === barId);
     const block = blocks[index];
     if (offset !== -1 && block !== undefined) {
-      return (block.start_bar + offset) * barSeconds(bpm);
+      return musicalBarStart(clock, block.start_bar + offset);
     }
   }
   return null;
 }
 
 // The lyric bar playing at a transport time; null before bar 1, past the last bar, on the
-// placeholder bar of an empty section, or without a BPM.
-export function barIdAtSeconds(draft: Draft, seconds: number, bpm: number | null): string | null {
-  if (!validBpm(bpm) || seconds < 0) {
+// placeholder bar of an empty section, or without a clock.
+export function barIdAtSeconds(
+  draft: Draft,
+  seconds: number,
+  clock: BarClock | null,
+): string | null {
+  if (clock === null) {
     return null;
   }
-  const musicalBar = Math.floor(seconds / barSeconds(bpm));
+  const musicalBar = musicalBarAt(clock, seconds);
+  if (musicalBar < 0) {
+    return null;
+  }
   const block = sectionBlocks(draft).find(
     (candidate) =>
       musicalBar >= candidate.start_bar && musicalBar < candidate.start_bar + candidate.bars,
@@ -91,17 +128,17 @@ export interface SectionLoop {
 }
 
 // The loop the transport's Loop button sets: the section under the playhead, or the last one
-// when the playhead is past every section; null without a BPM or sections.
+// when the playhead is past every section; null without a clock or sections.
 export function sectionLoopAt(
   draft: Draft,
   seconds: number,
-  bpm: number | null,
+  clock: BarClock | null,
 ): SectionLoop | null {
-  if (!validBpm(bpm)) {
+  if (clock === null) {
     return null;
   }
   const blocks = sectionBlocks(draft);
-  const musicalBar = Math.max(0, Math.floor(seconds / barSeconds(bpm)));
+  const musicalBar = Math.max(0, musicalBarAt(clock, seconds));
   const block =
     blocks.find(
       (candidate) =>
@@ -112,7 +149,7 @@ export function sectionLoopAt(
   }
   return {
     section_index: block.section_index,
-    start: block.start_bar * barSeconds(bpm),
-    end: (block.start_bar + block.bars) * barSeconds(bpm),
+    start: musicalBarStart(clock, block.start_bar),
+    end: musicalBarStart(clock, block.start_bar + block.bars),
   };
 }

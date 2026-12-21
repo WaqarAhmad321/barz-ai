@@ -9,7 +9,8 @@ import {
 } from "@/shared/audio/transport-context";
 import { cn } from "@/shared/lib/utils";
 import { useShortcut } from "@/shared/shortcuts/shortcuts-context";
-import { barSeconds, sectionLoopAt } from "@/shared/studio/draft-bars";
+import { useBarClock } from "@/shared/studio/bar-clock-context";
+import { musicalBarAt, sectionLoopAt, type BarClock } from "@/shared/studio/draft-bars";
 import { useStudio } from "@/shared/studio/studio-context";
 import { useStudioSession } from "@/shared/studio/studio-session";
 import { pageHasOwnPlayer } from "@/shared/studio/studio-steps";
@@ -20,15 +21,19 @@ import { useStudioBeat } from "../api/use-studio-beat";
 import { useTimeline } from "../shell/timeline-context";
 
 const OWN_PLAYER_NOTE = "This page has its own player";
+// A loop's edges sit on bar lines; reading just inside them keeps float error off the next bar.
+const LOOP_EDGE_SECONDS = 0.001;
 
-function Clock({ bpm }: { bpm: number | null }) {
+function Clock({ clock }: { clock: BarClock | null }) {
   const position = useTransportPosition();
   return (
     <div className="flex min-w-[4.5rem] flex-col leading-tight">
       <span className="type-data text-base font-semibold text-ink">{formatClock(position)}</span>
-      {bpm !== null && (
+      {clock !== null && (
         <span className="hidden type-data text-ink-faint sm:block">
-          {formatMusicalPosition(toMusicalPosition(position, { bpm }))}
+          {formatMusicalPosition(
+            toMusicalPosition(position - clock.origin_seconds, { bpm: clock.bpm }),
+          )}
         </span>
       )}
     </div>
@@ -51,6 +56,7 @@ export function TransportBar() {
   const playing = status === "playing";
   const recording = session.recording;
   const bpm = link?.bpm ?? null;
+  const clock = useBarClock();
 
   // Two players never sound at once: arriving on a page with its own player stops this one.
   useEffect(() => {
@@ -83,14 +89,14 @@ export function TransportBar() {
     }
   };
 
-  const loopable = sectionLoopAt(studio.draft, 0, bpm) !== null;
+  const loopable = sectionLoopAt(studio.draft, 0, clock) !== null;
   const canLoop = !ownPlayer && !recording && (loop !== null || loopable);
   const toggleLoop = () => {
     if (loop !== null) {
       transport.setLoop(null);
       return;
     }
-    const region = sectionLoopAt(studio.draft, transport.position(), bpm);
+    const region = sectionLoopAt(studio.draft, transport.position(), clock);
     if (region === null || recording) {
       return;
     }
@@ -186,7 +192,7 @@ export function TransportBar() {
           >
             <Repeat />
           </Button>
-          <Clock bpm={bpm} />
+          <Clock clock={clock} />
         </>
       )}
       <div className="hidden h-7 w-px bg-line sm:block" aria-hidden />
@@ -195,10 +201,10 @@ export function TransportBar() {
           {String(Math.round(bpm))} BPM
         </span>
       )}
-      {loop !== null && bpm !== null && (
+      {loop !== null && clock !== null && (
         <span className="hidden type-data text-ink sm:inline">
-          Loop bars {String(Math.round(loop.start / barSeconds(bpm)) + 1)}–
-          {String(Math.round(loop.end / barSeconds(bpm)))}
+          Loop bars {String(musicalBarAt(clock, loop.start + LOOP_EDGE_SECONDS) + 1)}–
+          {String(musicalBarAt(clock, loop.end - LOOP_EDGE_SECONDS) + 1)}
         </span>
       )}
       <span className="flex min-w-0 items-center gap-2 type-ui text-ink">

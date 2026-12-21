@@ -14,6 +14,7 @@ import { TimelineRuler } from "@/shared/audio/timeline-ruler";
 import { useTransport, useTransportState } from "@/shared/audio/transport-context";
 import { usePeaks } from "@/shared/audio/use-peaks";
 import { useMediaQuery } from "@/shared/lib/use-media-query";
+import { useBarClock } from "@/shared/studio/bar-clock-context";
 import { barSeconds, sectionBlocks } from "@/shared/studio/draft-bars";
 import { cn } from "@/shared/lib/utils";
 import { laneAudible, useLaneMix, type LaneId } from "@/shared/studio/lane-mix";
@@ -236,6 +237,7 @@ function TimelineView({ wide }: { wide: boolean }) {
   });
   const beatPeaks = usePeaks(beat?.files.peaks_id ?? null);
   const bpm = link?.bpm ?? null;
+  const clock = useBarClock();
   const pps = pixelsPerSecond(bpm, wide ? PIXELS_PER_BAR.wide : PIXELS_PER_BAR.phone);
   const blocks = sectionBlocks(studio.draft);
   const sectionBars = blocks.reduce((sum, block) => sum + block.bars, 0);
@@ -245,8 +247,8 @@ function TimelineView({ wide }: { wide: boolean }) {
   const seconds = timelineSeconds({
     beat_seconds: beatSeconds,
     section_bars: sectionBars,
-    bpm,
-    lanes,
+    clock,
+    clips: Object.values(lanes).flat(),
   });
   const liveEnd = liveTake === null ? 0 : liveTake.start_seconds + liveTakeSeconds(liveTake);
   const width = Math.max(320, Math.ceil(Math.max(seconds, liveEnd) * pps) + 40);
@@ -274,7 +276,8 @@ function TimelineView({ wide }: { wide: boolean }) {
     );
   }
 
-  const sectionPx = bpm === null ? null : barSeconds(bpm) * pps;
+  const sectionPx = clock === null ? null : barSeconds(clock.bpm) * pps;
+  const originPx = (clock?.origin_seconds ?? 0) * pps;
   return (
     <div className="relative min-h-0 flex-1 overflow-auto" data-testid="timeline-lanes">
       <div className="relative flex min-w-full" style={{ width: width + 164 }}>
@@ -307,7 +310,13 @@ function TimelineView({ wide }: { wide: boolean }) {
             role="presentation"
             title="Move the playhead"
           >
-            <TimelineRuler startSeconds={0} widthPx={width} pixelsPerSecond={pps} bpm={bpm} />
+            <TimelineRuler
+              startSeconds={0}
+              widthPx={width}
+              pixelsPerSecond={pps}
+              bpm={clock?.bpm ?? null}
+              originSeconds={clock?.origin_seconds ?? 0}
+            />
           </div>
           {loop !== null && (
             <div
@@ -328,7 +337,10 @@ function TimelineView({ wide }: { wide: boolean }) {
                       ? "border-line bg-raised text-ink"
                       : "border-dashed border-control text-ink-faint",
                   )}
-                  style={{ left: block.start_bar * sectionPx, width: block.bars * sectionPx - 2 }}
+                  style={{
+                    left: originPx + block.start_bar * sectionPx,
+                    width: block.bars * sectionPx - 2,
+                  }}
                 >
                   <b className="font-semibold">{blockTitle(studio.draft, block.section_index)}</b>
                   <span className="text-ink-faint">

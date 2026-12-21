@@ -80,6 +80,8 @@ export interface RulerWindow {
   readonly pixelsPerSecond: number;
   readonly bpm?: number | null;
   readonly beatsPerBar?: number;
+  // Where bar 1 starts; the beats before it (a pickup) get ticks but no bar numbers.
+  readonly originSeconds?: number;
 }
 
 const MIN_BEAT_SPACING_PX = 8;
@@ -96,24 +98,22 @@ function barLabelEvery(barWidthPx: number): number {
 
 function beatTicks(window: RulerWindow, bpm: number): RulerTick[] {
   const beatsPerBar = window.beatsPerBar ?? DEFAULT_BEATS_PER_BAR;
+  const origin = window.originSeconds ?? 0;
   const beat = secondsPerBeat(bpm);
   const beatWidth = beat * window.pixelsPerSecond;
   const labelEvery = barLabelEvery(beatWidth * beatsPerBar);
-  const first = Math.max(0, Math.floor(window.startSeconds / beat));
-  const last = Math.ceil(window.endSeconds / beat);
+  const first = Math.floor((Math.max(0, window.startSeconds) - origin) / beat);
+  const last = Math.ceil((window.endSeconds - origin) / beat);
   const ticks: RulerTick[] = [];
   for (let index = first; index <= last; index += 1) {
-    const isBar = index % beatsPerBar === 0;
-    if (!isBar && beatWidth < MIN_BEAT_SPACING_PX) {
+    const seconds = origin + index * beat;
+    const isBar = ((index % beatsPerBar) + beatsPerBar) % beatsPerBar === 0;
+    if (seconds < 0 || (!isBar && beatWidth < MIN_BEAT_SPACING_PX)) {
       continue;
     }
-    const bar = index / beatsPerBar + 1;
-    const labelled = isBar && (bar - 1) % labelEvery === 0;
-    ticks.push({
-      seconds: index * beat,
-      kind: isBar ? "bar" : "beat",
-      label: labelled ? String(bar) : null,
-    });
+    const bar = Math.floor(index / beatsPerBar) + 1;
+    const labelled = isBar && bar >= 1 && (bar - 1) % labelEvery === 0;
+    ticks.push({ seconds, kind: isBar ? "bar" : "beat", label: labelled ? String(bar) : null });
   }
   return ticks;
 }
