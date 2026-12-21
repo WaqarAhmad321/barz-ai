@@ -59,6 +59,22 @@ export function voiceLike(seconds: number): Buffer {
   return wav(samples);
 }
 
+function samplesOf(buffer: Buffer): Float32Array {
+  const count = (buffer.length - 44) / 2;
+  const samples = new Float32Array(count);
+  for (let index = 0; index < count; index += 1) {
+    samples[index] = buffer.readInt16LE(44 + index * 2) / 32_767;
+  }
+  return samples;
+}
+
+// A short "song" for the splitter: the 90 BPM click as its drums under the voice-like syllables.
+export function songLike(seconds: number): Buffer {
+  const drums = samplesOf(clickTrack(90, seconds));
+  const voice = samplesOf(voiceLike(seconds));
+  return wav(drums.map((sample, index) => 0.6 * sample + 0.8 * (voice[index] ?? 0)));
+}
+
 // Chrome's fake microphone reads a WAV file named on the command line, before any test runs.
 export function fakeMicrophoneFile(): string {
   const directory = path.resolve(import.meta.dirname, "..", "..", "test-results", "fixtures");
