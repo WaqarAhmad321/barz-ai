@@ -50,13 +50,20 @@ export interface MicSettings {
 }
 
 export interface RecordingPlan {
-  readonly beat: AudioBuffer | null;
+  // The beat's length, or null for an a cappella take; the studio's transport plays the beat.
+  readonly beatSeconds: number | null;
   readonly grid: Grid | null;
   readonly startMs: number;
   readonly countInMeasures: number;
   readonly click: boolean;
   readonly clickGain: number;
-  readonly beatGain: number;
+}
+
+export interface RecordingStart {
+  readonly beatStartFrame: number;
+  // Context time of the first captured sample's schedule, and the count-in before the beat.
+  readonly captureAt: number;
+  readonly countInSeconds: number;
 }
 
 export interface CapturedTake {
@@ -178,32 +185,40 @@ export class Microphone {
     this.playing.push(source);
   }
 
-  // Count-in and click share one buffer started at the same context time as the beat, so the
-  // beat, the cues and the capture all sit on one clock.
-  record(plan: RecordingPlan, onChunk: (chunk: Float32Array) => void): { beatStartFrame: number } {
+  // Count-in and click share one buffer started on the context clock; `startBeatAt` starts the
+  // beat on that same clock when the count-in ends, so beat, cues and capture stay sample-locked.
+  record(
+    plan: RecordingPlan,
+    onChunk: (chunk: Float32Array) => void,
+    startBeatAt: (contextTime: number) => void,
+  ): RecordingStart {
     const rate = this.context.sampleRate;
     const at = this.context.currentTime + START_LEAD_SECONDS;
     let countInSeconds = 0;
-    if (plan.beat !== null && plan.grid !== null) {
+    if (plan.beatSeconds !== null && plan.grid !== null) {
       const cues = planCues(plan.grid, plan.startMs, plan.countInMeasures, plan.click);
       countInSeconds = cues.countInMs / MS_PER_SECOND;
-      const length = Math.ceil((countInSeconds + plan.beat.duration) * rate);
+      const length = Math.ceil((countInSeconds + plan.beatSeconds) * rate);
       const cueBuffer = this.context.createBuffer(1, Math.max(1, length), rate);
       renderCues(cueBuffer.getChannelData(0), rate, cues);
       this.play(cueBuffer, at, 0, plan.clickGain);
     }
-    if (plan.beat !== null) {
-      this.play(plan.beat, at + countInSeconds, plan.startMs / MS_PER_SECOND, plan.beatGain);
+    if (plan.beatSeconds !== null) {
+      startBeatAt(at + countInSeconds);
     }
     this.startCapture(onChunk);
-    return { beatStartFrame: Math.round((at + countInSeconds) * rate) };
+    return {
+      beatStartFrame: Math.round((at + countInSeconds) * rate),
+      captureAt: at,
+      countInSeconds,
+    };
   }
 
   finish(plan: RecordingPlan, beatStartFrame: number): CapturedTake {
     const samples = this.stopCapture();
     const rate = this.context.sampleRate;
     const anchor =
-      plan.beat === null || this.firstFrame === null
+      plan.beatSeconds === null || this.firstFrame === null
         ? 0
         : beatAnchorMs({
             firstCaptureFrame: this.firstFrame,

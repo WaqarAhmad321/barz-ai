@@ -56,7 +56,7 @@ function useRunNext(current: StudioStepId | null) {
         goTo(target.step);
         return;
       case "record_take":
-        void navigate(`${studioPath(studio.song_id, "record")}/new`);
+        void navigate(`${studioPath(studio.song_id, "record")}#booth`);
         return;
       case "focus_page":
         if (current === null) {

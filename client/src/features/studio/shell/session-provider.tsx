@@ -153,6 +153,11 @@ export function StudioSession({ children }: { children: ReactNode }) {
     [mix],
   );
 
+  // Stable, so a page can register and clear its recording from an effect.
+  const setRecording = useCallback((control: RecordingControl | null) => {
+    setRecordingControl(control);
+  }, []);
+
   const session = useMemo<StudioSessionValue>(
     () => ({
       prepare: async () => {
@@ -160,9 +165,7 @@ export function StudioSession({ children }: { children: ReactNode }) {
         return load(wanted);
       },
       recording: recording !== null,
-      setRecording: (control) => {
-        setRecordingControl(control === null ? null : { stop: control.stop });
-      },
+      setRecording,
       stopRecording: () => {
         recording?.stop();
       },
@@ -170,7 +173,7 @@ export function StudioSession({ children }: { children: ReactNode }) {
       subscribeLiveTake: liveTakes.subscribe,
       getLiveTake: liveTakes.get,
     }),
-    [load, wanted, recording, liveTakes],
+    [load, wanted, recording, setRecording, liveTakes],
   );
 
   return (

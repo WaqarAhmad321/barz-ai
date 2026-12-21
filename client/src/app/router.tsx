@@ -42,11 +42,10 @@ const studioRoutes: RouteObject[] = [
         ),
       },
       {
+        // The record screen became the booth on the Record step itself.
         path: "new",
-        ...page(
-          () => import("@/features/recordings/routes/record-take-page"),
-          (m) => m.RecordTakePage,
-        ),
+        loader: ({ params, request }) =>
+          redirectFrom(request, `/songs/${params.songId ?? ""}/record#booth`),
       },
       {
         path: "takes/:takeId",
