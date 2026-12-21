@@ -88,7 +88,7 @@ test("E2E-REC-02 upload a take and compare two takes", async ({ page, context, r
   );
 });
 
-test("E2E-REC-03 the booth records onto the timeline and the kept take plays on the transport", async ({
+test("E2E-REC-05 the booth records onto the timeline and the kept take plays on the transport", async ({
   page,
   context,
   request,

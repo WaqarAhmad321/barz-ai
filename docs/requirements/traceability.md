@@ -112,7 +112,7 @@ The analysis spec (`FR-ANA-NN`, `J-ANA-NN`) is written but not yet in the repo, 
 
 | # | PRD bullet | FR ids | Proof | Status | Note |
 |---|---|---|---|---|---|
-| 4.4-1 | "Record vocals directly within the platform" | FR-REC-01 to FR-REC-10 | E2E-REC-01, E2E-REC-02, E2E-REC-03, E2E-10, E2E-01 step 13 | covered | |
+| 4.4-1 | "Record vocals directly within the platform" | FR-REC-01 to FR-REC-10 | E2E-REC-01, E2E-REC-02, E2E-REC-03, E2E-REC-05, E2E-10, E2E-01 step 13 | covered | |
 | 4.4-2 | "Upload existing vocal recordings" | FR-REC-12, FR-ANA-01 | J-REC-03, J-REC-04, E2E-11 steps 1 and 2 | covered | |
 | 4.4-3 | "Play, pause and review recordings" | FR-REC-10, FR-REC-16 | E2E-REC-04, E2E-10 step 3, E2E-11 step 4 | covered | |
 | 4.4-4 | "View audio waveforms" | FR-REC-16, FR-ANA-01 (peaks) | audio ingest tests (peaks), E2E-10 step 3, E2E-11 step 1 | covered | |
