@@ -1,5 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AudioWaveform, Layers, MessageCircle, Mic, Music, Star, X } from "lucide-react";
+import {
+  AudioWaveform,
+  Layers,
+  MessageCircle,
+  Mic,
+  Music,
+  Star,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { useEffect, useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import type { Draft, TakeRole } from "@barz/shared";
@@ -20,7 +29,9 @@ import { cn } from "@/shared/lib/utils";
 import { laneAudible, useLaneMix, type LaneId } from "@/shared/studio/lane-mix";
 import { liveTakeSeconds, type LiveTake } from "@/shared/studio/live-take";
 import { useStudio } from "@/shared/studio/studio-context";
-import { useLiveTake } from "@/shared/studio/studio-session";
+import { splitLayout, type StemClip } from "@/shared/studio/split-layout";
+import { STEM_LANE_LOOKS } from "@/shared/studio/stem-lanes";
+import { useLiveTake, useStudioSession } from "@/shared/studio/studio-session";
 import { studioPath } from "@/shared/studio/studio-steps";
 import { notifyError } from "@/shared/ui/notify";
 import { Button } from "@/shared/ui/button";
@@ -81,7 +92,7 @@ function LaneHeader({
   note,
   lane,
 }: {
-  icon: typeof Mic;
+  icon: LucideIcon;
   label: string;
   note: string;
   lane: LaneId;
@@ -172,6 +183,20 @@ function Clip({
   );
 }
 
+function StemLaneClip({ clip, pps }: { clip: StemClip; pps: number }) {
+  const peaks = usePeaks(clip.peaks_id);
+  const width = Math.max(4, Math.round(clip.duration_seconds * pps));
+  return (
+    <div
+      className="absolute top-1 bottom-1 overflow-hidden rounded-xs border border-ink-faint bg-raised"
+      style={{ left: clip.start_seconds * pps, width }}
+      data-testid="stem-clip"
+    >
+      {peaks.kind === "ready" && <PeaksCanvas peaks={peaks.peaks} widthPx={width} />}
+    </div>
+  );
+}
+
 // The take being recorded, growing in `rec` on its lane until it is kept or discarded.
 function LiveClip({ take, pps }: { take: LiveTake; pps: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -226,6 +251,7 @@ function TimelineView({ wide }: { wide: boolean }) {
   const takes = useQuery(songTakesQuery(studio.song_id));
   const { loop } = useTransportState();
   const liveTake = useLiveTake();
+  const { open_split: openSplit } = useStudioSession();
   const queryClient = useQueryClient();
   const star = useMutation({
     mutationFn: (clip: TakeClip) => setBestTake(clip.id, !clip.is_best),
@@ -242,13 +268,16 @@ function TimelineView({ wide }: { wide: boolean }) {
   const blocks = sectionBlocks(studio.draft);
   const sectionBars = blocks.reduce((sum, block) => sum + block.bars, 0);
   const lanes = takeLanes(takes.data?.items ?? []);
+  const split =
+    openSplit === null ? null : splitLayout(openSplit, studio.song_id, takes.data?.items ?? []);
+  const stemClips = split?.stems ?? [];
   const playingIds = new Set(lanePlayback(takes.data?.items ?? []).map((take) => take.take_id));
   const beatSeconds = (beat?.duration_ms ?? 0) / MS_PER_SECOND;
   const seconds = timelineSeconds({
     beat_seconds: beatSeconds,
     section_bars: sectionBars,
     clock,
-    clips: Object.values(lanes).flat(),
+    clips: [...Object.values(lanes).flat(), ...stemClips],
   });
   const liveEnd = liveTake === null ? 0 : liveTake.start_seconds + liveTakeSeconds(liveTake);
   const width = Math.max(320, Math.ceil(Math.max(seconds, liveEnd) * pps) + 40);
@@ -258,7 +287,7 @@ function TimelineView({ wide }: { wide: boolean }) {
     transport.seek(Math.max(0, (event.clientX - bounds.left) / pps));
   };
 
-  if (link === null) {
+  if (link === null && split === null) {
     return (
       <div className="flex flex-1 flex-col items-start gap-3 p-4">
         <p className="type-body text-ink-soft">Pick a beat to see the song on a timeline.</p>
@@ -288,7 +317,12 @@ function TimelineView({ wide }: { wide: boolean }) {
           <div className="flex h-7 items-center border-r border-b border-line px-3 type-data text-[11px] text-ink-faint">
             Song
           </div>
-          <LaneHeader icon={AudioWaveform} label="Beat" note={link.title} lane="beat" />
+          <LaneHeader
+            icon={AudioWaveform}
+            label="Beat"
+            note={link?.title ?? "No beat yet"}
+            lane="beat"
+          />
           {LANE_ROLES.map(({ role, label, icon }) => (
             <LaneHeader
               key={role}
@@ -300,6 +334,15 @@ function TimelineView({ wide }: { wide: boolean }) {
                   ? "No takes"
                   : `${String(lanes[role].length)} take${lanes[role].length === 1 ? "" : "s"}`
               }
+            />
+          ))}
+          {stemClips.map((clip) => (
+            <LaneHeader
+              key={clip.lane}
+              icon={STEM_LANE_LOOKS[clip.name].icon}
+              label={STEM_LANE_LOOKS[clip.name].label}
+              lane={clip.lane}
+              note={split?.title ?? ""}
             />
           ))}
         </div>
@@ -358,7 +401,7 @@ function TimelineView({ wide }: { wide: boolean }) {
                 />
               </div>
             )}
-            {beatPeaks.kind !== "ready" && (
+            {link !== null && beatPeaks.kind !== "ready" && (
               <span className="absolute inset-y-0 left-2 flex items-center type-label text-ink-faint">
                 {beatPeaks.kind === "error"
                   ? "Couldn't load the beat's waveform"
@@ -383,6 +426,11 @@ function TimelineView({ wide }: { wide: boolean }) {
               {liveTake !== null && liveTake.role === role && (
                 <LiveClip take={liveTake} pps={pps} />
               )}
+            </Lane>
+          ))}
+          {stemClips.map((clip) => (
+            <Lane key={clip.lane} width={width} lane={clip.lane}>
+              <StemLaneClip clip={clip} pps={pps} />
             </Lane>
           ))}
           <Playhead pixelsPerSecond={pps} />

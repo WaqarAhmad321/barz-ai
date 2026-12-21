@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_LANE_MIX, laneAudible, toggleMute, toggleSolo } from "./lane-mix";
+import {
+  EMPTY_LANE_MIX,
+  dropLanes,
+  laneAudible,
+  laneVolume,
+  muteLanes,
+  setLaneVolume,
+  stemLaneId,
+  toggleMute,
+  toggleSolo,
+  unmuteLanes,
+} from "./lane-mix";
 
 describe("lane mix", () => {
   it("plays every lane until something is muted or soloed", () => {
@@ -25,5 +36,39 @@ describe("lane mix", () => {
     const both = toggleMute(toggleSolo(EMPTY_LANE_MIX, "main"), "main");
     expect(laneAudible(both, "main")).toBe(false);
     expect(laneAudible(both, "beat")).toBe(false);
+  });
+});
+
+describe("stem lanes in the lane mix", () => {
+  const vocals = stemLaneId("vocals");
+
+  it("names a stem's lane after the stem", () => {
+    expect(vocals).toBe("stem-vocals");
+  });
+
+  it("solos a stem against the song's other lanes", () => {
+    const soloed = toggleSolo(EMPTY_LANE_MIX, vocals);
+    expect(laneAudible(soloed, vocals)).toBe(true);
+    expect(laneAudible(soloed, "beat")).toBe(false);
+    expect(laneAudible(soloed, stemLaneId("drums"))).toBe(false);
+  });
+
+  it("mutes and unmutes a set of lanes without touching the others", () => {
+    const muted = muteLanes(toggleMute(EMPTY_LANE_MIX, "main"), ["beat", "main"]);
+    expect(muted.muted).toEqual(["main", "beat"]);
+    expect(unmuteLanes(muted, ["beat"]).muted).toEqual(["main"]);
+  });
+
+  it("drops a closed split's lanes with their mute, solo and volume", () => {
+    const mix = setLaneVolume(toggleSolo(toggleMute(EMPTY_LANE_MIX, vocals), vocals), vocals, 0.5);
+    const dropped = dropLanes(toggleMute(mix, "beat"), [vocals]);
+    expect(dropped).toEqual({ muted: ["beat"], soloed: [], volumes: {} });
+  });
+
+  it("keeps a lane's volume between silence and 150%, full by default", () => {
+    expect(laneVolume(EMPTY_LANE_MIX, vocals)).toBe(1);
+    expect(laneVolume(setLaneVolume(EMPTY_LANE_MIX, vocals, 0.4), vocals)).toBe(0.4);
+    expect(laneVolume(setLaneVolume(EMPTY_LANE_MIX, vocals, 3), vocals)).toBe(1.5);
+    expect(laneVolume(setLaneVolume(EMPTY_LANE_MIX, vocals, -1), vocals)).toBe(0);
   });
 });

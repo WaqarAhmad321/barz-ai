@@ -1,4 +1,5 @@
 import { createContext, use, useSyncExternalStore } from "react";
+import type { StemSplit } from "@barz/shared";
 import type { LiveTake } from "./live-take";
 
 export interface PreparedSession {
@@ -23,6 +24,10 @@ export interface StudioSessionValue {
   readonly setLiveTake: (take: LiveTake | null) => void;
   readonly subscribeLiveTake: (listener: () => void) => () => void;
   readonly getLiveTake: () => LiveTake | null;
+  // The split whose four stems play on the transport and lie on the timeline (the stems tray
+  // opens one); opening a split quiets the lanes that would play over it.
+  readonly open_split: StemSplit | null;
+  readonly openSplit: (split: StemSplit | null) => void;
 }
 
 export const StudioSessionContext = createContext<StudioSessionValue | null>(null);

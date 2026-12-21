@@ -78,7 +78,9 @@ export function TransportBar() {
     await transport.play();
   };
 
-  const canPlay = !ownPlayer && syncId !== null && !loading;
+  // An open split plays on its own, so a song without a beat can still play its stems.
+  const playable = syncId !== null || session.open_split !== null;
+  const canPlay = !ownPlayer && playable && !loading;
   const toggle = () => {
     if (recording) {
       session.stopRecording();
@@ -132,11 +134,11 @@ export function TransportBar() {
 
   const unavailable = ownPlayer
     ? OWN_PLAYER_NOTE
-    : link === null
-      ? "Pick a beat to play it here"
-      : syncId === null
-        ? "The beat is still processing"
-        : null;
+    : playable
+      ? null
+      : link === null
+        ? "Pick a beat to play it here"
+        : "The beat is still processing";
   const loopLabel =
     loop !== null
       ? "Stop looping"
