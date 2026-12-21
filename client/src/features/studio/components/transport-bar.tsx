@@ -119,31 +119,35 @@ export function TransportBar() {
 
   return (
     <div className="flex h-[60px] items-center gap-3 px-3 sm:gap-4 sm:px-5">
-      <Button
-        variant="ink"
-        size="icon"
-        className="size-10 rounded-full sm:size-10"
-        aria-label={playing ? "Pause" : "Play"}
-        aria-keyshortcuts="Space"
-        title={unavailable ?? undefined}
-        disabled={!playing && !canPlay}
-        onClick={toggle}
-      >
-        {playing ? <Pause className="fill-current" /> : <Play className="fill-current" />}
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-dense"
-        className="hidden sm:inline-flex"
-        aria-label="Stop"
-        disabled={ownPlayer}
-        onClick={() => {
-          transport.stop();
-        }}
-      >
-        <Square className="fill-current" />
-      </Button>
-      <Clock bpm={bpm} />
+      {/* A page with its own player keeps the only play and stop buttons on screen. */}
+      {!ownPlayer && (
+        <>
+          <Button
+            variant="ink"
+            size="icon"
+            className="size-10 rounded-full sm:size-10"
+            aria-label={playing ? "Pause" : "Play"}
+            aria-keyshortcuts="Space"
+            title={unavailable ?? undefined}
+            disabled={!playing && !canPlay}
+            onClick={toggle}
+          >
+            {playing ? <Pause className="fill-current" /> : <Play className="fill-current" />}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-dense"
+            className="hidden sm:inline-flex"
+            aria-label="Stop"
+            onClick={() => {
+              transport.stop();
+            }}
+          >
+            <Square className="fill-current" />
+          </Button>
+          <Clock bpm={bpm} />
+        </>
+      )}
       <div className="hidden h-7 w-px bg-line sm:block" aria-hidden />
       {bpm !== null && (
         <span className="hidden type-data text-ink-soft md:inline">
