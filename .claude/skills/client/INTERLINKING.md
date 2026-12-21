@@ -12,11 +12,11 @@
 - `api/errors.ts` `ApiError`, `toApiError` → feature error branches (`revision_conflict`, `draft_target_changed`, `ai_budget_exceeded`, `song_limit_reached`, …).
 - `api/request.ts` `request(schema, config)`, `api/error-message.ts` `messageForError` → every feature's fetchers and error states.
 - `api/stream.ts` → ai co-writer SSE (not built yet).
-- `api/query-keys.ts` roots `session`, `songs`, `dashboard`, `beats`, `takes`, `analysis`, `mix`, `ai`, `profile`, `jobs` → each feature's key factory.
+- `api/query-keys.ts` roots `session`, `songs`, `dashboard`, `beats`, `takes`, `analysis`, `mix`, `stems`, `ai`, `profile`, `jobs` → each feature's key factory; the studio shell reads takes, beats and stem splits under their owners' roots, so their invalidations refresh the rail and timeline.
 - `api/jobs.ts` `jobQuery(job_id)` → beats, recordings, analysis, mix (waits on core's job contract); `ui/job-progress.tsx` `JobProgress` draws it.
-- `audio/` `TransportProvider`, `useTransport`, `useTransportState`, `useTransportFrame`, `PeaksWaveform`, `peaksDocument`, `TimelineRuler`, `Playhead`, musical time → beats, recordings, analysis, mix.
+- `audio/` `TransportProvider`, `useTransport`, `useTransportState`, `useTransportFrame`, `PeaksWaveform`, `PeaksCanvas` (a still clip waveform), `decodedFileQuery`, `peaksDocument`, `TimelineRuler`, `Playhead`, musical time → beats, recordings, analysis, mix, the studio shell.
 - `ui/` `Knob`, `LevelMeter` (+ `holdPeak`), `AbToggle`, `EmptyState`, `ErrorState`, `LoadingBlock`, `notifySuccess`/`notifyError` → every feature.
-- `studio/studio-frame.tsx` `StudioFrame` (title, status, saveState, beat, leftPanel, rightPanel, transport slots) → songs' studio layout in `features/studio/routes/studio-layout.tsx`.
+- `studio/studio-frame.tsx` `StudioFrame` (title, meta, status, saveState, rail, rightPanel, dock, transport) and `studio/step-rail.tsx` `StepRail` (the Studio v2 progress rail; with `statuses: null` it still navigates) → songs' `SongStudio`, filled by `features/studio` through `StudioChrome`. `studio/studio-steps.ts` holds the six steps, `stepAtPath`, `pageHasOwnPlayer` and `studioPath`; the frame registers 1 to 5 and Ctrl/Cmd+1 to 5.
 - `shell/intents.ts` `readsNewSongIntent(location.state)` → dashboard opens its New song dialog when the shell's New song sends the artist home, then clears that location state with `navigate(".", { replace: true, state: null })`, so Back, a reload or closing the dialog never reopens it.
 - `preferences/preferences.ts` `lyricSizePreference`, `rhymeLettersPreference` → songs editor and lyric-tools.
 - `session/sign-out.ts` `registerBeforeSignOut(task)` → the studio registers `flushDraft`; `handleSignedIn(queryClient, user)` → auth after sign-in.
@@ -33,7 +33,7 @@
 - auth: `/sign-in`, `/sign-up` (reads the landing hand-off `service`, `bars`, `bpm`), `/forgot-password`, `/reset-password`, `/verify-email`, `/settings/account`, `/settings/sessions`.
 - profile: `/onboarding`, `/profile`.
 - dashboard: `/`.
-- songs: `/songs/:songId` layout, `write`, `history`, `history/versions/:versionId`, `history/compare`.
+- songs: `/songs/:songId` layout (`features/studio`), `write`, `stems` (studio placeholder until the stems slice), `history`, `history/versions/:versionId`, `history/compare`.
 - recordings: `/songs/:songId/record`, `record/new`, `record/takes/:takeId` (children of the studio layout).
 - analysis: `record/takes/:takeId/analysis`, `record/compare`; recordings owns `record/ab`.
 - mix: `/songs/:songId/mix` (child of the studio layout).
@@ -48,7 +48,7 @@
 ## Device storage shared with features
 
 - `barz:draft:<user_id>:<song_id>` (written by songs) → removed here on sign-out and user switch.
-- `barz:studio-panel` (songs), `barz:theme`, `barz:shortcuts`, `barz:lyric-size`, `barz:rhyme-letters` (here; the lyric-engine highlight layer reads `barz:rhyme-letters`, the editor reads `--lyric-size`).
+- `barz:studio-panel` (songs), `barz:timeline` (studio dock open state and height), `barz:theme`, `barz:shortcuts`, `barz:lyric-size`, `barz:rhyme-letters` (here; the lyric-engine highlight layer reads `barz:rhyme-letters`, the editor reads `--lyric-size`).
 - `sessionStorage` `barz:landing-intent` (here; `readLandingIntent()`/`clearLandingIntent()`; the first song is created from it after onboarding).
 - Credits: `virtual:barz-data-notice` reads `shared/data/NOTICE.md` (engine) at build time, and `vite build` fails without it. The page renders the Markdown subset the engine writes (headings, paragraphs, lists, bold, inline code, `https` links, one table row per source, the CMU notice in a fenced block); anything outside it shows as text.
 - e2e: `e2e/tests/support/session.ts` `openArtistSession(context, request, state)` → any journey that needs an artist in an account state; it uses the auth API (`createArtist`, `signInByApi` in `support/stack.ts`) once `GET /me` answers 401 signed out, and until then stubs `GET /me` and `DELETE /auth/sessions/current` in the browser.

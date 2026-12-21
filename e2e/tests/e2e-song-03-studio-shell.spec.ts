@@ -11,7 +11,7 @@ async function leaveTextFields(page: Page): Promise<void> {
   await bar(page, 1).blur();
 }
 
-test("E2E-SONG-05 the rail shows the song's steps, keys move between them and Next leads", async ({
+test("E2E-SONG-08 the rail shows the song's steps, keys move between them and Next leads", async ({
   page,
   context,
   request,
@@ -64,7 +64,7 @@ test("E2E-SONG-05 the rail shows the song's steps, keys move between them and Ne
   await expect(timeline).toHaveCount(0);
 });
 
-test("E2E-SONG-06 a written song with a beat asks for a take and the timeline shows the beat", async ({
+test("E2E-SONG-09 a written song with a beat asks for a take and the timeline shows the beat", async ({
   page,
   context,
   request,
@@ -101,7 +101,7 @@ test("E2E-SONG-06 a written song with a beat asks for a take and the timeline sh
 test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("E2E-SONG-07 the phone rail is one line that opens the steps, and the timeline is a sheet", async ({
+  test("E2E-SONG-10 the phone rail is one line that opens the steps, and the timeline is a sheet", async ({
     page,
     context,
     request,

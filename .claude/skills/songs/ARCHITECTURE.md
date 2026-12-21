@@ -79,14 +79,14 @@ Walk-through:
 
 - HTTP journeys `J-SONG-01` to `J-SONG-17` run the API on a real MongoDB replica set in client order, as anonymous, owner and another artist.
 - Unit tests cover the pure parts: `mergeDrafts`, `diffDrafts`, `diffBarWords`, the autosave state machine, paste parsing, id rules, `compute_progress`, content hashing.
-- Browser journeys `E2E-SONG-01` to `E2E-SONG-07` cover autosave, two tabs, offline recovery, versions, Urdu script, keyboard-only use and phones.
+- Browser journeys `E2E-SONG-01` to `E2E-SONG-07` cover autosave, two tabs, offline recovery, versions, Urdu script, keyboard-only use and phones; `E2E-SONG-08` to `E2E-SONG-10` (`e2e-song-03-studio-shell.spec.ts`) cover the Studio v2 rail statuses, step keys, Next decisions, the timeline dock with the beat lane, and the phone rail and sheets.
 - The full list is in [FLOWS.md](FLOWS.md) and `docs/specs/songs.md` §9.
 
 ## Where the code lives
 
 - `server/src/modules/songs/`: routes, controller, `songs.service.ts` (create, list, edit, autosave, copy, delete, purge job, milestones), `versions.service.ts` (snapshots, named versions, restore), `history.service.ts`, `suggestions.ts` (`apply_suggestion`), repositories, models, DTOs, `draft.ts` (stats, hash, search text), `progress.ts` (progress, next step, automatic status), `song-state.ts` (derived fields shared by every write), `links.ts` (the registries other modules plug into), and `index.ts` (`songsModule(core)`, the functions other modules may call).
 - `client/src/features/songs/`: song API and mutations (`api/`), pure logic (`lib/merge-drafts.ts`, `lib/diff-drafts.ts`, `lib/editor-ops.ts`, `lib/autosave.ts`), the editor (`editor/`), the studio provider (`studio/song-studio.tsx`, `studio/use-autosave.ts`), header parts and dialogs (`components/`), and the Write, History, version and compare routes; `index.ts` is the surface the studio imports.
-- `client/src/features/studio/`: the studio route layout, which wraps the tabs in the songs studio.
+- `client/src/features/studio/`: the studio route layout (the song's transport and timeline state around `SongStudio`), the Studio v2 chrome (`StudioRail` with the Next button, `TimelineDock`, `TransportBar`), the pure `song-progress.ts` (step statuses, Next decision table) and `timeline-layout.ts`, and the Stems placeholder page.
 - `client/src/shared/studio/studio-context.ts` (the contract every in-song feature reads) and `client/src/shared/lib/text-diff.ts` (`diffBarWords`).
 - `shared/src/contracts/songs.ts` and `song-history.ts`: request and response schemas, limits and vocabularies.
 - Related ADRs: 0002 (shared contracts), 0005 (Roman Urdu and English first), 0007 (job queue).

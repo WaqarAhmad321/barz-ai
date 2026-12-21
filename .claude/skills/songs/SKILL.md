@@ -1,6 +1,6 @@
 ---
 name: songs
-description: BARZ AI song projects and the studio editor shell. The brief, status lifecycle, lyric draft (sections and bars with stable ids), autosave with revisions and a three-way merge on 409, named and automatic versions, compare, restore, the creative history timeline, duplicate, archive, delete with cascade, song-beat link, and the Write and History tabs. Use when touching any file under the paths below.
+description: BARZ AI song projects and the studio editor shell. The brief, status lifecycle, lyric draft (sections and bars with stable ids), autosave with revisions and a three-way merge on 409, named and automatic versions, compare, restore, the creative history timeline, duplicate, archive, delete with cascade, song-beat link, the Write and History pages, and the Studio v2 shell (progress rail, Next action, timeline dock, transport bar). Use when touching any file under the paths below.
 paths:
   - "server/src/modules/songs/**"
   - "client/src/features/songs/**"

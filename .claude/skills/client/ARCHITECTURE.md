@@ -24,7 +24,7 @@ flowchart TD
 ```
 
 Walk-through:
-1. `client/src/app/router.tsx` holds the whole route map; every page is a lazy chunk. The studio has the tabs `write`, `record`, `mix`, `history`; Record adds child routes `record/new`, `record/takes/:takeId`, `record/takes/:takeId/analysis`, `record/ab` and `record/compare`. `/credits` (public) lists the data licences from `shared/data/NOTICE.md`; settings has `/settings/account`, `/settings/sessions` and `/settings/appearance` (theme, single-key shortcuts, lyric text size, always show rhyme letters).
+1. `client/src/app/router.tsx` holds the whole route map; every page is a lazy chunk. The studio (Studio v2: a progress rail of Idea, Write, Record, Stems, Mix, Release with a Next button, a timeline dock and a transport bar) has the pages `write`, `record`, `stems`, `mix`, `history`; Record adds child routes `record/new`, `record/takes/:takeId`, `record/takes/:takeId/analysis`, `record/ab` and `record/compare`. `/credits` (public) lists the data licences from `shared/data/NOTICE.md`; settings has `/settings/account`, `/settings/sessions` and `/settings/appearance` (theme, single-key shortcuts, lyric text size, always show rhyme letters).
 2. Layout routes carry guards. Their loaders read the session (`GET /me`) from the query cache, fetching it once, and redirect by account state. Guest-only pages send signed-in artists home.
 3. While the page's code downloads, its loader starts fetching the page's main data, so both arrive together.
 4. The page reads data with `useQuery` and the same query options, and draws loading, empty, error and success itself.
@@ -85,7 +85,7 @@ No server data. Device storage holds the theme, the shortcuts toggle, `barz:lyri
 - `client/src/shared/api/`: `http.ts` (axios and the 401 handler), `api-error.ts`, `request.ts`, `error-message.ts`, `query-keys.ts`, `query-meta.ts`.
 - `client/src/shared/session/`: `sessionQuery`, `decideAccess`, `safeNextPath`, landing intent, sign-out and draft-copy cleanup.
 - `client/src/shared/audio/`: the transport (clock maths in `transport-clock.ts`, musical time, peaks, waveform, ruler, playhead).
-- `client/src/shared/studio/`: `StudioFrame` (studio bar, tabs, panels, transport slot). `studio-context.ts` and `slots.ts` wait on the songs contract.
+- `client/src/shared/studio/`: `StudioFrame` (top bar, rail, page, side panel, dock, transport), `StepRail` (the progress rail and its phone sheet), `studio-steps.ts` (the steps and their routes). `studio-context.ts` and `slots.ts` wait on the songs contract.
 - `client/src/shared/ui/` (primitives, state blocks, knob, level meter, A/B toggle, job progress), `shared/shortcuts/`, `shared/theme/`, `shared/preferences/`, `shared/a11y/`, `shared/shell/`, `shared/config.ts`.
 - `client/public/theme-init.js`, `client/index.html`, `client/vite.config.ts`, `client/scripts/check-bundle-budgets.ts`.
 - Related ADRs: 0002 (shared contracts), 0003 (cookie sessions).
