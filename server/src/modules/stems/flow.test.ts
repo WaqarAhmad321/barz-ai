@@ -89,6 +89,13 @@ describe("foldToRapTempo", () => {
     expect(foldToRapTempo(88, [0, 682, 1364])).toEqual({ bpm: 88, beats_ms: [0, 682, 1364] });
   });
 
+  it("doubles a half-time reading and fills in the missing beats", () => {
+    expect(foldToRapTempo(45, [0, 1333, 2667])).toEqual({
+      bpm: 90,
+      beats_ms: [0, 666.5, 1333, 2000, 2667],
+    });
+  });
+
   it("keeps a short grid it cannot halve safely", () => {
     expect(foldToRapTempo(180, [0, 333, 667])).toEqual({ bpm: 180, beats_ms: [0, 333, 667] });
   });

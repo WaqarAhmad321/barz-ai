@@ -232,7 +232,7 @@ export function createStemsJobs(core: CoreServices, repo: StemsRepository) {
         drums === null
           ? vocalTempo === null
             ? null
-            : { ...vocalTempo, source: "vocals" as const }
+            : { ...foldToRapTempo(vocalTempo.bpm, vocalTempo.beats_ms), source: "vocals" as const }
           : { ...drums, source: "drums" as const };
       if (tempo === null) return FAILED_FLOW;
       const metrics = flowMetrics({
