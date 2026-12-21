@@ -150,7 +150,7 @@ The beat's analysis (`GET`/`POST /beats/{beat_id}/analysis`) is served by analys
 | `downbeat_shift`, `grid_revision` | int 0–3; int ≥ 0 |
 | `energy_mean` | number 0–1 or null (for matching) |
 | `moods`, `genres` | ≤ 3 each, allowlisted; `custom_tags` ≤ 10 strings 2–30 |
-| `import_source` | `upload` (default), `attachment`, `link` or `youtube` |
+| `import_source` | `upload` (default), `attachment`, `link`, `youtube` or `stems` (an instrumental from a stem split, through `importFromStorage`) |
 | `archived_at`, `last_used_at` | Date or null; `last_used_at` is set by `mark_beat_used` |
 
 Indexes: `{ owner_id, archived_at, created_at: -1, _id: -1 }` (default list); `{ owner_id, bpm, _id }` (BPM range and sort); `{ owner_id, title, _id }` with case-insensitive collation (title sort); `{ owner_id, duration_ms, _id }`; `{ owner_id, last_used_at: -1, _id: -1 }`; `{ owner_id, moods }`, `{ owner_id, genres }`, `{ owner_id, custom_tags }` (multikey filters and the tags list); `{ owner_id, content_sha256 }` unique (duplicates); `{ owner_id, title: "text", producer: "text", custom_tags: "text" }` (search, always with the owner equality).

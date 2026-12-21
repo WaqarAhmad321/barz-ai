@@ -31,6 +31,7 @@
 - whatsapp → `enqueueImport(user_id, { source, url, title?, filename?, notify? })`; throws `YoutubeImportOffError` when YouTube import is off and 429 `rate_limited` over the upload limit.
 - recordings → `get_beat_for_owner` when a take is created or its beat changes, and `mark_beat_used` on take create.
 - mix → `get_beat_for_owner` for the mix's beat track.
+- stems (`stems_to_beat` job) → `imports.importFromStorage(user_id, key, { title, license_note, import_source: "stems" }, ctx)`: copies the mixdown key into a temp file and runs `storeReceived`; the key stays the caller's to delete. stems → `library.findBeat` to answer `already_converted`.
 - analysis (through the adapter) → `load`, `apply_ingest`, `mark_ingest_failed`, `set_analysis_status`, `apply_beat_analysis`.
 - auth account deletion → `beats.delete_all_for_user(user_id)`.
 
