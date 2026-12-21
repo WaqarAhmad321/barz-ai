@@ -723,7 +723,7 @@ phone (390)
 
 **Layout.** One column of fixed chrome around the page: the top bar, the progress rail under it, the page, the timeline dock (when open) and the transport bar at the bottom. The app's left navigation is not shown inside a song: the back link ("Songs") and the wordmark go home. The dock pushes the page up rather than covering it: the page area shrinks by the dock's height, so nothing behind the dock is unreachable. The Write side panel (co-writer, flow) keeps its place on the right at 1280 px and above.
 
-**Top bar.** Back link "Songs", the wordmark (desktop), the title (renamed in place) and a meta line in Data type (beat BPM · key · beat title, or "No beat yet"), the status menu, then on the right the save state, Brief, Save version, Beat, Co-writer, Flow, History (a link), the song menu and the avatar menu. On a phone the labels collapse to icons, the wordmark hides and the meta line moves under the title.
+**Top bar.** Back link "Songs", the wordmark (desktop), the title (renamed in place) and a meta line in Data type (beat BPM · key · beat title, or "No beat yet"), the status menu, then on the right the save state, Brief, Save version, Beat, Co-writer, Flow, History (a link), the song menu and the avatar menu. On a phone the labels collapse to icons (still named for screen readers), the save state keeps only its tick while saved, the wordmark hides and the meta line moves under the title.
 
 **Progress rail.** The rail is the navigation (`<nav aria-label="Song">`). Six steps in order: Idea, Write, Record, Stems, Mix, Release, joined by short connectors (a connector after a done step is `ink-faint`, otherwise `line`). Each step is a link (Idea is a button that opens the brief) with a 16px status dot, the name in UI type, its number key in Data type (`ink-faint`), and a status line in Data type under it. The step for the current page has `aria-current="step"`, a `surface` fill and a 1px `line` inset ring; the dots say where the song is, the highlight says where the artist is. Below 1240 px the status lines hide and the Next button shows its short label.
 
@@ -873,7 +873,7 @@ Idea has no number key: it is the brief, on B.
 | The Record tab's lanes | the timeline dock, on every step |
 | Dashboard `next_step` only on the home page | the Next button, from the same evidence plus the live draft |
 
-**Migration slices.** Each slice keeps every existing feature reachable and lands with its unit tests, API journeys and browser journeys green.
+**Migration slices.** All seven have landed. Each slice kept every existing feature reachable and landed with its unit tests, API journeys and browser journeys green.
 
 1. **Shell** (this slice): the top bar, the progress rail with real statuses, the Next button and its decision table, the step routes (`/stems` as a placeholder page), the transport bar on the shell's transport, the timeline dock (open, close, resize, `T`, ruler, sections, the Beat lane and take lanes from real takes), the phone rail, steps sheet and timeline sheet. Existing pages render inside the shell unchanged.
 2. **Write**: the paper page and the Roman Urdu heading, the margin co-writer (notes pinned to bars instead of the side panel), the writer-loop card's place on the page, the flow strip under the heading, bar numbers that move the playhead and the current line highlighted while playing.
@@ -881,7 +881,7 @@ Idea has no number key: it is the brief, on B.
 4. **Stems**: the stems tray on the stems API (split a song or a take, progress, the four stems with mute and solo, "use as beat", "clean my take"), stem lanes on the timeline, the Stems step's live status.
 5. **Mix (Console)**: the console sliding up above the dock, strips sharing one mute/solo state with the lanes and the stems tray, live meters on the shell's transport, Mix playing on the shell's transport (before and after and live sound stay on the page, one player at a time), row 5b running the render.
 6. **Release (Master)**: `/release` with the master listening page ("Sun lo, phir bhej do."), export and share, row 6b running the master, the Release step leaving the Mix page, its status from the song's masters (Mastering while one renders).
-7. **Polish and journeys**: motion, the empty and error states of each step reviewed in both themes, axe on every step, the full idea-to-master browser journey on the new shell, the old studio frame code removed.
+7. **Polish and journeys** (done): the empty, loading and error states of each step reviewed at 1440 and 390 in both themes (each step keeps its heading while it loads or fails; Release before a mix asks for one), axe on every step (E2E-UI-16), the full idea-to-master browser journey on the new shell (E2E-STUDIO-01), and the chrome-less studio frame retired (`SongStudio` always draws the Studio v2 chrome; the bare frame shows only while a song opens or fails).
 
 ## Accessibility floor
 

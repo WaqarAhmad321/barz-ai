@@ -44,7 +44,7 @@ Journeys in the order the client calls the API. Every journey also runs as anony
 
 ## Release page (the studio's Release step)
 
-1. `GET .../mix`, `GET /api/v1/mix/presets`, `GET .../mix/renders?kind=master` (polled while one renders) and `GET .../mix/renders?kind=mix&limit=50` (the newest full processed mix is the compare's "before").
+1. `GET .../mix`; a 404 shows "Mix the song first" and nothing else is asked (the render lists answer 404 without a mix). With a mix: `GET /api/v1/mix/presets`, `GET .../mix/renders?kind=master` (polled while one renders) and `GET .../mix/renders?kind=mix&limit=50` (the newest full processed mix is the compare's "before"). The rail's own masters query waits for the song's `has_mix` milestone for the same reason.
 2. Target: `PATCH .../mix { master: { target } }` with `If-Match` → 200; the masters refetch, so `settings_changed` shows on the old master.
 3. "Master the song" (or the Next button, row 6b): `POST .../renders { kind: "master", format: "wav24" }` → 202 → the masters list shows `queued`, then `running` with `stage` and `progress`, then `ready` with `master_result`; the song's detail refetches (milestones).
 4. Export: the WAV row downloads that master; "Make the MP3" posts `format: "mp3_320"` and downloads when ready (`GET /renders/{id}/download`).
