@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import { beatDetail, stemSplitPage, takePage, type StemSplit } from "@barz/shared";
+import { beatDetail, stemSplitPage, take, takePage, type StemSplit } from "@barz/shared";
 import { queryKeyRoots } from "@/shared/api/query-keys";
 import { request } from "@/shared/api/request";
 import type { SplitProgress } from "../lib/song-progress";
@@ -8,9 +8,15 @@ import type { SplitProgress } from "../lib/song-progress";
 // so their own invalidations refresh the rail and the timeline too.
 const LIST_LIMIT = 100;
 const SPLIT_POLL_MS = 5000;
+const TAKE_POLL_MS = 2000;
+
+// Under the recordings feature's per-song list key, so its invalidations after a take is kept,
+// deleted or starred refresh the rail and the lanes too.
+const songTakeLists = (songId: string) => [...queryKeyRoots.takes, "list", songId] as const;
 
 export const studioKeys = {
-  takes: (songId: string) => [...queryKeyRoots.takes, "studio", songId] as const,
+  songTakeLists,
+  takes: (songId: string) => [...songTakeLists(songId), "studio"] as const,
   splits: () => [...queryKeyRoots.stems, "studio"] as const,
   beat: (beatId: string) => [...queryKeyRoots.beats, "studio", beatId] as const,
 };
@@ -25,6 +31,21 @@ export function songTakesQuery(songId: string) {
         params: { limit: LIST_LIMIT },
         signal,
       }),
+    // A kept take joins its lane once processed.
+    refetchInterval: (query) =>
+      query.state.data?.items.some((item) => item.status === "processing") === true
+        ? TAKE_POLL_MS
+        : false,
+  });
+}
+
+// A star on a timeline clip: the server unsets the lane's other best take in the same write.
+export function setBestTake(takeId: string, isBest: boolean) {
+  return request(take, {
+    method: "PATCH",
+    url: `/takes/${encodeURIComponent(takeId)}`,
+    data: { is_best: isBest },
+    headers: { "Content-Type": "application/merge-patch+json" },
   });
 }
 

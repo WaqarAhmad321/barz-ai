@@ -1,24 +1,34 @@
-import { useQuery } from "@tanstack/react-query";
-import { AudioWaveform, Layers, MessageCircle, Mic, Music, X } from "lucide-react";
-import { useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AudioWaveform, Layers, MessageCircle, Mic, Music, Star, X } from "lucide-react";
+import { useEffect, useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { Link } from "react-router";
 import type { Draft, TakeRole } from "@barz/shared";
-import { sectionTitle } from "@/features/songs";
+import { sectionTitle } from "@/shared/studio/section-title";
 import { formatDuration } from "@/shared/audio/musical-time";
+import { resamplePeaks } from "@/shared/audio/peaks";
 import { PeaksCanvas } from "@/shared/audio/peaks-canvas";
+import { drawBars, themeColor, useThemeVersion } from "@/shared/audio/peaks-drawing";
+import { barCount } from "@/shared/audio/waveform-geometry";
 import { Playhead } from "@/shared/audio/playhead";
 import { TimelineRuler } from "@/shared/audio/timeline-ruler";
-import { useTransport } from "@/shared/audio/transport-context";
+import { useTransport, useTransportState } from "@/shared/audio/transport-context";
 import { usePeaks } from "@/shared/audio/use-peaks";
 import { useMediaQuery } from "@/shared/lib/use-media-query";
 import { barSeconds, sectionBlocks } from "@/shared/studio/draft-bars";
 import { cn } from "@/shared/lib/utils";
+import { laneAudible, useLaneMix, type LaneId } from "@/shared/studio/lane-mix";
+import { liveTakeSeconds, type LiveTake } from "@/shared/studio/live-take";
 import { useStudio } from "@/shared/studio/studio-context";
+import { useLiveTake } from "@/shared/studio/studio-session";
+import { studioPath } from "@/shared/studio/studio-steps";
+import { notifyError } from "@/shared/ui/notify";
 import { Button } from "@/shared/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/shared/ui/sheet";
-import { songTakesQuery } from "../api/studio-api";
+import { setBestTake, songTakesQuery, studioKeys } from "../api/studio-api";
 import {
   DOCK_STEP_PX,
   clampDockHeight,
+  lanePlayback,
   pixelsPerSecond,
   takeLanes,
   timelineSeconds,
@@ -36,40 +46,153 @@ const LANE_ROLES: readonly { role: TakeRole; label: string; icon: typeof Mic }[]
 ];
 const MS_PER_SECOND = 1000;
 
+function MixToggle({
+  pressed,
+  label,
+  letter,
+  onPress,
+}: {
+  pressed: boolean;
+  label: string;
+  letter: string;
+  onPress: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={pressed}
+      title={label}
+      onClick={onPress}
+      className={cn(
+        "flex size-6 items-center justify-center rounded-xs border type-data text-[11px] font-semibold",
+        pressed ? "border-ink bg-ink text-page" : "border-line text-ink-soft hover:bg-raised",
+      )}
+    >
+      {letter}
+    </button>
+  );
+}
+
 function LaneHeader({
   icon: Icon,
   label,
   note,
+  lane,
 }: {
   icon: typeof Mic;
   label: string;
   note: string;
+  lane: LaneId;
 }) {
+  const { mix, toggleMute, toggleSolo } = useLaneMix();
   return (
-    <div className="sticky left-0 z-10 flex h-[50px] w-24 shrink-0 flex-col justify-center gap-0.5 border-r border-b border-line bg-surface px-3 min-[900px]:w-[164px]">
-      <span className="flex items-center gap-1.5 type-label font-semibold text-ink">
-        <Icon className="size-3.5 shrink-0" aria-hidden />
-        {label}
-      </span>
-      <span className="truncate type-data text-[11px] text-ink-faint">{note}</span>
+    <div className="sticky left-0 z-10 flex h-[50px] w-24 shrink-0 flex-col justify-center gap-1 border-r border-b border-line bg-surface px-2 min-[900px]:w-[164px] min-[900px]:flex-row min-[900px]:items-center min-[900px]:justify-start min-[900px]:px-3">
+      <div className="flex min-w-0 flex-col justify-center gap-0.5 min-[900px]:flex-1">
+        <span className="flex items-center gap-1.5 truncate type-label font-semibold text-ink">
+          <Icon className="size-3.5 shrink-0" aria-hidden />
+          {label}
+        </span>
+        <span className="hidden truncate type-data text-[11px] text-ink-faint min-[900px]:block">
+          {note}
+        </span>
+      </div>
+      <div className="flex shrink-0 gap-1">
+        <MixToggle
+          letter="M"
+          label={`Mute ${label}`}
+          pressed={mix.muted.includes(lane)}
+          onPress={() => {
+            toggleMute(lane);
+          }}
+        />
+        <MixToggle
+          letter="S"
+          label={`Solo ${label}`}
+          pressed={mix.soloed.includes(lane)}
+          onPress={() => {
+            toggleSolo(lane);
+          }}
+        />
+      </div>
     </div>
   );
 }
 
-function Clip({ clip, pps }: { clip: TakeClip; pps: number }) {
+function Clip({
+  clip,
+  pps,
+  playing,
+  songId,
+  onStar,
+}: {
+  clip: TakeClip;
+  pps: number;
+  playing: boolean;
+  songId: string;
+  onStar: (clip: TakeClip) => void;
+}) {
   const peaks = usePeaks(clip.peaks_id);
   const width = Math.max(4, Math.round(clip.duration_seconds * pps));
   return (
     <div
-      className="absolute top-1 bottom-1 overflow-hidden rounded-xs border border-line bg-raised"
+      className={cn(
+        "absolute top-1 bottom-1 overflow-hidden rounded-xs border bg-raised",
+        playing ? "border-ink-faint" : "border-line opacity-55",
+      )}
       style={{ left: clip.start_seconds * pps, width }}
+      data-testid="take-clip"
+      data-playing={playing}
     >
-      <span className="absolute top-0.5 left-1.5 z-10 type-data text-[11px] text-ink-soft">
-        {clip.name}
-      </span>
+      <Link
+        to={`${studioPath(songId, "record")}/takes/${clip.id}`}
+        className="absolute inset-0 z-10 rounded-xs focus-visible:outline-offset-0"
+        title={playing ? `${clip.name}: plays on this lane` : `${clip.name}: star it to play it`}
+      >
+        <span className="absolute top-0.5 left-6 type-data text-[11px] text-ink-soft">
+          {clip.name}
+        </span>
+      </Link>
+      <button
+        type="button"
+        aria-label={clip.is_best ? `Unstar ${clip.name}` : `Star ${clip.name}`}
+        aria-pressed={clip.is_best}
+        className="absolute top-0 left-0 z-20 flex size-5 items-center justify-center text-ink-soft hover:text-ink"
+        onClick={() => {
+          onStar(clip);
+        }}
+      >
+        <Star className={cn("size-3", clip.is_best && "fill-current text-ink")} aria-hidden />
+      </button>
       {peaks.kind === "ready" && (
         <PeaksCanvas peaks={peaks.peaks} widthPx={width} className="pt-3" />
       )}
+    </div>
+  );
+}
+
+// The take being recorded, growing in `rec` on its lane until it is kept or discarded.
+function LiveClip({ take, pps }: { take: LiveTake; pps: number }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const themeVersion = useThemeVersion();
+  const width = Math.max(4, Math.round(liveTakeSeconds(take) * pps));
+  useEffect(() => {
+    const element = canvas.current;
+    if (element !== null) {
+      drawBars(element, resamplePeaks(take.peaks, barCount(width)), themeColor(element, "--rec"));
+    }
+  }, [take, width, themeVersion]);
+  return (
+    <div
+      className="absolute top-1 bottom-1 overflow-hidden rounded-xs border-2 border-rec bg-surface"
+      style={{ left: take.start_seconds * pps, width }}
+      data-testid="live-take"
+      data-state={take.state}
+    >
+      <span className="absolute top-0.5 left-1.5 z-10 type-data text-[11px] font-semibold text-rec">
+        {take.state === "recording" ? "REC" : "New take"}
+      </span>
+      <canvas ref={canvas} aria-hidden style={{ width }} className="block h-full pt-3" />
     </div>
   );
 }
@@ -79,9 +202,16 @@ function blockTitle(draft: Draft, index: number): string {
   return section === undefined ? "" : sectionTitle(draft, section);
 }
 
-function Lane({ children, width }: { children: ReactNode; width: number }) {
+function Lane({ children, width, lane }: { children: ReactNode; width: number; lane: LaneId }) {
+  const { mix } = useLaneMix();
+  const audible = laneAudible(mix, lane);
   return (
-    <div className="relative h-[50px] border-b border-line" style={{ minWidth: width }}>
+    <div
+      className={cn("relative h-[50px] border-b border-line", !audible && "opacity-45")}
+      style={{ minWidth: width }}
+      data-testid={`lane-${lane}`}
+      data-audible={audible}
+    >
       {children}
     </div>
   );
@@ -93,12 +223,24 @@ function TimelineView({ wide }: { wide: boolean }) {
   const transport = useTransport();
   const { link, beat } = useStudioBeat();
   const takes = useQuery(songTakesQuery(studio.song_id));
+  const { loop } = useTransportState();
+  const liveTake = useLiveTake();
+  const queryClient = useQueryClient();
+  const star = useMutation({
+    mutationFn: (clip: TakeClip) => setBestTake(clip.id, !clip.is_best),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: studioKeys.songTakeLists(studio.song_id) }),
+    onError: () => {
+      notifyError("Couldn't star that take. Try again.");
+    },
+  });
   const beatPeaks = usePeaks(beat?.files.peaks_id ?? null);
   const bpm = link?.bpm ?? null;
   const pps = pixelsPerSecond(bpm, wide ? PIXELS_PER_BAR.wide : PIXELS_PER_BAR.phone);
   const blocks = sectionBlocks(studio.draft);
   const sectionBars = blocks.reduce((sum, block) => sum + block.bars, 0);
   const lanes = takeLanes(takes.data?.items ?? []);
+  const playingIds = new Set(lanePlayback(takes.data?.items ?? []).map((take) => take.take_id));
   const beatSeconds = (beat?.duration_ms ?? 0) / MS_PER_SECOND;
   const seconds = timelineSeconds({
     beat_seconds: beatSeconds,
@@ -106,7 +248,8 @@ function TimelineView({ wide }: { wide: boolean }) {
     bpm,
     lanes,
   });
-  const width = Math.max(320, Math.ceil(seconds * pps) + 40);
+  const liveEnd = liveTake === null ? 0 : liveTake.start_seconds + liveTakeSeconds(liveTake);
+  const width = Math.max(320, Math.ceil(Math.max(seconds, liveEnd) * pps) + 40);
 
   const seekAt = (event: PointerEvent<HTMLDivElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect();
@@ -142,12 +285,13 @@ function TimelineView({ wide }: { wide: boolean }) {
           <div className="flex h-7 items-center border-r border-b border-line px-3 type-data text-[11px] text-ink-faint">
             Song
           </div>
-          <LaneHeader icon={AudioWaveform} label="Beat" note={link.title} />
+          <LaneHeader icon={AudioWaveform} label="Beat" note={link.title} lane="beat" />
           {LANE_ROLES.map(({ role, label, icon }) => (
             <LaneHeader
               key={role}
               icon={icon}
               label={label}
+              lane={role}
               note={
                 lanes[role].length === 0
                   ? "No takes"
@@ -165,6 +309,14 @@ function TimelineView({ wide }: { wide: boolean }) {
           >
             <TimelineRuler startSeconds={0} widthPx={width} pixelsPerSecond={pps} bpm={bpm} />
           </div>
+          {loop !== null && (
+            <div
+              className="pointer-events-none absolute inset-y-0 z-0 border-x border-ink-faint bg-ink/5"
+              style={{ left: loop.start * pps, width: (loop.end - loop.start) * pps }}
+              data-testid="loop-region"
+              aria-hidden
+            />
+          )}
           <div className="relative h-7 border-b border-line" style={{ minWidth: width }}>
             {sectionPx !== null &&
               blocks.map((block) => (
@@ -185,7 +337,7 @@ function TimelineView({ wide }: { wide: boolean }) {
                 </div>
               ))}
           </div>
-          <Lane width={width}>
+          <Lane width={width} lane="beat">
             {beatPeaks.kind === "ready" && (
               <div className="absolute top-1 bottom-1 left-0 overflow-hidden rounded-xs bg-raised">
                 <PeaksCanvas
@@ -203,10 +355,22 @@ function TimelineView({ wide }: { wide: boolean }) {
             )}
           </Lane>
           {LANE_ROLES.map(({ role }) => (
-            <Lane key={role} width={width}>
+            <Lane key={role} width={width} lane={role}>
               {lanes[role].map((clip) => (
-                <Clip key={clip.id} clip={clip} pps={pps} />
+                <Clip
+                  key={clip.id}
+                  clip={clip}
+                  pps={pps}
+                  playing={playingIds.has(clip.id)}
+                  songId={studio.song_id}
+                  onStar={(target) => {
+                    star.mutate(target);
+                  }}
+                />
               ))}
+              {liveTake !== null && liveTake.role === role && (
+                <LiveClip take={liveTake} pps={pps} />
+              )}
             </Lane>
           ))}
           <Playhead pixelsPerSecond={pps} />

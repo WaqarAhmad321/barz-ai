@@ -1,4 +1,10 @@
-import { WRITE_LYRICS_MIN_BARS, ideaDescribed, type Draft, type SongDetail } from "@barz/shared";
+import {
+  WRITE_LYRICS_MIN_BARS,
+  ideaDescribed,
+  type Draft,
+  type SongDetail,
+  type Take,
+} from "@barz/shared";
 import { filledBarCount } from "@/shared/studio/draft-bars";
 import type { StepStatuses, StudioStepId } from "@/shared/studio/studio-steps";
 
@@ -18,18 +24,30 @@ export interface SongProgressInput {
   readonly finished: boolean;
 }
 
+// The song's milestone says whether a main take exists; once the take list has loaded it decides
+// instead (a main take that didn't fail, as the server counts), so a take kept in the booth moves
+// the rail without reloading the song.
+export function hasMainTake(
+  milestone: boolean,
+  takes: readonly Pick<Take, "role" | "status">[] | null,
+): boolean {
+  return takes === null
+    ? milestone
+    : takes.some((take) => take.role === "main" && take.status !== "failed");
+}
+
 export function progressInput(
   song: SongDetail,
   draft: Draft,
-  takeCount: number | null,
+  takes: readonly Pick<Take, "role" | "status">[] | null,
   split: { readonly progress: SplitProgress; readonly stem_count: number },
 ): SongProgressInput {
   return {
     idea_described: ideaDescribed(song.brief),
     filled_bars: filledBarCount(draft),
     has_beat: song.beat !== null,
-    has_main_take: song.milestones.has_main_take,
-    take_count: takeCount,
+    has_main_take: hasMainTake(song.milestones.has_main_take, takes),
+    take_count: takes === null ? null : takes.length,
     split: split.progress,
     stem_count: split.stem_count,
     has_mix: song.milestones.has_mix,

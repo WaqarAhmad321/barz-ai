@@ -1,4 +1,4 @@
-import type { Take, TakeRole } from "@barz/shared";
+import { TAKE_ROLES, type Take, type TakeRole } from "@barz/shared";
 import { barSeconds } from "@/shared/studio/draft-bars";
 
 const MS_PER_SECOND = 1000;
@@ -19,6 +19,7 @@ export interface TakeClip {
   readonly peaks_id: string;
   readonly start_seconds: number;
   readonly duration_seconds: number;
+  readonly is_best: boolean;
 }
 
 export type TakeLanes = Readonly<Record<TakeRole, readonly TakeClip[]>>;
@@ -37,12 +38,47 @@ export function takeLanes(takes: readonly Take[]): TakeLanes {
       peaks_id: peaks,
       start_seconds: Math.max(0, take.offset_ms / MS_PER_SECOND),
       duration_seconds: take.duration_ms / MS_PER_SECOND,
+      is_best: take.is_best,
     });
   }
   for (const lane of Object.values(lanes)) {
     lane.sort((a, b) => a.start_seconds - b.start_seconds);
   }
   return lanes;
+}
+
+export interface LaneTake {
+  readonly take_id: string;
+  readonly role: TakeRole;
+  readonly file_id: string;
+  readonly offset_seconds: number;
+}
+
+// The take each lane plays on the shell transport: its best take, else its newest ready one
+// (the take a new mix would pick), so stacked takes of one verse never sound together.
+export function lanePlayback(takes: readonly Take[]): LaneTake[] {
+  const playable = takes.filter(
+    (take): take is Take & { files: { sync_id: string } } =>
+      take.status === "ready" && take.files.sync_id !== null,
+  );
+  return TAKE_ROLES.flatMap((role) => {
+    const lane = playable
+      .filter((take) => take.role === role)
+      .sort(
+        (a, b) => Number(b.is_best) - Number(a.is_best) || b.created_at.localeCompare(a.created_at),
+      );
+    const chosen = lane[0];
+    return chosen === undefined
+      ? []
+      : [
+          {
+            take_id: chosen.id,
+            role,
+            file_id: chosen.files.sync_id,
+            offset_seconds: chosen.offset_ms / MS_PER_SECOND,
+          },
+        ];
+  });
 }
 
 // The timeline is as long as the longest thing on it.

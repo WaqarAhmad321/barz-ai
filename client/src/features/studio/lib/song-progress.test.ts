@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { decideNextAction, deriveStepStatuses, type SongProgressInput } from "./song-progress";
+import {
+  decideNextAction,
+  deriveStepStatuses,
+  hasMainTake,
+  type SongProgressInput,
+} from "./song-progress";
 
 const EMPTY: SongProgressInput = {
   idea_described: false,
@@ -173,5 +178,18 @@ describe("decideNextAction", () => {
     for (const input of [EMPTY, WRITTEN, WITH_BEAT, RECORDED, MIXED, MASTERED]) {
       expect(decideNextAction(input, "write").short.length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("hasMainTake", () => {
+  it("trusts the song's milestone until the take list loads", () => {
+    expect(hasMainTake(true, null)).toBe(true);
+    expect(hasMainTake(false, null)).toBe(false);
+  });
+
+  it("counts a main take that didn't fail once the list is there, even still processing", () => {
+    expect(hasMainTake(false, [{ role: "main", status: "processing" }])).toBe(true);
+    expect(hasMainTake(true, [{ role: "main", status: "failed" }])).toBe(false);
+    expect(hasMainTake(false, [{ role: "double", status: "ready" }])).toBe(false);
   });
 });

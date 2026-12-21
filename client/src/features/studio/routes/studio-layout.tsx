@@ -4,9 +4,15 @@ import { TransportProvider } from "@/shared/audio/transport-provider";
 import { StudioRail } from "../components/studio-rail";
 import { TimelineDock } from "../components/timeline-dock";
 import { TransportBar } from "../components/transport-bar";
+import { StudioSession } from "../shell/session-provider";
 import { TimelineProvider } from "../shell/timeline-provider";
 
-const chrome: StudioChrome = { Rail: StudioRail, Dock: TimelineDock, Transport: TransportBar };
+const chrome: StudioChrome = {
+  Rail: StudioRail,
+  Dock: TimelineDock,
+  Transport: TransportBar,
+  Session: StudioSession,
+};
 
 export function StudioLayout() {
   const { songId } = useParams();

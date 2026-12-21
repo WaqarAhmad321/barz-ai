@@ -1,6 +1,6 @@
 # Recordings: journeys in client call order
 
-HTTP journeys live in `server/test/journeys/recordings.test.ts`; browser journeys `E2E-REC-01` to `E2E-REC-04` in `e2e/tests/e2e-rec-<nn>-<slug>.spec.ts`.
+HTTP journeys live in `server/test/journeys/recordings.test.ts`; browser journeys `E2E-REC-01` to `E2E-REC-05` in `e2e/tests/e2e-rec-<nn>-<slug>.spec.ts`.
 
 ## J-REC-01 Record and save a take
 
@@ -71,3 +71,7 @@ Record → reload mid-take → recovery banner → Save → one take uploaded.
 ## E2E-REC-04 Browser: sync copies
 
 Each engine decodes a 16-bit FLAC sync copy and plays take and beat with at most one render quantum of offset error.
+
+## E2E-REC-05 Browser: the booth on the shell transport
+
+Sign in → song with a ready 90 BPM beat and 8 bars → Record → heading "Verse record karo." and the teleprompter → open the timeline → fake mic → one measure of count-in → the take grows in `rec` on the Main lane → stop from the transport bar → New take on the lane → Keep → the take's clip joins the Main lane as its playing take → heading "Ab doubles record karo." → Play on the transport → Mute Main and Solo Main change which lanes sound → Loop marks its section on the timeline.

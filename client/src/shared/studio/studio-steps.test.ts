@@ -22,13 +22,14 @@ describe("stepAtPath", () => {
 describe("pageHasOwnPlayer", () => {
   it("is true for Mix and the record child pages, which still run their own transport", () => {
     expect(pageHasOwnPlayer(`${SONG}/mix`)).toBe(true);
-    expect(pageHasOwnPlayer(`${SONG}/record/new`)).toBe(true);
+    expect(pageHasOwnPlayer(`${SONG}/record/ab`)).toBe(true);
     expect(pageHasOwnPlayer(`${SONG}/record/takes/abc`)).toBe(true);
   });
 
   it("is false where the studio's transport plays", () => {
     expect(pageHasOwnPlayer(`${SONG}/write`)).toBe(false);
     expect(pageHasOwnPlayer(`${SONG}/record`)).toBe(false);
+    expect(pageHasOwnPlayer(`${SONG}/record/new`)).toBe(false);
     expect(pageHasOwnPlayer(`${SONG}/stems`)).toBe(false);
     expect(pageHasOwnPlayer(`${SONG}/history`)).toBe(false);
   });

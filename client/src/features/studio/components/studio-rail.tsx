@@ -27,9 +27,8 @@ function useSongProgress() {
   const studio = useStudio();
   const takes = useQuery(songTakesQuery(studio.song_id));
   const splits = useQuery(stemSplitsQuery());
-  const takeCount = takes.data === undefined ? null : takes.data.items.length;
   const split = songSplitProgress(splits.data?.items ?? [], studio.song_id);
-  return progressInput(studio.song, studio.draft, takeCount, split);
+  return progressInput(studio.song, studio.draft, takes.data?.items ?? null, split);
 }
 
 function useRunNext(current: StudioStepId | null) {
@@ -56,7 +55,7 @@ function useRunNext(current: StudioStepId | null) {
         goTo(target.step);
         return;
       case "record_take":
-        void navigate(`${studioPath(studio.song_id, "record")}/new`);
+        void navigate(`${studioPath(studio.song_id, "record")}#booth`);
         return;
       case "focus_page":
         if (current === null) {
