@@ -1,0 +1,124 @@
+import { expect, test, type Page } from "@playwright/test";
+import { bar, signedInWithSong, waitForSaved } from "./support/songs.js";
+import { openArtistSession } from "./support/session.js";
+import { hasNoHorizontalScroll } from "./support/stack.js";
+import { readyBeat, saveLyrics, songWithBeat } from "./support/takes.js";
+
+const VERSE = Array.from({ length: 16 }, (_, index) => `raat ki line ${String(index + 1)}`);
+
+// Single-key shortcuts never fire while typing, so the journey leaves the bar first.
+async function leaveTextFields(page: Page): Promise<void> {
+  await bar(page, 1).blur();
+}
+
+test("E2E-SONG-05 the rail shows the song's steps, keys move between them and Next leads", async ({
+  page,
+  context,
+  request,
+}) => {
+  const song = await signedInWithSong(page, context, request);
+  const rail = page.getByRole("navigation", { name: "Song" });
+  const next = page.locator("[data-next-row]");
+
+  await expect(rail.getByRole("button", { name: "Idea, done: Brief written" })).toBeVisible();
+  await expect(rail.getByRole("link", { name: "Write, not started: No bars yet" })).toHaveAttribute(
+    "aria-current",
+    "step",
+  );
+  await expect(rail.getByRole("link", { name: "Record, not started: No takes yet" })).toBeVisible();
+  await expect(rail.getByRole("link", { name: "Stems, optional: Optional" })).toBeVisible();
+  await expect(rail.getByRole("link", { name: "Mix, not started: Needs a take" })).toBeVisible();
+  await expect(next).toHaveAttribute("data-next-row", "2b");
+  await expect(next).toHaveAccessibleName("Write with the co-writer");
+
+  // A number typed into a bar is lyrics, not a step change.
+  await bar(page, 1).click();
+  await page.keyboard.type("4");
+  await expect(bar(page, 1)).toHaveValue("4");
+  await expect(page).toHaveURL(`/songs/${song.id}/write`);
+  await bar(page, 1).fill("dil ki baat hai");
+  await waitForSaved(page);
+  await expect(rail.getByRole("link", { name: "Write, started: 1 of 16 bars" })).toBeVisible();
+
+  await leaveTextFields(page);
+  await page.keyboard.press("4");
+  await expect(page).toHaveURL(`/songs/${song.id}/mix`);
+  await expect(next).toHaveAttribute("data-next-row", "2");
+  await expect(next).toHaveAccessibleName("Next: Write");
+  await page.keyboard.press("n");
+  await expect(page).toHaveURL(`/songs/${song.id}/write`);
+
+  await leaveTextFields(page);
+  await page.keyboard.press("3");
+  await expect(page).toHaveURL(`/songs/${song.id}/stems`);
+  await expect(page.getByRole("heading", { level: 1, name: "Stems" })).toBeVisible();
+
+  // Without a beat the timeline says what it needs.
+  await page.keyboard.press("t");
+  const timeline = page.getByRole("region", { name: "Timeline" });
+  await expect(timeline.getByText("Pick a beat to see the song on a timeline.")).toBeVisible();
+  await page.keyboard.press("t");
+  await expect(timeline).toHaveCount(0);
+});
+
+test("E2E-SONG-06 a written song with a beat asks for a take and the timeline shows the beat", async ({
+  page,
+  context,
+  request,
+}) => {
+  const session = await openArtistSession(context, request);
+  await session.signIn();
+  const songId = await songWithBeat(page.request, await readyBeat(page.request));
+  await saveLyrics(page.request, songId, VERSE);
+
+  await page.goto(`/songs/${songId}/write`);
+  const rail = page.getByRole("navigation", { name: "Song" });
+  const next = page.locator("[data-next-row]");
+  await expect(rail.getByRole("link", { name: "Write, done: 16 bars" })).toBeVisible();
+  await expect(next).toHaveAttribute("data-next-row", "4");
+  await next.click();
+  await expect(page).toHaveURL(`/songs/${songId}/record`);
+  await expect(next).toHaveAttribute("data-next-row", "4b");
+  await expect(next).toHaveAccessibleName("Record a take");
+
+  await page.getByRole("button", { name: /^Timeline/u }).click();
+  const timeline = page.getByRole("region", { name: "Timeline" });
+  await expect(timeline.getByText("16 bars", { exact: false }).first()).toBeVisible();
+  const lanes = timeline.getByTestId("timeline-lanes");
+  await expect(lanes.getByText("Beat", { exact: true })).toBeVisible();
+  await expect(lanes.getByText("Verse", { exact: true })).toBeVisible();
+  // The beat lane draws the beat's real peaks once they load.
+  await expect(lanes.locator("canvas").first()).toBeVisible({ timeout: 15_000 });
+
+  // The dock keeps its height across a reload.
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Timeline" })).toBeVisible();
+});
+
+test.describe("phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("E2E-SONG-07 the phone rail is one line that opens the steps, and the timeline is a sheet", async ({
+    page,
+    context,
+    request,
+  }) => {
+    const song = await signedInWithSong(page, context, request);
+    const rail = page.getByRole("navigation", { name: "Song" });
+    const compact = rail.getByRole("button", { name: /2\/6\s*Write.*No bars yet/u });
+    await expect(compact).toBeVisible();
+    await expect(page.locator("[data-next-row]")).toBeVisible();
+    expect(await hasNoHorizontalScroll(page)).toBe(true);
+
+    await compact.click();
+    const steps = page.getByRole("dialog", { name: "Song steps" });
+    await steps.getByRole("link", { name: "Record, not started: No takes yet" }).click();
+    await expect(page).toHaveURL(`/songs/${song.id}/record`);
+    await expect(steps).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Timeline" }).click();
+    await expect(page.getByRole("dialog", { name: "Timeline" })).toBeVisible();
+    await page.getByRole("button", { name: "Close the timeline" }).click();
+    await expect(page.getByRole("dialog", { name: "Timeline" })).toHaveCount(0);
+  });
+});

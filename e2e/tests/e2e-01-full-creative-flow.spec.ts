@@ -162,7 +162,7 @@ test("E2E-01 the full creative flow, from sign-up to an exported master", async 
   const beatCard = page.getByRole("article", { name: "click-90" });
   await expect(beatCard.getByText(/~?9\d(\.\d)? BPM/u)).toBeVisible({ timeout: 90_000 });
   await page.goto(`/songs/${songId}/write`);
-  await page.getByRole("button", { name: "Beat" }).click();
+  await page.getByRole("button", { name: "Beat", exact: true }).click();
   await page.getByRole("tab", { name: /Library|All beats/u }).click();
   await page.getByRole("button", { name: "Use this beat" }).first().click();
   await expect(page.getByRole("button", { name: "In use" })).toBeVisible();
