@@ -1,0 +1,54 @@
+# Deploy on a shared Dokploy server, layered over the production file (docs/runbooks/deploy.md,
+# "Dokploy server"): docker compose -f docker-compose.prod.yml -f docker-compose.dokploy.yml up -d
+# Dokploy's Traefik owns ports 80 and 443 and ends TLS, so Caddy publishes nothing and serves plain
+# HTTP on the dokploy-network. Images are built on the server, backups stay off, and every
+# service has a memory cap so the stem splitter can't starve the other apps on the box.
+
+x-dokploy-server: &dokploy-server
+  TRUST_PROXY_HOPS: "2"
+  STEMS_ENABLED: "true"
+  JOB_WORKER_CONCURRENCY: "2"
+  MIX_RENDER_CONCURRENCY: "1"
+
+services:
+  caddy:
+    container_name: barz-web
+    environment:
+      # Caddy's site address: plain HTTP, since Traefik in front has the certificate.
+      APP_ORIGIN: http://:80
+    ports: !reset []
+    networks: [default, dokploy-network]
+    mem_limit: 256m
+
+  migrate:
+    environment:
+      <<: *dokploy-server
+
+  server:
+    environment:
+      <<: *dokploy-server
+    mem_limit: 1g
+
+  audio:
+    environment:
+      AUDIO_WORKERS: "1"
+      AUDIO_THREADS_PER_WORKER: "2"
+      MIX_RENDER_CONCURRENCY: "1"
+    # Demucs peaks at about 2.5 GB on a 6-minute song (ADR 0015).
+    mem_limit: 3500m
+
+  mongo:
+    mem_limit: 1g
+
+  backup:
+    profiles: ["backup"]
+    env_file: !reset []
+    depends_on: !reset {}
+
+  restore:
+    profiles: ["restore"]
+    env_file: !reset []
+
+networks:
+  dokploy-network:
+    external: true

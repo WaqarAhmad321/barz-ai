@@ -227,3 +227,19 @@ A smaller variant for a demo on a 1 GB server, with no domain and no mail provid
 8. The landing site is the Vercel project `barz-ai` (root directory `landing/`, Node 24, install command `pnpm install --frozen-lockfile --filter "@barz/landing..."`), with `NEXT_PUBLIC_APP_URL=https://85-211-253-5.sslip.io` for production.
 
 Nothing is backed up in this variant beyond what Atlas keeps; recordings live only in the server's `storage` volume.
+
+## 16. Dokploy server (shared box, Traefik in front)
+
+BARZ runs as its own compose project on a server that Dokploy manages for other apps. Dokploy's Traefik owns ports 80 and 443 and ends TLS, so `deploy/docker-compose.dokploy.yml` takes Caddy off the public ports, joins it to `dokploy-network` as `barz-web`, turns stems on, switches backups off and caps every service's memory. Nothing of the other apps is touched: BARZ adds one Traefik file (`barz.yml`) and its own containers, volumes and default network.
+
+First time, from a checkout on your machine (`HOST=root@<server>`):
+
+1. Copy the source: `rsync -az --delete --exclude node_modules --exclude .git --exclude '.env*' --exclude .data --exclude .claude ./ "$HOST:/opt/barz/src/"`, then `ssh "$HOST" 'cp -r /opt/barz/src/deploy/. /opt/barz/'`.
+2. Build the images on the server, tagged with the commit (`TAG=$(git rev-parse --short HEAD)`):
+   `ssh "$HOST" "cd /opt/barz/src && docker build -f server/Dockerfile -t barz-local/server:$TAG . && docker build -t barz-local/audio:$TAG audio && docker build -f deploy/web.Dockerfile -t barz-local/web:$TAG ."`
+3. Secrets: pipe the Anthropic key in; everything else is generated on the server and never printed: `ssh "$HOST" 'IMAGE_TAG=<TAG> /opt/barz/setup-dokploy.sh secrets' < file-holding-the-key`.
+4. Route: `ssh "$HOST" /opt/barz/setup-dokploy.sh route` (Traefik reloads its dynamic files by itself).
+5. Start: `ssh "$HOST" 'cd /opt/barz && docker compose -f docker-compose.prod.yml -f docker-compose.dokploy.yml up -d'`, then check `https://barz.<ip>.sslip.io/api/v1/health/ready`.
+6. Accounts: no email is sent, so verify demo accounts with `deploy/verify-account.sh` as in section 15.
+
+Update: rsync again, build with the new tag, set `IMAGE_TAG` in `/opt/barz/.env`, rerun step 5. Roll back by setting the previous tag. Memory: the caps add up to about 6.5 GB, and only the audio service (Demucs, about 2.5 GB at peak) comes near its cap.
