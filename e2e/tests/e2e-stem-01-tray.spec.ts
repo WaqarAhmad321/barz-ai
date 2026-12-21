@@ -111,7 +111,11 @@ test("E2E-STEM-02 clean a take: its vocal stem becomes a new take beside the ori
   await page.goto(`/songs/${songId}/stems`);
   await expect(page.getByLabel("Take to split")).toContainText("Take 1");
   await page.getByRole("button", { name: "Split this take" }).click();
+  // A split of this song's take drives the rail's Stems step.
+  const rail = page.getByRole("navigation", { name: "Song" });
+  await expect(rail).toContainText("Splitting");
   await waitForStems(page);
+  await expect(rail).toContainText("4 stems", { timeout: 15_000 });
   await expect(page.getByText("Take 1 of this song").first()).toBeVisible();
 
   await page.getByRole("button", { name: "Clean my take" }).click();
