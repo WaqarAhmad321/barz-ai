@@ -1,3 +1,4 @@
+import Anthropic from "@anthropic-ai/sdk";
 import type { AiModel } from "../../src/config.js";
 import {
   AiUnavailableError,
@@ -21,6 +22,7 @@ export class FakeAiClient implements AiClient {
   available = true;
   readonly calls: AiCall[] = [];
   private readonly scripted = new Map<AiPromptKind, string[]>();
+  private readonly delays = new Map<AiPromptKind, number>();
   private readonly stub = createStubAiClient(this.model, (kind) =>
     this.scripted.get(kind)?.shift(),
   );
@@ -32,8 +34,14 @@ export class FakeAiClient implements AiClient {
     this.scripted.set(kind, queue);
   }
 
+  // Every answer for `kind` arrives after `ms`, or fails as an abort when the caller's signal fires.
+  delay(kind: AiPromptKind, ms: number): void {
+    this.delays.set(kind, ms);
+  }
+
   clearAnswers(): void {
     this.scripted.clear();
+    this.delays.clear();
   }
 
   stream(request: AiRequest, options: AiCallOptions): AiStream {
@@ -41,6 +49,23 @@ export class FakeAiClient implements AiClient {
     if (!this.available) {
       throw new AiUnavailableError("unconfigured");
     }
-    return this.stub.stream(request, options);
+    const stream = this.stub.stream(request, options);
+    const ms = this.delays.get(options.kind);
+    if (ms === undefined) {
+      return stream;
+    }
+    const answer = stream.finalMessage.bind(stream);
+    const signal = options.signal;
+    stream.finalMessage = () =>
+      new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          answer().then(resolve, reject);
+        }, ms);
+        signal?.addEventListener("abort", () => {
+          clearTimeout(timer);
+          reject(new Anthropic.APIUserAbortError());
+        });
+      });
+    return stream;
   }
 }

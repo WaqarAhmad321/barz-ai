@@ -85,7 +85,8 @@ export interface WriterJob {
 }
 
 const PING_MS = 15_000;
-// Room for each stage's own text (plan, drafts to judge) on top of the shared prompt.
+// Room for each stage's own text (plan, drafts to judge) on top of the shared prompt. The hold
+// counts each stage's output cap once: a worst case with every retry would pass the daily cap.
 const STAGE_EXTRA_CHARACTERS = 6_000;
 const LETTERS = ["A", "B", "C"] as const;
 
@@ -180,7 +181,7 @@ export function createWriterLoop(deps: {
       claude.maxCost({
         system: [],
         user: `${job.user}${" ".repeat(STAGE_EXTRA_CHARACTERS)}`,
-        max_tokens: spec.max_tokens,
+        output_tokens: spec.max_tokens,
         ...(model === undefined ? {} : { model }),
       });
     return (

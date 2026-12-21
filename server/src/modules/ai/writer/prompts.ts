@@ -14,12 +14,12 @@ export const STAGE_SPECS = {
   plan: { effort: "low", max_tokens: 4000, timeout_ms: 60 * SECOND_MS, default_directions: 1 },
   draft: {
     effort: "medium",
-    max_tokens: 12000,
+    max_tokens: 10000,
     timeout_ms: 110 * SECOND_MS,
     default_directions: 1,
   },
   judge: { effort: "low", max_tokens: 6000, timeout_ms: 60 * SECOND_MS, default_directions: 1 },
-  rewrite: { effort: "low", max_tokens: 4000, timeout_ms: 60 * SECOND_MS, default_directions: 1 },
+  rewrite: { effort: "low", max_tokens: 3000, timeout_ms: 60 * SECOND_MS, default_directions: 1 },
 } as const satisfies Record<string, ToolSpec>;
 
 const planField = z.string().min(1).max(PLAN_FIELD_MAX);

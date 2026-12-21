@@ -136,11 +136,14 @@ export function createClaude(core: CoreServices, budget: Budget) {
   }
 
   // The most a structured call can cost, for a hold that covers several calls.
-  function maxCost(
-    call: Pick<StructuredCall<z.ZodType>, "system" | "user" | "max_tokens" | "model">,
-  ): number {
+  function maxCost(call: {
+    system: readonly string[];
+    user: string;
+    output_tokens: number;
+    model?: AiModel;
+  }): number {
     const inputCharacters = BASE_SYSTEM.length + call.system.join("").length + call.user.length;
-    return maxCostMicroUsd(call.model ?? client.model, inputCharacters, call.max_tokens * 2);
+    return maxCostMicroUsd(call.model ?? client.model, inputCharacters, call.output_tokens);
   }
 
   async function parsedAnswer<Schema extends z.ZodType>(
@@ -221,7 +224,12 @@ export function createClaude(core: CoreServices, budget: Budget) {
 
     // A structured answer parsed with its schema (bounds included), retried once.
     async structured<Schema extends z.ZodType>(call: StructuredCall<Schema>) {
-      return charged(call.userId, call.kind, maxCost(call), () => parsedAnswer(call));
+      return charged(
+        call.userId,
+        call.kind,
+        maxCost({ ...call, output_tokens: call.max_tokens * 2 }),
+        () => parsedAnswer(call),
+      );
     },
 
     // The same call under a hold the caller made and settles (the writer loop's one reservation).

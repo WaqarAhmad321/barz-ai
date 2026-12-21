@@ -85,8 +85,8 @@ function words(text: string): string[] {
     .filter((word) => word !== "");
 }
 
-function lastWord(text: string): string {
-  return words(text).at(-1) ?? "";
+function endWords(text: string): string[] {
+  return words(text).slice(-2);
 }
 
 export function fillersIn(text: string): string[] {
@@ -125,22 +125,35 @@ function rhymeValue(kind: RhymeKind, chain: number): number {
   return RHYME_VALUE[kind];
 }
 
-function endRhyme(engine: Engine, ends: readonly string[], index: number): number {
-  const own = ends[index] ?? "";
-  if (own === "") {
+// A shared last word is a radif (a held refrain word): the rhyme then sits on the word before it.
+function pairRhyme(engine: Engine, own: readonly string[], partner: readonly string[]): number {
+  const ownLast = own.at(-1);
+  const partnerLast = partner.at(-1);
+  if (ownLast === undefined || partnerLast === undefined) {
     return 0;
   }
+  if (ownLast !== partnerLast) {
+    const score = engine.scoreRhyme(ownLast, partnerLast);
+    return rhymeValue(score.kind, score.chain);
+  }
+  const ownBefore = own.at(-2);
+  const partnerBefore = partner.at(-2);
+  if (ownBefore === undefined || partnerBefore === undefined || ownBefore === partnerBefore) {
+    return 0;
+  }
+  const score = engine.scoreRhyme(ownBefore, partnerBefore);
+  return rhymeValue(score.kind, score.chain);
+}
+
+function endRhyme(engine: Engine, ends: readonly (readonly string[])[], index: number): number {
+  const own = ends[index] ?? [];
   let best = 0;
   for (let other = index - PARTNER_REACH; other <= index + PARTNER_REACH; other += 1) {
     const partner = ends[other];
-    if (other === index || partner === undefined || partner === "") {
+    if (other === index || partner === undefined) {
       continue;
     }
-    if (partner === own) {
-      continue;
-    }
-    const score = engine.scoreRhyme(own, partner);
-    best = Math.max(best, rhymeValue(score.kind, score.chain));
+    best = Math.max(best, pairRhyme(engine, own, partner));
   }
   return best;
 }
@@ -173,7 +186,7 @@ export function scoreLines(
   syllableTarget: number | null,
 ): BarScore[] {
   const weights = WEIGHTS[tool];
-  const ends = lines.map(lastWord);
+  const ends = lines.map(endWords);
   return lines.map((text, index) => {
     const count = engine.syllables(text).count;
     const fillers = fillersIn(text);
