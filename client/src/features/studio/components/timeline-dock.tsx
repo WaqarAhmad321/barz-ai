@@ -12,6 +12,7 @@ import {
 import { useEffect, useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import type { Draft, TakeRole } from "@barz/shared";
+import { lanePlayback } from "@/shared/studio/lane-playback";
 import { sectionTitle } from "@/shared/studio/section-title";
 import { formatDuration } from "@/shared/audio/musical-time";
 import { resamplePeaks } from "@/shared/audio/peaks";
@@ -42,7 +43,6 @@ import {
   DOCK_STEP_PX,
   MIN_DOCK_PX,
   clampDockHeight,
-  lanePlayback,
   pixelsPerSecond,
   takeLanes,
   timelineSeconds,

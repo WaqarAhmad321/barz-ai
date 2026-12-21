@@ -12,6 +12,7 @@ import {
   type RenderRequest,
   type Take,
 } from "@barz/shared";
+import { lanePlayback } from "@/shared/studio/lane-playback";
 import { PageTitle } from "@/shared/a11y/page-title";
 import { queryKeyRoots } from "@/shared/api/query-keys";
 import { useTransport, useTransportState } from "@/shared/audio/transport-context";
@@ -276,7 +277,8 @@ function Mixer({
   });
 
   // The console's faders play on the studio's transport while this page is open.
-  const trims = laneTrims(mix);
+  const playingTakeIds = new Set(lanePlayback([...takes.values()]).map((take) => take.take_id));
+  const trims = laneTrims(mix, playingTakeIds);
   const { beat: beatTrim, main: mainTrim, double: doubleTrim, adlib: adlibTrim } = trims;
   const { setLaneTrims, setStepAction } = session;
   useEffect(() => {
@@ -473,7 +475,7 @@ function Mixer({
     }, 0);
     setConsoleSheetOpen(false);
   };
-  const strips = consoleStrips(mix, session.open_split === null ? [] : STEM_NAMES);
+  const strips = consoleStrips(mix, session.open_split === null ? [] : STEM_NAMES, playingTakeIds);
   const consoleActions: ConsoleActions = {
     selectedTrackId: selected,
     nameOf,

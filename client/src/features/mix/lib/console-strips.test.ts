@@ -17,7 +17,7 @@ const adlib = mixTrackFixture({ id: "t-adlib", role: "adlib" });
 describe("consoleStrips", () => {
   it("lists the beat, the vocal tracks by role, then the open stems", () => {
     const mix = mixFixture({ beat_id: "b1", tracks: [adlib, double, main] });
-    const strips = consoleStrips(mix, ["drums", "vocals"]);
+    const strips = consoleStrips(mix, ["drums", "vocals"], new Set());
     expect(strips.map((strip) => strip.label)).toEqual([
       "Beat",
       "Main",
@@ -36,19 +36,41 @@ describe("consoleStrips", () => {
     ]);
   });
 
-  it("numbers two tracks of one role and leaves out a missing beat", () => {
-    const second = mixTrackFixture({ id: "t-main-2", role: "main" });
-    const strips = consoleStrips(mixFixture({ beat_id: null, tracks: [main, second] }), []);
-    expect(strips.map((strip) => strip.label)).toEqual(["Main 1", "Main 2"]);
+  it("numbers two tracks of one role, marks the shared lane and the take it plays", () => {
+    const first = mixTrackFixture({ id: "t-main-1", role: "main", take_id: "take-1" });
+    const second = mixTrackFixture({ id: "t-main-2", role: "main", take_id: "take-2" });
+    const strips = consoleStrips(
+      mixFixture({ beat_id: null, tracks: [first, second, double] }),
+      [],
+      new Set(["take-2"]),
+    );
+    expect(
+      strips.map((strip) =>
+        strip.kind === "track" ? [strip.label, strip.shares_lane, strip.on_transport] : null,
+      ),
+    ).toEqual([
+      ["Main 1", true, false],
+      ["Main 2", true, true],
+      ["Double", false, false],
+    ]);
   });
 });
 
 describe("laneTrims", () => {
-  it("takes the beat's trim and the first track of each role", () => {
+  it("takes the beat's trim and, per lane, the trim of the track whose take it plays", () => {
     const mix = mixFixture({
-      tracks: [main, mixTrackFixture({ id: "t-main-2", role: "main", gain_trim_db: 4 }), double],
+      tracks: [
+        { ...main, take_id: "take-1" },
+        mixTrackFixture({ id: "t-main-2", role: "main", take_id: "take-2", gain_trim_db: 4 }),
+        { ...double, take_id: "take-3" },
+      ],
     });
-    expect(laneTrims(mix)).toEqual({ beat: mix.beat.gain_trim_db, main: -2, double: -6 });
+    expect(laneTrims(mix, new Set(["take-2", "take-3"]))).toEqual({
+      beat: mix.beat.gain_trim_db,
+      main: 4,
+      double: -6,
+    });
+    expect(laneTrims(mix, new Set())).toEqual({ beat: mix.beat.gain_trim_db });
   });
 });
 
