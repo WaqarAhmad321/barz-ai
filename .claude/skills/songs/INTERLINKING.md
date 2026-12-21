@@ -50,7 +50,8 @@ Modules built after songs don't get imported: they register at start with `regis
 
 - Studio shell provides `StudioContext` (`client/src/shared/studio/studio-context.ts`) to co-writer (ai), lyric tools (lyric-engine), Record tab (recordings), Mix tab (mix) and the beat picker (beats); `openBrief()` and `openBeatPicker()` open its sheets for the Studio v2 rail and Next button.
 - `SongStudio` takes `chrome: StudioChrome` (`Rail`, `Dock`, `Transport`) from `features/studio` and draws them inside the context. `features/studio` reads `GET /songs/{id}/takes` (under the `takes` root), `GET /stem-splits` (under `stems`) and `GET /beats/{id}` (under `beats`) for the rail statuses, the timeline lanes and the transport; it decides with `deriveStepStatuses` and `decideNextAction` in `features/studio/lib/song-progress.ts`, the write step at `WRITE_LYRICS_MIN_BARS` from `shared/src/contracts/songs.ts` (the same constant the dashboard's progress formula uses).
-- Studio renders slots `CowriterPane`, `FlowPane`, `BarDecor`, `BarTools`, `BeatPicker` from `StudioSlotsProvider`, wired in `client/src/app/router.tsx`.
+- Studio renders slots `CowriterPane`, `FlowPane`, `BarDecor`, `BarMeta`, `BarNote` (ai's pinned feedback notes), `EditorLegend` (the flow strip), `BeatPicker` from `StudioSlotsProvider`, wired in `client/src/app/studio-slots.ts`. `openPanel("cowriter", { suggestion_id })` opens one suggestion's compare view; `page_card_target` (the Write paper, wide screens only) is where ai portals the writer-loop card.
+- The editor seeks the studio transport (`shared/audio`) from bar numbers and reads its position to mark the playing bar.
 - ai cowriter → `flushDraft()` before accept, then `adoptServerDraft()` with the accept response.
 - recordings Record tab → `await flushDraft()` before a take starts.
 - lyric tools → `insertIntoBar()` when the artist picks a rhyme; reads `deferred_draft` for analysis.

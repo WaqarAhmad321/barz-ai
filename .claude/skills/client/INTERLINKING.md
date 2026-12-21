@@ -22,7 +22,7 @@
 - `session/sign-out.ts` `registerBeforeSignOut(task)` → the studio registers `flushDraft`; `handleSignedIn(queryClient, user)` → auth after sign-in.
 - `session/` `sessionQuery`, `useSession()` → dashboard greeting, profile avatar in the shell, auth pages after sign-in. Its schema is local until `shared/src/contracts/auth.ts` exports the `/me` response.
 - `studio/studio-context.ts` `StudioContext`, `useStudio()` (waits on `shared/src/contracts/songs.ts`) → provided by songs; read by ai, lyric-engine, recordings, mix, beats. `openPanel("cowriter", { tool_request?: { tool, target } })` and `openPanel("flow", { tab?, query? })` are the panel intents.
-- `studio/slots.ts` slot props → implemented by ai (`CowriterPane`, props `{ tool_request }`), lyric-engine (`FlowPane`, `BarDecor`), beats (`BeatPicker`).
+- `studio/slots.ts` slot props → implemented by ai (`CowriterPane`, props `{ tool_request, suggestion_request }`; `BarNote`), lyric-engine (`FlowPane`, `BarDecor`, `BarMeta`, `EditorLegend`), beats (`BeatPicker`).
 - `lib/text-diff.ts` `diffBarWords(a, b)` (jsdiff `diffWords`, `Intl.Segmenter('ur')` for Urdu script) → songs compare, ai suggestion view.
 - `forms/apply-field-errors.ts` → every form.
 - `shortcuts/shortcuts-context.ts` `useShortcut({ keys, scope, description, handler, enabled })` → studio, dashboard, recordings, mix.

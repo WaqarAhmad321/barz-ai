@@ -29,6 +29,8 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 - `apply_suggestion` accepts `replace_bars`, `insert_bars`, `insert_sections` (empty `bars` allowed), `set_title` and `update_brief`; the revision is checked for every kind, the draft revision bumps only when the draft changes.
 - Beat links: unknown or foreign beat 404 `beat_not_found`, archived or not-ready 409 `beat_unavailable`; `count_songs_by_beat` and `clear_beat_references` serve beats; `mark_beat_used` runs on link.
 - `appendSection` (whatsapp) is the only other draft writer: one transaction that checks archived and the draft bounds, writes with the revision guard, then takes the `before_import` version of the old draft; one revision conflict is retried, the second is thrown. Archived songs refuse it (`song_archived`) even though the editor still edits them.
+- Bar placement on the beat has one source, `client/src/shared/studio/draft-bars.ts` (`sectionBlocks`, `barStartSeconds`, `barIdAtSeconds`, `filledBarCount`): the lyric page's bar numbers, the playing-bar mark, the timeline and the rail all use it, so a bar number never lands on a different bar than the timeline draws.
+- The Write heading and context line are pure (`lib/write-heading.ts`); the page never reads the server for them.
 - `progress`, `next_step` and `milestones` are server-owned; PATCH cannot set them; only `compute_progress` and `set_song_milestones` change them.
 
 ## Settled decisions
