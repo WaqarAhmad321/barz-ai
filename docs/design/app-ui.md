@@ -507,7 +507,7 @@ desktop
 
 ### Studio
 
-The heart of the app. One route per song. The shell (top bar, rail, transport, timeline) is now [Studio v2](#studio-v2-the-hybrid-studio); the tab pages below render inside it until their slice replaces them.
+The heart of the app. One route per song. The four-tab frame sketched below is retired: the shell (top bar, rail, transport, timeline) and every step page are [Studio v2](#studio-v2-the-hybrid-studio). The sections below keep what each page still does (autosave, the editor, take pages, History); where they disagree with Studio v2, Studio v2 wins.
 
 ```
 desktop

@@ -86,16 +86,6 @@ export interface StudioChrome {
   readonly Session: ComponentType<{ children: ReactNode }>;
 }
 
-function ChromeSession({
-  chrome,
-  children,
-}: {
-  chrome: StudioChrome | undefined;
-  children: ReactNode;
-}) {
-  return chrome === undefined ? children : <chrome.Session>{children}</chrome.Session>;
-}
-
 interface StartingDraft {
   draft: Draft;
   recovered: boolean;
@@ -151,7 +141,7 @@ function LoadedStudio({
 }: {
   song: SongDetail;
   initial: DraftState;
-  chrome: StudioChrome | undefined;
+  chrome: StudioChrome;
   children: ReactNode;
 }) {
   const session = useSession();
@@ -401,15 +391,15 @@ function LoadedStudio({
   return (
     <StudioContext value={studio}>
       <SongEditorContext value={editor}>
-        <ChromeSession chrome={chrome}>
+        <chrome.Session>
           <StudioFrame
             songId={song.id}
             title={<TitleField key={song.title} songId={song.id} title={song.title} />}
             meta={beatMeta(song)}
             status={<StatusMenu song={song} />}
-            rail={chrome === undefined ? undefined : <chrome.Rail />}
-            dock={chrome === undefined ? undefined : <chrome.Dock />}
-            transport={chrome === undefined ? undefined : <chrome.Transport />}
+            rail={<chrome.Rail />}
+            dock={<chrome.Dock />}
+            transport={<chrome.Transport />}
             saveState={
               <>
                 <SaveIndicator
@@ -571,7 +561,7 @@ function LoadedStudio({
             onOpenChange={setVersionOpen}
             flushDraft={flushDraft}
           />
-        </ChromeSession>
+        </chrome.Session>
       </SongEditorContext>
     </StudioContext>
   );
@@ -583,7 +573,7 @@ export function SongStudio({
   children,
 }: {
   songId: string;
-  chrome?: StudioChrome;
+  chrome: StudioChrome;
   children: ReactNode;
 }) {
   const song = useQuery(songQuery(songId));
