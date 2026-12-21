@@ -81,7 +81,7 @@ const studioRoutes: RouteObject[] = [
     path: "stems",
     errorElement: tabErrorElement,
     ...page(
-      () => import("@/features/studio/routes/stems-page"),
+      () => import("@/features/stems/routes/stems-page"),
       (m) => m.StemsPage,
     ),
   },
