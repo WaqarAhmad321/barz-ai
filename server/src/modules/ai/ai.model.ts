@@ -83,6 +83,7 @@ export const suggestionSchema = new Schema(
     model: { type: String, required: true },
     engine_version: { type: String, required: true },
     repair_rounds: { type: Number, default: 0 },
+    writer_loop: { type: Schema.Types.Mixed, default: null },
     usage: { type: usageSchema, default: null },
     cost_micro_usd: { type: Number, default: 0 },
     created_at: { type: Date, required: true },

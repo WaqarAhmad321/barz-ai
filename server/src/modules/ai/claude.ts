@@ -11,6 +11,7 @@ import {
   type AiPromptKind,
   type AiRequest,
 } from "../../core/integrations/ai.js";
+import type { AiModel } from "../../config.js";
 import type { Budget } from "./budget.js";
 import { BASE_SYSTEM } from "./prompts/base.js";
 import type { Effort } from "./prompts/tools.js";
@@ -44,10 +45,13 @@ export interface StructuredCall<Schema extends z.ZodType> {
   readonly userId: string;
   readonly system: readonly string[];
   readonly user: string;
+  // Text ahead of `user` that several calls share; it carries a cache breakpoint of its own.
+  readonly context?: string;
   readonly schema: Schema;
   readonly effort: Effort;
   readonly max_tokens: number;
   readonly timeout_ms: number;
+  readonly model?: AiModel;
   readonly signal?: AbortSignal;
   readonly assistant?: string;
   readonly repair?: string;
@@ -117,14 +121,101 @@ export function createClaude(core: CoreServices, budget: Budget) {
     kind: AiPromptKind,
     timeout_ms: number,
     signal?: AbortSignal,
+    model?: AiModel,
   ) {
     try {
       return await client
-        .stream(request, { kind, timeout_ms, ...(signal === undefined ? {} : { signal }) })
+        .stream(request, {
+          kind,
+          timeout_ms,
+          ...(signal === undefined ? {} : { signal }),
+          ...(model === undefined ? {} : { model }),
+        })
         .finalMessage();
     } catch (error) {
       throw toAiError(error);
     }
+  }
+
+  // The most a structured call can cost, for a hold that covers several calls.
+  function maxCost(call: {
+    system: readonly string[];
+    user: string;
+    output_tokens: number;
+    model?: AiModel;
+  }): number {
+    const inputCharacters = BASE_SYSTEM.length + call.system.join("").length + call.user.length;
+    return maxCostMicroUsd(call.model ?? client.model, inputCharacters, call.output_tokens);
+  }
+
+  async function parsedAnswer<Schema extends z.ZodType>(
+    call: StructuredCall<Schema>,
+  ): Promise<{
+    value: { output: z.output<Schema>; text: string; model: string };
+    spend: Spend;
+  }> {
+    const format = zodOutputFormat(call.schema);
+    const messages: AiRequest["messages"] = [
+      {
+        role: "user",
+        content:
+          call.context === undefined
+            ? call.user
+            : [
+                { type: "text", text: call.context, cache_control: { type: "ephemeral" } },
+                { type: "text", text: call.user },
+              ],
+      },
+    ];
+    if (call.assistant !== undefined && call.repair !== undefined) {
+      messages.push(
+        { role: "assistant", content: call.assistant },
+        { role: "user", content: call.repair },
+      );
+    }
+    let spend = NO_SPEND;
+    let maxTokens = call.max_tokens;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const message = await finalMessage(
+        {
+          max_tokens: maxTokens,
+          system: systemBlocks(call.system),
+          messages,
+          thinking: { type: "adaptive" },
+          output_config: {
+            effort: call.effort,
+            format: { type: "json_schema", schema: format.schema },
+          },
+          metadata: { user_id: hashedUser(call.userId) },
+        },
+        call.kind,
+        call.timeout_ms,
+        call.signal,
+        call.model,
+      );
+      spend = addSpend(spend, message);
+      if (message.stop_reason === "refusal") {
+        throw new AiRefusedError();
+      }
+      if (message.stop_reason === "max_tokens") {
+        maxTokens = Math.round(maxTokens * OUTPUT_RETRY_FACTOR);
+        continue;
+      }
+      let raw: unknown;
+      try {
+        raw = JSON.parse(textOf(message));
+      } catch {
+        continue;
+      }
+      const parsed = call.schema.safeParse(raw);
+      if (parsed.success) {
+        return {
+          value: { output: parsed.data, text: textOf(message), model: message.model },
+          spend,
+        };
+      }
+    }
+    throw new AiInvalidOutputError();
   }
 
   return {
@@ -142,62 +233,24 @@ export function createClaude(core: CoreServices, budget: Budget) {
       return client.stream(request, { kind, timeout_ms, signal });
     },
 
+    maxCost,
+
     // A structured answer parsed with its schema (bounds included), retried once.
     async structured<Schema extends z.ZodType>(call: StructuredCall<Schema>) {
-      const format = zodOutputFormat(call.schema);
-      const messages: AiRequest["messages"] = [{ role: "user", content: call.user }];
-      if (call.assistant !== undefined && call.repair !== undefined) {
-        messages.push(
-          { role: "assistant", content: call.assistant },
-          { role: "user", content: call.repair },
-        );
+      return charged(
+        call.userId,
+        call.kind,
+        maxCost({ ...call, output_tokens: call.max_tokens * 2 }),
+        () => parsedAnswer(call),
+      );
+    },
+
+    // The same call under a hold the caller made and settles (the writer loop's one reservation).
+    async structuredUnderHold<Schema extends z.ZodType>(call: StructuredCall<Schema>) {
+      if (!client.available) {
+        throw new AiUnavailableError("unconfigured");
       }
-      const inputCharacters = BASE_SYSTEM.length + call.system.join("").length + call.user.length;
-      const maxMicro = maxCostMicroUsd(client.model, inputCharacters, call.max_tokens * 2);
-      return charged(call.userId, call.kind, maxMicro, async () => {
-        let spend = NO_SPEND;
-        let maxTokens = call.max_tokens;
-        for (let attempt = 0; attempt < 2; attempt += 1) {
-          const message = await finalMessage(
-            {
-              max_tokens: maxTokens,
-              system: systemBlocks(call.system),
-              messages,
-              thinking: { type: "adaptive" },
-              output_config: {
-                effort: call.effort,
-                format: { type: "json_schema", schema: format.schema },
-              },
-              metadata: { user_id: hashedUser(call.userId) },
-            },
-            call.kind,
-            call.timeout_ms,
-            call.signal,
-          );
-          spend = addSpend(spend, message);
-          if (message.stop_reason === "refusal") {
-            throw new AiRefusedError();
-          }
-          if (message.stop_reason === "max_tokens") {
-            maxTokens = Math.round(maxTokens * OUTPUT_RETRY_FACTOR);
-            continue;
-          }
-          let raw: unknown;
-          try {
-            raw = JSON.parse(textOf(message));
-          } catch {
-            continue;
-          }
-          const parsed = call.schema.safeParse(raw);
-          if (parsed.success) {
-            return {
-              value: { output: parsed.data, text: textOf(message), model: message.model },
-              spend,
-            };
-          }
-        }
-        throw new AiInvalidOutputError();
-      });
+      return parsedAnswer(call);
     },
   };
 }

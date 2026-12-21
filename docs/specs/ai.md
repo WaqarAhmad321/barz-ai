@@ -165,6 +165,21 @@ Songs and dashboard read suggestions through ai functions; deletion removes ever
 - `count_kept_suggestions_for_user` and `list_recent_kept_suggestions_for_user` give the dashboard accepted and edited suggestions across the artist's songs.
 - `delete_all_for_song` and `delete_all_for_user` remove messages and suggestions (and, for a user, usage rows), stop any running reply, and are idempotent.
 
+### FR-AI-27 Writer loop for verse, hook and chorus
+A streamed `verse`, `hook` or `chorus` request runs plan → write → judge → rewrite instead of one pass, so the bars come out rhymed, dense and punchy rather than prose broken into lines.
+- Given `POST /songs/{song_id}/suggestions` for `verse`, `hook` or `chorus` with `Accept: text/event-stream`, then the loop runs and its stages stream as events (§6.2.1). Without that header the request is the single pass of FR-AI-09, unchanged. Other tools ignore the header and answer JSON.
+- **Plan.** The server first asks the engine for rhyme families: for the brief's key words and the last words of the draft so far, the finder's perfect, slant and multisyllabic candidates, grouped by end sound. One structured call (`writer_plan`) gets the angle, the turn, the closing image and a skeleton: per couplet an end-sound family and 3–6 end words taken from those families, the bars where punchlines land and the internal-rhyme targets. Each bar's syllable target comes from the beat's BPM (the section median, else 12 at 80–100 BPM, fewer when faster).
+- **Write.** Three drafts in parallel (`writer_draft`), the same prompt and plan with a different angle seed each, then each checked by the engine against the rhyme contract (FR-AI-11). A failed draft is dropped; the loop goes on with the rest.
+- **Judge.** Every bar gets an engine score (pure function): couplet end rhyme, internal and multisyllabic rhyme density, syllable fit to the target, repeated words and prose-ness (filler from QB-00: `tha`, `theen`, `keh rahi thi`, `phir`, `aur phir`…). One judge call (`writer_judge`, model `AI_JUDGE_MODEL`, default `claude-opus-5-5`) scores every bar of the shuffled, anonymised drafts on a rubric from QB-00..QB-10 (bar not prose, punchline or twist, specificity, cliché, Urdu-English play, flow), with a short note per weak bar. A draft's score is 0.5 engine + 0.5 judge; the best draft wins.
+- **Rewrite.** The 2–4 lowest bars of the winner (below 0.6) are rewritten in one call (`writer_rewrite`) with the judge's notes. A rewrite is kept only when the bar's engine score rises and its couplet still rhymes.
+- **Fail-soft.** Given the plan call fails, then the single pass of FR-AI-09 runs inside the same stream. Given the judge fails, then the best engine-scored draft wins. Given the rewrite fails, then the winner is kept as written. Given the whole loop passes `AI_WRITER_TIMEOUT_MS` (default 120 s), then the best draft so far is returned. Only when no draft exists at all does the stream end in `error`.
+- **Budget.** Before any call the loop reserves its estimate in one hold: each stage's input at full price plus its typical output (plan 1,500 tokens, each draft 3,000, judge 2,000, rewrite 1,000, thinking included), never above 0.30 USD, so one verse holds about 0.24 USD and the default 1.00 USD day allows four or more; given that is over the daily cap or the monthly ceiling, then the request answers 429 `ai_budget_exceeded` or 503 `ai_paused` as plain problem+json, before the stream opens. At the end the actual spend of every stage is settled once, under the tool's kind; a loop that made no paid call releases the hold.
+- **Result.** One pending suggestion: the winner is direction 1 and the other drafts follow, best first. `writer_loop` on the suggestion records the plan, each draft's engine, judge and total score per bar with the judge's notes, the winner, the bars rewritten (kept or not), the judge model and any stage that failed, so the studio can show why it won. Accept, reject and edit work as for any suggestion (FR-AI-12).
+- A closed client connection aborts the running calls; what was spent is settled and nothing is stored.
+- **Studio.** Running verse, hook or chorus from the tool options sends the streamed request and shows a progress card in place of the wait: Planning rhymes, Writing drafts (n/3), Judging, Fixing bars x, y, each with a state (waiting, in progress, done, skipped; a quiet pulse on the active one, none under reduced motion) and a Stop button that aborts the request, which ends the loop and adds nothing to the song. A stage the loop skipped reads as skipped when it ends (a plan fallback shows only Planning, then done); an `error` event shows its message under the card and Run stays available. On `done` the compare view opens on the winner with the usual Accept, Edit and Reject; the other drafts sit collapsed under it as "2 more drafts" and choosing one swaps it into the main view (Accept then applies that draft; "Back to the winner" returns). "Why this won" expands to the plan (angle, turn, closing image), each draft's total score out of 100, the rewritten bars before and after with kept or not kept, the judge's notes on the winner's weak bars and a plain line for any stage that failed. Cancelling the options or leaving the panel aborts a running request.
+- Cost: 6 calls (plan, 3 drafts, judge, rewrite), about 0.10–0.25 USD a verse on Sonnet with an Opus judge.
+- **Caching.** Each stage sends the song context as its own cached block ahead of the stage's task, so the plan call writes the prefix (base system plus context) and the three drafts, run after it, read it.
+
 ## 3. Screens and interactions
 
 All of this lives in `client/src/features/cowriter/` and renders through one studio slot in `client/src/shared/studio/slots.ts`: `CowriterPane` (the panel, props `{ tool_request }`), with the bar tools as a toolbar inside it. The router's `StudioSlotsProvider` wires it; the studio's Co-writer button and `useStudio().openPanel("cowriter")` open the panel. Cowriter never imports another feature.
@@ -220,7 +235,7 @@ Indexes: `{ owner_id: 1, song_id: 1, _id: -1 }` (history pages and context load)
 Bound: 2,000 messages per song. On the next insert past the bound, the oldest messages already folded into a summary are deleted.
 
 ### `suggestions`
-One document per suggestion. Key fields: `owner_id`, `song_id`, `kind` (the tool names, plus `chat`), `source` (`tool`, `chat`, `feedback`), `chat_message_id`, `parent_id` (child of a report), `target`, `original` (bars `{ bar_id, text }` up to 16, or title, or brief fields), `base_revision`, `options`, `directions` (up to 8: `label` up to 60 characters, `lines` up to 16, or `title`, `concept`, `structure`; `explanation` up to 600 characters; `checks`), `report` (`summary` up to 1,200 characters, `items` up to 20), `status` (`pending`, `accepted`, `edited`, `rejected`, or `info` for reports), `chosen_direction`, `final_lines`, `reject_reason`, `applied_revision`, `decided_at`, `model`, `provider`, `effort`, `prompt_version`, `engine_version`, `repair_rounds` (0 or 1), `usage`, `cost_micro_usd`, timestamps.
+One document per suggestion. Key fields: `owner_id`, `song_id`, `kind` (the tool names, plus `chat`), `source` (`tool`, `chat`, `feedback`), `chat_message_id`, `parent_id` (child of a report), `target`, `original` (bars `{ bar_id, text }` up to 16, or title, or brief fields), `base_revision`, `options`, `directions` (up to 8: `label` up to 60 characters, `lines` up to 16, or `title`, `concept`, `structure`; `explanation` up to 600 characters; `checks`), `report` (`summary` up to 1,200 characters, `items` up to 20), `status` (`pending`, `accepted`, `edited`, `rejected`, or `info` for reports), `chosen_direction`, `final_lines`, `reject_reason`, `applied_revision`, `decided_at`, `model`, `provider`, `effort`, `prompt_version`, `engine_version`, `repair_rounds` (0 or 1), `writer_loop` (FR-AI-27, null for other runs), `usage`, `cost_micro_usd`, timestamps.
 
 Indexes: `{ owner_id: 1, song_id: 1, _id: -1 }` (the suggestion list); `{ owner_id: 1, song_id: 1, status: 1, _id: -1 }` (filtered list); `{ owner_id: 1, song_id: 1, decided_at: -1, _id: -1 }` partial on `decided_at` existing (songs' history source); `{ owner_id: 1, status: 1, decided_at: -1, _id: -1 }` (dashboard kept counts and recent kept); `{ parent_id: 1 }` sparse (report children).
 
@@ -258,6 +273,20 @@ Headers: `Content-Type: text/event-stream; charset=utf-8`, `Cache-Control: no-ca
 | `error` | problem+json fields plus `code`, `request_id`, `assistant_message` or null | Last, on failure |
 
 Errors found before the stream opens (404, 409, 429, 503) are normal problem+json responses, not events. A closed client connection stops the reply as `stop` does.
+
+#### 6.2.1 Writer loop events (FR-AI-27)
+Same headers, ids and pings as chat.
+
+| Event | Data | When |
+|---|---|---|
+| `planning` | `{}` | First, once |
+| `writing` | `done`, `total` (3) | When drafting starts (`done: 0`) and as each draft finishes |
+| `judging` | `{}` | The judge starts |
+| `rewriting` | `bars` (1-based bar numbers) | The weakest bars are being rewritten |
+| `done` | `suggestion` (the full DTO, with `writer_loop`) | Last, on success, including a fail-soft result |
+| `error` | problem+json fields plus `code` | Last, when no draft could be made |
+
+A stage that fails is skipped without an event; the `done` suggestion's `writer_loop.stages_failed` names it.
 
 ### 6.3 Service functions other modules call
 Exported from `server/src/modules/ai/ai.service.ts`; all take the requester first, count against that user's budget and rate of use, and throw typed errors (`AiBudgetExceededError` with `resets_at`, `AiUnavailableError` with `retry_after_s`, `AiPausedError`, `AiRefusedError`, `AiInvalidOutputError`) that render as problem+json if the caller lets them through.
@@ -370,7 +399,7 @@ Built by `prompts/context.ts`, deterministic for the same input, wrapped in a `<
 ### 7.4 Prompt caching layout
 Render order is tools, then system, then messages; a byte change invalidates everything after it.
 - **Chat:** `tools` = `[propose_lyrics]`, fixed and declared on every chat request; `system` = base + chat block with a breakpoint (1 h TTL); `messages` = the summary as the first user turn (when one exists), the replayable history, a breakpoint (5 min) on the last history block, then the new user turn holding the song context block followed by the artist's text. The context changes as the artist writes, so it rides after the cached history instead of before it.
-- **Tools:** no `tools`; `system` = base (breakpoint, 1 h) + tool block (breakpoint, 1 h); one user turn with the context and the task, uncached.
+- **Tools:** no `tools`; `system` = base (breakpoint, 1 h) + tool block (breakpoint, 1 h); one user turn with the context and the task, uncached. The writer loop's stages split that turn in two: the context with a 5-minute breakpoint, then the stage's task, so the plan call warms the cache for the drafts.
 - **Services:** their own short system block (breakpoint, 5 min) and one user turn.
 - History is append-only: replayed messages are rendered from immutable fields only (text, and the proposal content each assistant message made). Suggestion status, draft text and timestamps never enter replayed history; they appear only in the current context block.
 - No timestamps, user names, ids or flags in system blocks; JSON in prompts is serialised with sorted keys.
@@ -488,6 +517,9 @@ API journeys (`server/test/journeys/ai.*.test.ts`, fake AI at the process edge, 
 - **J-AI-22 Restart.** SIGTERM during a stream ends it with `error` `server_restarting`; the message is `interrupted`.
 - **J-AI-24 Pocket parsing.** With the fake AI: each of the eight intents is returned and validated; 65 bars are cut to 64; an http link is dropped; invalid output twice → `AiInvalidOutputError`; over budget → `AiBudgetExceededError` with no call; the text sits only in the user turn; sentinel text never appears in logs.
 - **J-AI-23 Clear. `DELETE` chat messages (204); suggestions remain; while streaming (409).
+- **J-AI-26 Writer loop.** For `verse`, `hook` and `chorus` with `Accept: text/event-stream` and scripted stage answers: events arrive in order (`planning`, `writing` 0..3, `judging`, `rewriting`, `done`); the winner is direction 1 with runners-up after it; `writer_loop` holds per-draft scores and the rewritten bars; GET returns the same; accepting direction 0 puts the winner in the draft. Without the header the same request is the single pass (201 JSON).
+- **J-AI-27 Writer loop fail-soft.** Judge output invalid twice → `done` with the best engine-scored draft and `stages_failed: ["judge"]`; plan invalid twice → the single pass runs in the stream and `done` carries its directions; a judge slower than `AI_WRITER_TIMEOUT_MS` → `done` with the best draft and `timeout` failed; no response is a 5xx.
+- **J-AI-28 Writer loop limits.** Over budget → 429 problem+json before any call is made; another artist's song → 404 problem+json; the loop's spend is settled once under the tool's kind; a day capped at 0.30 USD still allows one verse (the hold is a realistic estimate).
 
 Unit tests: prompt builders (snapshot of each rendered prompt per kind, request params never contain forbidden fields), the context builder (field allowlist, escaping, ref map, windowing), output schemas and bounds, rhyme contract wiring, the repair merge, the cost function (including iterations and both TTLs), the reservation maths, the SSE encoder, the error mapping table.
 

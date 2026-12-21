@@ -9,8 +9,10 @@ import {
   LINE_TOOLS,
   TITLE_DIRECTIONS_MAX,
   TITLE_DIRECTIONS_MIN,
+  WRITER_TOOLS,
   type AiTool,
   type ToolOptions,
+  type ToolRunRequest,
 } from "@barz/shared";
 import { toApiError } from "@/shared/api/api-error";
 import { messageForError } from "@/shared/api/error-message";
@@ -19,7 +21,9 @@ import { Button } from "@/shared/ui/button";
 import { fieldClass } from "@/shared/ui/field-styles";
 import { Input } from "@/shared/ui/input";
 import { useSuggestionActions } from "../api/use-suggestion-actions";
+import { useWriterRun } from "../api/use-writer-run";
 import { barRange, toolsFor, type ToolChoice } from "../lib/tools";
+import { WriterProgress } from "./writer-progress";
 
 const MIX_LABELS: Record<(typeof LANGUAGE_MIX_OPTIONS)[number], string> = {
   match: "Match my mix",
@@ -67,6 +71,10 @@ function ToolOptionsPanel({
 }) {
   const studio = useStudio();
   const { run } = useSuggestionActions();
+  const writer = useWriterRun((suggestion) => {
+    onDone(suggestion.id);
+  });
+  const streamed = WRITER_TOOLS.has(choice.tool);
   const lineTool = LINE_TOOLS.has(choice.tool);
   const {
     register,
@@ -91,14 +99,16 @@ function ToolOptionsPanel({
       ...(lineTool ? { keep_end_rhyme: values.keep_end_rhyme } : {}),
       ...(values.instruction.trim() === "" ? {} : { instruction: values.instruction.trim() }),
     };
-    run.mutate(
-      { tool: choice.tool, target: choice.target, options },
-      {
-        onSuccess: (suggestion) => {
-          onDone(suggestion.id);
-        },
+    const request: ToolRunRequest = { tool: choice.tool, target: choice.target, options };
+    if (streamed) {
+      void writer.start(request);
+      return;
+    }
+    run.mutate(request, {
+      onSuccess: (suggestion) => {
+        onDone(suggestion.id);
       },
-    );
+    });
   }
 
   return (
@@ -161,14 +171,27 @@ function ToolOptionsPanel({
           </span>
         )}
       </label>
+      {writer.state !== null && (
+        <WriterProgress state={writer.state} label={choice.label} onStop={writer.stop} />
+      )}
+      {writer.state?.phase === "failed" && writer.state.error !== null && (
+        <p role="alert" className="type-body text-danger">
+          {writer.state.error}
+        </p>
+      )}
+      {writer.state?.phase === "stopped" && (
+        <p role="status" className="type-body text-ink-soft">
+          Stopped. Nothing was added to your song.
+        </p>
+      )}
       {run.error !== null && (
         <p role="alert" className="type-body text-danger">
           {messageForError(toApiError(run.error))}
         </p>
       )}
       <div className="flex gap-2">
-        <Button type="submit" size="dense" disabled={run.isPending}>
-          {run.isPending ? "Writing…" : "Run"}
+        <Button type="submit" size="dense" disabled={run.isPending || writer.running}>
+          {run.isPending || writer.running ? "Writing…" : "Run"}
         </Button>
         <Button type="button" variant="ghost" size="dense" onClick={onCancel}>
           Cancel

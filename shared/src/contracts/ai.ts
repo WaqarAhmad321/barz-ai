@@ -400,6 +400,64 @@ export const feedbackReport = z
   })
   .meta({ id: "FeedbackReport" });
 
+export const WRITER_TOOLS: ReadonlySet<AiTool> = new Set(["verse", "hook", "chorus"]);
+export const WRITER_DRAFTS = 3;
+export const WRITER_STAGES = ["plan", "write", "judge", "rewrite", "timeout"] as const;
+const WRITER_NOTE_MAX = 300;
+const WRITER_PLAN_FIELD_MAX = 300;
+
+const unitScore = z.number().min(0).max(1);
+
+export const writerBarScore = z
+  .object({
+    bar: z.number().int().min(1).meta({ description: "1-based bar number in the draft." }),
+    engine: unitScore,
+    judge: unitScore.nullable(),
+    note: z.string().max(WRITER_NOTE_MAX).nullable(),
+  })
+  .meta({ id: "WriterBarScore" });
+
+export const writerLoopReport = z
+  .object({
+    plan: z
+      .object({
+        angle: z.string().max(WRITER_PLAN_FIELD_MAX),
+        turn: z.string().max(WRITER_PLAN_FIELD_MAX),
+        closing_image: z.string().max(WRITER_PLAN_FIELD_MAX),
+      })
+      .nullable(),
+    drafts: z
+      .array(
+        z.object({
+          direction_index: z.number().int().min(0),
+          seed: z.string().max(WRITER_PLAN_FIELD_MAX),
+          engine_score: unitScore,
+          judge_score: unitScore.nullable(),
+          total: unitScore,
+          bars: z.array(writerBarScore).max(TARGET_BARS_MAX),
+        }),
+      )
+      .max(WRITER_DRAFTS),
+    winner: z.number().int().min(0).meta({ description: "Direction index of the winning draft." }),
+    rewritten: z
+      .array(
+        z.object({
+          bar: z.number().int().min(1),
+          before: z.string(),
+          after: z.string(),
+          kept: z.boolean(),
+        }),
+      )
+      .max(TARGET_BARS_MAX),
+    judge_model: z.string().max(MODEL_NAME_MAX).nullable(),
+    stages_failed: z.array(z.enum(WRITER_STAGES)),
+  })
+  .meta({
+    id: "WriterLoopReport",
+    description: "How a streamed verse, hook or chorus was planned, judged and rewritten.",
+  });
+export type WriterLoopReport = z.infer<typeof writerLoopReport>;
+
 export const suggestion = z
   .object({
     id: objectId,
@@ -425,6 +483,7 @@ export const suggestion = z
       .meta({ description: "The target's text changed since the suggestion was made." }),
     model: z.string().max(MODEL_NAME_MAX),
     engine_version: z.string(),
+    writer_loop: writerLoopReport.nullable(),
     created_at: timestamp,
     updated_at: timestamp,
   })
@@ -555,6 +614,37 @@ export const chatStreamEvent = z
       "One SSE frame (`event:` name, `id:`, JSON `data:`). Order: `start`, any `delta`/`drafting`/`suggestion`/`notice`, then one `done` or `error`. A `: ping` comment every 15 s.",
   });
 export type ChatStreamEvent = z.infer<typeof chatStreamEvent>;
+
+export const writerStreamErrorData = problemDetails
+  .extend({ code: z.enum(STREAM_ERROR_CODES) })
+  .meta({ id: "WriterStreamError" });
+
+export const writerStreamEvent = z
+  .discriminatedUnion("event", [
+    z.object({ event: z.literal("planning"), id: sseId, data: z.object({}) }),
+    z.object({
+      event: z.literal("writing"),
+      id: sseId,
+      data: z.object({
+        done: z.number().int().min(0).max(WRITER_DRAFTS),
+        total: z.number().int().min(1).max(WRITER_DRAFTS),
+      }),
+    }),
+    z.object({ event: z.literal("judging"), id: sseId, data: z.object({}) }),
+    z.object({
+      event: z.literal("rewriting"),
+      id: sseId,
+      data: z.object({ bars: z.array(z.number().int().min(1)).max(TARGET_BARS_MAX) }),
+    }),
+    z.object({ event: z.literal("done"), id: sseId, data: z.object({ suggestion }) }),
+    z.object({ event: z.literal("error"), id: sseId, data: writerStreamErrorData }),
+  ])
+  .meta({
+    id: "WriterStreamEvent",
+    description:
+      "One SSE frame of a streamed verse, hook or chorus (`Accept: text/event-stream`). Order: `planning`, `writing` (0 to 3 done), `judging`, `rewriting`, then one `done` or `error`; a skipped stage sends no event. A `: ping` comment every 15 s.",
+  });
+export type WriterStreamEvent = z.infer<typeof writerStreamEvent>;
 
 export const rhymeRequest = z
   .strictObject({
@@ -697,11 +787,17 @@ export const aiEndpoints: RouteConfig[] = [
     operationId: "runTool",
     summary: "Run a bar tool",
     description:
-      "Reads the stored draft, so flush the autosave first. Creative tools return 1 to the requested number of directions.",
+      "Reads the stored draft, so flush the autosave first. Creative tools return 1 to the requested number of directions. For `verse`, `hook` and `chorus`, `Accept: text/event-stream` runs the writer loop (plan, three drafts, judge, rewrite) and streams its stages; the final `done` event carries the suggestion.",
     access: "verified",
     params: songParams,
     body: { kind: "json", schema: toolRunRequest },
-    success: { 201: created("The suggestion.", suggestion) },
+    success: {
+      201: created("The suggestion.", suggestion),
+      200: eventStream(
+        "The writer loop's stages as Server-Sent Events (verse, hook and chorus with `Accept: text/event-stream`).",
+        writerStreamEvent,
+      ),
+    },
     errors: {
       409: ["target_not_found"],
       422: ["ai_refused"],

@@ -60,6 +60,8 @@ describe("parseConfig", () => {
         apiKey: null,
         model: "claude-sonnet-5-5",
         timeoutMs: 60_000,
+        judgeModel: "claude-opus-5-5",
+        writerTimeoutMs: 120_000,
         dailyBudgetUsd: 1,
         monthlyBudgetUsd: 100,
       },

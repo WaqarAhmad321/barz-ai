@@ -2547,6 +2547,8 @@ components:
           maxLength: 64
         engine_version:
           type: string
+        writer_loop:
+          $ref: "#/components/schemas/WriterLoopReport"
         created_at:
           type: string
           format: date-time
@@ -2579,6 +2581,7 @@ components:
         - is_stale
         - model
         - engine_version
+        - writer_loop
         - created_at
         - updated_at
     ToolTarget:
@@ -3037,6 +3040,141 @@ components:
         - edited
         - rejected
         - info
+    WriterLoopReport:
+      type:
+        - object
+        - "null"
+      properties:
+        plan:
+          type:
+            - object
+            - "null"
+          properties:
+            angle:
+              type: string
+              maxLength: 300
+            turn:
+              type: string
+              maxLength: 300
+            closing_image:
+              type: string
+              maxLength: 300
+          required:
+            - angle
+            - turn
+            - closing_image
+        drafts:
+          type: array
+          items:
+            type: object
+            properties:
+              direction_index:
+                type: integer
+                minimum: 0
+              seed:
+                type: string
+                maxLength: 300
+              engine_score:
+                type: number
+                minimum: 0
+                maximum: 1
+              judge_score:
+                type:
+                  - number
+                  - "null"
+                minimum: 0
+                maximum: 1
+              total:
+                type: number
+                minimum: 0
+                maximum: 1
+              bars:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WriterBarScore"
+                maxItems: 16
+            required:
+              - direction_index
+              - seed
+              - engine_score
+              - judge_score
+              - total
+              - bars
+          maxItems: 3
+        winner:
+          type: integer
+          minimum: 0
+          description: Direction index of the winning draft.
+        rewritten:
+          type: array
+          items:
+            type: object
+            properties:
+              bar:
+                type: integer
+                minimum: 1
+              before:
+                type: string
+              after:
+                type: string
+              kept:
+                type: boolean
+            required:
+              - bar
+              - before
+              - after
+              - kept
+          maxItems: 16
+        judge_model:
+          type:
+            - string
+            - "null"
+          maxLength: 64
+        stages_failed:
+          type: array
+          items:
+            type: string
+            enum:
+              - plan
+              - write
+              - judge
+              - rewrite
+              - timeout
+      required:
+        - plan
+        - drafts
+        - winner
+        - rewritten
+        - judge_model
+        - stages_failed
+      description: How a streamed verse, hook or chorus was planned, judged and rewritten.
+    WriterBarScore:
+      type: object
+      properties:
+        bar:
+          type: integer
+          minimum: 1
+          description: 1-based bar number in the draft.
+        engine:
+          type: number
+          minimum: 0
+          maximum: 1
+        judge:
+          type:
+            - number
+            - "null"
+          minimum: 0
+          maximum: 1
+        note:
+          type:
+            - string
+            - "null"
+          maxLength: 300
+      required:
+        - bar
+        - engine
+        - judge
+        - note
     BudgetState:
       type: object
       properties:
@@ -3141,6 +3279,177 @@ components:
       required:
         - message_id
       additionalProperties: false
+    WriterStreamEvent:
+      oneOf:
+        - type: object
+          properties:
+            event:
+              type: string
+              enum:
+                - planning
+            id:
+              type: integer
+              minimum: 0
+              description: The SSE `id:` field, incrementing per stream.
+            data:
+              type: object
+              properties: {}
+          required:
+            - event
+            - id
+            - data
+        - type: object
+          properties:
+            event:
+              type: string
+              enum:
+                - writing
+            id:
+              type: integer
+              minimum: 0
+              description: The SSE `id:` field, incrementing per stream.
+            data:
+              type: object
+              properties:
+                done:
+                  type: integer
+                  minimum: 0
+                  maximum: 3
+                total:
+                  type: integer
+                  minimum: 1
+                  maximum: 3
+              required:
+                - done
+                - total
+          required:
+            - event
+            - id
+            - data
+        - type: object
+          properties:
+            event:
+              type: string
+              enum:
+                - judging
+            id:
+              type: integer
+              minimum: 0
+              description: The SSE `id:` field, incrementing per stream.
+            data:
+              type: object
+              properties: {}
+          required:
+            - event
+            - id
+            - data
+        - type: object
+          properties:
+            event:
+              type: string
+              enum:
+                - rewriting
+            id:
+              type: integer
+              minimum: 0
+              description: The SSE `id:` field, incrementing per stream.
+            data:
+              type: object
+              properties:
+                bars:
+                  type: array
+                  items:
+                    type: integer
+                    minimum: 1
+                  maxItems: 16
+              required:
+                - bars
+          required:
+            - event
+            - id
+            - data
+        - type: object
+          properties:
+            event:
+              type: string
+              enum:
+                - done
+            id:
+              type: integer
+              minimum: 0
+              description: The SSE `id:` field, incrementing per stream.
+            data:
+              type: object
+              properties:
+                suggestion:
+                  $ref: "#/components/schemas/Suggestion"
+              required:
+                - suggestion
+          required:
+            - event
+            - id
+            - data
+        - type: object
+          properties:
+            event:
+              type: string
+              enum:
+                - error
+            id:
+              type: integer
+              minimum: 0
+              description: The SSE `id:` field, incrementing per stream.
+            data:
+              $ref: "#/components/schemas/WriterStreamError"
+          required:
+            - event
+            - id
+            - data
+      description: "One SSE frame of a streamed verse, hook or chorus (`Accept: text/event-stream`). Order: `planning`, `writing` (0 to 3 done), `judging`, `rewriting`, then one `done` or `error`; a skipped stage sends no event. A `: ping` comment every 15 s."
+    WriterStreamError:
+      type: object
+      properties:
+        type:
+          type: string
+          description: "`urn:barz:problem:<code>`."
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          type: string
+          description: What happened and what to do next, safe to show.
+        code:
+          type: string
+          enum:
+            - ai_refused
+            - ai_unavailable
+            - ai_invalid_output
+            - ai_budget_exceeded
+            - ai_paused
+            - server_restarting
+            - not_found
+            - internal_error
+        request_id:
+          type: string
+          description: The request id, also in the X-Request-Id header and the log line.
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          description: Field path to messages on 400 validation_failed; form-level issues use `_root`.
+      required:
+        - type
+        - title
+        - status
+        - detail
+        - code
+        - request_id
+      additionalProperties: {}
     ToolRunRequest:
       type: object
       properties:
@@ -23809,7 +24118,7 @@ paths:
       tags:
         - ai
       summary: Run a bar tool
-      description: Reads the stored draft, so flush the autosave first. Creative tools return 1 to the requested number of directions.
+      description: "Reads the stored draft, so flush the autosave first. Creative tools return 1 to the requested number of directions. For `verse`, `hook` and `chorus`, `Accept: text/event-stream` runs the writer loop (plan, three drafts, judge, rewrite) and streams its stages; the final `done` event carries the suggestion."
       parameters:
         - schema:
             $ref: "#/components/schemas/ObjectId"
@@ -23824,6 +24133,12 @@ paths:
             schema:
               $ref: "#/components/schemas/ToolRunRequest"
       responses:
+        "200":
+          description: "The writer loop's stages as Server-Sent Events (verse, hook and chorus with `Accept: text/event-stream`)."
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/WriterStreamEvent"
         "201":
           description: The suggestion.
           headers:

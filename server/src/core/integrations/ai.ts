@@ -32,6 +32,10 @@ export const AI_PROMPT_KINDS = [
   "delivery_feedback",
   "mix_advice",
   "pocket_parse",
+  "writer_plan",
+  "writer_draft",
+  "writer_judge",
+  "writer_rewrite",
 ] as const;
 export type AiPromptKind = (typeof AI_PROMPT_KINDS)[number];
 
@@ -40,6 +44,8 @@ export type AiRequest = Omit<BetaMessageStreamParams, "model" | "stream" | "beta
 export interface AiCallOptions {
   // Read by the stub to pick its canned answer; never sent upstream.
   kind: AiPromptKind;
+  // Overrides the configured model for this call (the writer loop's judge).
+  model?: AiModel;
   signal?: AbortSignal;
   timeout_ms?: number;
   max_retries?: number;
@@ -173,7 +179,12 @@ function anthropicClient(ai: AppConfig["ai"], apiKey: string): AiClient {
     available: true,
     stream(request, options) {
       return client().beta.messages.stream(
-        { ...request, model: ai.model, betas: [FALLBACK_BETA], fallbacks: "default" },
+        {
+          ...request,
+          model: options.model ?? ai.model,
+          betas: [FALLBACK_BETA],
+          fallbacks: "default",
+        },
         {
           timeout: options.timeout_ms ?? ai.timeoutMs,
           maxRetries: options.max_retries ?? SDK_MAX_RETRIES,

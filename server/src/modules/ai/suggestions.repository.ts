@@ -1,5 +1,6 @@
 import mongoose, { Types, type ClientSession, type Connection } from "mongoose";
 import type {
+  WriterLoopReport,
   Direction,
   REJECT_REASONS,
   REPORT_ITEM_KINDS,
@@ -53,6 +54,7 @@ export interface SuggestionRecord {
   decided_at: Date | null;
   model: string;
   engine_version: string;
+  writer_loop: WriterLoopReport | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -72,6 +74,7 @@ export interface NewSuggestion {
   status: SuggestionStatus;
   model: string;
   engine_version: string;
+  writer_loop?: WriterLoopReport | null;
   repair_rounds: number;
   usage: TokenUsage | null;
   cost_micro_usd: number;
@@ -80,13 +83,14 @@ export interface NewSuggestion {
 
 interface SuggestionRow extends Omit<
   SuggestionRecord,
-  "id" | "song_id" | "chat_message_id" | "parent_id" | "final_lines"
+  "id" | "song_id" | "chat_message_id" | "parent_id" | "final_lines" | "writer_loop"
 > {
   _id: Types.ObjectId;
   song_id: Types.ObjectId;
   chat_message_id: Types.ObjectId | null;
   parent_id: Types.ObjectId | null;
   final_lines?: string[] | null;
+  writer_loop?: WriterLoopReport | null;
 }
 
 function toRecord(row: SuggestionRow): SuggestionRecord {
@@ -97,6 +101,7 @@ function toRecord(row: SuggestionRow): SuggestionRecord {
     chat_message_id: row.chat_message_id?.toHexString() ?? null,
     parent_id: row.parent_id?.toHexString() ?? null,
     final_lines: row.final_lines ?? null,
+    writer_loop: row.writer_loop ?? null,
   };
 }
 

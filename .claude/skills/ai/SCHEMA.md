@@ -90,6 +90,7 @@ Indexes:
 | `model` | String | yes |  |
 | `engine_version` | String | yes |  |
 | `repair_rounds` | Number | no |  |
+| `writer_loop` | Mixed | no |  |
 | `usage` | Embedded | no |  |
 | `cost_micro_usd` | Number | no |  |
 | `created_at` | Date | yes |  |

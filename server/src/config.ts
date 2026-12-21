@@ -107,6 +107,8 @@ const envSchema = z
     ANTHROPIC_API_KEY: z.string().startsWith("sk-ant-", "Must start with sk-ant-.").optional(),
     AI_MODEL: z.enum(AI_MODELS).default("claude-sonnet-5-5"),
     AI_TIMEOUT_MS: wholeNumber(5_000, 600_000).default(60_000),
+    AI_JUDGE_MODEL: z.enum(AI_MODELS).default("claude-opus-5-5"),
+    AI_WRITER_TIMEOUT_MS: wholeNumber(1_000, 600_000).default(120_000),
     AUDIO_SERVICE_URL: httpUrl,
     AUDIO_SERVICE_TOKEN: z
       .string()
@@ -223,6 +225,8 @@ export interface AppConfig {
     apiKey: string | null;
     model: AiModel;
     timeoutMs: number;
+    judgeModel: AiModel;
+    writerTimeoutMs: number;
     dailyBudgetUsd: number;
     monthlyBudgetUsd: number;
   };
@@ -287,6 +291,8 @@ function toAppConfig(env: ParsedEnv): AppConfig {
       apiKey: env.ANTHROPIC_API_KEY ?? null,
       model: env.AI_MODEL,
       timeoutMs: env.AI_TIMEOUT_MS,
+      judgeModel: env.AI_JUDGE_MODEL,
+      writerTimeoutMs: env.AI_WRITER_TIMEOUT_MS,
       dailyBudgetUsd: env.AI_DAILY_BUDGET_USD,
       monthlyBudgetUsd: env.AI_MONTHLY_BUDGET_USD,
     },

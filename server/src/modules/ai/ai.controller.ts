@@ -11,14 +11,20 @@ import {
   suggestionListQuery,
   suggestionParams,
   toolRunRequest,
+  WRITER_TOOLS,
 } from "@barz/shared";
 import { parseParamsOrNotFound } from "../../core/http/params.js";
 import { requestIdOf } from "../../core/http/problem.js";
 import { getRequestUser } from "../../core/http/session.js";
 import type { StreamSink } from "./chat.service.js";
 import type { AiModule } from "./index.js";
+import type { WriterSink } from "./writer/loop.js";
 
-type StreamRun = (sink: StreamSink, requestId: string, closed: AbortSignal) => Promise<void>;
+type StreamRun = (
+  sink: StreamSink & WriterSink,
+  requestId: string,
+  closed: AbortSignal,
+) => Promise<void>;
 
 // Opens the event stream only after every check passed, so earlier errors stay plain problems.
 async function streamReply(res: Response, requestId: string, run: StreamRun): Promise<void> {
@@ -33,8 +39,8 @@ async function streamReply(res: Response, requestId: string, run: StreamRun): Pr
   res.on("close", () => {
     closed.abort();
   });
-  const sink: StreamSink = {
-    send(event, data) {
+  const sink: StreamSink & WriterSink = {
+    send(event: string, data: unknown) {
       if (!res.writableEnded) {
         res.write(`event: ${event}\nid: ${String(id)}\ndata: ${JSON.stringify(data)}\n\n`);
         id += 1;
@@ -96,11 +102,20 @@ export function createAiController(module: AiModule) {
 
   const runTool: RequestHandler = async (req, res) => {
     const songId = songIdOf(req.params);
-    const suggestion = await module.suggestions.runTool(
-      getRequestUser(req).id,
-      songId,
-      toolRunRequest.parse(req.body),
-    );
+    const request = toolRunRequest.parse(req.body);
+    if (
+      WRITER_TOOLS.has(request.tool) &&
+      req.accepts(["json", "text/event-stream"]) === "text/event-stream"
+    ) {
+      const run = await module.suggestions.prepareWriterLoop(
+        getRequestUser(req).id,
+        songId,
+        request,
+      );
+      await streamReply(res, requestIdOf(req), run);
+      return;
+    }
+    const suggestion = await module.suggestions.runTool(getRequestUser(req).id, songId, request);
     res
       .status(201)
       .location(`${API_BASE_PATH}/songs/${songId}/suggestions/${suggestion.id}`)

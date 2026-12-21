@@ -345,6 +345,7 @@ const suggestionExample = {
   is_stale: false,
   model: "claude-sonnet-5-5",
   engine_version: "1.0.0",
+  writer_loop: null,
   created_at: "2026-11-26T10:15:00.000Z",
   updated_at: "2026-11-26T10:15:00.000Z",
 };

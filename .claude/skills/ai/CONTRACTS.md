@@ -141,7 +141,7 @@ The stream ends with `done` (status `stopped`); with nothing running it changes 
 
 `runTool`: Run a bar tool
 
-Reads the stored draft, so flush the autosave first. Creative tools return 1 to the requested number of directions.
+Reads the stored draft, so flush the autosave first. Creative tools return 1 to the requested number of directions. For `verse`, `hook` and `chorus`, `Accept: text/event-stream` runs the writer loop (plan, three drafts, judge, rewrite) and streams its stages; the final `done` event carries the suggestion.
 
 | Parameter | In | Required | Type | Notes |
 |---|---|---|---|---|
@@ -151,6 +151,7 @@ Request body (required): `ToolRunRequest` as `application/json`
 
 | Status | Body | Description |
 |---|---|---|
+| 200 | `WriterStreamEvent` (`text/event-stream`) | The writer loop's stages as Server-Sent Events (verse, hook and chorus with `Accept: text/event-stream`). |
 | 201 | `Suggestion` (`application/json`), `Location` header | The suggestion. |
 | 400 | object (`application/problem+json`) | 400 `validation_failed`, `invalid_json`. |
 | 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
@@ -545,6 +546,7 @@ Engine-verified, best first; nothing below slant.
 | `is_stale` | boolean | yes | The target's text changed since the suggestion was made. |
 | `model` | string | yes | max length 64 |
 | `engine_version` | string | yes |  |
+| `writer_loop` | `WriterLoopReport` | yes |  |
 | `created_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
 | `updated_at` | string (date-time) | yes | An RFC 3339 timestamp in UTC. |
 
@@ -609,3 +611,43 @@ Engine-verified, best first; nothing below slant.
 | `bar_ids` | `DraftId`[] | no | Contiguous bars of one section. |
 | `insert_after_bar_id` | `DraftId` | no |  |
 | `scope` | `"section"` \| `"song"` | no |  |
+
+### WriterBarScore
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `bar` | integer | yes | 1-based bar number in the draft.; min 1 |
+| `engine` | number | yes | min 0; max 1 |
+| `judge` | number \| null | yes | min 0; max 1 |
+| `note` | string \| null | yes | max length 300 |
+
+### WriterLoopReport
+
+How a streamed verse, hook or chorus was planned, judged and rewritten.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `plan` | object \| null | yes |  |
+| `drafts` | object[] | yes |  |
+| `winner` | integer | yes | Direction index of the winning draft.; min 0 |
+| `rewritten` | object[] | yes |  |
+| `judge_model` | string \| null | yes | max length 64 |
+| `stages_failed` | `"plan"` \| `"write"` \| `"judge"` \| `"rewrite"` \| `"timeout"`[] | yes |  |
+
+### WriterStreamError
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `type` | string | yes | `urn:barz:problem:<code>`. |
+| `title` | string | yes |  |
+| `status` | integer | yes | min 400; max 599 |
+| `detail` | string | yes | What happened and what to do next, safe to show. |
+| `code` | `"ai_refused"` \| `"ai_unavailable"` \| `"ai_invalid_output"` \| `"ai_budget_exceeded"` \| `"ai_paused"` \| `"server_restarting"` \| `"not_found"` \| `"internal_error"` | yes |  |
+| `request_id` | string | yes | The request id, also in the X-Request-Id header and the log line. |
+| `errors` | object | no | Field path to messages on 400 validation_failed; form-level issues use `_root`. |
+
+### WriterStreamEvent
+
+One SSE frame of a streamed verse, hook or chorus (`Accept: text/event-stream`). Order: `planning`, `writing` (0 to 3 done), `judging`, `rewriting`, then one `done` or `error`; a skipped stage sends no event. A `: ping` comment every 15 s.
+
+object \| object \| object \| object \| object \| object

@@ -31,6 +31,7 @@ import {
 } from "./prompts/schemas.js";
 import { TOOL_SPECS, taskText } from "./prompts/tools.js";
 import type { SongInput } from "./song-input.js";
+import type { WriterLoop, WriterRun } from "./writer/loop.js";
 import type {
   NewSuggestion,
   ReportItem,
@@ -244,6 +245,7 @@ export function toSuggestionDto(record: SuggestionRecord, draft: Draft | null): 
     is_stale: draft === null ? false : isStale(record, draft),
     model: record.model,
     engine_version: record.engine_version,
+    writer_loop: record.writer_loop,
     created_at: record.created_at.toISOString(),
     updated_at: record.updated_at.toISOString(),
   };
@@ -325,9 +327,10 @@ export function createSuggestionsService(deps: {
   core: CoreServices;
   claude: Claude;
   repo: SuggestionsRepository;
+  writer: WriterLoop;
   loadSong: (userId: string, songId: string) => Promise<SongInput>;
 }) {
-  const { core, claude, repo, loadSong } = deps;
+  const { core, claude, repo, writer, loadSong } = deps;
   const songs = songsModule(core);
 
   function verifyDirections(input: SongInput, contract: RhymeContract | null, output: LinesOutput) {
@@ -424,11 +427,8 @@ export function createSuggestionsService(deps: {
     return ids.every((id): id is string => id !== undefined) ? ids : null;
   }
 
-  async function runTool(
-    userId: string,
-    songId: string,
-    request: ToolRunRequest,
-  ): Promise<Suggestion> {
+  // Everything a tool run needs before its first call: the song, target, contract and prompt.
+  async function prepareRun(userId: string, songId: string, request: ToolRunRequest) {
     const input = await loadSong(userId, songId);
     const { target, section } = resolveTarget(request, input.draft);
     const spec = TOOL_SPECS[request.tool];
@@ -534,6 +534,31 @@ export function createSuggestionsService(deps: {
         ...repair,
       });
 
+    return {
+      input,
+      target,
+      section,
+      spec,
+      requested,
+      barCount,
+      contract,
+      context,
+      user,
+      base,
+      call,
+    };
+  }
+
+  async function runTool(
+    userId: string,
+    songId: string,
+    request: ToolRunRequest,
+  ): Promise<Suggestion> {
+    const { input, requested, contract, context, base, call } = await prepareRun(
+      userId,
+      songId,
+      request,
+    );
     if (request.tool === "feedback" || request.tool === "flow_feedback") {
       const result = await call(feedbackOutput);
       const output = result.value.output;
@@ -630,12 +655,52 @@ export function createSuggestionsService(deps: {
     return toSuggestionDto(record, input.draft);
   }
 
+  // FR-AI-27: every check and the loop's budget hold happen here, before the stream opens.
+  async function prepareWriterLoop(
+    userId: string,
+    songId: string,
+    request: ToolRunRequest,
+  ): Promise<WriterRun> {
+    const tool = request.tool;
+    if (tool !== "verse" && tool !== "hook" && tool !== "chorus") {
+      throw new ValidationError({ tool: ["Only verse, hook and chorus can stream."] });
+    }
+    const prepared = await prepareRun(userId, songId, request);
+    return writer.prepare({
+      userId,
+      tool,
+      input: prepared.input,
+      contract: prepared.contract,
+      barCount: prepared.barCount ?? DEFAULT_BAR_COUNTS[tool] ?? 4,
+      user: prepared.user,
+      async singlePass(call) {
+        const result = await runLines(prepared.input, call, prepared.contract, prepared.requested);
+        return { directions: result.directions.slice(0, prepared.requested), model: result.model };
+      },
+      async store(result) {
+        const record = await repo.insert(userId, songId, {
+          ...prepared.base,
+          directions: result.directions,
+          report: null,
+          status: "pending",
+          model: result.model,
+          repair_rounds: 0,
+          usage: result.spend.usage,
+          cost_micro_usd: result.spend.micro_usd,
+          writer_loop: result.report,
+        });
+        return toSuggestionDto(record, prepared.input.draft);
+      },
+    });
+  }
+
   async function currentDraft(userId: string, songId: string): Promise<Draft> {
     return (await songs.getDraft(userId, songId)).draft;
   }
 
   return {
     runTool,
+    prepareWriterLoop,
 
     async list(
       userId: string,

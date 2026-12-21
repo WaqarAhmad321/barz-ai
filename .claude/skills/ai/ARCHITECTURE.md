@@ -27,6 +27,10 @@ sequenceDiagram
   A-->>C: event done
 ```
 
+## How the writer loop flows
+
+A streamed verse, hook or chorus doesn't ask Claude once. The server first asks the lyric engine which words rhyme with the brief's key words and the draft's end words, and hands those families to a planning call (angle, turn, closing image, end words per couplet). Three drafts are written in parallel from the plan, each scored bar by bar by the engine (end rhyme, internal rhyme, syllable fit, repetition, narration filler) and by a judge model that sees them shuffled and unnamed. The best combined draft wins, and its weakest bars get one rewrite round that the engine must approve. Each stage streams an event; any failed stage falls back to the best result so far. The whole loop holds its budget once and settles once.
+
 ## Walk-through
 
 1. **Gate.** The route checks the session and verified email, then loads the song through songs (404 if it is not the artist's), checks rate limits and reserves the call's maximum cost on today's budget row.
@@ -65,7 +69,7 @@ Edges, one per line, are in [INTERLINKING.md](INTERLINKING.md). In short: songs,
 
 ## How it is tested
 
-HTTP journeys on the stub AI client and a real MongoDB replica set ([FLOWS.md](FLOWS.md)): `server/test/journeys/ai.chat.test.ts` (streaming, proposals, refusal, failure and retry, the one-reply lock and stale takeover, stop, clear, the rolling summary) and `ai.tools.test.ts` (every tool, targets, error mapping, accept, edit, reject, title accept, rhymes, usage, the daily cap, parallel holds, song deletion). Unit tests cover the song context (refs, allowlist, escaping), pricing (cache TTLs, fallback iterations), proposal refs and rhyme filtering. The stub answers each request from its JSON schema, reads the limits the SDK moves into field descriptions, and honours trigger phrases (`[[tool]]` makes it call the request's first tool; `[[fail:refusal]]`, `[[fail:overload]]`, `[[fail:invalid]]`, `[[usage:large]]`). The live evaluation (`pnpm ai:eval`) scores real Claude output ([ai-eval.md](../../../docs/verification/ai-eval.md)).
+HTTP journeys on the stub AI client and a real MongoDB replica set ([FLOWS.md](FLOWS.md)): `server/test/journeys/ai.chat.test.ts` (streaming, proposals, refusal, failure and retry, the one-reply lock and stale takeover, stop, clear, the rolling summary) and `ai.tools.test.ts` (every tool, targets, error mapping, accept, edit, reject, title accept, rhymes, usage, the daily cap, parallel holds, song deletion). Unit tests cover the song context (refs, allowlist, escaping), pricing (cache TTLs, fallback iterations), proposal refs and rhyme filtering. The stub answers each request from its JSON schema, reads the limits the SDK moves into field descriptions, and honours trigger phrases (`[[tool]]` makes it call the request's first tool; `[[slow]]` delays each answer 700 ms so a browser can watch the writer stages; `[[fail:refusal]]`, `[[fail:overload]]`, `[[fail:invalid]]`, `[[usage:large]]`). The live evaluation (`pnpm ai:eval`) scores real Claude output ([ai-eval.md](../../../docs/verification/ai-eval.md)).
 
 ## Where the code lives
 
