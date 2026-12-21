@@ -1,0 +1,174 @@
+import { WRITE_LYRICS_MIN_BARS, type Brief, type Draft, type SongDetail } from "@barz/shared";
+import type { StepStatuses, StudioStepId } from "@/shared/studio/studio-steps";
+
+const NON_SPACE = /\S/u;
+
+export type SplitProgress = "none" | "working" | "ready";
+
+export interface SongProgressInput {
+  readonly idea_described: boolean;
+  readonly filled_bars: number;
+  readonly has_beat: boolean;
+  readonly has_main_take: boolean;
+  // Null while the take list is loading or failed: the rail then judges by `has_main_take` alone.
+  readonly take_count: number | null;
+  readonly split: SplitProgress;
+  readonly stem_count: number;
+  readonly has_mix: boolean;
+  readonly has_master: boolean;
+  readonly finished: boolean;
+}
+
+// A filled bar has at least one non-space character, as the server's draft_stats counts it.
+export function filledBarCount(draft: Draft): number {
+  return draft.sections.reduce(
+    (count, section) => count + section.bars.filter((bar) => NON_SPACE.test(bar.text)).length,
+    0,
+  );
+}
+
+// The server's `idea_described` (songs/song-state.ts).
+export function ideaDescribed(brief: Brief): boolean {
+  return brief.theme !== null || brief.story !== null || brief.notes !== null;
+}
+
+export function progressInput(
+  song: SongDetail,
+  draft: Draft,
+  takeCount: number | null,
+  split: { readonly progress: SplitProgress; readonly stem_count: number },
+): SongProgressInput {
+  return {
+    idea_described: ideaDescribed(song.brief),
+    filled_bars: filledBarCount(draft),
+    has_beat: song.beat !== null,
+    has_main_take: song.milestones.has_main_take,
+    take_count: takeCount,
+    split: split.progress,
+    stem_count: split.stem_count,
+    has_mix: song.milestones.has_mix,
+    has_master: song.milestones.has_master,
+    finished: song.status === "finished",
+  };
+}
+
+function plural(count: number, word: string): string {
+  return `${String(count)} ${word}${count === 1 ? "" : "s"}`;
+}
+
+// app-ui.md → Studio v2 → Progress rail: the dot and line for every step.
+export function deriveStepStatuses(input: SongProgressInput): StepStatuses {
+  const bars = input.filled_bars;
+  const takes = input.take_count ?? 0;
+  return {
+    idea: input.idea_described
+      ? { state: "done", line: "Brief written" }
+      : { state: "todo", line: "Add the brief" },
+    write:
+      bars >= WRITE_LYRICS_MIN_BARS
+        ? { state: "done", line: plural(bars, "bar") }
+        : bars > 0
+          ? { state: "partial", line: `${String(bars)} of ${String(WRITE_LYRICS_MIN_BARS)} bars` }
+          : { state: "todo", line: "No bars yet" },
+    record: input.has_main_take
+      ? { state: "done", line: "Main take kept" }
+      : takes > 0
+        ? { state: "partial", line: `${plural(takes, "take")}, no main yet` }
+        : { state: "todo", line: "No takes yet" },
+    stems:
+      input.split === "ready"
+        ? { state: "done", line: plural(input.stem_count, "stem") }
+        : input.split === "working"
+          ? { state: "working", line: "Splitting" }
+          : { state: "optional", line: "Optional" },
+    mix: input.has_mix
+      ? { state: "done", line: "Mixed" }
+      : { state: "todo", line: input.has_main_take ? "Ready to mix" : "Needs a take" },
+    release: input.has_master
+      ? { state: "done", line: "Mastered" }
+      : input.finished
+        ? { state: "done", line: "Finished" }
+        : { state: "todo", line: "Not mastered" },
+  };
+}
+
+export type NextTarget =
+  | { readonly kind: "brief" }
+  | { readonly kind: "cowriter" }
+  | { readonly kind: "beat" }
+  | { readonly kind: "step"; readonly step: StudioStepId }
+  | { readonly kind: "record_take" }
+  | { readonly kind: "focus_page" }
+  | { readonly kind: "finish" };
+
+export interface NextAction {
+  readonly row: string;
+  readonly label: string;
+  readonly short: string;
+  readonly target: NextTarget;
+}
+
+// Release opens the Mix page until the Release slice, so being on Mix counts as being on Release.
+function isOn(current: StudioStepId | null, step: StudioStepId): boolean {
+  if (step === "release") {
+    return current === "release" || current === "mix";
+  }
+  return current === step;
+}
+
+// app-ui.md → Studio v2 → Next action: the rows in order, the first match wins.
+export function decideNextAction(
+  input: SongProgressInput,
+  current: StudioStepId | null,
+): NextAction {
+  if (!input.idea_described && input.filled_bars === 0) {
+    return { row: "1", label: "Write the brief", short: "Brief", target: { kind: "brief" } };
+  }
+  if (input.filled_bars < WRITE_LYRICS_MIN_BARS) {
+    return isOn(current, "write")
+      ? {
+          row: "2b",
+          label: "Write with the co-writer",
+          short: "Co-writer",
+          target: { kind: "cowriter" },
+        }
+      : { row: "2", label: "Next: Write", short: "Write", target: { kind: "step", step: "write" } };
+  }
+  if (!input.has_beat) {
+    return { row: "3", label: "Pick a beat", short: "Beat", target: { kind: "beat" } };
+  }
+  if (!input.has_main_take) {
+    return isOn(current, "record")
+      ? { row: "4b", label: "Record a take", short: "Record", target: { kind: "record_take" } }
+      : {
+          row: "4",
+          label: "Next: Record",
+          short: "Record",
+          target: { kind: "step", step: "record" },
+        };
+  }
+  if (!input.has_mix) {
+    return isOn(current, "mix")
+      ? { row: "5b", label: "Render the mix", short: "Render", target: { kind: "focus_page" } }
+      : { row: "5", label: "Next: Mix", short: "Mix", target: { kind: "step", step: "mix" } };
+  }
+  if (!input.has_master) {
+    return isOn(current, "release")
+      ? { row: "6b", label: "Master the song", short: "Master", target: { kind: "focus_page" } }
+      : {
+          row: "6",
+          label: "Next: Master",
+          short: "Master",
+          target: { kind: "step", step: "release" },
+        };
+  }
+  if (!input.finished) {
+    return { row: "7", label: "Mark as finished", short: "Finish", target: { kind: "finish" } };
+  }
+  return {
+    row: "8",
+    label: "Listen to the master",
+    short: "Listen",
+    target: { kind: "step", step: "release" },
+  };
+}

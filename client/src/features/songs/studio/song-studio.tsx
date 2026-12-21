@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AudioLines, Disc3, FileQuestion, History, NotebookPen, Sparkles } from "lucide-react";
 import {
   Suspense,
+  type ComponentType,
   useCallback,
   useDeferredValue,
   useMemo,
@@ -11,7 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { Link, useLocation } from "react-router";
-import type { AiTool, Draft, DraftState, SongDetail } from "@barz/shared";
+import { keyName, type AiTool, type Draft, type DraftState, type SongDetail } from "@barz/shared";
 import { z } from "zod";
 import { ApiError, toApiError } from "@/shared/api/api-error";
 import { messageForError } from "@/shared/api/error-message";
@@ -72,6 +73,14 @@ function storedPanel(flag: z.infer<typeof panelFlag> | null): PanelState | null 
   return null;
 }
 
+// Studio v2's chrome (rail, timeline dock, transport bar), drawn inside the studio context by
+// the studio feature, so songs never imports it.
+export interface StudioChrome {
+  readonly Rail: ComponentType;
+  readonly Dock: ComponentType;
+  readonly Transport: ComponentType;
+}
+
 interface StartingDraft {
   draft: Draft;
   recovered: boolean;
@@ -105,13 +114,29 @@ function startingDraft(userId: string | null, songId: string, server: DraftState
   return { draft: merged.draft, recovered: !sameDraft(merged.draft, server.draft) };
 }
 
+function beatMeta(song: SongDetail): string {
+  if (song.beat === null) {
+    return "No beat yet";
+  }
+  const { bpm, key, title } = song.beat;
+  return [
+    bpm === null ? null : `${String(Math.round(bpm))} BPM`,
+    key === null ? null : keyName(key),
+    title,
+  ]
+    .filter((part) => part !== null)
+    .join(" · ");
+}
+
 function LoadedStudio({
   song,
   initial,
+  chrome,
   children,
 }: {
   song: SongDetail;
   initial: DraftState;
+  chrome: StudioChrome | undefined;
   children: ReactNode;
 }) {
   const session = useSession();
@@ -250,6 +275,12 @@ function LoadedStudio({
           ?.focus();
       },
       caret: () => caretRef.current,
+      openBrief: () => {
+        setBriefOpen(true);
+      },
+      openBeatPicker: () => {
+        setBeatOpen(true);
+      },
       openPanel: (pane: "cowriter" | "flow", options?: CowriterPanelOptions | FlowPanelOptions) => {
         if (pane === "cowriter") {
           const request =
@@ -333,7 +364,11 @@ function LoadedStudio({
         <StudioFrame
           songId={song.id}
           title={<TitleField key={song.title} songId={song.id} title={song.title} />}
+          meta={beatMeta(song)}
           status={<StatusMenu song={song} />}
+          rail={chrome === undefined ? undefined : <chrome.Rail />}
+          dock={chrome === undefined ? undefined : <chrome.Dock />}
+          transport={chrome === undefined ? undefined : <chrome.Transport />}
           saveState={
             <>
               <SaveIndicator
@@ -405,14 +440,6 @@ function LoadedStudio({
             </>
           }
           rightPanel={wide && panelContent !== null ? panelContent : undefined}
-          beat={
-            song.beat === null ? null : (
-              <span className="type-label text-ink-soft">
-                {song.beat.title}
-                {song.beat.bpm === null ? "" : ` · ${String(Math.round(song.beat.bpm))} BPM`}
-              </span>
-            )
-          }
         >
           {showRecovered && (
             <div
@@ -505,7 +532,15 @@ function LoadedStudio({
   );
 }
 
-export function SongStudio({ songId, children }: { songId: string; children: ReactNode }) {
+export function SongStudio({
+  songId,
+  chrome,
+  children,
+}: {
+  songId: string;
+  chrome?: StudioChrome;
+  children: ReactNode;
+}) {
   const song = useQuery(songQuery(songId));
   const draft = useQuery(draftQuery(songId));
 
@@ -552,7 +587,7 @@ export function SongStudio({ songId, children }: { songId: string; children: Rea
     );
   }
   return (
-    <LoadedStudio key={songId} song={song.data} initial={draft.data}>
+    <LoadedStudio key={songId} song={song.data} initial={draft.data} chrome={chrome}>
       {children}
     </LoadedStudio>
   );

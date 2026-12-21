@@ -34,6 +34,9 @@ export interface StudioContextValue {
   // Where the caret last was in the editor, for tools that insert at it.
   caret(): { readonly bar_id: string; readonly at: number } | null;
   focusBar(barId: string): void;
+  // The shell's sheets, for the progress rail and its Next button.
+  openBrief(): void;
+  openBeatPicker(): void;
   openPanel(pane: "cowriter", options?: CowriterPanelOptions): void;
   openPanel(pane: "flow", options?: FlowPanelOptions): void;
 }

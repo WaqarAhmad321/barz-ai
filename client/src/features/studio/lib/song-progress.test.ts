@@ -1,0 +1,208 @@
+import { describe, expect, it } from "vitest";
+import type { Draft } from "@barz/shared";
+import {
+  decideNextAction,
+  deriveStepStatuses,
+  filledBarCount,
+  type SongProgressInput,
+} from "./song-progress";
+
+const EMPTY: SongProgressInput = {
+  idea_described: false,
+  filled_bars: 0,
+  has_beat: false,
+  has_main_take: false,
+  take_count: 0,
+  split: "none",
+  stem_count: 0,
+  has_mix: false,
+  has_master: false,
+  finished: false,
+};
+
+const WRITTEN: SongProgressInput = { ...EMPTY, idea_described: true, filled_bars: 16 };
+const WITH_BEAT: SongProgressInput = { ...WRITTEN, has_beat: true };
+const RECORDED: SongProgressInput = { ...WITH_BEAT, has_main_take: true, take_count: 2 };
+const MIXED: SongProgressInput = { ...RECORDED, has_mix: true };
+const MASTERED: SongProgressInput = { ...MIXED, has_master: true };
+
+function bar(id: string, text: string) {
+  return { id, text };
+}
+
+describe("filledBarCount", () => {
+  it("counts bars with any non-space character, in every section", () => {
+    const draft: Draft = {
+      sections: [
+        {
+          id: "s1",
+          type: "hook",
+          label: "",
+          bars: [bar("b1", "Ammi kehti naukri pakki"), bar("b2", "   "), bar("b3", "")],
+        },
+        { id: "s2", type: "verse", label: "", bars: [bar("b4", "raat"), bar("b5", "ہم")] },
+      ],
+    };
+    expect(filledBarCount(draft)).toBe(3);
+  });
+
+  it("is zero for an empty draft", () => {
+    expect(filledBarCount({ sections: [] })).toBe(0);
+  });
+});
+
+describe("deriveStepStatuses", () => {
+  it("shows a fresh song as not started, with stems optional", () => {
+    const statuses = deriveStepStatuses(EMPTY);
+    expect(statuses.idea).toEqual({ state: "todo", line: "Add the brief" });
+    expect(statuses.write).toEqual({ state: "todo", line: "No bars yet" });
+    expect(statuses.record).toEqual({ state: "todo", line: "No takes yet" });
+    expect(statuses.stems).toEqual({ state: "optional", line: "Optional" });
+    expect(statuses.mix).toEqual({ state: "todo", line: "Needs a take" });
+    expect(statuses.release).toEqual({ state: "todo", line: "Not mastered" });
+  });
+
+  it("marks writing partial below one verse and done at sixteen bars", () => {
+    expect(deriveStepStatuses({ ...EMPTY, filled_bars: 12 }).write).toEqual({
+      state: "partial",
+      line: "12 of 16 bars",
+    });
+    expect(deriveStepStatuses({ ...EMPTY, filled_bars: 16 }).write).toEqual({
+      state: "done",
+      line: "16 bars",
+    });
+    expect(deriveStepStatuses({ ...EMPTY, filled_bars: 1 }).write.line).toBe("1 of 16 bars");
+  });
+
+  it("marks recording partial while takes exist without a main one", () => {
+    expect(deriveStepStatuses({ ...WITH_BEAT, take_count: 1 }).record).toEqual({
+      state: "partial",
+      line: "1 take, no main yet",
+    });
+    expect(deriveStepStatuses({ ...WITH_BEAT, take_count: 3 }).record.line).toBe(
+      "3 takes, no main yet",
+    );
+    expect(deriveStepStatuses(RECORDED).record).toEqual({ state: "done", line: "Main take kept" });
+  });
+
+  it("trusts the main-take milestone while the take list is unknown", () => {
+    expect(deriveStepStatuses({ ...RECORDED, take_count: null }).record.state).toBe("done");
+    expect(deriveStepStatuses({ ...WITH_BEAT, take_count: null }).record.state).toBe("todo");
+  });
+
+  it("shows a running split as working and a ready one as done", () => {
+    expect(deriveStepStatuses({ ...EMPTY, split: "working" }).stems).toEqual({
+      state: "working",
+      line: "Splitting",
+    });
+    expect(deriveStepStatuses({ ...EMPTY, split: "ready", stem_count: 4 }).stems).toEqual({
+      state: "done",
+      line: "4 stems",
+    });
+  });
+
+  it("follows the mix and master milestones, and a finished song releases", () => {
+    expect(deriveStepStatuses(RECORDED).mix).toEqual({ state: "todo", line: "Ready to mix" });
+    expect(deriveStepStatuses(MIXED).mix).toEqual({ state: "done", line: "Mixed" });
+    expect(deriveStepStatuses(MASTERED).release).toEqual({ state: "done", line: "Mastered" });
+    expect(deriveStepStatuses({ ...MIXED, finished: true }).release).toEqual({
+      state: "done",
+      line: "Finished",
+    });
+  });
+});
+
+describe("decideNextAction", () => {
+  it("row 1: a song with no brief and no bars asks for the brief from any step", () => {
+    expect(decideNextAction(EMPTY, "mix")).toMatchObject({
+      row: "1",
+      label: "Write the brief",
+      target: { kind: "brief" },
+    });
+  });
+
+  it("skips the brief once bars exist", () => {
+    expect(decideNextAction({ ...EMPTY, filled_bars: 3 }, "write").row).toBe("2b");
+  });
+
+  it("row 2: short lyrics send the artist to Write, and on Write open the co-writer", () => {
+    const short = { ...EMPTY, idea_described: true, filled_bars: 15 };
+    expect(decideNextAction(short, "record")).toMatchObject({
+      row: "2",
+      label: "Next: Write",
+      target: { kind: "step", step: "write" },
+    });
+    expect(decideNextAction(short, null).row).toBe("2");
+    expect(decideNextAction(short, "write")).toMatchObject({
+      row: "2b",
+      label: "Write with the co-writer",
+      target: { kind: "cowriter" },
+    });
+  });
+
+  it("row 3: a written song without a beat asks for one", () => {
+    expect(decideNextAction(WRITTEN, "write")).toMatchObject({
+      row: "3",
+      label: "Pick a beat",
+      target: { kind: "beat" },
+    });
+  });
+
+  it("row 4: no main take goes to Record, and on Record starts a take", () => {
+    expect(decideNextAction(WITH_BEAT, "write")).toMatchObject({
+      row: "4",
+      target: { kind: "step", step: "record" },
+    });
+    expect(decideNextAction(WITH_BEAT, "record")).toMatchObject({
+      row: "4b",
+      label: "Record a take",
+      target: { kind: "record_take" },
+    });
+  });
+
+  it("row 5: no mix goes to Mix, and on Mix points at the page", () => {
+    expect(decideNextAction(RECORDED, "record")).toMatchObject({
+      row: "5",
+      target: { kind: "step", step: "mix" },
+    });
+    expect(decideNextAction(RECORDED, "mix")).toMatchObject({
+      row: "5b",
+      target: { kind: "focus_page" },
+    });
+  });
+
+  it("row 6: no master goes to Release, which is the Mix page for now", () => {
+    expect(decideNextAction(MIXED, "write")).toMatchObject({
+      row: "6",
+      label: "Next: Master",
+      target: { kind: "step", step: "release" },
+    });
+    expect(decideNextAction(MIXED, "mix")).toMatchObject({
+      row: "6b",
+      target: { kind: "focus_page" },
+    });
+    expect(decideNextAction(MIXED, "release").row).toBe("6b");
+  });
+
+  it("rows 7 and 8: a mastered song is marked finished, then listened to", () => {
+    expect(decideNextAction(MASTERED, "mix")).toMatchObject({
+      row: "7",
+      target: { kind: "finish" },
+    });
+    expect(decideNextAction({ ...MASTERED, finished: true }, "write")).toMatchObject({
+      row: "8",
+      target: { kind: "step", step: "release" },
+    });
+  });
+
+  it("never offers stems, which stay optional", () => {
+    const working = { ...WITH_BEAT, split: "working" as const };
+    expect(decideNextAction(working, "stems").target).toEqual({ kind: "step", step: "record" });
+  });
+
+  it("gives every row a short label for the phone", () => {
+    for (const input of [EMPTY, WRITTEN, WITH_BEAT, RECORDED, MIXED, MASTERED]) {
+      expect(decideNextAction(input, "write").short.length).toBeGreaterThan(0);
+    }
+  });
+});

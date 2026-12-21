@@ -8,6 +8,7 @@ export const queryKeyRoots = {
   takes: ["takes"],
   analysis: ["analysis"],
   mix: ["mix"],
+  stems: ["stems"],
   ai: ["ai"],
   profile: ["profile"],
   jobs: ["jobs"],
