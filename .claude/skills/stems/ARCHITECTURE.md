@@ -36,4 +36,4 @@ One collection, `stem_splits` (see `SCHEMA.md`), indexed by `{ owner_id, created
 - Server: `server/src/modules/stems/` (`stems.routes.ts`, `stems.service.ts`, `stems.jobs.ts`, `audio.ts`, `flow.ts`, `stems.repository.ts`, `stems.model.ts`, `index.ts`); migrations `20261221000200-recordings-cleaned-from.ts` and `20261221000300-stems-stem-splits.ts`.
 - Audio: `audio/app/stems/` (Demucs separator, split and mixdown).
 - Contract: `shared/src/contracts/stems.ts`.
-- Client: none yet; the studio redesign adds the split library and the 4-stem player.
+- Client: `client/src/features/stems/` (the Stems step: start, progress, the open split's player and actions, the list); the open split lives in the studio session (`shared/studio/studio-session.ts`, `shared/studio/split-layout.ts`), which plays its stems on the shell transport and draws them as timeline lanes.

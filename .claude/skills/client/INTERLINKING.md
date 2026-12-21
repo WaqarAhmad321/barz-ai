@@ -33,7 +33,7 @@
 - auth: `/sign-in`, `/sign-up` (reads the landing hand-off `service`, `bars`, `bpm`), `/forgot-password`, `/reset-password`, `/verify-email`, `/settings/account`, `/settings/sessions`.
 - profile: `/onboarding`, `/profile`.
 - dashboard: `/`.
-- songs: `/songs/:songId` layout (`features/studio`), `write`, `stems` (studio placeholder until the stems slice), `history`, `history/versions/:versionId`, `history/compare`.
+- songs: `/songs/:songId` layout (`features/studio`), `write`, `stems` (`features/stems`, the stems tray), `history`, `history/versions/:versionId`, `history/compare`.
 - recordings: `/songs/:songId/record`, `record/new`, `record/takes/:takeId` (children of the studio layout).
 - analysis: `record/takes/:takeId/analysis`, `record/compare`; recordings owns `record/ab`.
 - mix: `/songs/:songId/mix` (child of the studio layout).

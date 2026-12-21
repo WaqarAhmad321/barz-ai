@@ -85,7 +85,7 @@ No server data. Device storage holds the theme, the shortcuts toggle, `barz:lyri
 - `client/src/shared/api/`: `http.ts` (axios and the 401 handler), `api-error.ts`, `request.ts`, `error-message.ts`, `query-keys.ts`, `query-meta.ts`.
 - `client/src/shared/session/`: `sessionQuery`, `decideAccess`, `safeNextPath`, landing intent, sign-out and draft-copy cleanup.
 - `client/src/shared/audio/`: the transport (clock maths in `transport-clock.ts`, musical time, peaks, waveform, ruler, playhead).
-- `client/src/shared/studio/`: `StudioFrame` (top bar, rail, page, side panel, dock, transport), `StepRail` (the progress rail and its phone sheet), `studio-steps.ts` (the steps and their routes). `studio-context.ts` and `slots.ts` wait on the songs contract.
+- `client/src/shared/studio/`: `StudioFrame` (top bar, rail, page, side panel, dock, transport), `StepRail` (the progress rail and its phone sheet), `studio-steps.ts` (the steps and their routes), `lane-mix.ts` (one mute/solo/volume state for the timeline lanes and the stems tray), `split-layout.ts` (where an open split's stems lie and which lanes it quiets), `draft-bars.ts` with `bar-clock-context.ts` (bar placement from the beat's first downbeat). `studio-context.ts` and `slots.ts` wait on the songs contract.
 - `client/src/shared/ui/` (primitives, state blocks, knob, level meter, A/B toggle, job progress), `shared/shortcuts/`, `shared/theme/`, `shared/preferences/`, `shared/a11y/`, `shared/shell/`, `shared/config.ts`.
 - `client/public/theme-init.js`, `client/index.html`, `client/vite.config.ts`, `client/scripts/check-bundle-budgets.ts`.
 - Related ADRs: 0002 (shared contracts), 0003 (cookie sessions).

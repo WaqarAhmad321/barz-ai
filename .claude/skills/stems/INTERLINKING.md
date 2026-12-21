@@ -12,5 +12,7 @@
 
 ## Calls into stems
 
+- client `features/stems` → every endpoint; it polls `/jobs/{id}` for the beat and cleaned-take jobs and reads the new beat (`GET /beats/{id}`) and the song's takes. The studio shell reads `GET /stem-splits` for the rail's Stems step.
+
 - songs purge job → `deleteAllForSong(user_id, song_id)`: removes the splits of that song's takes with their files.
 - auth account deletion → `deleteAllForUser(user_id)`: removes the split records; core removes the files.

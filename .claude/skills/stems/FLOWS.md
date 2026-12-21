@@ -1,6 +1,6 @@
 # Stems: journeys in client call order
 
-HTTP journeys live in `server/test/journeys/stems.test.ts` (fake audio service from `stems.harness.ts` plus the analysis fakes); the flow maths in `server/src/modules/stems/flow.test.ts`. No browser journey until the studio has a stems screen.
+HTTP journeys live in `server/test/journeys/stems.test.ts` (fake audio service from `stems.harness.ts` plus the analysis fakes); the flow maths in `server/src/modules/stems/flow.test.ts`. Browser journeys against the real Demucs image: `e2e/tests/e2e-stem-01-tray.spec.ts` (E2E-STEM-01 upload → progress → four stems with waveforms → mute/solo on the tray and timeline → flow study → instrumental to beat (seen in Beats) → delete; E2E-STEM-02 split a take → clean my take → the cleaned take beside the original).
 
 ## J-STEM-01 Split an upload
 
