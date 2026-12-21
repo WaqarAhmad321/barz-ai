@@ -82,7 +82,7 @@ export function ChatView({
         className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4"
         role="region"
         aria-label="Conversation"
-        // Keyboard users scroll the history from here.
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- axe scrollable-region-focusable: keyboard users scroll the history from here.
         tabIndex={0}
       >
         {history.hasNextPage && (
