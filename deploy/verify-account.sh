@@ -5,6 +5,7 @@
 # It runs inside the server container, with the server's own driver and MONGODB_URI.
 set -euo pipefail
 
+# BARZ_OVERLAY picks the deploy overlay: docker-compose.atlas.yml (default) or docker-compose.dokploy.yml.
 email="${1:?Usage: verify-account.sh <email>}"
 cd "$(dirname "$0")"
 
@@ -34,5 +35,5 @@ const client = new MongoClient(process.env.MONGODB_URI);
 })().finally(() => client.close());
 '
 
-docker compose -f docker-compose.prod.yml -f docker-compose.atlas.yml exec -T \
+docker compose -f docker-compose.prod.yml -f "${BARZ_OVERLAY:-docker-compose.atlas.yml}" exec -T \
   -e VERIFY_EMAIL="$email" server node -e "$VERIFY_SCRIPT"

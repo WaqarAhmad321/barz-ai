@@ -240,6 +240,6 @@ First time, from a checkout on your machine (`HOST=root@<server>`):
 3. Secrets: generated on the server and never printed: `ssh "$HOST" 'IMAGE_TAG=<TAG> /opt/barz/setup-dokploy.sh secrets'`. Then the Anthropic key, piped from a file so it never sits in a command: `ssh "$HOST" /opt/barz/setup-dokploy.sh key < file-holding-the-key`, and restart the server (`docker compose ... up -d server`). Until then the co-writer reports itself unavailable.
 4. Route: `ssh "$HOST" /opt/barz/setup-dokploy.sh route` (Traefik reloads its dynamic files by itself).
 5. Start: `ssh "$HOST" 'cd /opt/barz && docker compose -f docker-compose.prod.yml -f docker-compose.dokploy.yml up -d'`, then check `https://barz.<ip>.sslip.io/api/v1/health/ready`.
-6. Accounts: no email is sent, so verify demo accounts with `deploy/verify-account.sh` as in section 15.
+6. Accounts: no email is sent, so after signing up verify an account with `ssh "$HOST" "cd /opt/barz && BARZ_OVERLAY=docker-compose.dokploy.yml ./verify-account.sh <email>"`.
 
 Update: rsync again, build with the new tag, set `IMAGE_TAG` in `/opt/barz/.env`, rerun step 5. Roll back by setting the previous tag. Memory: the caps add up to about 6.5 GB, and only the audio service (Demucs, about 2.5 GB at peak) comes near its cap.
