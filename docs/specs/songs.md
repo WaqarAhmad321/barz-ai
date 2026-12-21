@@ -145,7 +145,7 @@ Out of scope: what the AI proposes (ai), rhyme highlights and the flow panel (ly
 
 **FR-SONG-21 Keyboard shortcuts.** Every studio action has a keyboard path; `?` lists them all.
 - While typing: Ctrl/Cmd+S save now; Ctrl/Cmd+Shift+S save a named version; Ctrl/Cmd+Z undo; Ctrl/Cmd+Shift+Z or Ctrl+Y redo; Enter new bar; Ctrl/Cmd+Enter new section after this one; Alt+Up/Down move the bar; Alt+Shift+Up/Down move the section; Ctrl/Cmd+K bar tools; Ctrl/Cmd+\ show or hide the side panel; Esc clear the selection, then leave the bar.
-- Outside a text field: 1 to 5 go to the steps (Write, Record, Stems, Mix, Release); N runs the Next action; T opens or closes the timeline; Space plays or pauses the studio transport; B open the brief; ? show shortcuts.
+- Outside a text field: 1 to 5 go to the steps (Write, Record, Stems, Mix, Release); N runs the Next action; T opens or closes the timeline; L loops the section under the playhead; Space plays or pauses the studio transport (and stops a take while the booth records); B open the brief; ? show shortcuts.
 - Shortcuts never use combinations the browser reserves (Ctrl+1–9, Ctrl+L, Ctrl+T, Ctrl+W, Cmd+Option+arrows).
 
 **FR-SONG-22 Mobile behaviour.** The studio works on a phone. (PRD §6)

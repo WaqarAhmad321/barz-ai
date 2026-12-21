@@ -13,7 +13,8 @@ Records and keeps the artist's takes so each one sits on the beat where it was p
 
 ## Invariants
 
-- One `AudioContext` per recording carries the beat, the count-in, the click and the capture; nothing timed uses `setTimeout`, media elements or `MediaRecorder`.
+- One `AudioContext` (the shared one) carries the beat, the count-in, the click and the capture; the beat plays from the studio shell's transport, started with `Transport.playAt` at the context time the count-in ends; nothing timed uses `setTimeout`, media elements or `MediaRecorder`.
+- While a take records, the shell holds its transport sources still (`setRecording`): a reschedule would move the beat under the capture and break `beat_anchor_ms`.
 - The context is created on a click, with `latencyHint: "interactive"` and no `sampleRate` option.
 - Capture runs in an `AudioWorklet` that reports the context frame of its first sample; `beat_anchor_ms` comes from frame numbers only.
 - `offset_ms = beat_anchor_ms − latency_ms + nudge_ms`, computed only by `recordings.take_offset_ms`; it is never stored.
@@ -38,6 +39,7 @@ Records and keeps the artist's takes so each one sits on the beat where it was p
 | Count-in and click pre-rendered into one buffer | Starts sample-locked with the beat; immune to timer throttling in background tabs |
 | Crash-safe chunks in IndexedDB | A crash or failed upload must not lose a performance |
 | Recorded takes keep their beat; uploads can change it | A recorded take was performed over that exact beat |
+| The booth records on the shell transport, not a player of its own | One clock for the beat, the lanes and the capture: the take grows on its lane in place, and doubles are sung over the main take that plays |
 
 ## Read next
 

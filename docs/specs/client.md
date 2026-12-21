@@ -21,8 +21,8 @@ Out of scope: each feature's own screens (their specs), the visual design system
 | `/` | Studio home | dashboard | app |
 | `/songs/:songId` | Redirects to `write` | songs | app |
 | `/songs/:songId/write` | Write tab | songs (studio) | app |
-| `/songs/:songId/record` | Record tab: the song's takes | recordings | app |
-| `/songs/:songId/record/new` | Record screen | recordings | app |
+| `/songs/:songId/record` | Record step: the booth and the song's takes | recordings | app |
+| `/songs/:songId/record/new` | Redirects to `/songs/:songId/record#booth` | recordings | app |
 | `/songs/:songId/record/takes/:takeId` | Take detail | recordings | app |
 | `/songs/:songId/record/takes/:takeId/analysis` | Take analysis | analysis | app |
 | `/songs/:songId/record/ab?a=&b=` | A/B listening | recordings | app |
