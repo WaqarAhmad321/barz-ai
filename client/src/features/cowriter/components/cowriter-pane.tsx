@@ -56,7 +56,8 @@ export function CowriterPane({ tool_request, suggestion_request }: CowriterPaneP
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex items-center justify-between gap-2 border-b border-line px-4 py-2">
+      {/* Below xl the pane is a sheet whose close button sits over the header's right end. */}
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line py-2 pr-14 pl-4 xl:pr-4">
         <div role="tablist" aria-label="Co-writer" className="flex gap-1">
           {(["chat", "suggestions"] as const).map((name) => (
             <button
@@ -68,7 +69,7 @@ export function CowriterPane({ tool_request, suggestion_request }: CowriterPaneP
                 setTab(name);
               }}
               className={cn(
-                "min-h-9 rounded-sm px-3 type-ui",
+                "min-h-9 rounded-sm px-3 whitespace-nowrap type-ui",
                 tab === name ? "bg-raised text-ink" : "text-ink-soft hover:text-ink",
               )}
             >
