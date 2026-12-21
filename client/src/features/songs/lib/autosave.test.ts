@@ -272,4 +272,33 @@ describe("AutosaveController", () => {
     expect(t.controller.getSnapshot()).toMatchObject({ kind: "error" });
     expect(t.controller.getSnapshot().message).toContain("400 bars");
   });
+
+  it("adopts a server draft as is when the editor holds only the blank starter verse", async () => {
+    const empty: Draft = { sections: [] };
+    const replaced: Draft[] = [];
+    const save = vi.fn<SaveFn>(savedAt);
+    const clock = new FakeClock();
+    const controller = new AutosaveController({
+      initial: { draft: empty, revision: 1, saved_at: null },
+      replaceDraft: (merged) => replaced.push(merged),
+      save,
+      writeCopy: () => undefined,
+      isOnline: () => true,
+      clock,
+    });
+    controller.update({
+      sections: [{ id: "starter", type: "verse", label: "", bars: [{ id: "b0", text: "" }] }],
+    });
+    const hook: Draft = {
+      sections: [{ id: "hook", type: "hook", label: "", bars: [{ id: "h1", text: "Naam" }] }],
+    };
+
+    controller.adoptServer({ draft: hook, revision: 2 });
+    await clock.advance(10_000);
+    await settle();
+
+    expect(replaced).toEqual([hook]);
+    expect(controller.isDirty()).toBe(false);
+    expect(save).not.toHaveBeenCalled();
+  });
 });
