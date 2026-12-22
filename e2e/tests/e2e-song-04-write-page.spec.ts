@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { bar, signedInWithSong, waitForSaved } from "./support/songs.js";
 import { openArtistSession } from "./support/session.js";
-import { hasNoHorizontalScroll } from "./support/stack.js";
+import { API, hasNoHorizontalScroll, writeHeaders } from "./support/stack.js";
 import { readyBeat, saveLyrics, songWithBeat } from "./support/takes.js";
 
 const SIX_BARS = Array.from({ length: 6 }, (_, index) => `raat ki line ${String(index + 1)}`);
@@ -92,6 +92,39 @@ test("E2E-SONG-12 a bar number moves the playhead and the playing bar is marked"
   await expect(playing.getByRole("textbox")).toHaveAccessibleName(/^Bar [2-6]$/u);
   await page.getByRole("button", { name: "Pause", exact: true }).click();
   await expect(playing).toHaveCount(0);
+});
+
+test("E2E-SONG-14 a long brief's starter ideas wrap inside the co-writer panel", async ({
+  page,
+  context,
+  request,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const session = await openArtistSession(context, request);
+  await session.signIn();
+  const songId = await songWithBeat(context.request, await readyBeat(context.request));
+  const saved = await context.request.patch(`${API}/songs/${songId}`, {
+    headers: { ...writeHeaders(), "Content-Type": "application/merge-patch+json" },
+    data: JSON.stringify({
+      brief: { theme: "Internet sab ka hai: keep the web free and open for everyone, always" },
+    }),
+  });
+  expect(saved.status()).toBe(200);
+
+  await page.goto(`/songs/${songId}/write`);
+  await page.getByRole("button", { name: "Co-writer", exact: true }).click();
+  const conversation = page.getByRole("region", { name: "Conversation" });
+  await expect(conversation.getByRole("button", { name: /^Shape the concept/u })).toBeVisible();
+  const panel = await conversation.boundingBox();
+  const starters = conversation.getByRole("button");
+  await expect(starters).toHaveCount(2);
+  for (const starter of await starters.all()) {
+    const box = await starter.boundingBox();
+    expect(box?.x).toBeGreaterThanOrEqual(panel?.x ?? Number.POSITIVE_INFINITY);
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(
+      (panel?.x ?? 0) + (panel?.width ?? 0),
+    );
+  }
 });
 
 test.describe("phone", () => {
