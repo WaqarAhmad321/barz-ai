@@ -14,7 +14,7 @@ Words used here, beyond `docs/specs/README.md`: a **stem** is one track's proces
 
 ### FR-MIX-01 Create a mix for a song
 One mix per song, holding the beat track and up to 24 vocal tracks, created with automatic settings. (PRD §4.6, §9)
-- Given a song with a beat and takes, when the owner creates the mix without `take_ids`, then it holds the song's beat and the most recent take of each role (main, double, ad-lib), each with its role's preset and auto-engineered settings, and answers 201 with `Location`.
+- Given a song with a beat and takes, when the owner creates the mix without `take_ids`, then it holds the song's beat and one take of each role (main, double, ad-lib): the starred ready take, else the newest ready one, else one still processing, never a failed one, each with its role's preset and auto-engineered settings, and answers 201 with `Location`.
 - Given `take_ids`, when the mix is created, then exactly those takes become tracks, in the given order.
 - Given a song with no beat and no takes, when the mix is created, then the answer is 409 `nothing_to_mix`.
 - Given an existing mix, when it is created again, then the answer is 409 `mix_exists`.
@@ -206,8 +206,12 @@ The mixer lives at `/songs/:song_id/mix` in `client/src/features/mix/`. Previews
 - Analysis pending for a track: badge "Waiting for analysis: preset defaults in use". Re-run auto unlocks when analysis is ready.
 - Rendering: a progress bar with the stage text ("Cleaning vocals 2 of 5", "Mixing", "Mastering", "Encoding MP3"). Playback continues on the last ready render, with a "You're hearing the previous render" badge. When the new one is ready, it swaps in at the current playhead.
 - Failed: the problem `detail` and Retry.
-- Missing take: the track shows "Take deleted" with Remove.
+- Missing take: the track shows "Take deleted" with Remove, and the take picker when another take of its role is ready.
+- A starred take that isn't in the mix: a line under the heading says which take the mix uses instead, with "Use {take}". It swaps the one strip of that role, or adds a strip when the role has none or several.
+- No vocal in the mix: "Add a take" says so and lists the ready takes.
 - Ready: normal.
+
+**Takes.** Each strip has a take picker (the other ready takes of its role), and "Add a take" beside the strips lists every ready take the mix doesn't use. Swapping PATCHes the track's `take_id`: preset, macros, overrides, level, pan and sends stay, the auto settings are worked out from the new take's analysis, and nudge and clip start over because they were set for the old take.
 
 **Editing.** Knob, fader and pan changes PATCH the mix (debounced 300 ms, with `If-Match`). On 409 `revision_conflict`, the client refetches and reapplies the field the artist just changed. With Auto-preview on (the default), 700 ms after the last change the client requests a preview: the loop range if one is set, otherwise 20 s around the playhead. In the Enhance tab the preview is the selected track solo; in the Mix tab it's the whole mix. "Render mix" (the console's master section, and the studio's Next button on Mix) renders the full song before (bypass) and after (processed) and loads them into the compare; "Master" requests the master.
 
@@ -238,7 +242,7 @@ Under `/api/v1`. Shapes are in `shared/src/contracts/mix.ts`. Every mutating mix
 | GET | `/songs/{song_id}/mix` | Mix with resolved plans, auto actions, auto gains, feedback | owner | 200 | 404 |
 | PATCH | `/songs/{song_id}/mix` | Style, beat, buses, master (merge patch) | owner | 200 | 400, 404, 409 `revision_conflict`, 428 `revision_required` |
 | POST | `/songs/{song_id}/mix/tracks` | Add a take as a track | owner | 201 + Location | 400, 404, 409 `track_exists`, `take_not_in_song`, `track_limit`, `revision_conflict`, 428 |
-| PATCH | `/songs/{song_id}/mix/tracks/{track_id}` | Track gain, pan, mute, nudge, clip, preset, macros, overrides, bypass, sends, auto_level | owner | 200 | 400, 404, 409 `revision_conflict`, 428 |
+| PATCH | `/songs/{song_id}/mix/tracks/{track_id}` | Swap the take (`take_id`, same role), or change gain, pan, mute, nudge, clip, preset, macros, overrides, bypass, sends, auto_level | owner | 200 | 400, 404, 409 `track_exists`, `take_not_in_song`, `revision_conflict`, 428 |
 | DELETE | `/songs/{song_id}/mix/tracks/{track_id}` | Remove a track (idempotent) | owner | 204 | 404 (song), 409 `revision_conflict`, 428 |
 | POST | `/songs/{song_id}/mix/tracks/{track_id}/auto` | Re-run the auto engineer (clears macros and overrides) | owner | 200 | 404, 409 `analysis_not_ready`, `revision_conflict`, 428 |
 | POST | `/songs/{song_id}/mix/tracks/{track_id}/apply-preset` | Apply a saved preset (`user_preset_id`): preset, macros, overrides and stage order | owner | 200 | 400, 404 (song, track or preset), 409 `revision_conflict`, 428 |

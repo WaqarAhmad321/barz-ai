@@ -11,7 +11,7 @@ import { createMix, mixKeys } from "../api/mix-api";
 import { CREATE_MIX_ROW } from "../lib/mix-page";
 
 const START_LINE =
-  "The mixer starts with the newest take of each role and sets everything automatically.";
+  "The mixer starts with your starred take of each role, or the newest one, and sets everything automatically.";
 const SETTLING_LINE =
   "Your takes are still being analysed. Give it a moment for automatic settings, or mix now with the preset's own.";
 

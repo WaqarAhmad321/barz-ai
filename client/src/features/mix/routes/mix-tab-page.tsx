@@ -38,6 +38,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { Label } from "@/shared/ui/label";
 import { SlidersVertical } from "lucide-react";
 import {
+  addTrack,
   applyUserPreset,
   latestMixQuery,
   mixBeatQuery,
@@ -68,6 +69,7 @@ import { FeedbackDrawer } from "../components/drawers";
 import { EffectsRack } from "../components/effects-rack";
 import { ExportDialog } from "../components/export-dialog";
 import { MixEffects } from "../components/mix-effects";
+import { AddTake, StarredTakeNotices } from "../components/mix-takes";
 import { NoMixYet, NothingToMix } from "../components/no-mix-yet";
 import { TrackStrip } from "../components/track-strip";
 import {
@@ -81,6 +83,7 @@ import {
 } from "../lib/console-strips";
 import { levelMatchText } from "../lib/level-match";
 import { MIX_HEADING, mixContextLine, mixLoudnessText } from "../lib/mix-page";
+import { starredOutside, unusedTakes, type StarredOutside } from "../lib/mix-takes";
 import { renderStageText } from "../lib/render-status";
 
 const MS_PER_SECOND = 1000;
@@ -268,6 +271,18 @@ function Mixer({
       notifyError(toApiError(error));
     },
   });
+  const unused = unusedTakes(mix, takes.values());
+  const addTake = (takeId: string) => {
+    action.mutate(async () => {
+      const next = await addTrack(songId, mix.revision, takeId);
+      setSelected(next.tracks.find((track) => track.take_id === takeId)?.id ?? null);
+      return next;
+    });
+  };
+  const takeStarred = ({ take, track }: StarredOutside) => {
+    if (track === null) addTake(take.id);
+    else editor.editTrack(track.id, { take_id: take.id });
+  };
   const feedback = useMutation({
     mutationFn: () => requestFeedback(songId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: mixKeys.mix(songId) }),
@@ -559,6 +574,13 @@ function Mixer({
         </div>
       </header>
 
+      <StarredTakeNotices
+        starred={starredOutside(mix, takes.values())}
+        nameOf={nameOf}
+        busy={action.isPending || editor.saving}
+        onUse={takeStarred}
+      />
+
       {wide && consoleDocked && (
         <DockedConsole
           strips={strips}
@@ -729,6 +751,7 @@ function Mixer({
                 track={track}
                 name={nameOf(track.take_id)}
                 presets={presets}
+                swaps={unused.filter((take) => take.role === track.role)}
                 selected={track.id === selected}
                 onSelect={() => {
                   setSelected(track.id);
@@ -747,6 +770,12 @@ function Mixer({
                 }}
               />
             ))}
+            <AddTake
+              takes={unused}
+              noTracks={mix.tracks.length === 0}
+              busy={action.isPending || editor.saving}
+              onAdd={addTake}
+            />
             {tab === "enhance" && mix.tracks.length > 1 && (
               <div className="grid content-start gap-2">
                 <SlidersVertical aria-hidden className="text-ink-faint" />
@@ -893,7 +922,7 @@ export function MixTabPage() {
       <PageTitle parts={["Mix", studio.song.title]} />
       <article
         aria-label="Mix"
-        className="grid gap-2 rounded-md border border-line bg-surface px-3 py-6 shadow-sm md:px-8 md:py-8"
+        className="grid grid-cols-1 gap-2 rounded-md border border-line bg-surface px-3 py-6 shadow-sm md:px-8 md:py-8"
       >
         <MixScreen />
       </article>

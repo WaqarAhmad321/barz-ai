@@ -8096,7 +8096,7 @@ components:
             $ref: "#/components/schemas/ObjectId"
           minItems: 1
           maxItems: 24
-          description: Exactly these takes, in order; otherwise the newest take of each role.
+          description: Exactly these takes, in order; otherwise each role's starred ready take, else its newest ready one.
       additionalProperties: false
     MixPatch:
       type: object
@@ -8281,6 +8281,11 @@ components:
     TrackPatch:
       type: object
       properties:
+        take_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{24}$
+          description: Swaps the track to another take of its role. Settings stay; nudge and clip start over.
+          example: 65f1c0ffee0123456789abcd
         gain_trim_db:
           type: number
           minimum: -60
@@ -36534,7 +36539,7 @@ paths:
                   - request_id
                 additionalProperties: {}
         "409":
-          description: 409 `revision_conflict`. `revision_conflict` carries `current` with the stored revision.
+          description: 409 `revision_conflict`, `take_not_in_song`, `track_exists`. `revision_conflict` carries `current` with the stored revision.
           content:
             application/problem+json:
               schema:
@@ -36556,6 +36561,8 @@ paths:
                     type: string
                     enum:
                       - revision_conflict
+                      - take_not_in_song
+                      - track_exists
                   request_id:
                     type: string
                     description: The request id, also in the X-Request-Id header and the log line.

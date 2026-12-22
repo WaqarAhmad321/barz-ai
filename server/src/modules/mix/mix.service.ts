@@ -113,6 +113,20 @@ const MACRO_TEXT: Record<(typeof MACROS)[number], { name: string; description: s
 
 type TrackDraft = Omit<NewTrack, "resolved">;
 
+// The take a new mix opens with for a role: the starred ready one, then the newest ready one,
+// then one still processing. A take that failed can never render, so it is never picked.
+function openingTake(takes: readonly Take[], role: TakeRole): Take | null {
+  const [first] = takes
+    .filter((take) => take.role === role && take.status !== "failed")
+    .sort(
+      (a, b) =>
+        Number(b.status === "ready") - Number(a.status === "ready") ||
+        Number(b.is_best) - Number(a.is_best) ||
+        b.created_at.localeCompare(a.created_at),
+    );
+  return first ?? null;
+}
+
 function slotOf(roles: readonly TakeRole[], index: number) {
   const role = roles[index];
   const same = roles.flatMap((other, position) => (other === role ? [position] : []));
@@ -236,6 +250,44 @@ export function createMixService(
     };
   }
 
+  // A take of this song that isn't a track of its mix yet.
+  async function requireUnusedTake(userId: string, mix: MixRecord, takeId: string): Promise<Take> {
+    const take = (await songTakes(userId, mix.song_id)).get(takeId);
+    if (take === undefined) {
+      await takes.get(userId, takeId);
+      throw new ConflictError(
+        "take_not_in_song",
+        "That take belongs to another song. Pick a take recorded for this one.",
+      );
+    }
+    if (mix.tracks.some((track) => track.take_id === takeId)) {
+      throw new ConflictError("track_exists", "That take is already a track in this mix.");
+    }
+    return take;
+  }
+
+  // The strip keeps its sound and level; what was measured or lined up on the old take starts over.
+  async function swapTake(
+    userId: string,
+    mix: MixRecord,
+    track: NewTrack,
+    takeId: string,
+  ): Promise<NewTrack> {
+    const take = await requireUnusedTake(userId, mix, takeId);
+    if (take.role !== track.role) {
+      throw new ValidationError({ take_id: ["Pick a take with the same role as this track."] });
+    }
+    return {
+      ...track,
+      take_id: take.id,
+      nudge_ms: 0,
+      clip: null,
+      auto: await autoFor(userId, take.id),
+      auto_gain_db: null,
+      auto_gain_stem_hash: null,
+    };
+  }
+
   async function requireMix(userId: string, songId: string): Promise<MixRecord> {
     await songs.getSongForOwner(userId, songId);
     const mix = await repo.find(userId, songId);
@@ -320,10 +372,7 @@ export function createMixService(
       const available = await songTakes(userId, songId);
       let chosen: Take[];
       if (body.take_ids === undefined) {
-        const newest = [...available.values()].sort((a, b) =>
-          b.created_at.localeCompare(a.created_at),
-        );
-        chosen = ROLES.flatMap((role) => newest.find((take) => take.role === role) ?? []);
+        chosen = ROLES.flatMap((role) => openingTake([...available.values()], role) ?? []);
       } else {
         chosen = body.take_ids.map((id) => {
           const take = available.get(id);
@@ -402,18 +451,7 @@ export function createMixService(
 
     async addTrack(userId: string, songId: string, revision: number, takeId: string): Promise<Mix> {
       const mix = await requireMix(userId, songId);
-      const available = await songTakes(userId, songId);
-      const take = available.get(takeId);
-      if (take === undefined) {
-        await takes.get(userId, takeId);
-        throw new ConflictError(
-          "take_not_in_song",
-          "That take belongs to another song. Pick a take recorded for this one.",
-        );
-      }
-      if (mix.tracks.some((track) => track.take_id === takeId)) {
-        throw new ConflictError("track_exists", "That take is already a track in this mix.");
-      }
+      const take = await requireUnusedTake(userId, mix, takeId);
       if (mix.tracks.length >= MIX_TRACKS_MAX) {
         throw new ConflictError(
           "track_limit",
@@ -446,8 +484,12 @@ export function createMixService(
     ): Promise<Mix> {
       const mix = await requireMix(userId, songId);
       const index = requireTrack(mix, trackId);
-      const current = mix.tracks[index];
-      if (current === undefined) throw new NotFoundError();
+      const stored = mix.tracks[index];
+      if (stored === undefined) throw new NotFoundError();
+      const current =
+        patch.take_id === undefined || patch.take_id === stored.take_id
+          ? stored
+          : await swapTake(userId, mix, stored, patch.take_id);
       const updated: NewTrack = {
         ...current,
         ...(patch.gain_trim_db === undefined ? {} : { gain_trim_db: patch.gain_trim_db }),

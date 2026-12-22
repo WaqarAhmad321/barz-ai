@@ -738,7 +738,8 @@ export type Mix = z.infer<typeof mix>;
 export const mixCreateRequest = z
   .strictObject({
     take_ids: uniqueArray(objectId, { min: 1, max: MIX_TRACKS_MAX }).optional().meta({
-      description: "Exactly these takes, in order; otherwise the newest take of each role.",
+      description:
+        "Exactly these takes, in order; otherwise each role's starred ready take, else its newest ready one.",
     }),
   })
   .meta({ id: "MixCreateRequest" });
@@ -773,6 +774,10 @@ export const trackCreateRequest = z
 
 export const trackPatch = z
   .strictObject({
+    take_id: objectId.optional().meta({
+      description:
+        "Swaps the track to another take of its role. Settings stay; nudge and clip start over.",
+    }),
     gain_trim_db: mixTrack.shape.gain_trim_db.optional(),
     auto_level: z.boolean().optional(),
     pan: mixTrack.shape.pan.optional(),
@@ -1164,7 +1169,10 @@ export const mixEndpoints: RouteConfig[] = [
     headers: ifMatchHeader,
     body: { kind: "merge_patch", schema: trackPatch },
     success: { 200: ok("The updated mix.", mix) },
-    errors: { 409: ["revision_conflict"], 428: ["revision_required"] },
+    errors: {
+      409: ["revision_conflict", "take_not_in_song", "track_exists"],
+      428: ["revision_required"],
+    },
     problem_extensions: revisionConflict,
     error_notes: REVISION_NOTES,
   }),

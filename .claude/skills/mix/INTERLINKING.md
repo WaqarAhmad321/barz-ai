@@ -7,7 +7,7 @@ Every edge between mix and the rest of the system, one per line.
 - songs → `get_song_for_owner(user_id, song_id)`: ownership check, `title` (export file names), current `beat_id` (the mix's beat is always the song's beat); `set_song_milestones(user_id, song_id, { has_mix, has_master })` after a full mix or master is created, deleted or restored.
 - profile → `get_profile(user_id)`: artist name for export tags (song title and artist name; left out when not set).
 - recordings → `takes.get(user_id, take_id)` (404 for someone else's take): `song_id`, `role` (main, double, ad-lib), `offset_ms`, working PCM file id, `sample_rate`, `duration_ms`, peaks file id, ingest status.
-- recordings → `takes.listForSong(user_id, song_id)`: the song's takes, for default tracks on mix create (the newest take per role), roles and offsets.
+- recordings → `takes.listForSong(user_id, song_id)`: the song's takes, for default tracks on mix create (per role the starred ready take, else the newest ready one), roles and offsets.
 - beats → `get_beat_for_owner(user_id, beat_id)`: working PCM file id, `sample_rate`, `duration_ms`, confirmed BPM (else detected), peaks file id.
 - analysis → `takes.latestAnalysis(user_id, take_id)`, mapped by `mix/analysis-input.ts` to the auto engineer's input: `integrated_lufs`, `active_level_dbfs`, `noise_floor_dbfs`, `snr_db`, `true_peak_dbtp`, `clipped_sample_ratio`, `crest_factor_db`, `f0_median_hz`, `f0_p10_hz`, `hum`, `sibilance.ratio_p95_db`, `sibilance.peak_hz`, `plosives`, `breaths`, `spectrum_third_octave_db`, `analysis_id`, `analyzer_version`.
 - analysis → `get_latest_analysis(user_id, { kind: "beat", id })`: `integrated_lufs`, `true_peak_dbtp`.
