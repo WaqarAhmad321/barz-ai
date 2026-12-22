@@ -1,4 +1,10 @@
-import { dbToGain, reverbImpulse, saturationCurve, type ReverbShape } from "./dsp-math";
+import {
+  browserMakeupDb,
+  dbToGain,
+  reverbImpulse,
+  saturationCurve,
+  type ReverbShape,
+} from "./dsp-math";
 import type { Dynamics, LiveMixParams, LiveTrackParams } from "./live-params";
 import { DISPOSE_MESSAGE, PROCESSOR, limiterLatencySeconds } from "./worklets";
 
@@ -364,10 +370,19 @@ export class TrackChain {
     this.compressor.set(params.compressor.active);
     setDynamics(owner, this.peak, params.compressor.peak);
     setDynamics(owner, this.leveler, params.compressor.leveler);
-    owner.glide(this.makeup.gain, dbToGain(params.compressor.makeupDb));
+    const { peak, leveler, makeupDb } = params.compressor;
+    const added =
+      browserMakeupDb(peak.thresholdDb, peak.ratio, 0) +
+      browserMakeupDb(leveler.thresholdDb, leveler.ratio, LEVELER_KNEE_DB);
+    owner.glide(this.makeup.gain, dbToGain(makeupDb - added));
     this.parallel.set(params.parallel.active);
     owner.glide(this.parallelCompressor.threshold, params.parallel.thresholdDb);
-    owner.glide(this.blend.gain, dbToGain(params.parallel.blendDb));
+    owner.glide(
+      this.blend.gain,
+      dbToGain(
+        params.parallel.blendDb - browserMakeupDb(params.parallel.thresholdDb, PARALLEL_RATIO, 0),
+      ),
+    );
 
     const tone = params.eqTone;
     this.tone.set(tone.active);
@@ -451,6 +466,7 @@ export class MixGraph {
   private readonly owner: Owner;
   private readonly beatDucker: AudioWorkletNode;
   private readonly glue: DynamicsCompressorNode;
+  private readonly glueOut: GainNode;
   private readonly predelay: DelayNode;
   private readonly convolver: ConvolverNode;
   private readonly reverbTone: BiquadFilterNode;
@@ -493,7 +509,8 @@ export class MixGraph {
         threshold: 0,
       }),
     );
-    this.vocalBus.connect(this.glue).connect(mixBus);
+    this.glueOut = owner.gain();
+    this.vocalBus.connect(this.glue).connect(this.glueOut).connect(mixBus);
 
     this.reverbIn = owner.gain();
     this.predelay = owner.delay(0, MAX_PREDELAY_SECONDS);
@@ -506,7 +523,7 @@ export class MixGraph {
       .connect(this.reverbTone);
     this.reverbDucker = owner.worklet(PROCESSOR.ducker, { numberOfInputs: 2, ...stereo });
     this.reverbTone.connect(this.reverbDucker, 0, 0);
-    this.glue.connect(this.reverbDucker, 0, 1);
+    this.glueOut.connect(this.reverbDucker, 0, 1);
     this.reverbDucker.connect(mixBus);
 
     this.delayIn = owner.gain();
@@ -525,7 +542,7 @@ export class MixGraph {
     splitter.connect(this.wideDelay, 1).connect(merger, 0, 1);
     this.delayDucker = owner.worklet(PROCESSOR.ducker, { numberOfInputs: 2, ...stereo });
     merger.connect(this.delayDucker, 0, 0);
-    this.glue.connect(this.delayDucker, 0, 1);
+    this.glueOut.connect(this.delayDucker, 0, 1);
     this.delayDucker.connect(mixBus);
 
     this.tiltLow = owner.filter("lowshelf", TILT_HZ);
@@ -556,6 +573,10 @@ export class MixGraph {
     owner.glide(workletParam(this.beatDucker, "presence"), beat.duckMode === "presence" ? 1 : 0);
 
     owner.glide(this.glue.threshold, buses.glueThresholdDb);
+    owner.glide(
+      this.glueOut.gain,
+      dbToGain(-browserMakeupDb(buses.glueThresholdDb, GLUE_RATIO, GLUE_KNEE_DB)),
+    );
     owner.glide(this.predelay.delayTime, buses.reverb.predelaySeconds);
     owner.glide(this.reverbTone.frequency, buses.reverb.toneHz);
     owner.glide(workletParam(this.reverbDucker, "depth_db"), buses.reverb.duckDepthDb);

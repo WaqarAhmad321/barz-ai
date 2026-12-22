@@ -302,6 +302,8 @@ const Mixer = memo(function Mixer({
     if (!fullMixReady) return;
     void queryClient.invalidateQueries({ queryKey: [...queryKeyRoots.songs, "detail", songId] });
     void queryClient.invalidateQueries({ queryKey: mixKeys.latestMix(songId) });
+    // The first full mix measures each track's auto gain, which the live mix then uses.
+    void queryClient.invalidateQueries({ queryKey: mixKeys.mix(songId) });
   }, [fullMixReady, queryClient, songId]);
 
   const selectedIndex = mix.tracks.findIndex((track) => track.id === selected);
@@ -468,7 +470,7 @@ const Mixer = memo(function Mixer({
     }, 0);
     setConsoleSheetOpen(false);
   };
-  const strips = consoleStrips(mix, session.open_split === null ? [] : STEM_NAMES, playingTakeIds);
+  const strips = consoleStrips(mix, session.open_split === null ? [] : STEM_NAMES);
   const consoleActions: ConsoleActions = {
     selectedTrackId: selected,
     nameOf,

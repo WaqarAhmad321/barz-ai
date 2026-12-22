@@ -42,6 +42,13 @@ const GLUE_RANGE_DB = 24;
 const DELAY_DUCK_MAX_DB = 12;
 const LIVE_MIX_CEILING_DB = -1;
 
+// Until a first render has measured a track: the chain keeps a vocal near the beat's −20, and
+// doubles and ad-libs sit under the main (§6.6).
+const FIRST_AUTO_GAIN_DB: Readonly<Record<MixTrack["role"], number>> = {
+  main: 0,
+  double: -6,
+  adlib: -4,
+};
 const SLAP_FEEDBACK_MAX = 0.2;
 
 const NOTE_BEATS: Readonly<Record<Exclude<DelayNote, "slap">, number>> = {
@@ -233,7 +240,7 @@ export function liveTrackParams(track: MixTrack, settings: LiveSettings): LiveTr
   const double = stageOf(track, "double");
   const lowPass = color.params.low_pass_hz;
   const audible = !track.mute && !track.take_missing && audibleUnderSolo(track.id, settings.solo);
-  const autoDb = track.auto_level ? (track.auto_gain_db ?? 0) : 0;
+  const autoDb = track.auto_level ? (track.auto_gain_db ?? FIRST_AUTO_GAIN_DB[track.role]) : 0;
   return {
     id: track.id,
     isMain: track.role === "main",

@@ -34,7 +34,8 @@ test("E2E-MIX-07 the console plays live: vocal and beat, a fader while playing, 
   context,
   request,
 }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(180_000);
+  page.setDefaultTimeout(15_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await tapOutput(page);
   const session = await openArtistSession(context, request);
@@ -121,6 +122,8 @@ test("E2E-MIX-07 the console plays live: vocal and beat, a fader while playing, 
   await expect.poll(async () => (await box(mixConsole)).height).toBe(height);
 
   const panel = page.getByRole("complementary", { name: "Studio panel" });
+  await page.getByRole("button", { name: "Co-writer" }).click();
+  await expect(panel).toBeVisible();
   const width = (await box(panel)).width;
   await drag(page, page.getByRole("separator", { name: "Resize the side panel" }), -80, 0);
   expect((await box(panel)).width).toBeCloseTo(width + 80, 0);

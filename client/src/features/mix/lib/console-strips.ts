@@ -28,8 +28,6 @@ export type ConsoleStrip =
       readonly track: MixTrack;
       // Another track of this role shares its lane's mute, solo and meter.
       readonly shares_lane: boolean;
-      // The lane's playing take: its meter and fader act on the shell transport too.
-      readonly on_transport: boolean;
     }
   | {
       readonly kind: "stem";
@@ -42,7 +40,6 @@ export type ConsoleStrip =
 export function consoleStrips(
   mix: Pick<Mix, "beat_id" | "tracks">,
   openStems: readonly StemName[],
-  playingTakeIds: ReadonlySet<string>,
 ): ConsoleStrip[] {
   const beat: ConsoleStrip[] =
     mix.beat_id === null ? [] : [{ kind: "beat", id: "beat", lane: "beat", label: "Beat" }];
@@ -55,7 +52,6 @@ export function consoleStrips(
       label: ofRole.length > 1 ? `${ROLE_LABELS[role]} ${String(index + 1)}` : ROLE_LABELS[role],
       track,
       shares_lane: ofRole.length > 1,
-      on_transport: playingTakeIds.has(track.take_id),
     }));
   });
   const stems = STEM_NAMES.filter((name) => openStems.includes(name)).map((name): ConsoleStrip => ({

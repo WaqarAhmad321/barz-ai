@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { mixFixture, mixTrackFixture } from "../../../../test/mix-sample";
 import { matchText, skippedLive } from "../lib/live-text";
 import { matchGainDb, powerSumDb } from "./compare";
+import { browserMakeupDb } from "./dsp-math";
 import { liveTrackParams } from "./live-params";
 
 const settings = { loudnessDb: new Map(), bpm: 90, solo: new Set<string>(), master: true };
@@ -36,6 +37,22 @@ describe("live sound of an unsaved edit", () => {
     const params = liveTrackParams(track, settings);
     expect(params.compressor.peak.thresholdDb).toBe(-30);
     expect(params.eqTone.active).toBe(false);
+  });
+});
+
+describe("a track no render has measured yet", () => {
+  it("sits at a typical auto gain, then at the measured one", () => {
+    expect(liveTrackParams(mixTrackFixture({ gain_trim_db: 2 }), settings).faderDb).toBe(2);
+    expect(liveTrackParams(mixTrackFixture({ auto_gain_db: -9 }), settings).faderDb).toBe(-9);
+    expect(liveTrackParams(mixTrackFixture({ auto_level: false }), settings).faderDb).toBe(0);
+  });
+});
+
+describe("browserMakeupDb", () => {
+  it("is what the browser's compressor adds by itself: 0.6 of its cut at full scale", () => {
+    expect(browserMakeupDb(-20, 2, 0)).toBeCloseTo(6);
+    expect(browserMakeupDb(0, 4, 0)).toBeCloseTo(0);
+    expect(browserMakeupDb(-20, 2, 6)).toBeLessThan(6);
   });
 });
 
