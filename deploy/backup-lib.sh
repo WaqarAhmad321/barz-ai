@@ -20,3 +20,9 @@ write_tool_config() {
   local path="$1" password="$2"
   (umask 077 && printf 'uri: "%s"\npassword: "%s"\n' "$MONGODB_URI" "$password" > "$path")
 }
+
+# Lists the storage/deleted/<stamp> folders by stamp, oldest first; none is not an error.
+list_deleted_runs() {
+  rclone lsf --dirs-only --recursive --max-depth 2 --filter "- /current/**" \
+    "${BACKUP_REMOTE}storage/" | sed -n 's|^deleted/\(..*\)/$|\1|p' | sort
+}
