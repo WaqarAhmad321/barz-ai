@@ -1,16 +1,26 @@
 import { z } from "zod";
 import { readStored, writeStored } from "@/shared/storage/device-storage";
+import { HEADPHONE_MAX_DB, HEADPHONE_OFF_DB } from "./headphone-mix";
 
 const PRO_KEY = "barz:record-pro";
 const BAR_MAX = 1000;
 
 const bar = z.number().int().min(1).max(BAR_MAX);
+const headphoneLevel = z.number().min(HEADPHONE_OFF_DB).max(HEADPHONE_MAX_DB);
 
 const proSettings = z.object({
   open: z.boolean().catch(false),
   punch: z
     .object({ from: bar, to: bar, pre_roll: z.number().int().min(0).max(2) })
     .catch({ from: 1, to: 4, pre_roll: 1 }),
+  headphones: z
+    .object({
+      beat_db: headphoneLevel,
+      click_db: headphoneLevel,
+      voice_db: headphoneLevel,
+      reverb: z.number().min(0).max(100),
+    })
+    .catch({ beat_db: 0, click_db: 0, voice_db: 0, reverb: 0 }),
 });
 export type ProSettings = z.infer<typeof proSettings>;
 

@@ -16,7 +16,13 @@ import { readStored, writeStored } from "@/shared/storage/device-storage";
 import { Button } from "@/shared/ui/button";
 import { Kbd } from "@/shared/ui/kbd";
 import { Toggle } from "@/shared/ui/toggle";
-import { contextLatency, Microphone, type CapturedTake, type RecordingPlan } from "../api/recorder";
+import {
+  contextLatency,
+  Microphone,
+  type CapturedTake,
+  type HeadphoneMix,
+  type RecordingPlan,
+} from "../api/recorder";
 import { songBeatAnalysisQuery, songBeatQuery } from "../api/recordings-api";
 import { useSaveTake } from "../api/use-save-take";
 import { loadCalibration, saveCalibration } from "../lib/calibration-store";
@@ -28,6 +34,7 @@ import {
   ROLE_LABELS,
   sectionAtBar,
 } from "../lib/booth";
+import { dbToGain, headphoneDb } from "../lib/headphone-mix";
 import {
   barStartMs,
   clampRange,
@@ -41,6 +48,7 @@ import { browserFamily, estimateLatencyMs, inputKind, isWirelessLabel } from "..
 import { appendChunk, removeTake, saveTakeMeta, storageAvailable } from "../lib/take-store";
 import { BoothSettings } from "./booth-settings";
 import { CalibrationDialog } from "./calibration-dialog";
+import { HeadphoneControls } from "./headphone-controls";
 import { InputMeter } from "./input-meter";
 import { ProControls, ProControlsButton } from "./pro-controls";
 import { PunchControls } from "./punch-controls";
@@ -60,6 +68,7 @@ const MS_PER_SECOND = 1000;
 // Lets the capture's last blocks arrive before a punched take is closed.
 const PUNCH_OUT_MARGIN_SECONDS = 0.05;
 const CLICK_GAIN = 0.6;
+const PERCENT = 100;
 const REVIEW_SOURCE_ID = "booth-review";
 const BOOTH_HASH = "#booth";
 const DEVICE_KEY = "barz:record-device";
@@ -118,6 +127,20 @@ function rememberTake(
 function estimatedLatencyMs(): number {
   const latency = contextLatency();
   return estimateLatencyMs(latency.base, latency.output);
+}
+
+// The browser's own share of the way from the microphone to the headphones.
+function monitorDelayMs(): number {
+  const { base, output } = contextLatency();
+  return Math.round((base + (output ?? 0)) * MS_PER_SECOND);
+}
+
+function headphoneMix(levels: ProSettings["headphones"], hearMyself: boolean): HeadphoneMix {
+  return {
+    clickGain: CLICK_GAIN * dbToGain(headphoneDb(levels.click_db)),
+    voiceGain: hearMyself ? dbToGain(headphoneDb(levels.voice_db)) : 0,
+    reverbGain: levels.reverb / PERCENT,
+  };
 }
 
 const CHIP_CLASS =
@@ -250,7 +273,7 @@ function BoothNotes({
 export function Booth({ takes }: { takes: readonly Take[] }) {
   const studio = useStudio();
   const session = useStudioSession();
-  const { setLiveTake, setRecording, hushLane } = session;
+  const { setLiveTake, setRecording, hushLane, setLaneTrims } = session;
   const transport = useTransport();
   const location = useLocation();
   const songId = studio.song_id;
@@ -293,6 +316,7 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
   const [crashSafe, setCrashSafe] = useState(true);
   const [pro, setPro] = useState(loadProSettings);
   const [punchOn, setPunchOn] = useState(false);
+  const [hearMyself, setHearMyself] = useState(false);
   const recording = useRef<Session | null>(null);
   const recordControl = useRef<HTMLButtonElement>(null);
   const onPage = useRef(false);
@@ -310,6 +334,20 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
     },
     [mic],
   );
+
+  const { headphones } = pro;
+  useEffect(() => {
+    mic?.setHeadphones(headphoneMix(headphones, hearMyself));
+  }, [mic, headphones, hearMyself]);
+
+  // The beat's level here is this page's own trim on the transport; leaving gives it back.
+  const beatDb = headphones.beat_db;
+  useEffect(() => {
+    setLaneTrims({ beat: headphoneDb(beatDb) });
+    return () => {
+      setLaneTrims(null);
+    };
+  }, [beatDb, setLaneTrims]);
 
   // Arriving from the Next button ("Record a take") puts focus on the record button, once it can
   // take it.
@@ -432,6 +470,7 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
     try {
       mic?.close();
       const opened = await Microphone.open(id);
+      opened.setHeadphones(headphoneMix(headphones, hearMyself));
       setMic(opened);
       const all = await navigator.mediaDevices.enumerateDevices();
       setDevices(all.filter((entry) => entry.kind === "audioinput"));
@@ -523,7 +562,6 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
       countInMeasures:
         punch?.count_in_measures ?? (grid === null || !countInOn ? 0 : countInMeasures),
       click: grid !== null && click,
-      clickGain: CLICK_GAIN,
       // The voice reaches the capture one round trip late, so the kept window is late by as much:
       // the saved take then starts exactly on the punch-in bar.
       keepMs:
@@ -827,6 +865,21 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
             measures={measures}
             available={grid !== null}
             disabled={phase !== "setup"}
+          />
+          <HeadphoneControls
+            mix={headphones}
+            onMix={(next) => {
+              changePro({ ...pro, headphones: next });
+            }}
+            listening={hearMyself}
+            onListen={(on) => {
+              setHearMyself(on);
+              if (on && mic === null) {
+                void readyBooth(device);
+              }
+            }}
+            delayMs={mic === null ? null : monitorDelayMs()}
+            wireless={mic !== null && isWirelessLabel(mic.label)}
           />
         </ProControls>
       )}

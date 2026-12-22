@@ -166,3 +166,74 @@ test("E2E-REC-08 a punched take records only its bars and lands on them", async 
   await expect(page.getByRole("button", { name: "Record", exact: true })).toBeEnabled();
   await expect(page.getByRole("region", { name: "Review" })).toHaveCount(0);
 });
+
+// Everything on its way to the headphones, as one peak over the last moments.
+async function meterTheHeadphones(page: Page): Promise<void> {
+  await page.addInitScript(`
+    const connect = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function (target, ...rest) {
+      if (target instanceof AudioDestinationNode && !(this.context instanceof OfflineAudioContext)) {
+        if (window.heard === undefined) {
+          window.heard = this.context.createAnalyser();
+          window.heard.fftSize = 32768;
+        }
+        connect.call(this, window.heard);
+      }
+      return connect.call(this, target, ...rest);
+    };
+  `);
+}
+
+async function heardPeak(page: Page): Promise<number> {
+  await page.waitForTimeout(1200);
+  return page.evaluate<number>(`(() => {
+    const samples = new Float32Array(window.heard.fftSize);
+    window.heard.getFloatTimeDomainData(samples);
+    return samples.reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0);
+  })()`);
+}
+
+test("E2E-REC-09 the headphone mix is heard and never recorded", async ({ page, request }) => {
+  test.setTimeout(180_000);
+  await meterTheHeadphones(page);
+  const songId = await booth(page, request);
+  const unit = page.getByRole("region", { name: "Headphones" });
+  await page.getByRole("button", { name: "Use my microphone" }).click();
+  await expect(page.getByRole("group", { name: "Input level" })).toBeVisible();
+
+  // The microphone hears a tone; it reaches the headphones only with Hear myself on.
+  expect(await heardPeak(page)).toBeLessThan(0.001);
+  await unit.getByRole("switch", { name: "Hear myself" }).click();
+  const dry = await heardPeak(page);
+  expect(dry).toBeGreaterThan(0.02);
+  await unit.getByRole("slider", { name: "My voice in the headphones" }).press("End");
+  expect(20 * Math.log10((await heardPeak(page)) / dry)).toBeCloseTo(6, 0);
+  await unit.getByRole("slider", { name: "Reverb in the headphones" }).press("End");
+
+  // Beat and click off: only the voice is left while the take runs.
+  await unit.getByRole("slider", { name: "Beat in the headphones" }).press("Home");
+  await unit.getByRole("slider", { name: "Click in the headphones" }).press("Home");
+  await page.keyboard.press("r");
+  await expect(page.getByRole("region", { name: "Recording" })).toBeVisible();
+  await page.waitForTimeout(5000);
+  await page.keyboard.press("r");
+  await unit.getByRole("switch", { name: "Hear myself" }).click();
+  await keepTake(page);
+
+  // The tone has half a second of silence in every second; the monitor's reverb would fill it.
+  const [take] = await savedTakes(page, songId, 1);
+  if (take === undefined) throw new Error("No take was saved.");
+  const levels = (await savedLevels(page, take, 50)).toSorted((a, b) => a - b);
+  const quietest = levels[Math.floor(levels.length * 0.3)] ?? 1;
+  const loudest = levels[Math.floor(levels.length * 0.9)] ?? 0;
+  expect(loudest).toBeGreaterThan(0.02);
+  expect(quietest).toBeLessThan(0.0005);
+
+  // The levels come back after a reload; hearing yourself does not.
+  await page.reload();
+  await expect(unit.getByRole("slider", { name: "Beat in the headphones" })).toHaveAttribute(
+    "aria-valuetext",
+    "Off",
+  );
+  await expect(unit.getByRole("switch", { name: "Hear myself" })).not.toBeChecked();
+});
