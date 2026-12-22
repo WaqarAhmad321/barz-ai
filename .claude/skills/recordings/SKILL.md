@@ -4,6 +4,7 @@ description: BARZ AI takes. Browser recorder over the beat (AudioWorklet capture
 paths:
   - "server/src/modules/recordings/**"
   - "client/src/features/recordings/**"
+  - "client/src/features/take-editor/**"
   - "shared/src/contracts/recordings.ts"
 ---
 
@@ -26,6 +27,7 @@ Records and keeps the artist's takes so each one sits on the beat where it was p
 - Create calls `beats.mark_beat_used`. Delete asks `mix.count_mixes_using_take` first (409 `take_in_mix`), then calls `mix.remove_take_from_mix(user_id, take_id)`.
 - One best take per song and role, set in a transaction and backed by a partial unique index.
 - After any create, delete or role change, `songs.set_song_milestones` gets the current `has_main_take`.
+- The take editor works in whole samples at 48 kHz; playback and the saved file both come from `bouncePlan` through `scheduleSegments`, so what is heard is what is saved. An edit is always a new take.
 - Device labels are never sent to the server; only `input_kind`.
 
 ## Settled decisions

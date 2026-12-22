@@ -4,7 +4,7 @@
 
 Takes: the artist records vocals in the browser over the song's beat, or uploads takes recorded elsewhere, and every take sits on the beat at the right moment. The module owns the browser recorder (device choice, meter, count-in, click, sample-accurate capture), latency compensation and calibration, the take library per song (roles, names, best take, pinned lyric version), synced playback with the beat, the offset nudge, A/B listening and deletion. Covers PRD §4.4 and the recording half of §4.5 C ("compare different takes").
 
-Out of scope: what is measured in a take (analysis, [analysis.md](analysis.md)), processing and mixing takes (mix), vocal effects while recording, live monitoring effects, multitrack punch-in that replaces part of a take (every recording is a new take; originals are never overwritten).
+Out of scope: what is measured in a take (analysis, [analysis.md](analysis.md)), processing and mixing takes (mix), vocal effects while recording, live monitoring effects, multitrack punch-in that replaces part of a take (every recording or edit is a new take; originals are never overwritten).
 
 ## 2. Requirements
 
@@ -121,9 +121,18 @@ Words: **beat time** is a position in the beat's audio, in milliseconds from its
 **FR-REC-23 Retry processing.** A take whose ingest failed for a transient reason can be retried. (PRD §4.4)
 - Given `failure_code: "ingest_failed"`, then `POST /takes/{take_id}/processing` is 202 with a new job; other failures are 409 `not_retryable`.
 
+**FR-REC-25 Edit a take.** The artist cuts bad parts out of a take and moves off-beat parts, and keeps the result as a new take. (PRD §4.4)
+- Given a ready take, then Edit (in the take's "…" menu and on the take page) opens it over its beat as one region on the bar grid; the artist splits at the playhead, deletes, moves, trims, duplicates, mutes and levels regions, with undo and redo.
+- Given an edit, then playback plays it at once; the beat doesn't restart.
+- Given a cut, then a 5 ms fade closes each side; where regions overlap the one moved last is heard, with a 10 ms crossfade. A split that moved nothing changes no sound.
+- Given Save as new take, then the browser renders a 24-bit mono WAV at 48 kHz and uploads it through `POST /songs/{song_id}/takes` with the original's role, beat and lyric scope and the name "<name> (edited)". A recorded take keeps its latency and capture facts, with `beat_anchor_ms` set so the file starts where the original starts, nudge included. An uploaded take's file starts with the beat (silence before the vocal). The original take is never changed; the new one pins the current lyrics and is analysed like any take.
+- Given it is saved, then "Use this take" stars it on its lane.
+- Given unsaved edits, then leaving the page asks first.
+- Given the take's analysis timed its bars, then "Fix timing" offers the bars whose average is at least twice the analysis's tolerance off the artist's own pocket, cuts each in the quietest moment beside it and moves it back by that average, as one undoable step. Without such bars it is hidden.
+
 ## 3. Screens and interactions
 
-Routes (client FR-UI-01): `/songs/:songId/record` (the booth and the takes panel), `/record/new` (redirects to `/record#booth`, the old record screen's address), `/record/takes/:takeId` (take detail), `/record/ab?a=&b=` (A/B view), and analysis's `/record/takes/:takeId/analysis` and `/record/compare?a=&b=`.
+Routes (client FR-UI-01): `/songs/:songId/record` (the booth and the takes panel), `/record/new` (redirects to `/record#booth`, the old record screen's address), `/record/takes/:takeId` (take detail), `/record/takes/:takeId/edit` (the take editor), `/record/ab?a=&b=` (A/B view), and analysis's `/record/takes/:takeId/analysis` and `/record/compare?a=&b=`.
 
 **Record step: the booth** (`/songs/{song_id}/record`, a child route of the studio layout that reads the studio context; `client/src/features/recordings`; app-ui.md → Studio v2 → Record page). It records on the studio shell's transport, so there is one clock for the beat, the lanes and the capture.
 - Layout: the stage (lyrics over the beat and voice waveforms) with the controls under it, beside a Takes column; on a wide window nothing scrolls but the takes. The heading (screen readers) is the Roman Urdu line from the pure `boothHeading` (`lib/booth.ts`), first match wins: no filled bars → "Pehle likho, phir record karo."; no main take that didn't fail → "<section at the start bar> record karo." ("Pehla take record karo." without one); several main takes and none starred → "Sabse acha take chuno."; no double → "Ab doubles record karo."; no ad-lib → "Ad-libs daalo."; otherwise "Awaaz pakki. Ab mix karo.".
@@ -138,6 +147,8 @@ Routes (client FR-UI-01): `/songs/:songId/record` (the booth and the takes panel
 **Calibration dialog.** Steps with a picture of earcup-to-mic, Start, a progress strip of 10 chirps (each tick green when found), result in ms with spread, Save or Try again, and the failure advice. Focus is trapped; Esc closes.
 
 **Take detail** (`/songs/{song_id}/record/takes/{take_id}`). Two lanes (beat, take) with waveforms on a shared beat-time axis, measure numbers on top; transport with loop; nudge panel; details (name, role, notes, beat, lyric version with "Change", capture facts: browser, sample rate, latency and its source, voice processing state); a tab link to the take's analysis (analysis feature).
+
+**Take editor** (`/songs/{song_id}/record/takes/{take_id}/edit`, `client/src/features/take-editor`). See app-ui.md → Studio v2 → Take editor.
 
 **A/B view** (`/songs/{song_id}/record/ab?a=…&b=…`). One beat lane and two take lanes, A/B toggle, Match loudness, loop, per-take summary columns, "Bar-by-bar comparison" link.
 
@@ -249,6 +260,7 @@ Browser journeys (`e2e/tests/e2e-rec-NN-<slug>.spec.ts`, Playwright with a fake 
 - **E2E-REC-02 Calibration.** A loopback fake (output routed into the fake input with a known delay) → calibration result equals the delay ± 1 ms → saved → next take uses `calibrated`.
 - **E2E-REC-03 Crash recovery.** Record, reload mid-take → banner → Save → take uploaded once.
 - **E2E-REC-04 Sync copies decode.** Each engine decodes a 16-bit FLAC sync copy with `decodeAudioData` and plays take and beat with a measured offset error of at most one render quantum.
+- **E2E-REC-09 Take editor.** Open a take from its menu → split it in four → drag one part, nudge it → delete another, undo, redo → play → leave is stopped → save → star it; the stored file matches the original where nothing changed, carries the moved part at its new time and is silent where a part was deleted.
 
 ## 10. Open questions
 

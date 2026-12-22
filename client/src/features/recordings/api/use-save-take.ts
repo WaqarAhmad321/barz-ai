@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { TakeMetadata } from "@barz/shared";
-import { encodeWav24 } from "../lib/wav";
+import { encodeWav24 } from "@/shared/audio/wav";
 import { removeTake } from "../lib/take-store";
 import { createTake, recordingKeys } from "./recordings-api";
 

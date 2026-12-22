@@ -31,9 +31,10 @@
 
 ## Client
 
-- Routes under the studio layout: `/songs/:songId/record` (the booth and the takes panel), `/record/new` (redirects to the booth), `/record/takes/:takeId` (detail), `/record/ab` (A/B); `/record/takes/:takeId/analysis` and `/record/compare` belong to analysis.
+- Routes under the studio layout: `/songs/:songId/record` (the booth and the takes panel), `/record/new` (redirects to the booth), `/record/takes/:takeId` (detail), `/record/takes/:takeId/edit` (`features/take-editor`), `/record/ab` (A/B); `/record/takes/:takeId/analysis` and `/record/compare` belong to analysis.
 - Reads the studio context (song, beat, draft) for the teleprompter and lyric scope.
 - Shared Web Audio transport and waveform from `client/src/shared/` → detail, nudge, A/B (each with its own transport).
 - The booth plays on the studio shell's transport through `shared/studio/studio-session.ts` (`useStudioSession`: `prepare()` loads the beat and the lanes' takes, `setRecording` hands the transport bar's stop to the take, `setLiveTake` draws the take on its lane) and `Transport.playAt` (the beat starts at the context time the count-in ends). The shell side (`StudioSession` in `features/studio/shell/session-provider.tsx`) belongs to songs.
+- The take editor reads the take's analysis (bars, tolerance) and the beat's downbeats through their public endpoints under the analysis and beats query-key roots, and has its own player (`editor-player.ts`), not the shell's transport.
 - `localStorage` keys `barz:latency:*` (calibrations), `barz:input-device`, `barz:headphones-ack`; IndexedDB store `barz-recordings` (unsaved chunks).
 - File bytes from core `/files/{file_id}` (Range, ETag).

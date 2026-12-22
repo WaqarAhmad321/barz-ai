@@ -178,12 +178,19 @@ function TakeDetail({ takeId }: { takeId: string }) {
       <PageTitle parts={[take.name, studio.song.title]} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="type-display">{take.name}</h1>
-        <Link
-          to={`/songs/${studio.song_id}/record/takes/${take.id}/analysis`}
-          className="type-ui underline"
-        >
-          Analysis
-        </Link>
+        <div className="flex items-center gap-4">
+          <Link
+            to={`/songs/${studio.song_id}/record/takes/${take.id}/analysis`}
+            className="type-ui underline"
+          >
+            Analysis
+          </Link>
+          {take.status === "ready" && (
+            <Button asChild variant="secondary" size="dense">
+              <Link to={`/songs/${studio.song_id}/record/takes/${take.id}/edit`}>Edit</Link>
+            </Button>
+          )}
+        </div>
       </div>
       {takeIsPlayable(take, session.local_take_ids) ? (
         <Lanes take={take} nudge={nudge} />
