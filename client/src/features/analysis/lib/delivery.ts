@@ -32,28 +32,52 @@ function ms(value: number): string {
   return `${String(Math.round(Math.abs(value)))} ms`;
 }
 
-// The bar's plain-language note: how it sat, then drift and syllables when they stand out.
-export function barNote(bar: PerformedBar): string {
-  const parts: string[] = [];
+function timingNote(bar: PerformedBar): string {
   const rel = bar.mean_rel_ms;
   if (bar.bar_class === "unknown" || rel === null) {
-    parts.push("Too few clear words to time this bar.");
-  } else if (bar.bar_class === "in_pocket") {
-    parts.push("In the pocket.");
-  } else {
-    const direction = rel < 0 ? "early" : "late";
-    parts.push(`${classInfo(bar.bar_class).label}, about ${ms(rel)} ${direction}.`);
+    return "Too few clear words to time this bar.";
   }
+  if (bar.bar_class === "in_pocket") {
+    return "In the pocket.";
+  }
+  if (bar.bar_class === "late") {
+    return `Late by about ${ms(rel)}.`;
+  }
+  return `${classInfo(bar.bar_class).label}, about ${ms(rel)} ${rel < 0 ? "early" : "late"}.`;
+}
+
+// A drifting bar is classed by where it ends, so its average can sit on the other side of the
+// pocket; the two together say one thing.
+function crossingNote(bar: PerformedBar): string | null {
+  const rel = bar.mean_rel_ms ?? 0;
+  if (bar.bar_class === "late" && rel < 0) {
+    return "Starts early and ends late.";
+  }
+  return bar.bar_class === "rushed" && rel > 0 ? "Starts late and ends early." : null;
+}
+
+function driftNote(bar: PerformedBar): string | null {
   const drift = bar.drift_ms_per_beat;
-  if (drift !== null && Math.abs(drift) >= DRIFT_NOTE_MS_PER_BEAT) {
-    parts.push(drift < 0 ? "Gets earlier through the bar." : "Gets later through the bar.");
+  if (drift === null || Math.abs(drift) < DRIFT_NOTE_MS_PER_BEAT) {
+    return null;
   }
+  return drift < 0 ? "Gets earlier through the bar." : "Gets later through the bar.";
+}
+
+export function lyricsMatched(analysis: Pick<TakeAnalysis, "alignment">): boolean {
+  return analysis.alignment.method === "ctc";
+}
+
+// The bar's plain-language note: how it sat, then drift and syllables when they stand out.
+export function barNote(bar: PerformedBar): string {
+  const crossing = crossingNote(bar);
+  const parts = crossing === null ? [timingNote(bar), driftNote(bar)] : [crossing];
   if (bar.syllable_flag && bar.written !== null) {
     parts.push(
       `Delivered ${String(bar.delivered)} syllables against ${String(bar.written)} written.`,
     );
   }
-  return parts.join(" ");
+  return parts.filter((part) => part !== null).join(" ");
 }
 
 export function barTitle(bar: PerformedBar, index: number): string {

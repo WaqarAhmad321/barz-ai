@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { TakeAnalysis } from "@barz/shared";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { METRIC_CATALOGUE, type MetricKey } from "@barz/shared";
-import { barTitle } from "../lib/delivery";
+import { barTitle, lyricsMatched } from "../lib/delivery";
 
 function count(value: number, noun: string): string {
   return `${String(value)} ${noun}${value === 1 ? "" : "s"}`;
@@ -62,7 +62,26 @@ function MetricCard({
   );
 }
 
-function timingSentence(summary: TakeAnalysis["summary"]): string {
+function breathSentence(plan: TakeAnalysis["breath_plan"]): string {
+  if (plan.breaths_per_minute === 0) {
+    return "No breaths were loud enough to pick up, so your longest run can't be measured.";
+  }
+  const long = plan.longest_run_flagged ? ", which is long" : "";
+  return `${plan.breaths_per_minute.toFixed(1)} breaths a minute; your longest run is ${plan.longest_run_s.toFixed(1)} s${long}.`;
+}
+
+function syllableSentence(analysis: TakeAnalysis): string {
+  if (!lyricsMatched(analysis)) {
+    return "Lyrics weren't matched to this take, so there's nothing to compare your syllables with.";
+  }
+  const flagged = analysis.bars.filter((bar) => bar.syllable_flag).length;
+  return flagged === 0
+    ? "What you delivered matches what you wrote."
+    : `${count(flagged, "bar")} delivered a different number of syllables than written.`;
+}
+
+function timingSentence(analysis: TakeAnalysis): string {
+  const { summary } = analysis;
   if (summary.pocket_ms === null) {
     return "There's no beat grid to time this take against.";
   }
@@ -75,7 +94,7 @@ function timingSentence(summary: TakeAnalysis["summary"]): string {
   const tight =
     summary.on_grid_pct === null
       ? ""
-      : `, with ${String(Math.round(summary.on_grid_pct))}% of words in your pocket`;
+      : `, with ${String(Math.round(summary.on_grid_pct))}% of ${lyricsMatched(analysis) ? "words" : "syllables"} in your pocket`;
   return `${pocket}${tight}.`;
 }
 
@@ -84,7 +103,6 @@ export function MetricCards({ analysis }: { readonly analysis: TakeAnalysis }) {
   const toWork = analysis.bars
     .map((bar, index) => ({ bar, index }))
     .filter(({ bar }) => bar.bar_class !== "in_pocket" && bar.bar_class !== "unknown");
-  const syllableFlags = analysis.bars.filter((bar) => bar.syllable_flag).length;
   const unclear = analysis.words.filter((word) => word.clarity_flags.length > 0).length;
   const checks = Object.entries(quality.statuses).filter(([, status]) => status !== "ok");
 
@@ -97,7 +115,7 @@ export function MetricCards({ analysis }: { readonly analysis: TakeAnalysis }) {
         <MetricCard
           title="Timing"
           metrics={["pocket", "tightness"]}
-          sentence={timingSentence(summary)}
+          sentence={timingSentence(analysis)}
         >
           <dl className="grid grid-cols-2 gap-x-4 type-data">
             <dt className="text-ink-soft">Pocket</dt>
@@ -124,16 +142,12 @@ export function MetricCards({ analysis }: { readonly analysis: TakeAnalysis }) {
         <MetricCard
           title="Breath plan"
           metrics={["pauses", "longest_run"]}
-          sentence={`${breath_plan.breaths_per_minute.toFixed(1)} breaths a minute; your longest run without one is ${breath_plan.longest_run_s.toFixed(1)} s${breath_plan.longest_run_flagged ? ", which is long" : ""}.`}
+          sentence={breathSentence(breath_plan)}
         />
         <MetricCard
           title="Syllables"
           metrics={["syllables"]}
-          sentence={
-            syllableFlags === 0
-              ? "What you delivered matches what you wrote."
-              : `${count(syllableFlags, "bar")} delivered a different number of syllables than written.`
-          }
+          sentence={syllableSentence(analysis)}
         />
         <MetricCard
           title="Clarity flags"

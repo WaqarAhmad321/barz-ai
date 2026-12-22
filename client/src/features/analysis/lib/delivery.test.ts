@@ -35,6 +35,19 @@ describe("bar notes", () => {
     ).toBe("In the pocket.");
   });
 
+  it("never calls a drifting bar late and early at once", () => {
+    const steady = { ...bar, syllable_flag: false };
+    expect(barNote({ ...steady, bar_class: "late", mean_rel_ms: -18, drift_ms_per_beat: 30 })).toBe(
+      "Starts early and ends late.",
+    );
+    expect(barNote({ ...steady, bar_class: "rushed", mean_rel_ms: 18 })).toBe(
+      "Starts late and ends early.",
+    );
+    expect(barNote({ ...steady, bar_class: "late", mean_rel_ms: 60, drift_ms_per_beat: 0 })).toBe(
+      "Late by about 60 ms.",
+    );
+  });
+
   it("explains an untimed bar", () => {
     expect(
       barNote({ ...bar, bar_class: "unknown", mean_rel_ms: null, drift_ms_per_beat: null }),
