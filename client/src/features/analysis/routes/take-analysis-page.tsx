@@ -26,6 +26,7 @@ import {
   takeAnalysisQuery,
 } from "../api/analysis-api";
 import { useBarPlayback } from "../api/use-bar-playback";
+import { AnalysisPage } from "../components/analysis-page";
 import { Banner } from "../components/banner";
 import { BarDrawer } from "../components/bar-drawer";
 import { DeliveryMap } from "../components/delivery-map";
@@ -102,7 +103,7 @@ function Result({
   });
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-8">
       {fallback !== null && <Banner>{fallback}</Banner>}
       {analysis.timing_skipped_reason === "no_beat" && (
         <Banner>
@@ -245,7 +246,7 @@ function TakeAnalysisView({ takeId }: { readonly takeId: string }) {
             {analysis === null ? "" : ` · Analyser ${analysis.analyzer_version}`}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-4">
           <Link to={`../takes/${take.data.id}`} relative="path" className="type-ui underline">
             Take
           </Link>
@@ -261,7 +262,7 @@ function TakeAnalysisView({ takeId }: { readonly takeId: string }) {
           </Button>
         </div>
       </header>
-      <div className="mt-4 grid gap-4">
+      <div className="mt-6 grid gap-6">
         {take.data.status !== "ready" && (
           <Banner>The take is still processing. Analysis starts when it's ready.</Banner>
         )}
@@ -290,7 +291,9 @@ export function TakeAnalysisPage() {
   const { takeId = "" } = useParams();
   return (
     <TransportProvider>
-      <TakeAnalysisView key={takeId} takeId={takeId} />
+      <AnalysisPage>
+        <TakeAnalysisView key={takeId} takeId={takeId} />
+      </AnalysisPage>
     </TransportProvider>
   );
 }
