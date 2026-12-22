@@ -38,8 +38,6 @@ const DUCK_KEY_THRESHOLD_DB = -40;
 const TILT_HZ = 1000;
 const LOW_SHELF_HZ = 100;
 const AIR_SHELF_HZ = 10_000;
-const ANALYSER_FFT_SIZE = 4096;
-const ANALYSER_SMOOTHING = 0.75;
 
 // Low-pass and high-pass biquads take their Q in dB in Web Audio, not as a plain ratio.
 function resonanceDb(q: number): number {
@@ -62,6 +60,13 @@ function workletParam(node: AudioWorkletNode, name: string): AudioParam {
 // lookahead. The vocal bus adds the glue compressor's.
 export function vocalLatencySeconds(sampleRate: number): number {
   return CHAIN_COMPRESSORS * COMPRESSOR_LATENCY_SECONDS + limiterLatencySeconds(sampleRate);
+}
+
+// From a source's start to the live mix's output: the chain, the glue, then the mix limiter.
+export function mixLatencySeconds(sampleRate: number): number {
+  return (
+    vocalLatencySeconds(sampleRate) + COMPRESSOR_LATENCY_SECONDS + limiterLatencySeconds(sampleRate)
+  );
 }
 
 class Owner {
@@ -326,6 +331,11 @@ export class TrackChain {
     this.output.connect(this.delaySend);
   }
 
+  // Post-fader, for the strip's meter.
+  get meter(): AudioNode {
+    return this.fader;
+  }
+
   apply(params: LiveTrackParams): void {
     const owner = this.owner;
     owner.glide(this.inputGain.gain, dbToGain(params.inputGainDb));
@@ -431,14 +441,13 @@ function widthStage(owner: Owner): { input: AudioNode; output: AudioNode; side: 
 }
 
 // The song-level graph: beat (latency-matched to the vocal chains, then ducked), vocal bus glue,
-// reverb and delay returns, and the master (tilt, low, air, width, limiter, analyser).
+// reverb and delay returns, and the master (tilt, low, air, width, limiter).
 export class MixGraph {
   readonly beatInput: GainNode;
   readonly vocalBus: GainNode;
   readonly reverbIn: GainNode;
   readonly delayIn: GainNode;
   readonly duckKey: GainNode;
-  readonly analyser: AnalyserNode;
   private readonly owner: Owner;
   private readonly beatDucker: AudioWorkletNode;
   private readonly glue: DynamicsCompressorNode;
@@ -530,14 +539,12 @@ export class MixGraph {
       channelCountMode: "explicit",
       ...stereo,
     });
-    this.analyser = owner.own(
-      new AnalyserNode(context, {
-        fftSize: ANALYSER_FFT_SIZE,
-        smoothingTimeConstant: ANALYSER_SMOOTHING,
-      }),
-    );
     series([mixBus, this.tiltLow, this.tiltHigh, this.low, this.air, width.input]);
-    width.output.connect(this.limiter).connect(this.analyser).connect(destination);
+    width.output.connect(this.limiter).connect(destination);
+  }
+
+  get beatMeter(): AudioNode {
+    return this.beatDucker;
   }
 
   apply(params: LiveMixParams): void {

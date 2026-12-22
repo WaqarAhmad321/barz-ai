@@ -170,6 +170,12 @@ export class Transport<
     return clampPosition(positionAt(this.getContext().currentTime, this.clock), this.duration);
   }
 
+  // The clock this playback runs on, for a player that follows the transport sample for sample;
+  // every start, seek and loop change makes a new one.
+  playingClock(): PlayingClock | null {
+    return this.clock;
+  }
+
   contextTimeAt(transportSeconds: number): number | null {
     return this.clock === null ? null : contextTimeAt(transportSeconds, this.clock);
   }

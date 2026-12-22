@@ -10,6 +10,7 @@ import {
   valueFraction,
   type KnobRange,
 } from "./knob-math";
+import { useHeldValue } from "./use-held-value";
 
 export interface KnobProps {
   readonly label: string;
@@ -29,7 +30,7 @@ const STROKE_WIDTH = 3;
 
 export function Knob({
   label,
-  value,
+  value: pageValue,
   onValueChange,
   min,
   max,
@@ -41,6 +42,7 @@ export function Knob({
   className,
 }: KnobProps) {
   const range: KnobRange = { min, max, step };
+  const { shown: value, hold, release } = useHeldValue(pageValue);
   const drag = useRef<{ x: number; y: number; value: number } | null>(null);
   const slider = useRef<HTMLDivElement>(null);
   const size = dense ? 32 : 40;
@@ -50,9 +52,16 @@ export function Knob({
   const [px, py] = pointerEnd(center, center, radius - 5, fraction);
 
   const change = (next: number) => {
-    if (!disabled && next !== value) {
+    if (!disabled && hold(next)) {
       onValueChange(next);
     }
+    if (drag.current === null) {
+      release();
+    }
+  };
+  const endDrag = () => {
+    drag.current = null;
+    release();
   };
 
   // A wheel over an unfocused knob scrolls the page; only a focused knob takes the wheel, and it
@@ -101,7 +110,7 @@ export function Knob({
         aria-valuetext={format(value)}
         aria-disabled={disabled}
         style={{ width: size, height: size }}
-        className="relative cursor-ns-resize touch-none rounded-full after:absolute after:-inset-1 after:content-[''] aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+        className="relative cursor-ns-resize touch-none rounded-full after:absolute after:-inset-2 after:content-[''] aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
         onKeyDown={(event) => {
           if (!isKnobKey(event.key)) {
             return;
@@ -117,12 +126,8 @@ export function Knob({
           drag.current = { x: event.clientX, y: event.clientY, value };
         }}
         onPointerMove={onPointerMove}
-        onPointerUp={() => {
-          drag.current = null;
-        }}
-        onPointerCancel={() => {
-          drag.current = null;
-        }}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
         onDoubleClick={() => {
           change(clampToRange(defaultValue, range));
         }}

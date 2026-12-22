@@ -39,7 +39,7 @@ function analysisStatus(page: unknown): unknown {
 }
 
 async function waitForRenders(page: Page) {
-  const playback = page.getByRole("region", { name: "Playback" });
+  const playback = page.getByRole("region", { name: "Final render" });
   await expect(
     playback.getByText(/Waiting to render|Cleaning|Mixing|Mastering|Rendering/u),
   ).toHaveCount(0, { timeout: RENDER_TIMEOUT_MS });
@@ -222,7 +222,7 @@ test("E2E-01 the full creative flow, from sign-up to an exported master", async 
   await analysedTake(context.request, songId, beatId, voiceLike(8), "double");
   await page.goto(`/songs/${songId}/mix`);
   await page.getByRole("button", { name: "Mix this song" }).click();
-  const playback = page.getByRole("region", { name: "Playback" });
+  const playback = page.getByRole("region", { name: "Final render" });
   await playback.getByRole("button", { name: "Preview", exact: true }).click();
   await waitForRenders(page);
   await expect(playback.getByRole("button", { name: "Play", exact: true })).toBeEnabled({
@@ -246,7 +246,7 @@ test("E2E-01 the full creative flow, from sign-up to an exported master", async 
   ).toBeVisible();
 
   // 17: master and compare it with the full mix.
-  const playbackAgain = page.getByRole("region", { name: "Playback" });
+  const playbackAgain = page.getByRole("region", { name: "Final render" });
   await page
     .getByRole("region", { name: "Master section" })
     .getByRole("button", { name: "Render mix" })

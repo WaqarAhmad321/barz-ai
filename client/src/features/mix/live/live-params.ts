@@ -166,12 +166,19 @@ interface StageView {
   readonly params: Params;
 }
 
+// The resolved plan with the artist's own values on top: an override or a bypass still on its way
+// to the server is heard at once. A cleared override keeps the old value until the plan returns.
 function stageOf(track: MixTrack, stage: ChainStageName): StageView {
   const resolved = track.plan[stage];
   if (resolved === undefined) {
     return { active: false, params: {} };
   }
-  return { active: !resolved.bypass && resolved.params.enabled !== false, params: resolved.params };
+  const overrides: Readonly<Record<string, Params | null | undefined>> = track.overrides;
+  const bypass: Readonly<Record<string, boolean | undefined>> = track.bypass;
+  const own = Object.entries(overrides[stage] ?? {}).filter(([, value]) => value !== null);
+  const params: Params = { ...resolved.params, ...Object.fromEntries(own) };
+  const bypassed = bypass[stage] ?? resolved.bypass;
+  return { active: !bypassed && params.enabled !== false, params };
 }
 
 function read(params: Params, key: string, fallback: number): number {
@@ -194,7 +201,7 @@ function dynamics(params: Params, prefix: string, fallback: Dynamics): Dynamics 
 
 function inputGainDb(track: MixTrack, loudnessDb: number | null | undefined): number {
   const input = stageOf(track, "input");
-  if (track.plan.input?.bypass === true) {
+  if (!input.active) {
     return 0;
   }
   const normalise =

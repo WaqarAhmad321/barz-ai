@@ -6,7 +6,7 @@ import { analysedTake, readyBeat, songWithBeat } from "./support/takes.js";
 const RENDER_TIMEOUT_MS = 180_000;
 
 async function waitForRenders(page: Page) {
-  const status = page.getByRole("region", { name: "Playback" });
+  const status = page.getByRole("region", { name: "Final render" });
   await expect(
     status.getByText(/Waiting to render|Cleaning|Mixing|Mastering|Rendering/u),
   ).toHaveCount(0, { timeout: RENDER_TIMEOUT_MS });
@@ -38,7 +38,7 @@ test("E2E-MIX-01 mix a song: auto values, style, preview, before and after, rend
   await page.getByRole("combobox", { name: "Song style" }).click();
   await page.getByRole("option", { name: "Trap" }).click();
 
-  const playback = page.getByRole("region", { name: "Playback" });
+  const playback = page.getByRole("region", { name: "Final render" });
   await playback.getByRole("button", { name: "Preview", exact: true }).click();
   await waitForRenders(page);
   const play = playback.getByRole("button", { name: "Play", exact: true });
@@ -89,10 +89,9 @@ test("E2E-MIX-01 mix a song: auto values, style, preview, before and after, rend
   await page.keyboard.press("Enter");
   await waitForRenders(page);
   await page.keyboard.press("c");
-  await expect(playback.getByRole("radio", { name: "After" })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
+  await expect(
+    page.getByRole("region", { name: "Player" }).getByRole("radio", { name: "Original" }),
+  ).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("f");
   const notes = page.getByRole("dialog", { name: "Engineer notes" });
   await expect(notes).toBeVisible();

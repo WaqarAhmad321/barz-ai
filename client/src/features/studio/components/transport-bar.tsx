@@ -78,8 +78,8 @@ export function TransportBar() {
     await transport.play();
   };
 
-  // An open split plays on its own, so a song without a beat can still play its stems.
-  const playable = syncId !== null || session.open_split !== null;
+  // An open split and the live mix play on their own, so a song without a beat still plays.
+  const playable = syncId !== null || session.open_split !== null || session.live_player !== null;
   const canPlay = !ownPlayer && playable && !loading;
   const toggle = () => {
     if (recording) {

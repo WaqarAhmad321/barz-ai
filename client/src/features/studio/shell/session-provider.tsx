@@ -26,6 +26,7 @@ import { BeatDownbeatsContext } from "@/shared/studio/bar-clock-context";
 import { useStudio } from "@/shared/studio/studio-context";
 import {
   StudioSessionContext,
+  type LivePlayer,
   type PreparedSession,
   type MeterPoint,
   type RecordingControl,
@@ -71,6 +72,10 @@ function wantedSources(
   ];
 }
 
+function laneSilent(mix: LaneMix, livePlayer: LivePlayer | null, lane: LaneId): boolean {
+  return !laneAudible(mix, lane) || (livePlayer?.lanes.includes(lane) ?? false);
+}
+
 function sourceKey(source: WantedSource): string {
   return `${source.file_id}@${String(source.offset_seconds)}`;
 }
@@ -110,6 +115,7 @@ export function StudioSession({ children }: { children: ReactNode }) {
   const [liveTakes] = useState(createLiveTakeStore);
   const [openSplit, setOpenSplit] = useState<StemSplit | null>(null);
   const [trims, setTrims] = useState<LaneTrims | null>(null);
+  const [livePlayer, setLivePlayer] = useState<LivePlayer | null>(null);
   const stepAction = useRef<StepAction | null>(null);
   const quieted = useRef<readonly LaneId[]>([]);
   const loaded = useRef(new Map<string, string>());
@@ -157,13 +163,13 @@ export function StudioSession({ children }: { children: ReactNode }) {
           buffer,
           offset_seconds: source.offset_seconds,
           gain: laneGain(mix, trims, source.lane),
-          muted: !laneAudible(mix, source.lane),
+          muted: laneSilent(mix, livePlayer, source.lane),
         });
         loaded.current.set(source.id, sourceKey(source));
       });
       return { beat_seconds: beatSeconds };
     },
-    [queryClient, transport, mix, trims],
+    [queryClient, transport, mix, trims, livePlayer],
   );
 
   // After the first play the sources follow the takes (a kept take joins its lane), except while
@@ -177,10 +183,10 @@ export function StudioSession({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     for (const source of wanted) {
-      transport.setMuted(source.id, !laneAudible(mix, source.lane));
+      transport.setMuted(source.id, laneSilent(mix, livePlayer, source.lane));
       transport.setGain(source.id, laneGain(mix, trims, source.lane));
     }
-  }, [mix, trims, wanted, transport]);
+  }, [mix, trims, livePlayer, wanted, transport]);
 
   const laneMix = useMemo<LaneMixValue>(
     () => ({
@@ -246,6 +252,7 @@ export function StudioSession({ children }: { children: ReactNode }) {
           beatId === null ? null : queryClient.query(beatQuery(beatId)),
           queryClient.query(songTakesQuery(studio.song_id)),
         ]);
+        await livePlayer?.settled();
         const splitNow =
           openSplit === null ? null : splitLayout(openSplit, studio.song_id, takeList.items);
         return load(wantedSources(beatDetail?.files.sync_id ?? null, takeList.items, splitNow));
@@ -262,6 +269,8 @@ export function StudioSession({ children }: { children: ReactNode }) {
       openSplit: openSplitOnTransport,
       meterTap,
       setLaneTrims,
+      live_player: livePlayer,
+      setLivePlayer,
       setStepAction,
       runStepAction,
     }),
@@ -277,6 +286,7 @@ export function StudioSession({ children }: { children: ReactNode }) {
       openSplitOnTransport,
       meterTap,
       setLaneTrims,
+      livePlayer,
       setStepAction,
       runStepAction,
     ],

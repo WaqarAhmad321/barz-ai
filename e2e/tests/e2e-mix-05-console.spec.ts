@@ -52,12 +52,10 @@ test("E2E-MIX-05 mix on the console: strips, fader, live effect, shared mute and
   const saved = await context.request.get(`${API}/songs/${songId}/mix`);
   expect(JSON.stringify(await saved.json())).toContain('"gain_trim_db":1,');
 
-  // An effect chip opens its card in the rack; switching it off with live sound on drops the chip.
-  await page.getByRole("switch", { name: "Live sound" }).click();
-  const playLive = page.getByRole("button", { name: "Play live" });
-  await expect(playLive).toBeEnabled({ timeout: 60_000 });
-  await playLive.click();
-  await expect(page.getByRole("button", { name: "Pause live" })).toBeVisible();
+  // An effect chip opens its card in the rack; switching it off while the mix plays drops the chip.
+  const player = page.getByRole("region", { name: "Player" });
+  await player.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(player.getByText("Playing: Mixed")).toBeVisible({ timeout: 60_000 });
   const chips = main.getByRole("list", { name: "Main effects" });
   const firstChip = chips.getByRole("listitem").first().getByRole("button");
   const stage = (await firstChip.textContent()) ?? "";
@@ -69,8 +67,7 @@ test("E2E-MIX-05 mix on the console: strips, fader, live effect, shared mute and
   await stageSwitch.click();
   await expect(stageSwitch).not.toBeChecked();
   await expect(chips.getByRole("button", { name: stage, exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "Pause live" }).click();
-  await page.getByRole("switch", { name: "Live sound" }).click();
+  await player.getByRole("button", { name: "Pause", exact: true }).click();
 
   // Mute and solo are one state with the timeline's lanes.
   const lanes = timeline.getByTestId("timeline-lanes");
@@ -126,7 +123,7 @@ test("E2E-MIX-05 mix on the console: strips, fader, live effect, shared mute and
   await expect(rail.getByRole("link", { name: /^Mix , done: Mixed$/u })).toBeVisible({
     timeout: 15_000,
   });
-  const playback = page.getByRole("region", { name: "Playback" });
+  const playback = page.getByRole("region", { name: "Final render" });
   const play = playback.getByRole("button", { name: "Play", exact: true });
   await expect(play).toBeEnabled({ timeout: RENDER_TIMEOUT_MS });
   await play.click();
