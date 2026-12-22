@@ -11,7 +11,7 @@ paths:
 
 # WhatsApp
 
-n8n posts every inbound WhatsApp message to one endpoint; BARZ decides who sent it, what they want and what to answer, and n8n sends the answer back. WAHA and n8n hold no product logic. Human overview: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour spec: `docs/specs/whatsapp.md`. Decision: `docs/decisions/0014-*.md`.
+n8n posts every inbound WhatsApp message to one endpoint; BARZ decides who sent it, what they want and what to answer, and n8n sends the answer back. WAHA and n8n hold no product logic. Human overview: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour spec: `docs/specs/whatsapp.md`. Decisions: `docs/decisions/0014-*.md` and, for the optional Chatwoot inbox (n8n checks there for a human takeover before it calls BARZ), `0017-*.md`.
 
 ## Built so far
 
