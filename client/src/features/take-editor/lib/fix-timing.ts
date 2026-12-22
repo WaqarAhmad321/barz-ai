@@ -8,17 +8,19 @@ const MIN_WORDS = 3;
 // The analyser itself calls a bar late or rushed past twice its tolerance.
 const CLEARLY_OFF_TOLERANCES = 2;
 
-type TimedAnalysis = Pick<TakeAnalysis, "bars" | "words" | "summary">;
+type TimedAnalysis = Pick<TakeAnalysis, "bars" | "summary">;
 
 export interface OffBeatBar {
   // Inside the take's audio, in samples, cut where the voice is quietest between two bars.
   readonly source_start: number;
   readonly source_end: number;
-  // How far to move it to sit on the grid; positive is later.
+  // How far to move it to sit with the rest of the take; positive is later.
   readonly shift: number;
 }
 
-// The bars the take's own analysis measured clearly early or late, with where to cut each one.
+// The bars the take's analysis measured clearly early or late, with where to cut each one. As on
+// the analysis page, that is against the artist's own pocket: a take that is late as a whole needs
+// a nudge, not cuts.
 export function offBeatBars(analysis: TimedAnalysis, wave: WaveSummary, takeLength: number) {
   const tolerance = analysis.summary.tolerance_ms;
   if (tolerance === null) {
@@ -26,14 +28,13 @@ export function offBeatBars(analysis: TimedAnalysis, wave: WaveSummary, takeLeng
   }
   const bars = [...analysis.bars].sort((a, b) => a.start_ms - b.start_ms);
   return bars.flatMap((bar, index): OffBeatBar[] => {
-    const deviations = analysis.words
-      .filter((word) => word.bar_ref === bar.ref && word.occurrence === bar.occurrence)
-      .flatMap((word) => (word.deviation_ms === null ? [] : [word.deviation_ms]));
-    if (bar.bar_class === "unknown" || deviations.length < MIN_WORDS) {
-      return [];
-    }
-    const average = deviations.reduce((sum, value) => sum + value, 0) / deviations.length;
-    if (Math.abs(average) < CLEARLY_OFF_TOLERANCES * tolerance) {
+    const off = bar.mean_rel_ms;
+    if (
+      off === null ||
+      bar.bar_class === "unknown" ||
+      bar.confident_words < MIN_WORDS ||
+      Math.abs(off) < CLEARLY_OFF_TOLERANCES * tolerance
+    ) {
       return [];
     }
     const before = bars[index - 1];
@@ -48,7 +49,7 @@ export function offBeatBars(analysis: TimedAnalysis, wave: WaveSummary, takeLeng
           after === undefined
             ? takeLength
             : quietestBetween(wave, bar.end_ms * SAMPLES_PER_MS, after.start_ms * SAMPLES_PER_MS),
-        shift: Math.round(-average * SAMPLES_PER_MS),
+        shift: Math.round(-off * SAMPLES_PER_MS),
       },
     ];
   });
@@ -68,7 +69,7 @@ export function fixableBars(edit: Edit, bars: readonly OffBeatBar[]): OffBeatBar
   return bars.filter((bar) => holderOf(edit, bar) !== undefined);
 }
 
-// Cuts each bar out and moves it onto the grid, as ordinary regions.
+// Cuts each bar out and moves it back in time, as ordinary regions.
 export function fixTiming(edit: Edit, bars: readonly OffBeatBar[]): Edit {
   return bars.reduce((current, bar) => {
     const holder = holderOf(current, bar);

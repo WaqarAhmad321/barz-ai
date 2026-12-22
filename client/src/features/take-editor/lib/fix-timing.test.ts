@@ -6,7 +6,7 @@ import { summarize } from "./wave-summary";
 const MS = 48;
 const SECOND = 48_000;
 
-function bar(measure: number, start_ms: number, end_ms: number) {
+function bar(measure: number, start_ms: number, end_ms: number, mean_rel_ms: number) {
   return {
     ref: `measure-${String(measure)}`,
     occurrence: 1,
@@ -15,10 +15,10 @@ function bar(measure: number, start_ms: number, end_ms: number) {
     end_ms,
     subdivision: "straight" as const,
     grid_step_ms: 150,
-    mean_rel_ms: 0,
+    mean_rel_ms,
     spread_ms: 5,
     drift_ms_per_beat: 0,
-    bar_class: "in_pocket" as const,
+    bar_class: mean_rel_ms > 30 ? ("late" as const) : ("in_pocket" as const),
     confident_words: 3,
     written: null,
     delivered: 6,
@@ -28,25 +28,8 @@ function bar(measure: number, start_ms: number, end_ms: number) {
   };
 }
 
-function words(measure: number, deviation: number) {
-  return [0, 1, 2].map((index) => ({
-    bar_ref: `measure-${String(measure)}`,
-    occurrence: 1,
-    index,
-    timing_point_ms: 0,
-    beat_time_ms: 0,
-    timing_source: "vowel_onset" as const,
-    deviation_ms: deviation + index - 1,
-    confidence: 1,
-    clarity_flags: [],
-    clarity_ratio_db: null,
-    pronunciation: null,
-  }));
-}
-
 const analysis = {
-  bars: [bar(1, 0, 1800), bar(2, 2200, 3800), bar(3, 4200, 5900)],
-  words: [...words(1, 4), ...words(2, 60), ...words(3, -10)],
+  bars: [bar(1, 0, 1800, 4), bar(2, 2200, 3800, 60), bar(3, 4200, 5900, -10)],
   summary: {
     pocket_ms: 5,
     pocket_label: null,
@@ -86,7 +69,7 @@ describe("fix timing", () => {
     expect(offBeatBars(untimed, voice(), 6 * SECOND)).toEqual([]);
   });
 
-  it("moves the bar onto the grid as an ordinary region and leaves the rest", () => {
+  it("moves the bar back in time as an ordinary region and leaves the rest", () => {
     const fixed = fixTiming(edit, bars);
     expect(inTimeOrder(fixed).map((region) => movedBy(fixed, region) / MS)).toEqual([0, -60, 0]);
     expect(fixableBars(fixed, bars)).toEqual([]);

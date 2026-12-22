@@ -186,7 +186,7 @@ export function EditorToolbar({
         <Button
           variant="secondary"
           size="dense"
-          title="Cuts out the bars the analysis found early or late and moves each one onto the beat"
+          title="Cuts out the bars the analysis found early or late and moves each one in line with the rest of the take"
           onClick={onFixTiming}
         >
           <Timer aria-hidden />
