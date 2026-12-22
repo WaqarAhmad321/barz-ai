@@ -215,7 +215,7 @@ test("E2E-REC-06 one key records and stops, and a take is starred, moved and del
   await page.getByRole("button", { name: "Co-writer", exact: true }).click();
   const panel = page.getByRole("complementary", { name: "Studio panel" });
   await expect(panel).toBeVisible();
-  await page.keyboard.press("Control+2");
+  await page.keyboard.press("Control+3");
   await expect(page).toHaveURL(`/songs/${songId}/record`);
   const booth = page.getByRole("region", { name: "Booth" });
   await expect(booth.getByText("Main · next is Take 2", { exact: true })).toBeVisible();

@@ -25,6 +25,9 @@ test("E2E-SONG-08 the rail shows the song's steps, keys move between them and Ne
     rail.getByRole("link", { name: /^Write\W+not started\W+No bars yet$/u }),
   ).toHaveAttribute("aria-current", "step");
   await expect(
+    rail.getByRole("link", { name: /^Beat\W+not started\W+No beat yet$/u }),
+  ).toBeVisible();
+  await expect(
     rail.getByRole("link", { name: /^Record\W+not started\W+No takes yet$/u }),
   ).toBeVisible();
   await expect(rail.getByRole("link", { name: /^Stems\W+optional\W+Optional$/u })).toBeVisible();
@@ -44,15 +47,20 @@ test("E2E-SONG-08 the rail shows the song's steps, keys move between them and Ne
   await expect(rail.getByRole("link", { name: /^Write\W+started\W+1 of 16 bars$/u })).toBeVisible();
 
   await leaveTextFields(page);
-  await page.keyboard.press("4");
+  await page.keyboard.press("5");
   await expect(page).toHaveURL(`/songs/${song.id}/mix`);
-  await expect(next).toHaveAttribute("data-next-row", "2");
-  await expect(next).toHaveAccessibleName("Next: Write");
+  await expect(next).toHaveAttribute("data-next-row", "3");
+  await expect(next).toHaveAccessibleName("Next: Beat");
   await page.keyboard.press("n");
-  await expect(page).toHaveURL(`/songs/${song.id}/write`);
+  await expect(page).toHaveURL(`/songs/${song.id}/beat`);
+  await expect(next).toHaveAttribute("data-next-row", "3b");
 
-  await leaveTextFields(page);
-  await page.keyboard.press("3");
+  // Going on without a beat is a choice the page offers.
+  await page.getByRole("link", { name: "Record without a beat" }).click();
+  await expect(page).toHaveURL(`/songs/${song.id}/record`);
+  await expect(page.getByText(/^Record without a beat/u)).toBeVisible();
+
+  await page.keyboard.press("4");
   await expect(page).toHaveURL(`/songs/${song.id}/stems`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Gaana chaar hisson mein todo.");
 
@@ -108,7 +116,7 @@ test.describe("phone", () => {
   }) => {
     const song = await signedInWithSong(page, context, request);
     const rail = page.getByRole("navigation", { name: "Song" });
-    const compact = rail.getByRole("button", { name: /2\/6\s*Write.*No bars yet/u });
+    const compact = rail.getByRole("button", { name: /3\/7\s*Write.*No bars yet/u });
     await expect(compact).toBeVisible();
     await expect(page.locator("[data-next-row]")).toBeVisible();
     expect(await hasNoHorizontalScroll(page)).toBe(true);

@@ -14,7 +14,7 @@ import { useBarClock } from "@/shared/studio/bar-clock-context";
 import { musicalBarAt, sectionLoopAt, type BarClock } from "@/shared/studio/draft-bars";
 import { useStudio } from "@/shared/studio/studio-context";
 import { useStudioSession } from "@/shared/studio/studio-session";
-import { pageHasOwnPlayer } from "@/shared/studio/studio-steps";
+import { pageHasOwnPlayer, STEP_KEY_RANGE } from "@/shared/studio/studio-steps";
 import { Button } from "@/shared/ui/button";
 import { Kbd } from "@/shared/ui/kbd";
 import { notifyError } from "@/shared/ui/notify";
@@ -224,7 +224,7 @@ export function TransportBar() {
         </span>
       )}
       <span className="flex min-w-0 items-center gap-2 type-ui text-ink">
-        <Music className="size-4 shrink-0 text-ink-soft" aria-hidden />
+        <Music className="hidden size-4 shrink-0 text-ink-soft sm:block" aria-hidden />
         <span className="hidden truncate sm:inline">{link?.title ?? "No beat yet"}</span>
       </span>
       {unavailable !== null && (
@@ -232,8 +232,8 @@ export function TransportBar() {
       )}
       <span className="flex-1" />
       <span className="hidden items-center gap-1.5 type-label text-ink-faint xl:flex">
-        <Kbd keys={["Space"]} /> play <Kbd keys={["1"]} />–<Kbd keys={["5"]} /> steps{" "}
-        <Kbd keys={["N"]} /> next
+        <Kbd keys={["Space"]} /> play <Kbd keys={[STEP_KEY_RANGE[0]]} />–
+        <Kbd keys={[STEP_KEY_RANGE[1]]} /> steps <Kbd keys={["N"]} /> next
       </span>
       <Button
         variant="secondary"

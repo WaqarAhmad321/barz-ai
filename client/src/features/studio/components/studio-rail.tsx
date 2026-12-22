@@ -1,8 +1,10 @@
-import { useIsMutating, useQuery } from "@tanstack/react-query";
+import { useIsMutating, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, WandSparkles } from "lucide-react";
+import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useUpdateSong } from "@/features/songs";
 import { toApiError } from "@/shared/api/api-error";
+import { queryKeyRoots } from "@/shared/api/query-keys";
 import { useShortcut } from "@/shared/shortcuts/shortcuts-context";
 import { createMixKey, songMixQuery } from "@/shared/studio/song-mix";
 import { StepRail } from "@/shared/studio/step-rail";
@@ -19,11 +21,13 @@ import { Button } from "@/shared/ui/button";
 import { finishedNotice } from "@/shared/lib/song-status";
 import { notifyError, notifySuccess } from "@/shared/ui/notify";
 import {
+  beatIsSettling,
   songMastersQuery,
   songSplitProgress,
   songTakesQuery,
   stemSplitsQuery,
 } from "../api/studio-api";
+import { useStudioBeat } from "../api/use-studio-beat";
 import {
   decideNextAction,
   deriveStepStatuses,
@@ -33,8 +37,27 @@ import {
   type NextAction,
 } from "../lib/song-progress";
 
+// Follows the linked beat until its tempo is known, then reads the song and the beat grid again:
+// both carry what the analysis found.
+function useBeatSettling(): boolean {
+  const queryClient = useQueryClient();
+  const { link, beat } = useStudioBeat();
+  const settling = beat !== null && beatIsSettling(beat);
+  const stale = beat !== null && link !== null && !settling && beat.bpm !== link.bpm;
+  const beatBpm = beat?.bpm ?? null;
+  useEffect(() => {
+    if (!stale) {
+      return;
+    }
+    void queryClient.invalidateQueries({ queryKey: [...queryKeyRoots.songs, "detail"] });
+    void queryClient.invalidateQueries({ queryKey: [...queryKeyRoots.beats, "analysis"] });
+  }, [stale, beatBpm, queryClient]);
+  return settling;
+}
+
 function useSongProgress(current: StudioStepId | null) {
   const studio = useStudio();
+  const beatSettling = useBeatSettling();
   const takes = useQuery(songTakesQuery(studio.song_id));
   const splits = useQuery(stemSplitsQuery());
   // A song without a mix has no renders to list (the API answers 404), so nothing is asked.
@@ -56,6 +79,7 @@ function useSongProgress(current: StudioStepId | null) {
     split,
     mixSetup(mix.data, creating),
     masterProgress(masters.data?.items ?? []),
+    beatSettling,
   );
 }
 
@@ -76,9 +100,6 @@ function useRunNext(current: StudioStepId | null) {
         return;
       case "cowriter":
         studio.openPanel("cowriter");
-        return;
-      case "beat":
-        studio.openBeatPicker();
         return;
       case "step":
         goTo(target.step);

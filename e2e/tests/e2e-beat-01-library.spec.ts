@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { openArtistSession } from "./support/session.js";
+import { signedInWithSong } from "./support/songs.js";
 
 const SAMPLE_RATE = 44_100;
 const SECONDS = 20;
@@ -86,4 +87,41 @@ test("E2E-BEAT-01 upload a beat, confirm its tempo, tag it, find it and delete i
     .click();
   await page.getByRole("button", { name: "Delete" }).click();
   await expect(page.getByText("Upload your first beat", { exact: true })).toBeVisible();
+});
+
+test("E2E-BEAT-02 the Beat step uploads a beat into the song, plays it and confirms its tempo", async ({
+  page,
+  context,
+  request,
+}) => {
+  test.setTimeout(150_000);
+  const song = await signedInWithSong(page, context, request);
+  await page.goto(`/songs/${song.id}/beat`);
+  const rail = page.getByRole("navigation", { name: "Song" });
+  await expect(
+    rail.getByRole("link", { name: /^Beat\W+not started\W+No beat yet$/u }),
+  ).toBeVisible();
+
+  await page.getByLabel("Choose a beat file").setInputFiles({
+    name: "step-90.wav",
+    mimeType: "audio/wav",
+    buffer: clickWav(90),
+  });
+  const beat = page.getByRole("region", { name: "This song's beat" });
+  await expect(beat.getByRole("heading", { name: "step-90" })).toBeVisible({ timeout: 60_000 });
+  await beat.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(beat.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+  await beat.getByRole("button", { name: "Pause", exact: true }).click();
+
+  const tempo = beat.getByRole("region", { name: "Tempo" });
+  await expect(tempo.getByText(/^Detected 9\d|^About 9\d/u)).toBeVisible({ timeout: 60_000 });
+  await tempo.getByLabel("BPM").fill("90");
+  await tempo.getByRole("button", { name: "Confirm" }).click();
+  await expect(rail.getByRole("link", { name: /^Beat\W+done\W+90 BPM, step-90$/u })).toBeVisible({
+    timeout: 15_000,
+  });
+
+  await beat.getByRole("button", { name: "Remove from this song" }).click();
+  await expect(beat).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Record without a beat" })).toBeVisible();
 });

@@ -6,6 +6,7 @@ import {
   stemSplitPage,
   take,
   takePage,
+  type BeatDetail,
   type StemSplit,
 } from "@barz/shared";
 import { queryKeyRoots } from "@/shared/api/query-keys";
@@ -105,12 +106,22 @@ export function songMastersQuery(songId: string) {
   });
 }
 
+// Still being processed or measured: its audio or its tempo can still change.
+export function beatIsSettling(beat: Pick<BeatDetail, "status" | "analysis_status">): boolean {
+  return (
+    beat.status === "processing" ||
+    (beat.status === "ready" &&
+      (beat.analysis_status === "pending" || beat.analysis_status === "running"))
+  );
+}
+
 export function beatQuery(beatId: string) {
   return queryOptions({
     queryKey: studioKeys.beat(beatId),
     queryFn: ({ signal }) =>
       request(beatDetail, { method: "GET", url: `/beats/${encodeURIComponent(beatId)}`, signal }),
-    refetchInterval: (query) => (query.state.data?.status === "processing" ? BEAT_POLL_MS : false),
+    refetchInterval: (query) =>
+      query.state.data !== undefined && beatIsSettling(query.state.data) ? BEAT_POLL_MS : false,
   });
 }
 

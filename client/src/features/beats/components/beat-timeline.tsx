@@ -58,7 +58,7 @@ export function BeatTimeline({
   }
 
   return (
-    <section aria-label="Timeline" className="grid gap-2">
+    <section aria-label="Beat player" className="grid gap-2">
       <div className="relative">
         <PeaksWaveform
           label={`${beat.title} waveform`}

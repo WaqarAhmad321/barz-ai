@@ -77,7 +77,7 @@ function StepBody({
           // 1240px and is read at every width.
           <span
             className={cn(
-              "type-data text-xs whitespace-nowrap text-ink-faint",
+              "max-w-44 truncate type-data text-xs whitespace-nowrap text-ink-faint",
               lineShown === "always"
                 ? "block"
                 : "sr-only min-[1240px]:not-sr-only min-[1240px]:block",
@@ -143,7 +143,7 @@ function Segments({
   statuses: StepStatuses | null;
 }) {
   return (
-    <span aria-hidden className="grid grid-cols-6 gap-1">
+    <span aria-hidden className="grid grid-cols-7 gap-1">
       {STUDIO_STEPS.map((step) => {
         const state = statuses?.[step.id].state;
         return (

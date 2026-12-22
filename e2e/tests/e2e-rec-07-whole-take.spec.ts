@@ -62,7 +62,7 @@ test("E2E-REC-07 a take plays from its first sample to its last, over the beat",
   // A loop left on from writing must not cut the take to the looped bars.
   await page.goto(`/songs/${songId}/write`);
   await page.getByRole("button", { name: "Loop", exact: true }).click();
-  await page.keyboard.press("Control+2");
+  await page.keyboard.press("Control+3");
   await page.getByRole("button", { name: "Play the main take with the beat" }).click();
   await expect(page.getByRole("button", { name: "Pause the main take" })).toBeVisible();
   const main = await takeStarts(page);

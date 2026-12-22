@@ -195,6 +195,8 @@ const STUDIO: StudioContextValue = {
   focusBar: unused,
   openBrief: unused,
   openBeatPicker: unused,
+  setBeat: unused,
+  saving_beat_id: undefined,
   openPanel: unused,
   page_card_target: null,
   setPageCardTarget: unused,
