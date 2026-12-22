@@ -10,6 +10,7 @@ import {
 } from "@barz/shared";
 import { queryKeyRoots } from "@/shared/api/query-keys";
 import { request } from "@/shared/api/request";
+import { takeSettling } from "@/shared/studio/take-settling";
 import type { SplitProgress } from "../lib/song-progress";
 
 // The shell reads other modules' records through their public endpoints, under their key roots,
@@ -48,11 +49,9 @@ export function songTakesQuery(songId: string) {
         params: { limit: LIST_LIMIT },
         signal,
       }),
-    // A kept take joins its lane once processed.
+    // A kept take joins its lane once processed, and Next on Mix waits for its analysis.
     refetchInterval: (query) =>
-      query.state.data?.items.some((item) => item.status === "processing") === true
-        ? TAKE_POLL_MS
-        : false,
+      query.state.data?.items.some(takeSettling) === true ? TAKE_POLL_MS : false,
   });
 }
 

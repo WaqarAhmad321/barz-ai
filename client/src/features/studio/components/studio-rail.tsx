@@ -1,9 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
+import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { ArrowRight, WandSparkles } from "lucide-react";
 import { useLocation, useNavigate } from "react-router";
 import { useUpdateSong } from "@/features/songs";
 import { toApiError } from "@/shared/api/api-error";
 import { useShortcut } from "@/shared/shortcuts/shortcuts-context";
+import { createMixKey, songMixQuery } from "@/shared/studio/song-mix";
 import { StepRail } from "@/shared/studio/step-rail";
 import { useStudio } from "@/shared/studio/studio-context";
 import { useStudioSession } from "@/shared/studio/studio-session";
@@ -27,11 +28,12 @@ import {
   decideNextAction,
   deriveStepStatuses,
   masterProgress,
+  mixSetup,
   progressInput,
   type NextAction,
 } from "../lib/song-progress";
 
-function useSongProgress() {
+function useSongProgress(current: StudioStepId | null) {
   const studio = useStudio();
   const takes = useQuery(songTakesQuery(studio.song_id));
   const splits = useQuery(stemSplitsQuery());
@@ -40,12 +42,19 @@ function useSongProgress() {
     ...songMastersQuery(studio.song_id),
     enabled: studio.song.milestones.has_mix,
   });
+  // Only the Mix step before its first render asks whether the song has a mix to render.
+  const mix = useQuery({
+    ...songMixQuery(studio.song_id),
+    enabled: current === "mix" && !studio.song.milestones.has_mix,
+  });
+  const creating = useIsMutating({ mutationKey: createMixKey(studio.song_id) }) > 0;
   const split = songSplitProgress(splits.data?.items ?? [], studio.song_id);
   return progressInput(
     studio.song,
     studio.draft,
     takes.data?.items ?? null,
     split,
+    mixSetup(mix.data, creating),
     masterProgress(masters.data?.items ?? []),
   );
 }
@@ -98,6 +107,8 @@ function useRunNext(current: StudioStepId | null) {
           },
         );
         return;
+      case "wait":
+        return;
     }
   };
 }
@@ -107,7 +118,7 @@ export function StudioRail() {
   const studio = useStudio();
   const { pathname } = useLocation();
   const current = stepAtPath(pathname);
-  const input = useSongProgress();
+  const input = useSongProgress(current);
   const statuses = deriveStepStatuses(input);
   const next = decideNextAction(input, current);
   const run = useRunNext(current);
@@ -136,6 +147,7 @@ export function StudioRail() {
           className="h-10 shrink-0 px-3.5 min-[900px]:h-[38px]"
           data-next-row={next.row}
           aria-keyshortcuts="N"
+          aria-disabled={next.target.kind === "wait"}
           onClick={() => {
             run(next);
           }}

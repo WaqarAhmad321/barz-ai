@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronUp, Download, MessageSquare, Pause, Play, Repeat, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
 import {
   MIX_STYLES,
   STEM_NAMES,
@@ -24,10 +23,12 @@ import { usePeaks } from "@/shared/audio/use-peaks";
 import { useShortcut } from "@/shared/shortcuts/shortcuts-context";
 import { useLaneMix, type LaneId } from "@/shared/studio/lane-mix";
 import { useStudio } from "@/shared/studio/studio-context";
+import { songMixQuery } from "@/shared/studio/song-mix";
 import { useStudioSession } from "@/shared/studio/studio-session";
+import { takeSettling } from "@/shared/studio/take-settling";
+import { useStepAction } from "@/shared/studio/use-step-action";
 import { AbToggle } from "@/shared/ui/ab-toggle";
 import { Button } from "@/shared/ui/button";
-import { EmptyState } from "@/shared/ui/empty-state";
 import { ErrorState } from "@/shared/ui/error-state";
 import { LoadingBlock } from "@/shared/ui/loading-block";
 import { notifyError } from "@/shared/ui/notify";
@@ -38,11 +39,9 @@ import { Label } from "@/shared/ui/label";
 import { SlidersVertical } from "lucide-react";
 import {
   applyUserPreset,
-  createMix,
   latestMixQuery,
   mixBeatQuery,
   mixKeys,
-  mixQuery,
   presetsQuery,
   removeTrack,
   renderQuery,
@@ -69,14 +68,15 @@ import { FeedbackDrawer } from "../components/drawers";
 import { EffectsRack } from "../components/effects-rack";
 import { ExportDialog } from "../components/export-dialog";
 import { MixEffects } from "../components/mix-effects";
+import { NoMixYet, NothingToMix } from "../components/no-mix-yet";
 import { TrackStrip } from "../components/track-strip";
 import {
   EFFECTS_RACK_ID,
+  RENDER_MIX_ROW,
   consoleStrips,
   laneTrims,
   monitoredMix,
   previewSolo,
-  runsRenderMix,
   stageAnchorId,
 } from "../lib/console-strips";
 import { levelMatchText } from "../lib/level-match";
@@ -280,7 +280,7 @@ function Mixer({
   const playingTakeIds = new Set(lanePlayback([...takes.values()]).map((take) => take.take_id));
   const trims = laneTrims(mix, playingTakeIds);
   const { beat: beatTrim, main: mainTrim, double: doubleTrim, adlib: adlibTrim } = trims;
-  const { setLaneTrims, setStepAction } = session;
+  const { setLaneTrims } = session;
   useEffect(() => {
     const next: Partial<Record<LaneId, number>> = {};
     if (beatTrim !== undefined) next.beat = beatTrim;
@@ -293,21 +293,7 @@ function Mixer({
     };
   }, [beatTrim, mainTrim, doubleTrim, adlibTrim, setLaneTrims]);
 
-  // The Next button's "Render the mix" runs the same render as the master section's button.
-  const renderMixNow = useRef(renderMix);
-  useEffect(() => {
-    renderMixNow.current = renderMix;
-  });
-  useEffect(() => {
-    setStepAction((row) => {
-      if (!runsRenderMix(row)) return false;
-      renderMixNow.current();
-      return true;
-    });
-    return () => {
-      setStepAction(null);
-    };
-  }, [setStepAction]);
+  useStepAction(RENDER_MIX_ROW, renderMix);
 
   // One player at a time: the studio's transport starting pauses before and after.
   useEffect(() => {
@@ -844,25 +830,22 @@ function MixHeader({ context }: { readonly context: string }) {
 function MixScreen() {
   const studio = useStudio();
   const songId = studio.song_id;
-  const queryClient = useQueryClient();
-  const mix = useQuery(mixQuery(songId));
+  const mix = useQuery(songMixQuery(songId));
   const presets = useQuery(presetsQuery());
   const takes = useQuery(songTakesQuery(songId));
-  const create = useMutation({
-    mutationFn: () => createMix(songId),
-    onSuccess: (created) => {
-      queryClient.setQueryData(mixKeys.mix(songId), created);
-    },
-    onError: (error) => {
-      notifyError(toApiError(error));
-    },
-  });
 
-  if (mix.isPending || presets.isPending || takes.isPending) {
+  // Creating a mix needs neither the presets nor, over a beat, the takes: waiting for them would
+  // leave the Next button's "Create the mix" with nothing to run.
+  if (mix.data === null && (studio.song.beat !== null || takes.data !== undefined)) {
+    const songTakes = takes.data?.items ?? [];
     return (
       <>
-        <MixHeader context="Mix" />
-        <LoadingBlock label="Loading the mixer" />
+        <MixHeader context="No mix yet" />
+        {studio.song.beat === null && songTakes.length === 0 ? (
+          <NothingToMix songId={songId} />
+        ) : (
+          <NoMixYet songId={songId} takesSettling={songTakes.some(takeSettling)} />
+        )}
       </>
     );
   }
@@ -883,40 +866,15 @@ function MixScreen() {
       </>
     );
   }
-  const byId = new Map(takes.data.items.map((take) => [take.id, take]));
-  if (mix.data === null) {
-    const nothing = studio.song.beat === null && takes.data.items.length === 0;
+  if (mix.isPending || mix.data === null || presets.isPending || takes.isPending) {
     return (
       <>
-        <MixHeader context="No mix yet" />
-        <EmptyState
-          icon={SlidersVertical}
-          title={nothing ? "Record a take first" : "Mix this song"}
-          description={
-            nothing
-              ? "A mix needs a beat or a take. Record one, then come back."
-              : "The mixer starts with the newest take of each role and sets everything automatically."
-          }
-          action={
-            nothing ? (
-              <Button asChild>
-                <Link to={`/songs/${songId}/record`}>Go to Record</Link>
-              </Button>
-            ) : (
-              <Button
-                disabled={create.isPending}
-                onClick={() => {
-                  create.mutate();
-                }}
-              >
-                Mix this song
-              </Button>
-            )
-          }
-        />
+        <MixHeader context="Mix" />
+        <LoadingBlock label="Loading the mixer" />
       </>
     );
   }
+  const byId = new Map(takes.data.items.map((take) => [take.id, take]));
   return (
     <Mixer
       mix={mix.data}

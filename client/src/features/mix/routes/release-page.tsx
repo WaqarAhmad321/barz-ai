@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SlidersVertical } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { keyName, type Mix, type MixPresets, type Render } from "@barz/shared";
 import { PageTitle } from "@/shared/a11y/page-title";
@@ -11,8 +11,9 @@ import { formatDuration } from "@/shared/audio/musical-time";
 import { finishedNotice } from "@/shared/lib/song-status";
 import { useSession } from "@/shared/session/session-query";
 import { useShortcut } from "@/shared/shortcuts/shortcuts-context";
+import { songMixQuery } from "@/shared/studio/song-mix";
 import { useStudio } from "@/shared/studio/studio-context";
-import { useStudioSession } from "@/shared/studio/studio-session";
+import { useStepAction } from "@/shared/studio/use-step-action";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/empty-state";
 import { ErrorState } from "@/shared/ui/error-state";
@@ -22,7 +23,6 @@ import {
   markSongFinished,
   mastersQuery,
   mixKeys,
-  mixQuery,
   patchMix,
   presetsQuery,
   recentMixesQuery,
@@ -40,13 +40,13 @@ import {
   SummaryCard,
 } from "../components/release-panels";
 import {
+  MASTER_ROW,
   RELEASE_HEADING,
   exportReady,
   latestFullMix,
   latestMaster,
   masterInFlight,
   releaseContextLine,
-  runsMaster,
   summaryText,
   type ExportFormat,
 } from "../lib/release";
@@ -76,7 +76,6 @@ function Release({
   readonly mixes: readonly Render[];
 }) {
   const studio = useStudio();
-  const session = useStudioSession();
   const account = useSession();
   const queryClient = useQueryClient();
   const songId = studio.song_id;
@@ -162,22 +161,7 @@ function Release({
     render.mutate("wav24");
   }
 
-  // The Next button's "Master the song" (row 6b) runs the same master as the page's button.
-  const masterNow = useRef(masterSong);
-  useEffect(() => {
-    masterNow.current = masterSong;
-  });
-  const { setStepAction } = session;
-  useEffect(() => {
-    setStepAction((row) => {
-      if (!runsMaster(row)) return false;
-      masterNow.current();
-      return true;
-    });
-    return () => {
-      setStepAction(null);
-    };
-  }, [setStepAction]);
+  useStepAction(MASTER_ROW, masterSong);
 
   // A finished master moves the song's milestones (the rail and the dashboard) and brings the
   // mix it was made from into the compare.
@@ -282,7 +266,7 @@ function Release({
 function ReleaseScreen() {
   const studio = useStudio();
   const songId = studio.song_id;
-  const mix = useQuery(mixQuery(songId));
+  const mix = useQuery(songMixQuery(songId));
   // The render lists answer 404 without a mix, so they wait only once the song is known to have
   // none; otherwise they load beside the mix, and the page is ready for the Next button sooner.
   const hasMix = mix.data !== null;

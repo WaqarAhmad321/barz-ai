@@ -11,7 +11,7 @@ export interface PreparedSession {
 // Where a meter listens on the transport: one lane's playing source, or the whole output.
 export type MeterPoint = LaneId | "master";
 
-// A page's own run for a Next action row that means "on this step" (5b: render the mix); true
+// A page's own run for a Next action row that means "on this step" (5a: create the mix, 5b: render it); true
 // when it handled the row.
 export type StepAction = (row: string) => boolean;
 

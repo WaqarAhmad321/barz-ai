@@ -9,10 +9,6 @@ export const RELEASE_HEADING = "Sun lo, phir bhej do.";
 // The Next button's "Master the song" (row 6b) runs on the Release page.
 export const MASTER_ROW = "6b";
 
-export function runsMaster(row: string): boolean {
-  return row === MASTER_ROW;
-}
-
 // FR-MIX-14: a master within this many LU of its target counts as on target.
 const ON_TARGET_LU = 0.5;
 

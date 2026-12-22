@@ -1,14 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EMPTY_LANE_MIX, toggleMute, toggleSolo } from "@/shared/studio/lane-mix";
 import { mixFixture, mixTrackFixture } from "../../../../test/mix-sample";
-import {
-  chainChips,
-  consoleStrips,
-  laneTrims,
-  monitoredMix,
-  previewSolo,
-  runsRenderMix,
-} from "./console-strips";
+import { chainChips, consoleStrips, laneTrims, monitoredMix, previewSolo } from "./console-strips";
 
 const main = mixTrackFixture({ id: "t-main", role: "main", gain_trim_db: -2 });
 const double = mixTrackFixture({ id: "t-double", role: "double", gain_trim_db: -6 });
@@ -114,13 +107,5 @@ describe("chainChips", () => {
     if (first === undefined) throw new Error("no stage on");
     const bypassed = mixTrackFixture({ bypass: { [first.id]: true } });
     expect(chainChips(bypassed, 99).shown.map((entry) => entry.id)).not.toContain(first.id);
-  });
-});
-
-describe("runsRenderMix", () => {
-  it("takes the Next button's Render the mix row only", () => {
-    expect(runsRenderMix("5b")).toBe(true);
-    expect(runsRenderMix("6b")).toBe(false);
-    expect(runsRenderMix("5")).toBe(false);
   });
 });

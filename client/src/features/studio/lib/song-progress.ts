@@ -2,15 +2,21 @@ import {
   WRITE_LYRICS_MIN_BARS,
   ideaDescribed,
   type Draft,
+  type Mix,
   type Render,
   type SongDetail,
   type Take,
 } from "@barz/shared";
 import { filledBarCount } from "@/shared/studio/draft-bars";
 import type { StepStatuses, StudioStepId } from "@/shared/studio/studio-steps";
+import { takeSettling } from "@/shared/studio/take-settling";
 
 export type SplitProgress = "none" | "working" | "ready";
 export type MasterProgress = "none" | "working" | "ready";
+
+// Whether the song has its mix settings yet, which come before its first render. Unknown away from
+// the Mix step, and while the mix loads or fails.
+export type MixSetup = "unknown" | "none" | "creating" | "created";
 
 export interface SongProgressInput {
   readonly idea_described: boolean;
@@ -19,8 +25,10 @@ export interface SongProgressInput {
   readonly has_main_take: boolean;
   // Null while the take list is loading or failed: the rail then judges by `has_main_take` alone.
   readonly take_count: number | null;
+  readonly takes_settling: boolean;
   readonly split: SplitProgress;
   readonly stem_count: number;
+  readonly mix_setup: MixSetup;
   readonly has_mix: boolean;
   readonly has_master: boolean;
   // A master render of this song is queued or running.
@@ -47,8 +55,9 @@ type ProgressSong = Pick<SongDetail, "beat" | "milestones" | "status"> & {
 export function progressInput(
   song: ProgressSong,
   draft: Draft,
-  takes: readonly Pick<Take, "role" | "status">[] | null,
+  takes: readonly Pick<Take, "role" | "status" | "analysis_status">[] | null,
   split: { readonly progress: SplitProgress; readonly stem_count: number },
+  mixSetup: MixSetup,
   master: MasterProgress,
 ): SongProgressInput {
   return {
@@ -57,13 +66,22 @@ export function progressInput(
     has_beat: song.beat !== null,
     has_main_take: hasMainTake(song.milestones.has_main_take, takes),
     take_count: takes === null ? null : takes.length,
+    takes_settling: takes?.some(takeSettling) ?? false,
     split: split.progress,
     stem_count: split.stem_count,
+    mix_setup: mixSetup,
     has_mix: song.milestones.has_mix,
     has_master: song.milestones.has_master || master === "ready",
     mastering: master === "working",
     finished: song.status === "finished",
   };
+}
+
+// `mix` is null when the song has none, undefined while that isn't known.
+export function mixSetup(mix: Pick<Mix, "id"> | null | undefined, creating: boolean): MixSetup {
+  if (creating) return "creating";
+  if (mix === undefined) return "unknown";
+  return mix === null ? "none" : "created";
 }
 
 // A master queued or running wins; otherwise any ready master counts.
@@ -123,7 +141,9 @@ export type NextTarget =
   | { readonly kind: "step"; readonly step: StudioStepId }
   | { readonly kind: "record_take" }
   | { readonly kind: "focus_page" }
-  | { readonly kind: "finish" };
+  | { readonly kind: "finish" }
+  // Nothing to press: work this row needs is still running.
+  | { readonly kind: "wait" };
 
 export interface NextAction {
   readonly row: string;
@@ -134,6 +154,16 @@ export interface NextAction {
 
 function isOn(current: StudioStepId | null, step: StudioStepId): boolean {
   return current === step;
+}
+
+// Row 5a: on Mix before the song has a mix.
+function createMixAction(input: SongProgressInput): NextAction {
+  if (input.mix_setup === "creating") {
+    return { row: "5a", label: "Creating the mix", short: "Creating", target: { kind: "wait" } };
+  }
+  return input.takes_settling
+    ? { row: "5a", label: "Analysing your takes", short: "Analysing", target: { kind: "wait" } }
+    : { row: "5a", label: "Create the mix", short: "Create", target: { kind: "focus_page" } };
 }
 
 // app-ui.md → Studio v2 → Next action: the rows in order, the first match wins.
@@ -168,9 +198,12 @@ export function decideNextAction(
         };
   }
   if (!input.has_mix) {
-    return isOn(current, "mix")
-      ? { row: "5b", label: "Render the mix", short: "Render", target: { kind: "focus_page" } }
-      : { row: "5", label: "Next: Mix", short: "Mix", target: { kind: "step", step: "mix" } };
+    if (!isOn(current, "mix")) {
+      return { row: "5", label: "Next: Mix", short: "Mix", target: { kind: "step", step: "mix" } };
+    }
+    return input.mix_setup === "none" || input.mix_setup === "creating"
+      ? createMixAction(input)
+      : { row: "5b", label: "Render the mix", short: "Render", target: { kind: "focus_page" } };
   }
   if (!input.has_master) {
     return isOn(current, "release")
