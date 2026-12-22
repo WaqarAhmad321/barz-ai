@@ -1,4 +1,4 @@
-import { ArrowLeft } from "lucide-react";
+import { X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import type { Take, TakeAnalysis } from "@barz/shared";
@@ -8,7 +8,6 @@ import { secondsPerBeat } from "@/shared/audio/musical-time";
 import { useShortcut } from "@/shared/shortcuts/shortcuts-context";
 import { barSeconds, type BarClock } from "@/shared/studio/draft-bars";
 import { Button } from "@/shared/ui/button";
-import { Slider } from "@/shared/ui/slider";
 import { useSaveEdit } from "../api/use-save-edit";
 import { bouncePlan } from "../lib/bounce-plan";
 import { commit, redo, startHistory, undo, type EditHistory } from "../lib/edit-history";
@@ -38,6 +37,7 @@ import { summarize } from "../lib/wave-summary";
 import { EditorTimeline, type TimelineControls } from "./editor-timeline";
 import { EditorToolbar, type EditorActions } from "./editor-toolbar";
 import { LeaveGuard } from "./leave-guard";
+import { RangeControl } from "./range-control";
 import { RegionPanel } from "./region-panel";
 import { SavedNotice } from "./saved-notice";
 
@@ -79,17 +79,15 @@ function LaneLevel({
   return (
     <div className="flex flex-col justify-center gap-2.5 px-3">
       <span className="type-label font-semibold text-ink">{label}</span>
-      <Slider
-        thumbLabels={[`${label} volume`]}
+      <RangeControl
+        label={`${label} volume`}
         min={0}
         max={1}
         step={0.01}
-        value={[level]}
-        onValueChange={([next]) => {
-          if (next !== undefined) {
-            setLevel(next);
-            player.setLevel(lane, next);
-          }
+        value={level}
+        onChange={(next) => {
+          setLevel(next);
+          player.setLevel(lane, next);
         }}
       />
     </div>
@@ -375,7 +373,7 @@ export function TakeEditor({
       <header className="flex shrink-0 flex-wrap items-center gap-3 px-4 py-2.5">
         <Button asChild variant="ghost" size="icon-dense">
           <Link to={`/songs/${songId}/record`} aria-label="Back to the takes">
-            <ArrowLeft aria-hidden />
+            <X aria-hidden />
           </Link>
         </Button>
         <h1 className="mr-auto type-title">Edit {take.name}</h1>

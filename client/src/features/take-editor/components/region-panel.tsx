@@ -1,5 +1,4 @@
 import type { BarClock } from "@/shared/studio/draft-bars";
-import { Slider } from "@/shared/ui/slider";
 import {
   GAIN_MAX_DB,
   GAIN_MIN_DB,
@@ -10,6 +9,7 @@ import {
 } from "../lib/edit-model";
 import { EDIT_SAMPLE_RATE } from "../lib/schedule";
 import { formatPlace, formatShift } from "../lib/view";
+import { RangeControl } from "./range-control";
 
 const GAIN_STEP_DB = 0.5;
 
@@ -66,21 +66,16 @@ export function RegionPanel({
       </span>
       <span className="flex items-center gap-3">
         Gain
-        <span className="block w-32">
-          <Slider
-            thumbLabels={["Region gain"]}
-            min={GAIN_MIN_DB}
-            max={GAIN_MAX_DB}
-            step={GAIN_STEP_DB}
-            value={[region.gain_db]}
-            onValueChange={([db]) => {
-              if (db !== undefined) onGainPreview(db);
-            }}
-            onValueCommit={([db]) => {
-              if (db !== undefined) onGain(db);
-            }}
-          />
-        </span>
+        <RangeControl
+          label="Region gain"
+          className="w-32"
+          min={GAIN_MIN_DB}
+          max={GAIN_MAX_DB}
+          step={GAIN_STEP_DB}
+          value={region.gain_db}
+          onChange={onGainPreview}
+          onCommit={onGain}
+        />
         <b className="w-14 font-semibold text-ink">{formatGain(region.gain_db)}</b>
       </span>
     </div>

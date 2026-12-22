@@ -4,7 +4,7 @@ import {
   Pause,
   Play,
   Redo2,
-  Repeat,
+  Repeat2,
   Scissors,
   Square,
   Timer,
@@ -131,7 +131,7 @@ export function EditorToolbar({
           action={actions.play}
         />
         <Tool icon={Square} label="Stop" hint="Enter" action={actions.stop} />
-        <Tool icon={Repeat} label="Loop" hint="L" action={actions.loop} pressed={looping} />
+        <Tool icon={Repeat2} label="Loop" hint="L" action={actions.loop} pressed={looping} />
         <span className="min-w-44 px-2">{readout}</span>
       </Group>
       <Group label="Region">
