@@ -69,6 +69,7 @@ Turns beats and takes into facts a rapper and an engineer can use, and owns the 
 | Digital silence (frames at or below −90 dBFS) is left out of the activity floor and the noise floor, and stands in for them only when nothing else is there | A take that opens with a muted second read its floor at −119 dB, so the room noise counted as voice and the noise floor came back unknown; a tone on pure silence has no other floor |
 | Clipping, plosive and sibilance events merge within 50 ms, keep the 200 strongest, report `count` | A hard-clipped stretch made one event per half-cycle |
 | Over-budget calls are serialised host-wide by a memory admission lock, not cut down to fit 1.5 GB each | 2 workers stay on 4 vCPU / 8 GB; align needs its arena (about 0.9 GB) for speed, so it can't fit the budget with models loaded |
+| Each worker runs the beat, take-signal and align pipelines once on synthetic audio at startup (`warm_up_pipelines`, production loader only) | librosa's numba kernels compile on first use: the first real beat took 36 s instead of 5 s on a 2-CPU server |
 | ONNX arena on during a pass, handed back after it | Arena off cost 73 to 95 s on a 10-minute take; kept after the pass it pinned 0.8 GB per worker |
 
 ## Memory budgets

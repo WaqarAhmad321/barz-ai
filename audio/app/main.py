@@ -4,8 +4,9 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, FastAPI
 
 from app.analysis.routes import router as analysis_router
-from app.analysis.runtime import load_analysis_models
+from app.analysis.runtime import AnalysisModels, load_analysis_models
 from app.analysis.version import ANALYZER_VERSION
+from app.analysis.warm_up import warm_up_pipelines
 from app.core.auth import PROTECTED
 from app.core.errors import register_exception_handlers
 from app.core.health import meta_router, public_router
@@ -26,9 +27,15 @@ SERVICE_VERSIONS = {"analysis": ANALYZER_VERSION, "dsp": DSP_VERSION}
 ModelLoader = Callable[[Settings], ModelProvider]
 
 
+def load_and_warm_up(settings: Settings) -> AnalysisModels:
+    models = load_analysis_models(settings)
+    warm_up_pipelines(settings, models)
+    return models
+
+
 def create_app(settings: Settings | None = None, load_models: ModelLoader | None = None) -> FastAPI:
     resolved = settings if settings is not None else Settings()  # type: ignore[call-arg]
-    loader = load_models if load_models is not None else load_analysis_models
+    loader = load_models if load_models is not None else load_and_warm_up
     configure_logging(resolved.log_level)
 
     @asynccontextmanager
