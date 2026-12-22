@@ -55,7 +55,7 @@ pnpm dev                  # server and client (and landing) in watch mode
 pnpm --filter @barz/server seed      # a verified demo artist, their profile and a song with lyrics
 ```
 
-The seed uses the real services, not direct inserts. It prints the demo email; the password comes from the seed script's output. Run it only against a local database: it refuses to run when `NODE_ENV=production`.
+The seed uses the real services, not direct inserts. It writes the demo artist's email and a new random password to `.data/demo-credentials.txt`; running it again changes the password. Run it only against a local database: it refuses to run when `NODE_ENV=production`.
 
 ## Read dev emails
 
