@@ -32,7 +32,8 @@ services:
   audio:
     environment:
       # Two workers, so a beat or take analysis never waits behind another one; each loads the
-      # aligner (about 1 GB), and a split adds about 2.5 GB on a 6-minute song (ADR 0015).
+      # aligner (about 1 GB), and a CPU split adds about 2.5 GB on a 6-minute song (ADR 0015). The
+      # GPU splitter's STEMS_REMOTE_* settings come from the production file.
       AUDIO_WORKERS: "2"
       AUDIO_THREADS_PER_WORKER: "2"
       MIX_RENDER_CONCURRENCY: "1"

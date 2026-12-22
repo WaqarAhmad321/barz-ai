@@ -11,9 +11,6 @@ export const AI_MODELS = ["claude-sonnet-5-5", "claude-opus-5-5"] as const;
 export type AiModel = (typeof AI_MODELS)[number];
 
 const MAIL_TRANSPORTS = ["smtp", "file"] as const;
-
-const STEMS_BACKENDS = ["local", "remote"] as const;
-export type StemsBackend = (typeof STEMS_BACKENDS)[number];
 export type MailTransport = (typeof MAIL_TRANSPORTS)[number];
 
 const MIN_STORAGE_QUOTA_BYTES = 10 * 1024 * 1024;
@@ -152,7 +149,6 @@ const envSchema = z
       DEFAULT_BEAT_IMPORT_MAX_MB,
     ),
     STEMS_ENABLED: booleanString.default(true),
-    STEMS_BACKEND: z.enum(STEMS_BACKENDS).default("local"),
     STEMS_MAX_SECONDS: wholeNumber(1, STEMS_MAX_SECONDS_CEILING).default(DEFAULT_STEMS_MAX_SECONDS),
   })
   .superRefine((env, ctx) => {
@@ -250,7 +246,7 @@ export interface AppConfig {
   };
   integrations: { token: string | null; events: { url: string; token: string } | null };
   beats: { importYoutube: boolean; importMaxBytes: number };
-  stems: { enabled: boolean; backend: StemsBackend; maxSeconds: number };
+  stems: { enabled: boolean; maxSeconds: number };
   shutdownTimeoutMs: number;
 }
 
@@ -337,7 +333,6 @@ function toAppConfig(env: ParsedEnv): AppConfig {
     },
     stems: {
       enabled: env.STEMS_ENABLED,
-      backend: env.STEMS_BACKEND,
       maxSeconds: env.STEMS_MAX_SECONDS,
     },
     shutdownTimeoutMs: env.SHUTDOWN_TIMEOUT_MS,

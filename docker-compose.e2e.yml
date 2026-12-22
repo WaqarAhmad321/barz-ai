@@ -40,6 +40,13 @@ x-server: &server
     - ./.data:/data
 
 services:
+  # Browser journeys never call the paid GPU splitter, whatever .env says.
+  audio:
+    environment:
+      STEMS_REMOTE_URL: ""
+      STEMS_REMOTE_TOKEN_ID: ""
+      STEMS_REMOTE_TOKEN_SECRET: ""
+
   migrate:
     <<: *server
     command: ["node", "dist/migrate.js", "up"]

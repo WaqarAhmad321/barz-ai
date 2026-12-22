@@ -243,3 +243,55 @@ First time, from a checkout on your machine (`HOST=root@<server>`):
 6. Accounts: no email is sent, so after signing up verify an account with `ssh "$HOST" "cd /opt/barz && BARZ_OVERLAY=docker-compose.dokploy.yml ./verify-account.sh <email>"`.
 
 Update: rsync again, build with the new tag, set `IMAGE_TAG` in `/opt/barz/.env`, rerun step 5. Roll back by setting the previous tag. Memory: the caps add up to about 7.3 GB. The audio service runs two workers of about 1 GB each and a stem split adds about 2.5 GB (Demucs), so only it comes near its 5 GB cap. Each audio worker runs the analysis pipelines once on synthetic audio at startup, so the service takes a minute or two to report healthy after a deploy, and the first real beat or take is as fast as the rest.
+
+### GPU stem splitting on Modal (optional)
+
+Without this, stems are split on the server's CPU (about 4 minutes for a 3-minute song). With it, the model runs on a Modal T4 and the CPU is the fallback (ADR 0016). Songs are then sent to Modal while they are split.
+
+Once, on [modal.com](https://modal.com):
+
+1. Sign up (the Starter plan has no monthly fee and includes $30 of compute a month) and add a payment method in Settings → Usage & Billing. Modal requires one for GPUs even when the free credit covers the use.
+2. On the same page set the workspace budget to $30. It caps usage before credits, so usage stops at the free credit.
+
+Deploy, from `audio/` on your machine (`HOST=root@<server>`):
+
+```bash
+uv sync
+uv run modal token new                       # signs in through the browser, writes ~/.modal.toml
+uv run modal deploy -m modal_app.stems       # prints https://<workspace>--barz-stems.modal.run
+(umask 077; uv run modal workspace proxy-tokens create --name barz-stems --json > ~/.barz-modal-proxy.json)
+```
+
+The proxy token's secret is shown only this once. It can only call this workspace's web endpoints; the account token in `~/.modal.toml` never goes to the server.
+
+Check the splitter by itself (`URL=https://<workspace>--barz-stems.modal.run`). The first line must print 401. The second starts a container, so it can take a minute, and must name the T4:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' "$URL/health"
+python3 -c 'import json,sys; t=json.load(sys.stdin); [print(f"{k}: {t[k]}") for k in ("Modal-Key","Modal-Secret")]' \
+  < ~/.barz-modal-proxy.json | curl -sS -L -H @- "$URL/health"
+```
+
+Turn it on: the server must already run a version with this feature (rsync, build and `IMAGE_TAG` as in "Update" above, compose files included). The token goes over stdin, so it never sits in a command:
+
+```bash
+python3 -c 'import json,sys; t=json.load(sys.stdin); print("STEMS_REMOTE_URL="+sys.argv[1]); print("STEMS_REMOTE_TOKEN_ID="+t["Modal-Key"]); print("STEMS_REMOTE_TOKEN_SECRET="+t["Modal-Secret"])' "$URL" \
+  < ~/.barz-modal-proxy.json | ssh "$HOST" "sed -i '/^STEMS_REMOTE_/d' /opt/barz/.env && cat >> /opt/barz/.env"
+ssh "$HOST" 'cd /opt/barz && docker compose -f docker-compose.prod.yml -f docker-compose.dokploy.yml up -d audio'
+rm ~/.barz-modal-proxy.json
+```
+
+Verify: split a song in the app, then read the audio log. `"separated_on": "gpu"` is a GPU split. `stems_remote_failed` gives the reason of a fallback: `unauthorized` (wrong proxy token), `http_error` (its `status` and `detail` say more; a used-up budget is expected here), `timeout`, `unreachable` or `invalid_response` (redeploy the Modal app from the same commit as the server).
+
+```bash
+ssh "$HOST" 'cd /opt/barz && docker compose -f docker-compose.prod.yml -f docker-compose.dokploy.yml logs audio --since 15m | grep -E "separated_on|stems_remote_failed"'
+```
+
+Turn it off: the first command puts every split back on the CPU, the second removes the splitter from Modal.
+
+```bash
+ssh "$HOST" "sed -i '/^STEMS_REMOTE_/d' /opt/barz/.env && cd /opt/barz && docker compose -f docker-compose.prod.yml -f docker-compose.dokploy.yml up -d audio"
+uv run modal app stop barz-stems
+```
+
+Run `uv run modal deploy -m modal_app.stems` again whenever `audio/app/stems/` or the Demucs or torch version changes.

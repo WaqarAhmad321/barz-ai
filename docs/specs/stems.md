@@ -9,7 +9,7 @@ An artist splits a song into four stems (vocals, drums, bass, other) and uses th
 - **Clean my take.** Split a take that has beat bleed, keep the vocal stem and save it as a new take on the same song. The original take stays as it was.
 - **Acapella → flow study.** Run the existing analysis on the vocal stem and show the tempo, syllables per beat and pocket for that track.
 
-The engine is Demucs `htdemucs` running in the audio service on the CPU, one split at a time (ADR 0015). A hosted backend is a later option behind `STEMS_BACKEND`; only `local` is built.
+The engine is Demucs `htdemucs`, one split at a time (ADR 0015). It runs on a Modal GPU when one is configured, and otherwise, or when the GPU fails, on the CPU in the audio service (ADR 0016).
 
 The 4-stem player (mute, solo, volume on the shared transport) is the Stems page of Studio v2: `docs/design/app-ui.md` → Studio v2 → Stems page.
 
@@ -29,6 +29,7 @@ The 4-stem player (mute, solo, volume on the shared transport) is the Stems page
 - When the input is longer than `STEMS_MAX_SECONDS` (default 360) or shorter than one second, the split is `failed` with `failure_code` `too_long` or `duration_out_of_range` and no stems are kept.
 - When the input can't be decoded, `failure_code` is `audio_unreadable` or `unsupported_audio_format`. When storing the stems would pass the storage quota, `quota_exceeded`. Anything else is `split_failed`.
 - A busy audio service defers the job (no failure); an unreachable one retries up to 3 attempts, then `split_failed`.
+- **GPU first, CPU as the fallback.** With `STEMS_REMOTE_URL`, `STEMS_REMOTE_TOKEN_ID` and `STEMS_REMOTE_TOKEN_SECRET` set on the audio service, the model runs on the GPU splitter and the stems have the same names, length, sample rate and format as a CPU split. When the GPU call times out, is refused, fails or answers something unusable, the audio service logs `stems_remote_failed` with the reason and splits on the CPU in the same call; the artist sees only a slower split. With none of the three set, every split runs on the CPU.
 - A retry never leaves stem files behind: the job allocates fresh keys each attempt and deletes every written key when an attempt fails.
 
 **FR-STEM-04 Flow study on the vocal stem.** After the stems are stored, the same job runs the analysis the takes use:
@@ -55,7 +56,7 @@ The 4-stem player (mute, solo, volume on the shared transport) is the Stems page
 - 10 split requests an hour per artist (429 `rate_limited`), counted under policy `stem_split`.
 - A take longer than `STEMS_MAX_SECONDS` is refused before queueing: 422 `audio_too_long`. An upload's length is only known once decoded, so an over-long upload fails in the job (FR-STEM-03).
 - Every stored file counts toward the artist's storage quota (413 `quota_exceeded` on the upload).
-- With `STEMS_ENABLED=false`, or `STEMS_BACKEND=remote` (not built), every create, beat and cleaned-take request answers 503 `stems_unavailable`; list, read, delete and streaming still work.
+- With `STEMS_ENABLED=false`, every create, beat and cleaned-take request answers 503 `stems_unavailable`; list, read, delete and streaming still work.
 
 **FR-STEM-09 Cascades.** Account deletion removes the artist's splits (core then removes their files). Song deletion removes the splits made from that song's takes and their files.
 
@@ -96,7 +97,8 @@ Job progress is polled at `/jobs/{job_id}` or through the split's `status`.
 | `clean_take` | 1 | 5 min | 3 | copy the vocal stem into a new take |
 
 Audio service (internal, `X-Audio-Token`):
-- `POST /v1/stems/split` `{ input_key, max_duration_s, outputs: { <stem>: { audio, peaks } } }` → `{ model, duration_ms, sample_rate, stems: { <stem>: { audio, peaks } } }`. Outputs must be `stem` keys. 422 `too_long` or `duration_out_of_range` before the model runs; 503 `busy` while the worker's analysis slot is taken or another large call holds the host memory lock.
+- `POST /v1/stems/split` `{ input_key, max_duration_s, outputs: { <stem>: { audio, peaks } } }` → `{ model, duration_ms, sample_rate, stems: { <stem>: { audio, peaks } } }`. Outputs must be `stem` keys. 422 `too_long` or `duration_out_of_range` before the model runs; 503 `busy` while the worker's analysis slot is taken or, for a split on the CPU, another large call holds the host memory lock.
+- The GPU splitter (`audio/modal_app/stems.py`, external, a Modal proxy token in `Modal-Key` and `Modal-Secret`): `POST /separate` takes a 44.1 kHz stereo FLAC and its `X-Audio-Scale`, and answers one 8-channel FLAC with `X-Audio-Scale` and `X-Stems` (the stem names in channel order). `GET /health` answers `{ model, device }`. The GPU call gets at most 240 s, less when the caller's deadline would leave no room for a CPU split, and at least 60 s.
 - `POST /v1/stems/mixdown` `{ input_keys (1 to 4), output_key }` → `{ output, duration_ms, gain_db }`. Inputs must share a sample rate and channel count.
 
 ## 7. Rules and edge cases
@@ -109,7 +111,7 @@ Audio service (internal, `X-Audio-Token`):
 
 ## 8. Security and limits
 
-Owner scoping on every query (`{ _id, owner_id }`); someone else's split, take or file is 404. Uploads are sniffed by magic bytes and capped. The rights note is part of every split response. Demucs weights are baked into the audio image; nothing is downloaded at run time.
+Owner scoping on every query (`{ _id, owner_id }`); someone else's split, take or file is 404. Uploads are sniffed by magic bytes and capped. The rights note is part of every split response. Demucs weights are baked into the audio image and the GPU image; nothing is downloaded at run time. With the GPU splitter on, the song is sent to Modal over HTTPS for the split; the splitter stores nothing and Modal refuses calls without the proxy token.
 
 ## 9. Verification
 
@@ -122,8 +124,9 @@ Server journeys (`server/test/journeys/stems.test.ts`) on the fake audio service
 - **J-STEM-05 Limits and failures.** Second split while one is queued → 409 `split_in_progress`; the audio service answering `too_long` → split `failed` with `too_long` and no stem files left; `STEMS_ENABLED=false` → 503 `stems_unavailable`; list paging; another artist's split 404 on read, delete, beat and cleaned-take.
 - **J-STEM-06 Cascades.** Delete split → files gone (404 on stream), beat kept; song purge removes its take splits; account deletion removes all splits.
 
-Audio tests (`audio/tests/stems/`) use a stub separator: four stems at 48 kHz with peaks, mono input doubled, the cap refused before the model, only `stem` output keys, busy, token, mixdown sum and ceiling, mismatched inputs.
+Audio tests (`audio/tests/stems/`) use a stub separator: four stems at 48 kHz with peaks, mono input doubled, the cap refused before the model, only `stem` output keys, busy, token, mixdown sum and ceiling, mismatched inputs. `test_remote.py` runs the GPU splitter's own HTTP service on a local port (never Modal): the same stems as a CPU split, the redirect after 150 s, a fallback on a refused token, an HTTP error, a wrong answer, an unreachable host and a timeout, and the memory lock taken only for a CPU split.
 
 ## 10. Open questions
 
-- The 1 GB production VM can't run Demucs; production sets `STEMS_ENABLED=false` until the VM grows or the hosted backend is built (ADR 0015).
+- The 1 GB production VM can't run Demucs; production sets `STEMS_ENABLED=false` until the VM grows: the GPU splitter needs the CPU path as its fallback (ADR 0016).
+- The GPU splitter hasn't run on Modal yet: its speed, its cold start and the answer Modal gives when the budget is used up are unmeasured.

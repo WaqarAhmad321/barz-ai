@@ -5,6 +5,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "demucs==4.0.1",
     "fastapi>=0.165.0",
+    "httpx>=0.28.1",
     "librosa>=1.0.1",
     "noisereduce==3.0.3",
     "numba>=0.68.1",
@@ -36,7 +37,7 @@ torchaudio = { index = "pytorch-cpu" }
 
 [dependency-groups]
 dev = [
-    "httpx>=0.28.1",
+    "modal==1.7.1",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]

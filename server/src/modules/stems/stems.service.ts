@@ -93,8 +93,7 @@ export function createStemsService(core: CoreServices, repo: StemsRepository, jo
   const beatLibrary = () => beatsModule(core).beats.library;
 
   function requireAvailable(): void {
-    const { enabled, backend } = core.config.stems;
-    if (!enabled || backend !== "local") {
+    if (!core.config.stems.enabled) {
       throw new ServiceUnavailableError(
         "stems_unavailable",
         "Stem splitting is switched off on this server. Your existing splits still play.",
