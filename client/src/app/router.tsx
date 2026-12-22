@@ -55,6 +55,13 @@ const studioRoutes: RouteObject[] = [
         ),
       },
       {
+        path: "takes/:takeId/edit",
+        ...page(
+          () => import("@/features/take-editor/routes/take-editor-page"),
+          (m) => m.TakeEditorPage,
+        ),
+      },
+      {
         path: "takes/:takeId/analysis",
         ...page(
           () => import("@/features/analysis/routes/take-analysis-page"),

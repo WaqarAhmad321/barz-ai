@@ -3,7 +3,7 @@ import { takeOffsetMs } from "@barz/shared";
 import { CHIRP_COUNT, CHIRP_SPACING_MS, chirpTrain, detectDelays, summarize } from "./calibration";
 import { beatAnchorMs, estimateLatencyMs, inputKind, pickChannel } from "./capture-math";
 import { planCues } from "./cues";
-import { encodeWav24, readSample24 } from "./wav";
+import { encodeWav24, readSample24 } from "@/shared/audio/wav";
 
 const RATE = 48_000;
 

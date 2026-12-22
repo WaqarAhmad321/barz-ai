@@ -211,6 +211,11 @@ export function TakeRow({
               <DropdownMenuItem asChild>
                 <Link to={details}>Open details</Link>
               </DropdownMenuItem>
+              {take.status === "ready" && (
+                <DropdownMenuItem asChild>
+                  <Link to={`${details}/edit`}>Edit</Link>
+                </DropdownMenuItem>
+              )}
               <DropdownMenuSeparator />
               <DropdownMenuLabel>Lane</DropdownMenuLabel>
               <DropdownMenuRadioGroup
