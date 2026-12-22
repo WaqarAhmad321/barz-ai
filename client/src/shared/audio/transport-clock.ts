@@ -92,6 +92,15 @@ export function timelineDuration(placements: Iterable<SourcePlacement>): number 
   return end;
 }
 
-export function clampPosition(position: number, duration: number): number {
-  return Math.min(Math.max(0, position), Math.max(0, duration));
+// Where the timeline begins: 0, or earlier for a take captured from its count-in.
+export function timelineStart(placements: Iterable<SourcePlacement>): number {
+  let start = 0;
+  for (const placement of placements) {
+    start = Math.min(start, placement.offset_seconds);
+  }
+  return start;
+}
+
+export function clampPosition(position: number, duration: number, start = 0): number {
+  return Math.min(Math.max(start, position), Math.max(0, duration));
 }

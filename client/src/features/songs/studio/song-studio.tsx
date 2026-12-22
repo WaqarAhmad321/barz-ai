@@ -154,7 +154,22 @@ function LoadedStudio({
   const [selection, setSelection] = useState<StudioSelection | null>(null);
   const [versionOpen, setVersionOpen] = useState(false);
   const [beatOpen, setBeatOpen] = useState(false);
-  const updateSong = useUpdateSong(song.id);
+  const saveBeat = useUpdateSong(song.id);
+  const { mutate: linkBeat } = saveBeat;
+  const savingBeatId = saveBeat.isPending ? saveBeat.variables.beat_id : undefined;
+  const setBeat = useCallback(
+    (beatId: string | null) => {
+      linkBeat(
+        { beat_id: beatId },
+        {
+          onError: (error) => {
+            notifyError(toApiError(error));
+          },
+        },
+      );
+    },
+    [linkBeat],
+  );
   const location = useLocation();
   const isNew = isNewSongState(location.state) && initial.draft.sections.length === 0;
   const [briefOpen, setBriefOpen] = useState(isNew);
@@ -301,6 +316,8 @@ function LoadedStudio({
       openBeatPicker: () => {
         setBeatOpen(true);
       },
+      setBeat,
+      saving_beat_id: savingBeatId,
       openPanel: (pane: "cowriter" | "flow", options?: CowriterPanelOptions | FlowPanelOptions) => {
         if (pane === "cowriter") {
           const cowriter: CowriterPanelOptions =
@@ -344,6 +361,8 @@ function LoadedStudio({
       controller,
       deferredDraft,
       flushDraft,
+      setBeat,
+      savingBeatId,
       setPanel,
       selection,
       snapshot.kind,
@@ -544,16 +563,7 @@ function LoadedStudio({
                 <Suspense fallback={<LoadingBlock label="Loading beats" className="p-4" />}>
                   <slots.BeatPicker
                     value={song.beat?.id ?? null}
-                    onChange={(beatId) => {
-                      updateSong.mutate(
-                        { beat_id: beatId },
-                        {
-                          onError: (error) => {
-                            notifyError(toApiError(error));
-                          },
-                        },
-                      );
-                    }}
+                    onChange={setBeat}
                     onClose={() => {
                       setBeatOpen(false);
                     }}

@@ -57,19 +57,19 @@ describe("StudioFrame", () => {
 
   it("goes to a step on its number key, but never while typing; Ctrl/Cmd works while typing", async () => {
     renderFrame();
-    await userEvent.keyboard("3");
+    await userEvent.keyboard("4");
     expect(screen.getByRole("status", { name: "Address" })).toHaveTextContent(
       `/songs/${SONG_ID}/stems`,
     );
 
     await userEvent.click(screen.getByRole("textbox", { name: "Bar 1" }));
-    await userEvent.keyboard("4");
-    expect(screen.getByRole("textbox", { name: "Bar 1" })).toHaveValue("4");
+    await userEvent.keyboard("5");
+    expect(screen.getByRole("textbox", { name: "Bar 1" })).toHaveValue("5");
     expect(screen.getByRole("status", { name: "Address" })).toHaveTextContent(
       `/songs/${SONG_ID}/stems`,
     );
 
-    await userEvent.keyboard("{Control>}2{/Control}");
+    await userEvent.keyboard("{Control>}3{/Control}");
     expect(screen.getByRole("status", { name: "Address" })).toHaveTextContent(
       `/songs/${SONG_ID}/record`,
     );

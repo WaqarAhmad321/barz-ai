@@ -14,6 +14,8 @@ const EMPTY: SongProgressInput = {
   idea_described: false,
   filled_bars: 0,
   has_beat: false,
+  beat_line: "",
+  beat_settling: false,
   has_main_take: false,
   take_count: 0,
   takes_settling: false,
@@ -27,12 +29,28 @@ const EMPTY: SongProgressInput = {
 };
 
 const WRITTEN: SongProgressInput = { ...EMPTY, idea_described: true, filled_bars: 16 };
-const WITH_BEAT: SongProgressInput = { ...WRITTEN, has_beat: true };
+const WITH_BEAT: SongProgressInput = {
+  ...WRITTEN,
+  has_beat: true,
+  beat_line: "100 BPM, Raat Ki Shift",
+};
 const RECORDED: SongProgressInput = { ...WITH_BEAT, has_main_take: true, take_count: 2 };
 const MIXED: SongProgressInput = { ...RECORDED, has_mix: true };
 const MASTERED: SongProgressInput = { ...MIXED, has_master: true };
 
 describe("deriveStepStatuses", () => {
+  it("names the beat once its tempo is known", () => {
+    expect(deriveStepStatuses(EMPTY).beat).toEqual({ state: "todo", line: "No beat yet" });
+    expect(deriveStepStatuses({ ...WITH_BEAT, beat_settling: true }).beat).toEqual({
+      state: "working",
+      line: "Finding the tempo",
+    });
+    expect(deriveStepStatuses(WITH_BEAT).beat).toEqual({
+      state: "done",
+      line: "100 BPM, Raat Ki Shift",
+    });
+  });
+
   it("shows a fresh song as not started, with stems optional", () => {
     const statuses = deriveStepStatuses(EMPTY);
     expect(statuses.idea).toEqual({ state: "todo", line: "Add the brief" });
@@ -184,7 +202,7 @@ describe("decideNextAction", () => {
   });
 
   it("row 2: short lyrics send the artist to Write, and on Write open the co-writer", () => {
-    const short = { ...EMPTY, idea_described: true, filled_bars: 15 };
+    const short = { ...WITH_BEAT, filled_bars: 15 };
     expect(decideNextAction(short, "record")).toMatchObject({
       row: "2",
       label: "Next: Write",
@@ -198,12 +216,20 @@ describe("decideNextAction", () => {
     });
   });
 
-  it("row 3: a written song without a beat asks for one", () => {
+  it("row 3: a song without a beat goes to Beat, and on Beat picks one", () => {
     expect(decideNextAction(WRITTEN, "write")).toMatchObject({
       row: "3",
-      label: "Pick a beat",
-      target: { kind: "beat" },
+      label: "Next: Beat",
+      target: { kind: "step", step: "beat" },
     });
+    expect(decideNextAction(WRITTEN, "beat")).toMatchObject({ row: "3b", label: "Pick a beat" });
+  });
+
+  it("never blocks writing or recording without a beat", () => {
+    const short = { ...WRITTEN, filled_bars: 4 };
+    expect(decideNextAction(short, "write").row).toBe("2b");
+    expect(decideNextAction(short, "record").row).toBe("3");
+    expect(decideNextAction({ ...WRITTEN, has_main_take: true }, "record").row).toBe("5");
   });
 
   it("row 4: no main take goes to Record, and on Record starts a take", () => {

@@ -12,11 +12,21 @@ export interface SaveTakeInput {
   readonly onProgress: (fraction: number) => void;
 }
 
+// Encoding a long take holds the main thread, so the pressed button is painted as saving first.
+function afterNextPaint(): Promise<void> {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => {
+      setTimeout(resolve);
+    });
+  });
+}
+
 // Encodes the take as 24-bit WAV and uploads it with its key; the crash copy goes once saved.
 export function useSaveTake(songId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (input: SaveTakeInput) => {
+      await afterNextPaint();
       const wav = encodeWav24(input.samples, input.sampleRate);
       const created = await createTake(
         songId,

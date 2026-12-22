@@ -22,6 +22,10 @@ export interface SongProgressInput {
   readonly idea_described: boolean;
   readonly filled_bars: number;
   readonly has_beat: boolean;
+  // The linked beat in one line ("100 BPM, Raat Ki Shift"); empty without one.
+  readonly beat_line: string;
+  // The beat is still being processed or measured, so its tempo isn't known yet.
+  readonly beat_settling: boolean;
   readonly has_main_take: boolean;
   // Null while the take list is loading or failed: the rail then judges by `has_main_take` alone.
   readonly take_count: number | null;
@@ -48,6 +52,10 @@ export function hasMainTake(
     : takes.some((take) => take.role === "main" && take.status !== "failed");
 }
 
+function beatLine(beat: { readonly title: string; readonly bpm: number | null }): string {
+  return beat.bpm === null ? beat.title : `${String(Math.round(beat.bpm))} BPM, ${beat.title}`;
+}
+
 type ProgressSong = Pick<SongDetail, "beat" | "milestones" | "status"> & {
   readonly brief: Parameters<typeof ideaDescribed>[0];
 };
@@ -59,11 +67,14 @@ export function progressInput(
   split: { readonly progress: SplitProgress; readonly stem_count: number },
   mixSetup: MixSetup,
   master: MasterProgress,
+  beatSettling = false,
 ): SongProgressInput {
   return {
     idea_described: ideaDescribed(song.brief),
     filled_bars: filledBarCount(draft),
     has_beat: song.beat !== null,
+    beat_line: song.beat === null ? "" : beatLine(song.beat),
+    beat_settling: beatSettling,
     has_main_take: hasMainTake(song.milestones.has_main_take, takes),
     take_count: takes === null ? null : takes.length,
     takes_settling: takes?.some(takeSettling) ?? false,
@@ -104,6 +115,11 @@ export function deriveStepStatuses(input: SongProgressInput): StepStatuses {
     idea: input.idea_described
       ? { state: "done", line: "Brief written" }
       : { state: "todo", line: "Add the brief" },
+    beat: !input.has_beat
+      ? { state: "todo", line: "No beat yet" }
+      : input.beat_settling
+        ? { state: "working", line: "Finding the tempo" }
+        : { state: "done", line: input.beat_line },
     write:
       bars >= WRITE_LYRICS_MIN_BARS
         ? { state: "done", line: plural(bars, "bar") }
@@ -137,7 +153,6 @@ export function deriveStepStatuses(input: SongProgressInput): StepStatuses {
 export type NextTarget =
   | { readonly kind: "brief" }
   | { readonly kind: "cowriter" }
-  | { readonly kind: "beat" }
   | { readonly kind: "step"; readonly step: StudioStepId }
   | { readonly kind: "record_take" }
   | { readonly kind: "focus_page" }
@@ -174,6 +189,14 @@ export function decideNextAction(
   if (!input.idea_described && input.filled_bars === 0) {
     return { row: "1", label: "Write the brief", short: "Brief", target: { kind: "brief" } };
   }
+  // Writing and recording without a beat stay possible: on Write, short lyrics come first, and a
+  // main take kept without one means the artist chose to go on.
+  const writing = isOn(current, "write") && input.filled_bars < WRITE_LYRICS_MIN_BARS;
+  if (!input.has_beat && !input.has_main_take && !writing) {
+    return isOn(current, "beat")
+      ? { row: "3b", label: "Pick a beat", short: "Beat", target: { kind: "focus_page" } }
+      : { row: "3", label: "Next: Beat", short: "Beat", target: { kind: "step", step: "beat" } };
+  }
   if (input.filled_bars < WRITE_LYRICS_MIN_BARS) {
     return isOn(current, "write")
       ? {
@@ -183,9 +206,6 @@ export function decideNextAction(
           target: { kind: "cowriter" },
         }
       : { row: "2", label: "Next: Write", short: "Write", target: { kind: "step", step: "write" } };
-  }
-  if (!input.has_beat) {
-    return { row: "3", label: "Pick a beat", short: "Beat", target: { kind: "beat" } };
   }
   if (!input.has_main_take) {
     return isOn(current, "record")

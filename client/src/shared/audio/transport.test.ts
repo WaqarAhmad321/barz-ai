@@ -229,6 +229,50 @@ describe("Transport", () => {
   });
 });
 
+describe("Transport playing a take in full", () => {
+  beforeEach(() => {
+    transport.setSource({
+      id: "take",
+      buffer: buffer(200),
+      offset_seconds: -2.5,
+      gain: 1,
+      muted: false,
+    });
+  });
+
+  it("plays a count-in take from its first sample to its last, past the beat's end", async () => {
+    await transport.playFrom(-2.5);
+    expect(context.starts).toEqual([
+      { when: 2.55, offset: 0, duration: 180 },
+      { when: 0.05, offset: 0, duration: 200 },
+    ]);
+    context.currentTime = 1.05;
+    expect(transport.position()).toBeCloseTo(-1.5);
+    context.currentTime = 190;
+    vi.advanceTimersByTime(60);
+    expect(transport.getSnapshot().status).toBe("playing");
+    context.currentTime = 197.6;
+    vi.advanceTimersByTime(60);
+    expect(transport.position()).toBeCloseTo(195.05, 0);
+  });
+
+  it("drops a loop left on, which would cut the take at the loop's end", async () => {
+    transport.setLoop({ start: 0, end: 4 });
+    await transport.playFrom(-2.5);
+    expect(transport.getSnapshot().loop).toBeNull();
+    expect(context.starts.at(-1)?.duration).toBe(200);
+  });
+
+  it("starts over after playing to the end instead of repeating the tail", async () => {
+    transport.seek(190);
+    await transport.play();
+    context.currentTime = 10;
+    vi.advanceTimersByTime(60);
+    expect(transport.getSnapshot().status).toBe("stopped");
+    expect(transport.position()).toBe(0);
+  });
+});
+
 describe("Transport outputs", () => {
   it("hands out one stable post-fader node per source and none for an unknown one", () => {
     const take = transport.output("take");

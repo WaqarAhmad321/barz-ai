@@ -18,7 +18,8 @@ import {
   retryTakeProcessing,
   takesQuery,
 } from "../api/recordings-api";
-import { laneTakes, ROLE_LABELS } from "../lib/booth";
+import { laneTakes, ROLE_LABELS, withPendingChanges } from "../lib/booth";
+import { PlayMainTake } from "./play-take-button";
 import { TakeRow } from "./take-row";
 import { UploadTake } from "./upload-take";
 
@@ -36,7 +37,7 @@ export function TakesPanel() {
   const list = useInfiniteQuery(takesQuery(songId));
   const [comparing, setComparing] = useState(false);
   const [selected, setSelected] = useState<readonly string[]>([]);
-  const takes = list.data?.pages.flatMap((page) => page.items) ?? [];
+  const saved = list.data?.pages.flatMap((page) => page.items) ?? [];
   const changed = () => queryClient.invalidateQueries({ queryKey: recordingKeys.list(songId) });
   const onError = (error: unknown) => {
     notifyError(toApiError(error));
@@ -57,18 +58,26 @@ export function TakesPanel() {
   });
   const retry = useMutation({ mutationFn: retryTakeProcessing, onSuccess: changed, onError });
 
+  // A star, a lane move and a delete show on the press; the list catches up behind them.
+  const takes = withPendingChanges(
+    saved,
+    patch.isPending ? patch.variables : null,
+    remove.isPending ? remove.variables : null,
+  );
+
   function toggle(id: string) {
     setSelected((current) =>
       current.includes(id) ? current.filter((item) => item !== id) : [...current, id].slice(-2),
     );
   }
 
+  const mainTake = laneTakes(takes, "main").find((take) => take.status !== "failed") ?? null;
   const [first, second] = selected;
   const pair = first !== undefined && second !== undefined ? `a=${first}&b=${second}` : null;
   return (
     <section
       aria-labelledby="takes-heading"
-      className="flex min-h-0 min-w-0 flex-col gap-3 @min-[1100px]:-mr-3"
+      className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 @min-[1100px]:-mr-3"
     >
       <header className="grid gap-0.5 @min-[1100px]:pr-3">
         <div className="flex flex-wrap items-center gap-1">
@@ -94,6 +103,11 @@ export function TakesPanel() {
         <p className="type-label text-ink-soft">
           {comparing ? "Pick two takes to compare." : "Star one per lane. It goes to the console."}
         </p>
+        {mainTake !== null && !comparing && (
+          <div className="pt-2">
+            <PlayMainTake take={mainTake} />
+          </div>
+        )}
         {pair !== null && (
           <div className="flex gap-2 pt-2">
             <Button asChild variant="secondary" size="dense">
