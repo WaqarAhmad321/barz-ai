@@ -722,6 +722,37 @@
         "jsonBody": "={{ { labels: ($('Read conversation').first().json.labels || []).filter((label) => !['lead', 'artist'].includes(label) && !(label === 'human' && $('Read conversation').first().json.status === 'resolved')).concat(({ artist: 'artist', stranger: 'lead' })[$('Call BARZ').first().json.sender]) } }}"
       },
       "onError": "continueRegularOutput"
+    },
+    {
+      "id": "83957317-b74d-53d0-bcfa-aab2ce26a69a",
+      "name": "Allowed sender?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [990, 360],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "832f6364-4c1b-54bd-8f9c-4c63b64c25a9",
+              "leftValue": "={{ !$env.WHATSAPP_ALLOWED_NUMBERS || $env.WHATSAPP_ALLOWED_NUMBERS.split(',').map((number) => number.trim()).includes($json.source_id) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
     }
   ],
   "connections": {
@@ -780,7 +811,7 @@
       "main": [
         [
           {
-            "node": "First delivery only",
+            "node": "Allowed sender?",
             "type": "main",
             "index": 0
           }
@@ -1004,6 +1035,18 @@
             "index": 0
           }
         ]
+      ]
+    },
+    "Allowed sender?": {
+      "main": [
+        [
+          {
+            "node": "First delivery only",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
       ]
     }
   },

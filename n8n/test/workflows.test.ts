@@ -137,6 +137,7 @@ describe("n8n workflow files", () => {
         "Note failed reply",
         "Needs label?",
         "Label sender",
+        "Allowed sender?",
       ]);
       expect(targets(workflow, "WAHA Webhook", 0)).toEqual([
         "Drop groups, status and own messages",
@@ -144,7 +145,9 @@ describe("n8n workflow files", () => {
       expect(targets(workflow, "Hidden number id?", 0)).toEqual(["Resolve LID"]);
       expect(targets(workflow, "Hidden number id?", 1)).toEqual(["Build request"]);
       expect(targets(workflow, "Resolve LID", 0)).toEqual(["Build request"]);
-      expect(targets(workflow, "Build request", 0)).toEqual(["First delivery only"]);
+      expect(targets(workflow, "Build request", 0)).toEqual(["Allowed sender?"]);
+      expect(targets(workflow, "Allowed sender?", 0)).toEqual(["First delivery only"]);
+      expect(targets(workflow, "Allowed sender?", 1)).toEqual([]);
       expect(targets(workflow, "First delivery only", 0)).toEqual(["Chatwoot on?"]);
       expect(targets(workflow, "Call BARZ", 0)).toEqual([
         "Has reply",

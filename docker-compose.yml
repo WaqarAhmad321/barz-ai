@@ -117,6 +117,7 @@ services:
       WAHA_URL: http://waha:3000
       WAHA_API_KEY: ${WAHA_API_KEY:-}
       OWNER_WHATSAPP_NUMBER: ${OWNER_WHATSAPP_NUMBER:-}
+      WHATSAPP_ALLOWED_NUMBERS: ${WHATSAPP_ALLOWED_NUMBERS:-}
       N8N_EVENTS_TOKEN: ${N8N_EVENTS_TOKEN:-}
       # The Chatwoot steps of the workflows are skipped while CHATWOOT_API_TOKEN is empty.
       CHATWOOT_URL: http://chatwoot:3000
