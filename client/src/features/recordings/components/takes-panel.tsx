@@ -77,7 +77,7 @@ export function TakesPanel() {
   return (
     <section
       aria-labelledby="takes-heading"
-      className="flex min-h-0 min-w-0 flex-col gap-3 @min-[1100px]:-mr-3"
+      className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 @min-[1100px]:-mr-3"
     >
       <header className="grid gap-0.5 @min-[1100px]:pr-3">
         <div className="flex flex-wrap items-center gap-1">

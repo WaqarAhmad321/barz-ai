@@ -223,6 +223,19 @@ test("E2E-REC-06 one key records and stops, and a take is starred, moved and del
 
   // The row says what the analysis found, in milliseconds.
   const takes = page.getByRole("region", { name: "Takes" });
+
+  // The Takes column follows a drag of its edge and keeps its width across a reload.
+  const widthOf = async () => (await takes.boundingBox())?.width ?? 0;
+  const before = await widthOf();
+  const edge = await page.getByRole("button", { name: "Resize the takes column" }).boundingBox();
+  if (edge === null) throw new Error("The takes column has no resize edge.");
+  await page.mouse.move(edge.x + edge.width / 2, edge.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(edge.x + edge.width / 2 - 120, edge.y + 200, { steps: 4 });
+  await page.mouse.up();
+  expect(await widthOf()).toBeCloseTo(before + 120, 0);
+  await page.reload();
+  await expect.poll(widthOf).toBeCloseTo(before + 120, 0);
   await expect(takes.getByText(/\d+ ms|Sits on the beat|clear timing/u).first()).toBeVisible();
 
   // On a fresh page one press of R opens the microphone and records; R again stops.
