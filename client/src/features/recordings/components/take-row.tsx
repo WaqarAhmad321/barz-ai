@@ -9,6 +9,16 @@ import { useElementWidth } from "@/shared/audio/use-element-width";
 import { usePeaks } from "@/shared/audio/use-peaks";
 import { cn } from "@/shared/lib/utils";
 import type { TickTone } from "@/shared/studio/tick-tone";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/shared/ui/alert-dialog";
 import { Button } from "@/shared/ui/button";
 import {
   DropdownMenu,
@@ -141,6 +151,7 @@ export function TakeRow({
   compare: { readonly picked: boolean; readonly toggle: () => void } | null;
   actions: TakeRowActions;
 }) {
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const details = `/songs/${songId}/record/takes/${take.id}`;
   return (
     <li className="grid grid-cols-[2rem_minmax(0,1fr)] border-b border-line py-2.5">
@@ -216,7 +227,12 @@ export function TakeRow({
                 ))}
               </DropdownMenuRadioGroup>
               <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onSelect={actions.remove}>
+              <DropdownMenuItem
+                variant="destructive"
+                onSelect={() => {
+                  setConfirmingDelete(true);
+                }}
+              >
                 Delete
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -235,6 +251,23 @@ export function TakeRow({
           </Button>
         )}
       </div>
+      <AlertDialog open={confirmingDelete} onOpenChange={setConfirmingDelete}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete “{take.name}”?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The recording and its analysis go for good. If a mix uses this take, remove it from
+              the mix first.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep it</AlertDialogCancel>
+            <AlertDialogAction destructive onClick={actions.remove}>
+              Delete take
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </li>
   );
 }
