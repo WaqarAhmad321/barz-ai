@@ -106,7 +106,7 @@ export const footer = {
 };
 
 export const whatsapp = {
-  greeting: "Salam BARZ",
+  greeting: "Salam BARZ! Mujhe studio ki details aur access chahiye.",
 };
 
 export const credits = {
