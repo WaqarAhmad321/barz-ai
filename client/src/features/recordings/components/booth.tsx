@@ -374,8 +374,7 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
 
   async function readyBooth(id: string | null) {
     setOpening(true);
-    const opened = await openMic(id);
-    const ready = opened === null ? null : (prepared ?? (await prepareBeat()));
+    const [opened, ready] = await Promise.all([openMic(id), prepared ?? prepareBeat()]);
     setOpening(false);
     return opened === null || ready === null ? null : { mic: opened, prepared: ready };
   }

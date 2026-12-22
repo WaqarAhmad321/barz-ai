@@ -198,6 +198,16 @@ export function StudioSession({ children }: { children: ReactNode }) {
     [queryClient, transport, mix, trims],
   );
 
+  // The beat and the playing takes are fetched and decoded as soon as the song opens, so the first
+  // Play or Record doesn't wait for a download.
+  useEffect(() => {
+    for (const source of wanted) {
+      if (source.buffer === undefined) {
+        queryClient.query(decodedFileQuery(source.file_id)).catch(() => undefined);
+      }
+    }
+  }, [queryClient, wanted]);
+
   // After the first play the sources follow the takes (a kept take joins its lane), except while
   // a take records.
   useEffect(() => {

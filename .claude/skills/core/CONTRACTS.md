@@ -47,7 +47,7 @@ Streams the owner's file with byte ranges, so audio scrubbing and waveforms work
 
 | Status | Body | Description |
 |---|---|---|
-| 200 | string (binary) (`application/octet-stream`) | The whole file. `Content-Type` comes from the record; `ETag` is the quoted file id; `Accept-Ranges: bytes`; `Cache-Control: private, no-store`; `Content-Disposition: inline` (or `attachment` with `?download=1`). |
+| 200 | string (binary) (`application/octet-stream`) | The whole file. `Content-Type` comes from the record; `ETag` is the quoted file id; `Accept-Ranges: bytes`; `Cache-Control: private, no-cache`; `Content-Disposition: inline` (or `attachment` with `?download=1`). |
 | 206 | string (binary) (`application/octet-stream`) | The requested byte range with `Content-Range`. |
 | 304 | none | `If-None-Match` matched the file's ETag. |
 | 400 | object (`application/problem+json`) | 400 `validation_failed`. |
@@ -74,7 +74,7 @@ The headers of the matching GET, with no body.
 
 | Status | Body | Description |
 |---|---|---|
-| 200 | none | The whole file. `Content-Type` comes from the record; `ETag` is the quoted file id; `Accept-Ranges: bytes`; `Cache-Control: private, no-store`; `Content-Disposition: inline` (or `attachment` with `?download=1`). |
+| 200 | none | The whole file. `Content-Type` comes from the record; `ETag` is the quoted file id; `Accept-Ranges: bytes`; `Cache-Control: private, no-cache`; `Content-Disposition: inline` (or `attachment` with `?download=1`). |
 | 206 | none | The requested byte range with `Content-Range`. |
 | 304 | none | `If-None-Match` matched the file's ETag. |
 | 400 | object (`application/problem+json`) | 400 `validation_failed`. |

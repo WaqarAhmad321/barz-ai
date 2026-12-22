@@ -26,7 +26,7 @@ Add an entry when a bug or a known trap teaches a rule, in the same change as th
 - **L-GLOBAL-11** The app runs on one public origin (`app.<domain>`, with `/api/v1` proxied), CORS allows exactly `APP_ORIGIN` with `credentials: true`, never `*`, and the client always sends `withCredentials`. *Prevents:* browsers dropping the cookie, or any site reading a signed-in artist's responses. *Test:* MISSING
 - **L-GLOBAL-12** State-changing requests must carry an allowed `Origin`; the check runs before the route. *Prevents:* cross-site request forgery with a `SameSite=Lax` cookie on top-level navigations. *Test:* J-CORE-03
 - **L-GLOBAL-13** Someone else's record is 404 with the same body as a missing one. *Prevents:* leaking which ids exist. *Test:* MISSING
-- **L-GLOBAL-14** Streaming endpoints (SSE and file Range) disable response compression buffering and set `Cache-Control: no-store` where private, and the reverse proxy does not buffer `text/event-stream`. *Prevents:* AI text arriving in one burst at the end, and private audio cached by a shared cache. *Test:* J-CORE-04
+- **L-GLOBAL-14** Streaming endpoints (SSE and file Range) disable response compression buffering and set `Cache-Control: no-store` where private (stored files use `private, no-cache` with their ETag), and the reverse proxy does not buffer `text/event-stream`. *Prevents:* AI text arriving in one burst at the end, and private audio cached by a shared cache. *Test:* J-CORE-04
 
 ## Validation and contracts
 

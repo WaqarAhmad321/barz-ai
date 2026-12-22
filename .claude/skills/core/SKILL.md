@@ -83,7 +83,7 @@ Each module's factory in `server/src/modules/<module>/<module>.routes.ts` is a `
 | `cors()` allows exactly `APP_ORIGIN` | One origin in practice; never `*` |
 | Problem `type` is `urn:barz:problem:<code>` | Stable and needs no docs site |
 | Per-user cap of 10 active jobs per type | One artist can't starve the queue |
-| `Cache-Control: private, no-store` on files | No private audio left in a shared computer's cache |
+| `Cache-Control: private, no-cache` on files | A 10 MB beat isn't downloaded again on every visit; the copy is used only after the server has checked the session and answered 304 |
 | Migrations run in a one-off `migrate` service before every server start | One runner at a time (the lock is off); a deploy can't start a server on an old schema |
 | MongoDB with access control and a `barz` user limited to its database | A leaked server credential can't read or drop anything else |
 | Root, backup and restore passwords in env files only their services read; backups dump as a `backup`-role user, restores write as a `restore`-role user | The server and `migrate` read all of their env file, so the root password never reaches them, and a leaked backup container can only read |

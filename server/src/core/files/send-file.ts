@@ -119,7 +119,7 @@ export async function sendStoredFile(input: SendStoredFileInput): Promise<void> 
     "Content-Type": file.mime,
     "Accept-Ranges": "bytes",
     ETag: etag,
-    "Cache-Control": "private, no-store",
+    "Cache-Control": "private, no-cache",
     "X-Content-Type-Options": "nosniff",
   });
 

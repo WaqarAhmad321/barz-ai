@@ -10137,7 +10137,7 @@ paths:
           in: header
       responses:
         "200":
-          description: "The whole file. `Content-Type` comes from the record; `ETag` is the quoted file id; `Accept-Ranges: bytes`; `Cache-Control: private, no-store`; `Content-Disposition: inline` (or `attachment` with `?download=1`)."
+          description: "The whole file. `Content-Type` comes from the record; `ETag` is the quoted file id; `Accept-Ranges: bytes`; `Cache-Control: private, no-cache`; `Content-Disposition: inline` (or `attachment` with `?download=1`)."
           content:
             application/octet-stream:
               schema:
@@ -10487,7 +10487,7 @@ paths:
           in: header
       responses:
         "200":
-          description: "The whole file. `Content-Type` comes from the record; `ETag` is the quoted file id; `Accept-Ranges: bytes`; `Cache-Control: private, no-store`; `Content-Disposition: inline` (or `attachment` with `?download=1`)."
+          description: "The whole file. `Content-Type` comes from the record; `ETag` is the quoted file id; `Accept-Ranges: bytes`; `Cache-Control: private, no-cache`; `Content-Disposition: inline` (or `attachment` with `?download=1`)."
         "206":
           description: The requested byte range with `Content-Range`.
         "304":

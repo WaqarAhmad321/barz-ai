@@ -95,13 +95,13 @@ describe("J-CORE-04 file streaming", () => {
   const get = (user: TestUser) =>
     request(ctx.app).get(`/api/v1/files/${fileId}`).set("Cookie", user.cookie);
 
-  it("streams the whole file to its owner with private, no-store headers", async () => {
+  it("streams the whole file to its owner with private, no-cache headers", async () => {
     const response = await get(owner).buffer(true).expect(200);
     expect(response.headers).toMatchObject({
       "content-type": "audio/wav",
       "accept-ranges": "bytes",
       etag: `"${fileId}"`,
-      "cache-control": "private, no-store",
+      "cache-control": "private, no-cache",
       "x-content-type-options": "nosniff",
       "content-disposition": "inline",
       "content-length": String(audio.length),
