@@ -1,0 +1,168 @@
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { fakeToneFile } from "./support/audio-files.js";
+import { openArtistSession } from "./support/session.js";
+import { API } from "./support/stack.js";
+import { readyBeat, saveLyrics, songWithBeat } from "./support/takes.js";
+
+const BPM = 90;
+const BAR_SECONDS = (4 * 60) / BPM;
+
+test.use({
+  viewport: { width: 1440, height: 900 },
+  launchOptions: {
+    args: [
+      "--use-fake-ui-for-media-stream",
+      "--use-fake-device-for-media-stream",
+      `--use-file-for-fake-audio-capture=${fakeToneFile()}`,
+    ],
+  },
+});
+
+interface SavedTake {
+  readonly take_number: number;
+  readonly offset_ms: number;
+  readonly duration_ms: number | null;
+  readonly files: { readonly sync_id: string | null };
+  readonly timing: { readonly start_measure: number | null; readonly latency_ms: number };
+}
+
+async function booth(page: Page, request: APIRequestContext): Promise<string> {
+  const session = await openArtistSession(page.context(), request);
+  await session.signIn();
+  const songId = await songWithBeat(
+    page.context().request,
+    await readyBeat(page.context().request),
+  );
+  await saveLyrics(
+    page.context().request,
+    songId,
+    Array.from({ length: 7 }, (_, index) => `punch ki line ${String(index + 1)}`),
+  );
+  await page.goto(`/songs/${songId}/record`);
+  await expect(page.getByRole("button", { name: "Record", exact: true })).toBeEnabled({
+    timeout: 30_000,
+  });
+  await page.keyboard.press("p");
+  await expect(page.getByRole("region", { name: "Pro controls" })).toBeVisible();
+  return songId;
+}
+
+async function keepTake(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Keep", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Review" })).toHaveCount(0, { timeout: 30_000 });
+}
+
+// Read with the page's own session.
+async function apiJson<T>(page: Page, path: string): Promise<T> {
+  return page.evaluate<T>(`fetch("${API}${path}").then((response) => response.json())`);
+}
+
+// The song's takes once the server has processed them, oldest first.
+async function savedTakes(page: Page, songId: string, count: number): Promise<SavedTake[]> {
+  let takes: SavedTake[] = [];
+  await expect
+    .poll(
+      async () => {
+        const list = await apiJson<{ items: SavedTake[] }>(page, `/songs/${songId}/takes`);
+        takes = list.items.toSorted((a, b) => a.take_number - b.take_number);
+        return takes.filter((take) => take.files.sync_id !== null).length;
+      },
+      { timeout: 90_000, intervals: [1000] },
+    )
+    .toBe(count);
+  return takes;
+}
+
+// Loudness of the saved file in short windows, read back from the server.
+async function savedLevels(page: Page, take: SavedTake, windowMs: number): Promise<number[]> {
+  return page.evaluate<number[]>(`(async () => {
+    const file = await fetch("${API}/files/${take.files.sync_id ?? ""}");
+    const context = new OfflineAudioContext(1, 1, 48000);
+    const audio = await context.decodeAudioData(await file.arrayBuffer());
+    const samples = audio.getChannelData(0);
+    const step = Math.round((${String(windowMs)} / 1000) * audio.sampleRate);
+    return Array.from({ length: Math.floor(samples.length / step) }, (_, index) => {
+      const part = samples.subarray(index * step, (index + 1) * step);
+      return Math.sqrt(part.reduce((sum, sample) => sum + sample * sample, 0) / step);
+    });
+  })()`);
+}
+
+async function punch(page: Page, from: number, to: number, preRoll: string): Promise<void> {
+  const unit = page.getByRole("region", { name: "Punch in and out" });
+  await unit.getByLabel("From bar").selectOption(String(from));
+  await unit.getByLabel("to bar").selectOption(String(to));
+  await unit.getByLabel("Pre-roll").selectOption({ label: preRoll });
+  const power = unit.getByRole("switch");
+  if ((await power.getAttribute("aria-checked")) !== "true") {
+    await power.click();
+  }
+}
+
+test("E2E-REC-08 a punched take records only its bars and lands on them", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(180_000);
+  // The microphone hears exactly what the browser plays, so the beat's own clicks show in the
+  // saved file where the recorder put them.
+  await page.addInitScript(`
+    const heard = new Map();
+    const tap = (context) => {
+      if (!heard.has(context)) heard.set(context, context.createMediaStreamDestination());
+      return heard.get(context);
+    };
+    const connect = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function (target, ...rest) {
+      if (target instanceof AudioDestinationNode && !(this.context instanceof OfflineAudioContext)) {
+        connect.call(this, tap(this.context));
+      }
+      return connect.call(this, target, ...rest);
+    };
+    navigator.mediaDevices.getUserMedia = async () => [...heard.values()][0].stream.clone();
+  `);
+  const songId = await booth(page, request);
+  // The loopback needs the audio context the beat plays on.
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+
+  await punch(page, 3, 4, "1 bar");
+  const stage = page.getByRole("region", { name: "Booth" });
+  await expect(stage.getByText("Main · next is Take 1 · bars 3–4")).toBeVisible();
+  await page.keyboard.press("r");
+  await expect(stage.getByText("Pre-roll: come in on bar 3.")).toBeVisible();
+  await expect(stage.getByText("Recording bars 3–4. Stops by itself.")).toBeVisible();
+  // Nobody presses stop.
+  await expect(page.getByRole("region", { name: "Review" })).toBeVisible({ timeout: 15_000 });
+  await keepTake(page);
+
+  const [take] = await savedTakes(page, songId, 1);
+  if (take === undefined) throw new Error("No take was saved.");
+  const song = await apiJson<{ beat: { id: string } }>(page, `/songs/${songId}`);
+  const analysis = await apiJson<{ analysis: { grid: { downbeats_ms: number[] } } }>(
+    page,
+    `/beats/${song.beat.id}/analysis`,
+  );
+  const downbeats = analysis.analysis.grid.downbeats_ms;
+  expect(take.timing.start_measure).toBe(3);
+  expect(Math.abs(take.offset_ms - (downbeats[2] ?? 0))).toBeLessThanOrEqual(1);
+  expect(Math.abs((take.duration_ms ?? 0) - 2 * BAR_SECONDS * 1000)).toBeLessThan(30);
+
+  // This loopback has almost no delay, so its clicks sit early by the round trip the recorder
+  // allowed for: the second beat of bar 3 is at one beat less that latency.
+  const levels = await savedLevels(page, take, 5);
+  const loud = Math.max(...levels) / 4;
+  const onsets = levels.flatMap((level, index) =>
+    level > loud && (levels[index - 1] ?? 0) <= loud ? [index * 5] : [],
+  );
+  expect(onsets.length).toBeGreaterThanOrEqual(7);
+  const secondBeat = (60 / BPM) * 1000 - take.timing.latency_ms;
+  expect(Math.min(...onsets.map((onset) => Math.abs(onset - secondBeat)))).toBeLessThan(35);
+
+  // Stopping in the pre-roll leaves nothing to review.
+  await page.keyboard.press("r");
+  await expect(stage.getByText("Pre-roll: come in on bar 3.")).toBeVisible();
+  await page.keyboard.press("r");
+  await expect(page.getByRole("button", { name: "Record", exact: true })).toBeEnabled();
+  await expect(page.getByRole("region", { name: "Review" })).toHaveCount(0);
+});

@@ -7,7 +7,17 @@ import {
   summarize,
   type CalibrationResult,
 } from "../lib/calibration";
-import { beatAnchorMs, joinChunks, peakOf, pickChannel, rmsOf, toDbfs } from "../lib/capture-math";
+import {
+  beatAnchorMs,
+  clipToWindow,
+  joinChunks,
+  peakOf,
+  pickChannel,
+  rmsOf,
+  toDbfs,
+  type CapturedFrames,
+  type FrameWindow,
+} from "../lib/capture-math";
 import { planCues, renderCues, type Grid } from "../lib/cues";
 
 const MS_PER_SECOND = 1000;
@@ -27,12 +37,7 @@ async function loadProcessor(context: AudioContext): Promise<void> {
   loaded.add(context);
 }
 
-interface CaptureMessage {
-  frame: number;
-  channels: Float32Array[];
-}
-
-function isCaptureMessage(value: unknown): value is CaptureMessage {
+function isCaptureMessage(value: unknown): value is CapturedFrames {
   return (
     typeof value === "object" &&
     value !== null &&
@@ -57,6 +62,8 @@ export interface RecordingPlan {
   readonly countInMeasures: number;
   readonly click: boolean;
   readonly clickGain: number;
+  // Punch in and out: only the audio captured between these beat times is kept; null keeps it all.
+  readonly keepMs: { readonly from: number; readonly to: number } | null;
 }
 
 export interface RecordingStart {
@@ -84,6 +91,7 @@ export class Microphone {
   private readonly sink: GainNode;
   private chunks: Float32Array[][] = [];
   private firstFrame: number | null = null;
+  private keep: FrameWindow | null = null;
   private onChunk: ((chunk: Float32Array) => void) | null = null;
   private playing: AudioBufferSourceNode[] = [];
 
@@ -137,9 +145,13 @@ export class Microphone {
     if (!isCaptureMessage(data)) {
       return;
     }
-    this.firstFrame ??= data.frame;
-    this.chunks.push(data.channels);
-    const [left, right] = data.channels;
+    const kept = this.keep === null ? data : clipToWindow(data, this.keep);
+    if (kept === null) {
+      return;
+    }
+    this.firstFrame ??= kept.frame;
+    this.chunks.push(kept.channels);
+    const [left, right] = kept.channels;
     if (left !== undefined) {
       this.onChunk?.(right === undefined ? left : pickChannel(left, right));
     }
@@ -151,7 +163,11 @@ export class Microphone {
     return { peakDbfs: toDbfs(peakOf(samples)), rmsDbfs: toDbfs(rmsOf(samples)) };
   }
 
-  private startCapture(onChunk: ((chunk: Float32Array) => void) | null) {
+  private startCapture(
+    onChunk: ((chunk: Float32Array) => void) | null,
+    keep: FrameWindow | null = null,
+  ) {
+    this.keep = keep;
     this.chunks = [];
     this.firstFrame = null;
     this.onChunk = onChunk;
@@ -206,9 +222,17 @@ export class Microphone {
     if (plan.beatSeconds !== null) {
       startBeatAt(at + countInSeconds);
     }
-    this.startCapture(onChunk);
+    const beatStartFrame = Math.round((at + countInSeconds) * rate);
+    const frameAt = (beatMs: number) =>
+      beatStartFrame + Math.round(((beatMs - plan.startMs) / MS_PER_SECOND) * rate);
+    this.startCapture(
+      onChunk,
+      plan.keepMs === null
+        ? null
+        : { from: frameAt(plan.keepMs.from), to: frameAt(plan.keepMs.to) },
+    );
     return {
-      beatStartFrame: Math.round((at + countInSeconds) * rate),
+      beatStartFrame,
       captureAt: at,
       countInSeconds,
     };

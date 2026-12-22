@@ -5,7 +5,12 @@ import type { PeaksDocument } from "@/shared/audio/peaks";
 import { cn } from "@/shared/lib/utils";
 import type { BarClock } from "@/shared/studio/draft-bars";
 import { ROLE_LABELS } from "../lib/booth";
-import { StageWaveform, type LiveCapture, type StageVoice } from "./stage-waveform";
+import {
+  StageWaveform,
+  type LiveCapture,
+  type StagePunch,
+  type StageVoice,
+} from "./stage-waveform";
 import { Teleprompter } from "./teleprompter";
 
 export type BoothPhase = "setup" | "recording" | "review";
@@ -18,8 +23,12 @@ function takeLabel(
   takeNumber: number,
   phase: BoothPhase,
   startBar: number,
+  punch: StagePunch | null,
 ): string {
   const take = `Take ${String(takeNumber)}`;
+  if (punch !== null) {
+    return `${ROLE_LABELS[role]} · ${phase === "setup" ? "next is " : ""}${take} · ${punch.label}`;
+  }
   const from = startBar === 1 ? "" : ` · from bar ${String(startBar)}`;
   return phase === "setup"
     ? `${ROLE_LABELS[role]} · next is ${take}${from}`
@@ -41,6 +50,7 @@ export function Stage({
   beat,
   voice,
   live,
+  punch,
 }: {
   draft: Draft;
   clock: BarClock | null;
@@ -55,6 +65,7 @@ export function Stage({
   beat: PeaksDocument | null;
   voice: StageVoice | null;
   live: LiveCapture | null;
+  punch: StagePunch | null;
 }) {
   const recording = phase === "recording";
   return (
@@ -64,7 +75,7 @@ export function Stage({
         recording ? "border-rec" : "border-line",
       )}
     >
-      <StageWaveform beat={beat} voice={voice} clock={clock} live={live} />
+      <StageWaveform beat={beat} voice={voice} clock={clock} live={live} punch={punch} />
       <Teleprompter
         draft={draft}
         clock={clock}
@@ -74,7 +85,7 @@ export function Stage({
       />
       <p className={cn(CHIP_CLASS, "left-4")}>
         <Mic className="size-3.5 text-ink-soft" aria-hidden />
-        {takeLabel(role, takeNumber, phase, startBar)}
+        {takeLabel(role, takeNumber, phase, startBar, punch)}
       </p>
       <p className={cn(CHIP_CLASS, "right-4 tabular-nums")}>
         <span

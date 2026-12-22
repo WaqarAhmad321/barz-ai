@@ -28,11 +28,22 @@ import {
   ROLE_LABELS,
   sectionAtBar,
 } from "../lib/booth";
+import {
+  barStartMs,
+  clampRange,
+  moveRange,
+  planPunch,
+  rangeText,
+  type PunchRange,
+} from "../lib/punch";
+import { loadProSettings, saveProSettings, type ProSettings } from "../lib/pro-settings";
 import { browserFamily, estimateLatencyMs, inputKind, isWirelessLabel } from "../lib/capture-math";
 import { appendChunk, removeTake, saveTakeMeta, storageAvailable } from "../lib/take-store";
 import { BoothSettings } from "./booth-settings";
 import { CalibrationDialog } from "./calibration-dialog";
 import { InputMeter } from "./input-meter";
+import { ProControls, ProControlsButton } from "./pro-controls";
+import { PunchControls } from "./punch-controls";
 import { RecordButton } from "./record-button";
 import { RecoveryBanner } from "./recovery-banner";
 import { ReviewBar } from "./review-bar";
@@ -46,6 +57,8 @@ const FLUSH_SECONDS = 1;
 const TIMER_MS = 100;
 const BEATS_PER_MEASURE = 4;
 const MS_PER_SECOND = 1000;
+// Lets the capture's last blocks arrive before a punched take is closed.
+const PUNCH_OUT_MARGIN_SECONDS = 0.05;
 const CLICK_GAIN = 0.6;
 const REVIEW_SOURCE_ID = "booth-review";
 const BOOTH_HASH = "#booth";
@@ -64,13 +77,23 @@ interface Review {
   readonly start_seconds: number;
 }
 
+interface Latency {
+  readonly ms: number;
+  readonly calibrated: boolean;
+}
+
 interface Session {
   readonly plan: RecordingPlan;
   readonly beatStartFrame: number;
   readonly key: string;
   readonly captureAt: number;
-  readonly beatAt: number;
-  readonly countInSeconds: number;
+  // When the artist comes in, and the count-in or pre-roll before it.
+  readonly comeInAt: number;
+  readonly leadSeconds: number;
+  readonly leadBeats: number;
+  // A punched take: when it stops by itself, and the latency its window was cut with.
+  readonly punch: { readonly stopAt: number; readonly latency: Latency } | null;
+  readonly startBar: number;
   readonly liveStartSeconds: number;
   readonly role: TakeRole;
   readonly peaks: LivePeaks;
@@ -90,6 +113,11 @@ function rememberTake(
     metadata,
     saved_at: Date.now(),
   });
+}
+
+function estimatedLatencyMs(): number {
+  const latency = contextLatency();
+  return estimateLatencyMs(latency.base, latency.output);
 }
 
 const CHIP_CLASS =
@@ -247,7 +275,7 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
     readStored("local", DEVICE_KEY, deviceId),
   );
   const [phase, setPhase] = useState<Phase>("setup");
-  const [startBar, setStartBar] = useState(1);
+  const [songStartBar, setSongStartBar] = useState(1);
   const [countInOn, setCountInOn] = useState(true);
   const [countInMeasures, setCountInMeasures] = useState(1);
   const [click, setClick] = useState(true);
@@ -263,6 +291,8 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
     () => readStored("local", HEADPHONES_KEY, flag) === "1",
   );
   const [crashSafe, setCrashSafe] = useState(true);
+  const [pro, setPro] = useState(loadProSettings);
+  const [punchOn, setPunchOn] = useState(false);
   const recording = useRef<Session | null>(null);
   const recordControl = useRef<HTMLButtonElement>(null);
   const onPage = useRef(false);
@@ -312,20 +342,27 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
     loadAhead();
   }, [beatId, beatFileId]);
 
-  const calibrationKey =
-    mic === null
-      ? null
-      : {
-          inputId: device ?? "default",
-          outputId: "default",
-          sampleRate: mic.context.sampleRate,
-          browser: browserFamily(navigator.userAgent),
-        };
+  const calibrationKey = mic === null ? null : calibrationKeyFor(mic);
   const saved = calibrationKey === null ? null : loadCalibration(calibrationKey);
-  const latency = contextLatency();
-  const latencyMs = saved?.latency_ms ?? estimateLatencyMs(latency.base, latency.output);
+  const latencyMs = saved?.latency_ms ?? estimatedLatencyMs();
   const measures = Math.max(1, grid?.downbeats_ms.length ?? 1);
+  const punchRange = clampRange(pro.punch, measures);
+  const punching = punchOn && grid !== null;
+  const startBar = punching ? punchRange.from : songStartBar;
   const startSection = sectionAtBar(studio.draft, startBar);
+
+  const { from: punchFrom, to: punchTo } = punchRange;
+  const punchStage = useMemo(
+    () =>
+      grid === null || !punching
+        ? null
+        : {
+            label: rangeText({ from: punchFrom, to: punchTo }),
+            start_seconds: barStartMs(grid, punchFrom) / MS_PER_SECOND,
+            end_seconds: barStartMs(grid, punchTo + 1) / MS_PER_SECOND,
+          },
+    [grid, punching, punchFrom, punchTo],
+  );
 
   const beatPeaks = usePeaks(beat.data?.files.peaks_id ?? null);
   const laneTake = laneTakes(takes, role).find((take) => take.files.peaks_id !== null) ?? null;
@@ -336,6 +373,47 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
     () => (voicePeaks === null ? null : { peaks: voicePeaks, start_seconds: voiceStart }),
     [voicePeaks, voiceStart],
   );
+
+  function calibrationKeyFor(opened: Microphone) {
+    return {
+      inputId: device ?? "default",
+      outputId: "default",
+      sampleRate: opened.context.sampleRate,
+      browser: browserFamily(navigator.userAgent),
+    };
+  }
+
+  function latencyOf(opened: Microphone): Latency {
+    const measured = loadCalibration(calibrationKeyFor(opened));
+    return measured === null
+      ? { ms: estimatedLatencyMs(), calibrated: false }
+      : { ms: measured.latency_ms, calibrated: true };
+  }
+
+  function changePro(next: ProSettings) {
+    setPro(next);
+    saveProSettings(next);
+  }
+
+  function togglePanel() {
+    changePro({ ...pro, open: !pro.open });
+  }
+
+  function showBar(bar: number) {
+    if (barClock !== null) {
+      transport.seek(musicalBarStart(barClock, bar - 1));
+    }
+  }
+
+  function setPunchRange(range: PunchRange) {
+    changePro({ ...pro, punch: { ...pro.punch, ...range } });
+    showBar(range.from);
+  }
+
+  function togglePunch(on: boolean) {
+    setPunchOn(on);
+    showBar(on ? punchRange.from : songStartBar);
+  }
 
   async function prepareBeat(): Promise<PreparedSession | null> {
     setPrepareError(false);
@@ -402,10 +480,12 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
 
   function pickStartBar(bar: number) {
     const next = Math.min(measures, bar);
-    setStartBar(next);
-    if (barClock !== null) {
-      transport.seek(musicalBarStart(barClock, next - 1));
+    if (punching) {
+      setPunchRange(moveRange(punchRange, next, measures));
+      return;
     }
+    setSongStartBar(next);
+    showBar(next);
   }
 
   function clearReview() {
@@ -430,14 +510,24 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
     transport.stop();
     hushLane(role);
     const beatSeconds = beatId === null ? null : ready.beat_seconds;
-    const startMs = grid === null ? 0 : (grid.downbeats_ms[startBar - 1] ?? 0);
+    const latency = latencyOf(openedMic);
+    const punch =
+      punching && beatSeconds !== null
+        ? planPunch(grid, punchRange, pro.punch.pre_roll, beatSeconds)
+        : null;
+    const startMs = punch?.start_ms ?? (grid === null ? 0 : (grid.downbeats_ms[startBar - 1] ?? 0));
     const plan: RecordingPlan = {
       beatSeconds,
       grid,
       startMs,
-      countInMeasures: grid === null || !countInOn ? 0 : countInMeasures,
+      countInMeasures:
+        punch?.count_in_measures ?? (grid === null || !countInOn ? 0 : countInMeasures),
       click: grid !== null && click,
       clickGain: CLICK_GAIN,
+      // The voice reaches the capture one round trip late, so the kept window is late by as much:
+      // the saved take then starts exactly on the punch-in bar.
+      keepMs:
+        punch === null ? null : { from: punch.in_ms + latency.ms, to: punch.out_ms + latency.ms },
     };
     const key = crypto.randomUUID();
     const peaks = new LivePeaks(openedMic.context.sampleRate);
@@ -469,26 +559,42 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
         transport.playAt(contextTime, startMs / MS_PER_SECOND);
       },
     );
-    const liveStartSeconds =
+    const captureStartSeconds =
       beatSeconds === null ? 0 : startMs / MS_PER_SECOND - started.countInSeconds;
+    const beatAt = started.captureAt + started.countInSeconds;
+    const preRollSeconds = punch === null ? 0 : (punch.in_ms - startMs) / MS_PER_SECOND;
+    const leadBeats =
+      BEATS_PER_MEASURE * (punch === null ? plan.countInMeasures : pro.punch.pre_roll);
     recording.current = {
       plan,
       beatStartFrame: started.beatStartFrame,
       key,
       captureAt: started.captureAt,
-      beatAt: started.captureAt + started.countInSeconds,
-      countInSeconds: started.countInSeconds,
-      liveStartSeconds,
+      comeInAt: beatAt + preRollSeconds,
+      leadSeconds: started.countInSeconds + preRollSeconds,
+      leadBeats,
+      punch:
+        punch === null
+          ? null
+          : {
+              stopAt:
+                beatAt +
+                (punch.out_ms - startMs + latency.ms) / MS_PER_SECOND +
+                PUNCH_OUT_MARGIN_SECONDS,
+              latency,
+            },
+      startBar,
+      liveStartSeconds: punch === null ? captureStartSeconds : punch.in_ms / MS_PER_SECOND,
       role,
       peaks,
     };
     setLive({
       context: openedMic.context,
       capture_at: started.captureAt,
-      start_seconds: liveStartSeconds,
+      start_seconds: captureStartSeconds,
     });
     setSeconds(0);
-    setCountLeft(plan.countInMeasures > 0 ? plan.countInMeasures * BEATS_PER_MEASURE : null);
+    setCountLeft(leadBeats > 0 ? leadBeats : null);
     setPhase("recording");
     // Keeps the screen on while recording, where the browser supports it.
     if ("wakeLock" in navigator) {
@@ -505,6 +611,14 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
     setLive(null);
     const take = mic.finish(current.plan, current.beatStartFrame);
     transport.stop();
+    if (take.samples.length === 0) {
+      // Stopped during the pre-roll: nothing was recorded, so there is nothing to review.
+      removeTake(current.key).catch(() => undefined);
+      setCountLeft(null);
+      clearReview();
+      return;
+    }
+    const latency = current.punch?.latency ?? { ms: latencyMs, calibrated: saved !== null };
     const metadata: TakeMetadata = {
       source: "recorded",
       beat_id: beatId,
@@ -513,9 +627,9 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
       lyric_scope: null,
       timing: {
         beat_anchor_ms: Math.round(take.beatAnchorMs),
-        latency_ms: Math.min(1000, Math.max(0, latencyMs)),
-        latency_source: saved === null ? "estimated" : "calibrated",
-        start_measure: beatId === null ? null : startBar,
+        latency_ms: Math.min(1000, Math.max(0, latency.ms)),
+        latency_source: latency.calibrated ? "calibrated" : "estimated",
+        start_measure: beatId === null ? null : current.startBar,
       },
       capture: {
         browser_family: browserFamily(navigator.userAgent),
@@ -562,22 +676,15 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
     }
     const now = mic.context.currentTime;
     const elapsed = now - current.captureAt;
-    setSeconds(Math.max(0, elapsed));
-    setCountLeft(
-      countInBeatsLeft(
-        now,
-        current.beatAt,
-        current.countInSeconds,
-        current.plan.countInMeasures * BEATS_PER_MEASURE,
-      ),
-    );
+    setSeconds(Math.max(0, current.punch === null ? elapsed : now - current.comeInAt));
+    setCountLeft(countInBeatsLeft(now, current.comeInAt, current.leadSeconds, current.leadBeats));
     setLiveTake({
       role: current.role,
       start_seconds: current.liveStartSeconds,
       peaks: current.peaks.peaks(),
       state: "recording",
     });
-    if (elapsed >= MAX_SECONDS) {
+    if (elapsed >= MAX_SECONDS || (current.punch !== null && now >= current.punch.stopAt)) {
       stopRecording();
     }
   });
@@ -647,6 +754,13 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
     },
   });
 
+  useShortcut({
+    keys: "p",
+    scope: "Record",
+    description: "Open or close the pro controls",
+    handler: togglePanel,
+  });
+
   const reviewSeconds =
     review === null ? null : review.take.samples.length / review.take.sampleRate;
 
@@ -696,7 +810,26 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
         beat={beatPeaks.kind === "ready" ? beatPeaks.peaks : null}
         voice={voice}
         live={live}
+        punch={punchStage}
       />
+
+      {pro.open && (
+        <ProControls>
+          <PunchControls
+            on={punching}
+            onToggle={togglePunch}
+            range={punchRange}
+            onRange={setPunchRange}
+            preRoll={pro.punch.pre_roll}
+            onPreRoll={(bars) => {
+              changePro({ ...pro, punch: { ...pro.punch, pre_roll: bars } });
+            }}
+            measures={measures}
+            available={grid !== null}
+            disabled={phase !== "setup"}
+          />
+        </ProControls>
+      )}
 
       <BoothNotes
         mic={mic}
@@ -761,6 +894,7 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
                 setCountInOn(true);
               }}
             />
+            <ProControlsButton open={pro.open} onToggle={togglePanel} />
           </div>
           <div className="order-first flex flex-col items-center gap-2 @min-[760px]:order-none">
             <RecordButton
@@ -780,9 +914,13 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
               {phase === "recording" ? (
                 <section aria-label="Recording">
                   <p className="type-label text-ink">
-                    {countLeft === null
-                      ? "Recording. Space or R ends the take."
-                      : "Count-in: come in on the next bar."}
+                    {punching
+                      ? countLeft === null
+                        ? `Recording ${rangeText(punchRange)}. Stops by itself.`
+                        : `Pre-roll: come in on bar ${String(punchRange.from)}.`
+                      : countLeft === null
+                        ? "Recording. Space or R ends the take."
+                        : "Count-in: come in on the next bar."}
                   </p>
                 </section>
               ) : (
@@ -805,8 +943,9 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
           <div className="flex flex-wrap items-center justify-center gap-2 @min-[760px]:flex-nowrap @min-[760px]:justify-end @min-[760px]:pt-5">
             <Toggle
               className={CHIP_CLASS}
-              pressed={countInOn && grid !== null}
-              disabled={!timed}
+              pressed={countInOn && grid !== null && !punching}
+              disabled={!timed || punching}
+              title={punching ? "The pre-roll leads you in while punch is on" : undefined}
               onPressedChange={setCountInOn}
             >
               <Flag aria-hidden />
