@@ -214,6 +214,7 @@ function Session({ children }: { readonly children: ReactNode }) {
       keepLocalTake: unused,
       localTake: () => null,
       hushLane: unused,
+      lane_hushed: false,
       recording: false,
       setRecording: unused,
       stopRecording: unused,

@@ -36,6 +36,8 @@ export interface StudioSessionValue {
   readonly localTake: (takeId: string) => AudioBuffer | null;
   // Silences a lane's kept take while a new take for that lane records or is reviewed.
   readonly hushLane: (role: TakeRole | null) => void;
+  // A new take is being recorded or reviewed: another take would play over it.
+  readonly lane_hushed: boolean;
   // A take is recording: the transport's sources hold still (a reschedule would move the beat
   // under the capture) and the transport bar's stop and Space end the take.
   readonly recording: boolean;

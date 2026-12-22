@@ -15,7 +15,7 @@ export function usePlayTake(take: Take | null) {
   const [loading, setLoading] = useState(false);
   const mine = take !== null && session.audition_id === take.id;
   const state: TakePlayState =
-    take === null || session.recording || !takeIsPlayable(take, session.local_take_ids)
+    take === null || session.lane_hushed || !takeIsPlayable(take, session.local_take_ids)
       ? "unavailable"
       : loading
         ? "loading"

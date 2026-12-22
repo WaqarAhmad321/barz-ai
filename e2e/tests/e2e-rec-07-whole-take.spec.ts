@@ -90,6 +90,10 @@ test("E2E-REC-07 a take plays from its first sample to its last, over the beat",
   await page.waitForTimeout(6000);
   await page.keyboard.press("r");
   await takeStarts(page);
+  // Another take can't be started over the one under review.
+  await expect(
+    page.getByRole("button", { name: "Play the main take with the beat" }),
+  ).toBeDisabled();
   await page.getByRole("button", { name: "Play over the beat" }).click();
   const review = (await takeStarts(page)).filter((start) => start.length < BEAT_SECONDS - 1);
   expect(review).toHaveLength(1);

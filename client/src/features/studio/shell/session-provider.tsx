@@ -303,6 +303,7 @@ export function StudioSession({ children }: { children: ReactNode }) {
       keepLocalTake,
       localTake: (takeId) => localTakes.get(takeId) ?? null,
       hushLane,
+      lane_hushed: focus.hushed !== null,
       playTake,
       // Reads the beat and the takes first when the shell hasn't loaded them yet, so a page that
       // prepares on arrival (the booth) never gets a session without its beat.
