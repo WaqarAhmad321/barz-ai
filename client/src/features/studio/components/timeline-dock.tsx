@@ -9,14 +9,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import {
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type PointerEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import type { Draft, TakeRole } from "@barz/shared";
 import { lanePlayback } from "@/shared/studio/lane-playback";
@@ -44,13 +37,16 @@ import { useLiveTake, useStudioSession } from "@/shared/studio/studio-session";
 import { studioPath } from "@/shared/studio/studio-steps";
 import { notifyError } from "@/shared/ui/notify";
 import { Button } from "@/shared/ui/button";
+import { ResizablePanel, useStoredSize } from "@/shared/ui/resizable-panel";
 import { Sheet, SheetContent, SheetTitle } from "@/shared/ui/sheet";
 import { ToggleGroup, ToggleGroupItem } from "@/shared/ui/toggle-group";
 import { setBestTake, songTakesQuery, studioKeys } from "../api/studio-api";
 import {
-  DOCK_STEP_PX,
+  DEFAULT_DOCK_PX,
+  MAX_COMPACT_DOCK_SHARE,
+  MAX_DOCK_SHARE,
   MIN_DOCK_PX,
-  clampDockHeight,
+  maxDockHeight,
   pixelsPerSecond,
   takeLanes,
   timelineSeconds,
@@ -59,6 +55,8 @@ import {
 import { useStudioBeat } from "../api/use-studio-beat";
 import { useTimeline } from "../shell/timeline-context";
 
+// The dock beside the Mix console keeps its own, smaller height.
+const COMPACT_HEIGHT_KEY = "barz:timeline-compact";
 const WIDE_QUERY = "(min-width: 900px)";
 const PIXELS_PER_BAR = { wide: 30, phone: 24 } as const;
 const LANE_ROLES: readonly { role: TakeRole; label: string; icon: typeof Mic }[] = [
@@ -519,47 +517,12 @@ function DockHeader({ heading, onClose }: { heading: ReactNode; onClose: () => v
   );
 }
 
-function ResizeHandle() {
-  const timeline = useTimeline();
-  const drag = useRef<{ startY: number; startHeight: number } | null>(null);
-  const resizeTo = (height: number) => {
-    timeline.setHeight(clampDockHeight(height, window.innerHeight));
-  };
-  return (
-    <button
-      type="button"
-      aria-label="Resize the timeline"
-      title="Drag, or use the up and down arrow keys"
-      className="group absolute inset-x-0 -top-1.5 z-30 flex h-3 cursor-row-resize touch-none items-center justify-center focus-visible:outline-offset-0"
-      onPointerDown={(event) => {
-        event.currentTarget.setPointerCapture(event.pointerId);
-        drag.current = { startY: event.clientY, startHeight: timeline.heightPx };
-      }}
-      onPointerMove={(event) => {
-        if (drag.current !== null) {
-          resizeTo(drag.current.startHeight + drag.current.startY - event.clientY);
-        }
-      }}
-      onPointerUp={() => {
-        drag.current = null;
-      }}
-      onKeyDown={(event: KeyboardEvent<HTMLButtonElement>) => {
-        if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-          event.preventDefault();
-          resizeTo(timeline.heightPx + (event.key === "ArrowUp" ? DOCK_STEP_PX : -DOCK_STEP_PX));
-        }
-      }}
-    >
-      <span className="h-1 w-9 rounded-full bg-line group-hover:bg-control" aria-hidden />
-    </button>
-  );
-}
-
 // app-ui.md → Studio v2 → Timeline dock: a resizable dock on desktop, a bottom sheet on a phone.
 export function TimelineDock() {
   const timeline = useTimeline();
   const consoleSlot = useConsoleSlot();
   const wide = useMediaQuery(WIDE_QUERY);
+  const [compactHeight, setCompactHeight] = useStoredSize(COMPACT_HEIGHT_KEY, MIN_DOCK_PX);
   const close = () => {
     timeline.setOpen(false);
   };
@@ -589,19 +552,23 @@ export function TimelineDock() {
   if (!timeline.open) {
     return null;
   }
+  const compact = consoleSlot.shown;
   return (
-    <section
-      aria-label="Timeline"
-      className="relative flex shrink-0 flex-col border-t border-line bg-surface"
-      style={{
-        height: consoleSlot.shown
-          ? MIN_DOCK_PX
-          : clampDockHeight(timeline.heightPx, window.innerHeight),
-      }}
+    <ResizablePanel
+      label="Timeline"
+      resizeLabel="Resize the timeline"
+      edge="top"
+      size={compact ? compactHeight : timeline.heightPx}
+      defaultSize={compact ? MIN_DOCK_PX : DEFAULT_DOCK_PX}
+      min={MIN_DOCK_PX}
+      max={() =>
+        maxDockHeight(window.innerHeight, compact ? MAX_COMPACT_DOCK_SHARE : MAX_DOCK_SHARE)
+      }
+      onSizeChange={compact ? setCompactHeight : timeline.setHeight}
+      className="flex shrink-0 flex-col border-t border-line bg-surface"
     >
-      <ResizeHandle />
       <DockHeader heading={<h2 className="type-heading">Timeline</h2>} onClose={close} />
       <TimelineView wide />
-    </section>
+    </ResizablePanel>
   );
 }
