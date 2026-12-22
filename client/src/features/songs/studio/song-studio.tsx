@@ -539,7 +539,7 @@ function LoadedStudio({
           )}
           {slots.BeatPicker !== undefined && (
             <Sheet open={beatOpen} onOpenChange={setBeatOpen}>
-              <SheetContent side="right" className="w-full p-0 sm:max-w-md">
+              <SheetContent side="right" className="w-full p-0 sm:max-w-md" showCloseButton={false}>
                 <SheetTitle className="sr-only">Beat</SheetTitle>
                 <Suspense fallback={<LoadingBlock label="Loading beats" className="p-4" />}>
                   <slots.BeatPicker
