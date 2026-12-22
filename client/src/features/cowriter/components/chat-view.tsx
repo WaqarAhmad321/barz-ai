@@ -79,7 +79,7 @@ export function ChatView({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div
-        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4"
+        className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-4"
         role="region"
         aria-label="Conversation"
         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- axe scrollable-region-focusable: keyboard users scroll the history from here.
@@ -125,6 +125,7 @@ export function ChatView({
                       key={starter}
                       variant="secondary"
                       size="dense"
+                      className="h-auto min-h-8 max-w-full shrink py-1.5 whitespace-normal"
                       onClick={() => {
                         send(starter);
                       }}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { barNote, offsetOf, rowSpan, staleNote, tickTone, type PerformedBar } from "./delivery";
+import { barNote, offsetOf, rowSpan, staleNote, type PerformedBar } from "./delivery";
+import { tickTone } from "@/shared/studio/tick-tone";
 
 const bar: PerformedBar = {
   ref: "verse-bar-1",

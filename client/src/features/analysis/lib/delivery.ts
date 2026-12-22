@@ -1,10 +1,10 @@
 import type { TakeAnalysis, TakeAnalysisState } from "@barz/shared";
+import type { TickTone } from "@/shared/studio/tick-tone";
 
 export type PerformedBar = TakeAnalysis["bars"][number];
 export type WordTiming = TakeAnalysis["words"][number];
 export type Pause = TakeAnalysis["pauses"][number];
 export type BarClass = PerformedBar["bar_class"];
-export type TickTone = "on" | "early" | "late" | "unknown";
 
 const DRIFT_NOTE_MS_PER_BEAT = 10;
 const STEPS_PER_BEAT = 4;
@@ -59,22 +59,6 @@ export function barNote(bar: PerformedBar): string {
 export function barTitle(bar: PerformedBar, index: number): string {
   const number = bar.measure === null ? `Bar ${String(index + 1)}` : `Bar ${String(bar.measure)}`;
   return bar.occurrence > 1 ? `${number} (take ${String(bar.occurrence)})` : number;
-}
-
-// A word against the take's own pocket: inside the tolerance it is on the beat.
-export function tickTone(
-  word: Pick<WordTiming, "deviation_ms">,
-  pocketMs: number | null,
-  toleranceMs: number | null,
-): TickTone {
-  if (word.deviation_ms === null || toleranceMs === null) {
-    return "unknown";
-  }
-  const rel = word.deviation_ms - (pocketMs ?? 0);
-  if (Math.abs(rel) <= toleranceMs) {
-    return "on";
-  }
-  return rel < 0 ? "early" : "late";
 }
 
 export function wordsOf(words: readonly WordTiming[], bar: PerformedBar): WordTiming[] {

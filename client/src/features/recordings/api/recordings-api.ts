@@ -4,15 +4,16 @@ import {
   beatDetail,
   jobAccepted,
   take,
+  takeAnalysisState,
   takeCreated,
   takePage,
-  type Take,
   type TakeMetadata,
   type TakePatch,
 } from "@barz/shared";
 import { http } from "@/shared/api/http";
 import { queryKeyRoots } from "@/shared/api/query-keys";
 import { request } from "@/shared/api/request";
+import { takeSettling } from "@/shared/studio/take-settling";
 
 const MERGE_PATCH = { "Content-Type": "application/merge-patch+json" };
 const UPLOAD_TIMEOUT_MS = 10 * 60_000;
@@ -31,10 +32,6 @@ export const recordingKeys = {
 const beatKey = (beatId: string) => [...queryKeyRoots.beats, "detail", beatId] as const;
 const beatAnalysisKey = (beatId: string) => [...queryKeyRoots.beats, "analysis", beatId] as const;
 
-function settling(item: Pick<Take, "status" | "analysis_status">): boolean {
-  return item.status === "processing";
-}
-
 export const takesQuery = (songId: string) =>
   infiniteQueryOptions({
     queryKey: recordingKeys.list(songId),
@@ -48,7 +45,7 @@ export const takesQuery = (songId: string) =>
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.next_cursor,
     refetchInterval: (query) =>
-      query.state.data?.pages.some((page) => page.items.some(settling)) ? POLL_MS : false,
+      query.state.data?.pages.some((page) => page.items.some(takeSettling)) ? POLL_MS : false,
   });
 
 export const takeQuery = (takeId: string) =>
@@ -56,7 +53,15 @@ export const takeQuery = (takeId: string) =>
     queryKey: recordingKeys.detail(takeId),
     queryFn: ({ signal }) => request(take, { method: "GET", url: takePath(takeId), signal }),
     refetchInterval: (query) =>
-      query.state.data !== undefined && settling(query.state.data) ? POLL_MS : false,
+      query.state.data !== undefined && takeSettling(query.state.data) ? POLL_MS : false,
+  });
+
+// Shares the analysis feature's cache entry; the takes list's own polling says when it is ready.
+export const takeAnalysisQuery = (takeId: string) =>
+  queryOptions({
+    queryKey: [...queryKeyRoots.analysis, "take", takeId] as const,
+    queryFn: ({ signal }) =>
+      request(takeAnalysisState, { method: "GET", url: `${takePath(takeId)}/analysis`, signal }),
   });
 
 export const songBeatQuery = (beatId: string) =>

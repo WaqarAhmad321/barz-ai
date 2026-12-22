@@ -1,4 +1,4 @@
-import type { Draft, Take } from "@barz/shared";
+import type { Draft, Take, TakeRole } from "@barz/shared";
 import { isFilledBar, sectionBlocks } from "@/shared/studio/draft-bars";
 import { sectionTitle } from "@/shared/studio/section-title";
 
@@ -77,4 +77,34 @@ export function boothHeading(input: {
     return "Ad-libs daalo.";
   }
   return "Awaaz pakki. Ab mix karo.";
+}
+
+export const ROLE_LABELS: Record<TakeRole, string> = {
+  main: "Main",
+  double: "Double",
+  adlib: "Ad-lib",
+};
+
+// The number the server gives the song's next take: one past the highest, across every lane.
+export function nextTakeNumber(takes: readonly Pick<Take, "take_number">[]): number {
+  return takes.reduce((highest, take) => Math.max(highest, take.take_number), 0) + 1;
+}
+
+// A lane's takes as the artist looks for them: the starred one, then the newest first.
+export function laneTakes<Item extends Pick<Take, "role" | "is_best" | "take_number">>(
+  takes: readonly Item[],
+  role: TakeRole,
+): Item[] {
+  return takes
+    .filter((take) => take.role === role)
+    .sort((a, b) => Number(b.is_best) - Number(a.is_best) || b.take_number - a.take_number);
+}
+
+// The bar the teleprompter holds on: the last written bar at or before `barNumber`, else the first.
+export function prompterBarAt(
+  sections: readonly PrompterSection[],
+  barNumber: number,
+): PrompterBar | null {
+  const bars = sections.flatMap((section) => section.bars);
+  return bars.findLast((bar) => bar.number <= barNumber) ?? bars[0] ?? null;
 }

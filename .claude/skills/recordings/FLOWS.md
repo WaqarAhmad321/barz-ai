@@ -75,3 +75,7 @@ Each engine decodes a 16-bit FLAC sync copy and plays take and beat with at most
 ## E2E-REC-05 Browser: the booth on the shell transport
 
 Sign in → song with a ready 90 BPM beat and 8 bars → Record → heading "Verse record karo." and the teleprompter → open the timeline → fake mic → one measure of count-in → the take grows in `rec` on the Main lane → stop from the transport bar → New take on the lane → Keep → the take's clip joins the Main lane as its playing take → heading "Ab doubles record karo." → Play on the transport → Mute Main and Solo Main change which lanes sound → Loop marks its section on the timeline.
+
+## E2E-REC-06 Browser: one key records, and the take's row
+
+Sign in → song with an analysed take → co-writer open on Write → Record: the panel stays closed and the row shows the analysis in ms → lane Double → `R` opens the mic, loads the beat and records → `R` stops → Keep → Take 2 under Double → star it → its menu moves it to Ad-lib → its menu deletes it.

@@ -1,32 +1,43 @@
 import { useQuery } from "@tanstack/react-query";
-import { Circle, Square } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { Flag, Mic, Metronome } from "lucide-react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { z } from "zod";
 import { TAKE_ROLES, type Take, type TakeMetadata, type TakeRole } from "@barz/shared";
-import { toApiError } from "@/shared/api/api-error";
-import { messageForError } from "@/shared/api/error-message";
-import { formatClock } from "@/shared/audio/musical-time";
-import { useTransport, useTransportState } from "@/shared/audio/transport-context";
+import { useTransport } from "@/shared/audio/transport-context";
+import { usePeaks } from "@/shared/audio/use-peaks";
 import { cn } from "@/shared/lib/utils";
-import { filledBarCount } from "@/shared/studio/draft-bars";
+import { useShortcut } from "@/shared/shortcuts/shortcuts-context";
+import { filledBarCount, musicalBarStart } from "@/shared/studio/draft-bars";
 import { LivePeaks } from "@/shared/studio/live-take";
 import { useStudio } from "@/shared/studio/studio-context";
 import { useStudioSession, type PreparedSession } from "@/shared/studio/studio-session";
 import { readStored, writeStored } from "@/shared/storage/device-storage";
 import { Button } from "@/shared/ui/button";
-import { nativeSelectClass } from "@/shared/ui/field-styles";
+import { Kbd } from "@/shared/ui/kbd";
+import { Toggle } from "@/shared/ui/toggle";
 import { contextLatency, Microphone, type CapturedTake, type RecordingPlan } from "../api/recorder";
 import { songBeatAnalysisQuery, songBeatQuery } from "../api/recordings-api";
 import { useSaveTake } from "../api/use-save-take";
 import { loadCalibration, saveCalibration } from "../lib/calibration-store";
-import { boothHeading, countInBeatsLeft, sectionAtBar } from "../lib/booth";
+import {
+  boothHeading,
+  countInBeatsLeft,
+  laneTakes,
+  nextTakeNumber,
+  ROLE_LABELS,
+  sectionAtBar,
+} from "../lib/booth";
 import { browserFamily, estimateLatencyMs, inputKind, isWirelessLabel } from "../lib/capture-math";
 import { appendChunk, saveTakeMeta, storageAvailable } from "../lib/take-store";
+import { BoothSettings } from "./booth-settings";
 import { CalibrationDialog } from "./calibration-dialog";
 import { InputMeter } from "./input-meter";
+import { RecordButton } from "./record-button";
 import { RecoveryBanner } from "./recovery-banner";
-import { Teleprompter } from "./teleprompter";
+import { ReviewBar } from "./review-bar";
+import { Stage } from "./stage";
+import type { LiveCapture } from "./stage-waveform";
 import { useBarClock } from "@/shared/studio/bar-clock-context";
 
 const MAX_SECONDS = 600;
@@ -42,7 +53,6 @@ const DEVICE_KEY = "barz:record-device";
 const HEADPHONES_KEY = "barz:headphones-ok";
 const flag = z.enum(["1"]);
 const deviceId = z.string().min(1);
-const ROLE_LABELS: Record<TakeRole, string> = { main: "Main", double: "Double", adlib: "Ad-lib" };
 
 type Phase = "setup" | "recording" | "review";
 
@@ -64,26 +74,155 @@ interface Session {
   readonly peaks: LivePeaks;
 }
 
-function contextLine(takes: readonly Take[], startBar: number, section: string | null): string {
-  const kept = takes.filter((take) => take.status !== "failed");
-  const count =
-    kept.length === 0
-      ? "No takes yet"
-      : `${String(kept.length)} take${kept.length === 1 ? "" : "s"}`;
-  const main = kept.some((take) => take.role === "main") ? "main take down" : "no main take";
-  const start = `starts at bar ${String(startBar)}${section === null ? "" : ` (${section})`}`;
-  return `${count} · ${main} · ${start}`;
+// Names the crash-safe chunks, so a take that never reached the server can be offered back.
+function rememberTake(
+  key: string,
+  songId: string,
+  sampleRate: number,
+  metadata: TakeMetadata,
+): Promise<void> {
+  return saveTakeMeta({
+    key,
+    song_id: songId,
+    sample_rate: sampleRate,
+    metadata,
+    saved_at: Date.now(),
+  });
 }
 
-// app-ui.md → Studio v2 → Record (Booth): the teleprompter, count-in and record control over the
-// shell's transport. One clock: the beat plays from the transport, started on the audio-context
+const CHIP_CLASS =
+  "border-line bg-transparent text-ink-soft data-[state=on]:border-ink-soft data-[state=on]:bg-raised data-[state=on]:text-ink disabled:opacity-60";
+
+function LanePicker({
+  role,
+  disabled,
+  onPick,
+}: {
+  role: TakeRole;
+  disabled: boolean;
+  onPick: (role: TakeRole) => void;
+}) {
+  return (
+    <fieldset
+      className="flex items-center rounded-full border border-line bg-surface p-1"
+      disabled={disabled}
+    >
+      <legend className="sr-only">Lane to record on</legend>
+      {TAKE_ROLES.map((item) => (
+        <label
+          key={item}
+          className={cn(
+            "flex h-9 items-center rounded-full px-3.5 whitespace-nowrap type-ui sm:h-8",
+            role === item ? "bg-ink text-page" : "text-ink-soft",
+            !disabled && "cursor-pointer",
+            !disabled && role !== item && "hover:text-ink",
+            "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink",
+          )}
+        >
+          <input
+            type="radio"
+            name="take-role"
+            className="sr-only"
+            value={item}
+            checked={role === item}
+            onChange={() => {
+              onPick(item);
+            }}
+          />
+          {ROLE_LABELS[item]}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+// What the artist should know before or while recording; nothing shows when all is well.
+function BoothNotes({
+  mic,
+  micError,
+  noBeat,
+  beatMissing,
+  crashSafe,
+  endingSoon,
+  onRetryBeat,
+}: {
+  mic: Microphone | null;
+  micError: string | null;
+  noBeat: boolean;
+  beatMissing: boolean;
+  crashSafe: boolean;
+  endingSoon: boolean;
+  onRetryBeat: (() => void) | null;
+}) {
+  const processed =
+    mic !== null &&
+    (mic.settings.echo_cancellation ||
+      mic.settings.noise_suppression ||
+      mic.settings.auto_gain_control);
+  const warnings = [
+    endingSoon ? "30 seconds left: takes stop at 10 minutes." : null,
+    mic !== null && isWirelessLabel(mic.label)
+      ? "This looks like a Bluetooth device: expect extra delay and phone-quality sound."
+      : null,
+    processed
+      ? "Your browser kept voice processing on; levels may pump and the sound may be thinner."
+      : null,
+    mic !== null && !crashSafe
+      ? "Private browsing: a crash would lose this take before it is saved."
+      : null,
+  ].filter((text) => text !== null);
+  if (
+    warnings.length === 0 &&
+    micError === null &&
+    onRetryBeat === null &&
+    !noBeat &&
+    !beatMissing
+  ) {
+    return null;
+  }
+  return (
+    <div className="grid shrink-0 justify-items-center gap-1 text-center type-label">
+      {micError !== null && (
+        <p role="alert" className="text-danger">
+          {micError}
+        </p>
+      )}
+      {onRetryBeat !== null && (
+        <p role="alert" className="text-danger">
+          Couldn&apos;t load the beat.{" "}
+          <Button variant="link" size="dense" onClick={onRetryBeat}>
+            Try again
+          </Button>
+        </p>
+      )}
+      {noBeat && (
+        <p className="text-ink-soft">
+          No beat on this song: you&apos;ll record a cappella (no count-in, click or timing
+          analysis).
+        </p>
+      )}
+      {beatMissing && (
+        <p className="text-ink-soft">
+          The beat is still being processed. Record once it&apos;s ready, or reload the page.
+        </p>
+      )}
+      {warnings.map((text) => (
+        <p key={text} className="text-warning">
+          {text}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+// app-ui.md → Studio v2 → Record (Booth): the stage, count-in and record control over the shell's
+// transport. One clock: the beat plays from the transport, started on the audio-context
 // time the capture and the count-in were scheduled against.
 export function Booth({ takes }: { takes: readonly Take[] }) {
   const studio = useStudio();
   const session = useStudioSession();
   const { setLiveTake, setRecording } = session;
   const transport = useTransport();
-  const { status } = useTransportState();
   const location = useLocation();
   const songId = studio.song_id;
   const beatLink = studio.song.beat;
@@ -92,18 +231,24 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
   const beat = useQuery({ ...songBeatQuery(beatId ?? ""), enabled: beatId !== null });
   const analysis = useQuery({ ...songBeatAnalysisQuery(beatId ?? ""), enabled: beatId !== null });
   const grid = analysis.data?.analysis?.grid ?? null;
+  // Until the grid is read a take would start without its count-in, click or start bar.
+  const gridPending = beatId !== null && analysis.isPending;
   const save = useSaveTake(songId);
   const [mic, setMic] = useState<Microphone | null>(null);
   const [micError, setMicError] = useState<string | null>(null);
   const [prepared, setPrepared] = useState<PreparedSession | null>(null);
   const [prepareError, setPrepareError] = useState(false);
+  // The microphone and the beat are being made ready; recording waits for both.
+  const [opening, setOpening] = useState(false);
+  const [live, setLive] = useState<LiveCapture | null>(null);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [device, setDevice] = useState<string | null>(() =>
     readStored("local", DEVICE_KEY, deviceId),
   );
   const [phase, setPhase] = useState<Phase>("setup");
   const [startBar, setStartBar] = useState(1);
-  const [countIn, setCountIn] = useState(1);
+  const [countInOn, setCountInOn] = useState(true);
+  const [countInMeasures, setCountInMeasures] = useState(1);
   const [click, setClick] = useState(true);
   const [role, setRole] = useState<TakeRole>("main");
   const [seconds, setSeconds] = useState(0);
@@ -118,7 +263,15 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
   );
   const [crashSafe, setCrashSafe] = useState(true);
   const recording = useRef<Session | null>(null);
-  const firstControl = useRef<HTMLButtonElement>(null);
+  const recordControl = useRef<HTMLButtonElement>(null);
+  const onPage = useRef(false);
+
+  useEffect(() => {
+    onPage.current = true;
+    return () => {
+      onPage.current = false;
+    };
+  }, []);
 
   useEffect(
     () => () => {
@@ -127,12 +280,13 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
     [mic],
   );
 
-  // Arriving from the Next button ("Record a take") puts focus on the booth's first control.
+  // Arriving from the Next button ("Record a take") puts focus on the record button, once it can
+  // take it.
   useEffect(() => {
-    if (location.hash === BOOTH_HASH) {
-      firstControl.current?.focus();
+    if (location.hash === BOOTH_HASH && !gridPending) {
+      recordControl.current?.focus();
     }
-  }, [location.hash]);
+  }, [location.hash, gridPending]);
 
   // Leaving the booth drops anything it put on the shell: the take under review, the live clip.
   useEffect(
@@ -159,16 +313,29 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
   const measures = Math.max(1, grid?.downbeats_ms.length ?? 1);
   const startSection = sectionAtBar(studio.draft, startBar);
 
-  async function prepareBeat() {
+  const beatPeaks = usePeaks(beat.data?.files.peaks_id ?? null);
+  const laneTake = laneTakes(takes, role).find((take) => take.files.peaks_id !== null) ?? null;
+  const takePeaks = usePeaks(laneTake?.files.peaks_id ?? null);
+  const voicePeaks = takePeaks.kind === "ready" ? takePeaks.peaks : null;
+  const voiceStart = (laneTake?.offset_ms ?? 0) / MS_PER_SECOND;
+  const voice = useMemo(
+    () => (voicePeaks === null ? null : { peaks: voicePeaks, start_seconds: voiceStart }),
+    [voicePeaks, voiceStart],
+  );
+
+  async function prepareBeat(): Promise<PreparedSession | null> {
     setPrepareError(false);
     try {
-      setPrepared(await session.prepare());
+      const next = await session.prepare();
+      setPrepared(next);
+      return next;
     } catch {
       setPrepareError(true);
+      return null;
     }
   }
 
-  async function openMic(id: string | null) {
+  async function openMic(id: string | null): Promise<Microphone | null> {
     setMicError(null);
     try {
       mic?.close();
@@ -177,6 +344,7 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
       const all = await navigator.mediaDevices.enumerateDevices();
       setDevices(all.filter((entry) => entry.kind === "audioinput"));
       setCrashSafe(await storageAvailable());
+      return opened;
     } catch (error) {
       setMic(null);
       setMicError(
@@ -186,10 +354,43 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
             ? "No microphone found."
             : "The microphone couldn't start. Check it is connected, then try again.",
       );
+      return null;
+    }
+  }
+
+  async function readyBooth(id: string | null) {
+    setOpening(true);
+    const opened = await openMic(id);
+    const ready = opened === null ? null : (prepared ?? (await prepareBeat()));
+    setOpening(false);
+    return opened === null || ready === null ? null : { mic: opened, prepared: ready };
+  }
+
+  // One press is enough on a fresh page: the microphone and the beat open first, then it records.
+  async function record() {
+    if (mic !== null && prepared !== null) {
+      startRecording(mic, prepared);
       return;
     }
-    if (prepared === null) {
-      await prepareBeat();
+    const ready = await readyBooth(device);
+    if (!onPage.current) {
+      ready?.mic.close();
+      return;
+    }
+    if (ready !== null && !lacksBeat(ready.prepared)) {
+      startRecording(ready.mic, ready.prepared);
+    }
+  }
+
+  function lacksBeat(ready: PreparedSession): boolean {
+    return beatId !== null && ready.beat_seconds === null;
+  }
+
+  function pickStartBar(bar: number) {
+    const next = Math.min(measures, bar);
+    setStartBar(next);
+    if (barClock !== null) {
+      transport.seek(musicalBarStart(barClock, next - 1));
     }
   }
 
@@ -200,33 +401,30 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
     setPhase("setup");
   }
 
-  function startRecording() {
-    if (mic === null || prepared === null) {
-      return;
-    }
+  function startRecording(openedMic: Microphone, ready: PreparedSession) {
     transport.setLoop(null);
     transport.stop();
-    const beatSeconds = beatId === null ? null : prepared.beat_seconds;
+    const beatSeconds = beatId === null ? null : ready.beat_seconds;
     const startMs = grid === null ? 0 : (grid.downbeats_ms[startBar - 1] ?? 0);
     const plan: RecordingPlan = {
       beatSeconds,
       grid,
       startMs,
-      countInMeasures: grid === null ? 0 : countIn,
+      countInMeasures: grid === null || !countInOn ? 0 : countInMeasures,
       click: grid !== null && click,
       clickGain: CLICK_GAIN,
     };
     const key = crypto.randomUUID();
-    const peaks = new LivePeaks(mic.context.sampleRate);
+    const peaks = new LivePeaks(openedMic.context.sampleRate);
     let pending: Float32Array[] = [];
     let index = 0;
     let lastFlush = 0;
-    const started = mic.record(
+    const started = openedMic.record(
       plan,
       (chunk) => {
         peaks.push(chunk);
         pending.push(chunk);
-        const now = mic.context.currentTime;
+        const now = openedMic.context.currentTime;
         if (crashSafe && now - lastFlush >= FLUSH_SECONDS) {
           lastFlush = now;
           const merged = new Float32Array(pending.reduce((sum, part) => sum + part.length, 0));
@@ -246,6 +444,8 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
         transport.playAt(contextTime, startMs / MS_PER_SECOND);
       },
     );
+    const liveStartSeconds =
+      beatSeconds === null ? 0 : startMs / MS_PER_SECOND - started.countInSeconds;
     recording.current = {
       plan,
       beatStartFrame: started.beatStartFrame,
@@ -253,10 +453,15 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
       captureAt: started.captureAt,
       beatAt: started.captureAt + started.countInSeconds,
       countInSeconds: started.countInSeconds,
-      liveStartSeconds: beatSeconds === null ? 0 : startMs / MS_PER_SECOND - started.countInSeconds,
+      liveStartSeconds,
       role,
       peaks,
     };
+    setLive({
+      context: openedMic.context,
+      capture_at: started.captureAt,
+      start_seconds: liveStartSeconds,
+    });
     setSeconds(0);
     setCountLeft(plan.countInMeasures > 0 ? plan.countInMeasures * BEATS_PER_MEASURE : null);
     setPhase("recording");
@@ -272,6 +477,7 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
       return;
     }
     recording.current = null;
+    setLive(null);
     const take = mic.finish(current.plan, current.beatStartFrame);
     transport.stop();
     const metadata: TakeMetadata = {
@@ -296,13 +502,7 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
       },
     };
     if (crashSafe) {
-      saveTakeMeta({
-        key: current.key,
-        song_id: songId,
-        sample_rate: take.sampleRate,
-        metadata,
-        saved_at: Date.now(),
-      }).catch(() => {
+      rememberTake(current.key, songId, take.sampleRate, metadata).catch(() => {
         setCrashSafe(false);
       });
     }
@@ -394,44 +594,49 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
       {
         onSuccess: () => {
           clearReview();
-          if (again) {
-            startRecording();
+          if (again && mic !== null && prepared !== null) {
+            startRecording(mic, prepared);
           }
         },
       },
     );
   }
 
-  const wireless = mic !== null && isWirelessLabel(mic.label);
-  const processingLeftOn =
-    mic !== null &&
-    (mic.settings.echo_cancellation ||
-      mic.settings.noise_suppression ||
-      mic.settings.auto_gain_control);
-  const beatLoading = beatId !== null && prepared === null && mic !== null && !prepareError;
-  const beatMissing = beatId !== null && prepared !== null && prepared.beat_seconds === null;
-  const canRecord = mic !== null && phase === "setup" && prepared !== null && !beatMissing;
+  const beatMissing = prepared !== null && lacksBeat(prepared);
+  const canRecord = phase === "setup" && !opening && !beatMissing && !gridPending;
+  const timed = grid !== null && phase === "setup";
+
+  useShortcut({
+    keys: "r",
+    scope: "Record",
+    description: "Record, or stop the take",
+    enabled: canRecord || phase === "recording",
+    handler: () => {
+      if (phase === "recording") {
+        stopRecording();
+      } else {
+        void record();
+      }
+    },
+  });
+
+  const reviewSeconds =
+    review === null ? null : review.take.samples.length / review.take.sampleRate;
 
   return (
-    <article
-      aria-labelledby="booth-heading"
-      className="flex flex-col gap-5 rounded-md border border-line bg-surface px-3 py-6 shadow-sm md:px-8 md:py-8"
-    >
-      <header className="flex flex-col gap-2">
-        <p className="type-data text-ink-faint">{contextLine(takes, startBar, startSection)}</p>
-        <h1 id="booth-heading" lang="ur-Latn" className="type-display text-ink">
-          {boothHeading({
-            filled_bars: filledBarCount(studio.draft),
-            takes,
-            start_section: startSection,
-          })}
-        </h1>
-      </header>
+    <section aria-label="Booth" className="flex min-h-0 min-w-0 flex-col gap-4">
+      <h1 lang="ur-Latn" className="sr-only">
+        {boothHeading({
+          filled_bars: filledBarCount(studio.draft),
+          takes,
+          start_section: startSection,
+        })}
+      </h1>
       <RecoveryBanner songId={songId} />
       {!headphonesOk && (
         <div
           role="note"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-raised p-3 type-body"
+          className="flex items-center justify-between gap-3 rounded-md border border-line bg-surface py-1.5 pr-1.5 pl-4 type-label text-ink-soft"
         >
           <span>
             Use wired headphones: speakers leak the beat into your take, and Bluetooth adds 100 ms
@@ -450,326 +655,167 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
         </div>
       )}
 
-      <section
-        aria-label="Booth"
-        className="flex flex-wrap items-center gap-4 rounded-md border border-line bg-page p-3"
-      >
-        {phase === "recording" ? (
-          <Button
-            variant="destructive"
-            size="icon"
-            className="size-16 shrink-0 rounded-full sm:size-16"
-            aria-label="Stop recording"
-            onClick={stopRecording}
-          >
-            <Square className="size-6 fill-current" aria-hidden />
-          </Button>
-        ) : (
-          <Button
-            ref={mic === null ? undefined : firstControl}
-            size="icon"
-            className="size-16 shrink-0 rounded-full bg-rec text-page hover:bg-rec hover:opacity-90 sm:size-16"
-            aria-label="Record"
-            disabled={!canRecord}
-            onClick={startRecording}
-          >
-            <Circle className="size-6 fill-current" aria-hidden />
-          </Button>
-        )}
-        <div className="flex min-w-[7rem] flex-col">
-          {phase === "recording" ? (
-            <span className="flex items-center gap-2 type-ui font-semibold text-rec">
-              <span
-                className="size-2.5 rounded-full bg-rec motion-safe:animate-pulse"
-                aria-hidden
-              />
-              REC
-            </span>
-          ) : (
-            <span className="type-label text-ink-soft">
-              {phase === "review" ? "Take recorded" : "Ready"}
-            </span>
-          )}
-          <span className="type-data text-lg text-ink" aria-live="off">
-            {formatClock(
-              phase === "review" && review !== null
-                ? review.take.samples.length / review.take.sampleRate
-                : seconds,
-            )}
-          </span>
-        </div>
-        <fieldset className="flex flex-wrap items-center gap-1" disabled={phase !== "setup"}>
-          <legend className="sr-only">Lane to record on</legend>
-          {TAKE_ROLES.map((item) => (
-            <label
-              key={item}
-              className={cn(
-                "flex min-h-9 cursor-pointer items-center rounded-full border px-3 type-ui",
-                role === item ? "border-ink bg-ink text-page" : "border-line text-ink-soft",
-                "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink",
-              )}
-            >
-              <input
-                type="radio"
-                name="take-role"
-                className="sr-only"
-                value={item}
-                checked={role === item}
-                onChange={() => {
-                  setRole(item);
-                }}
-              />
-              {ROLE_LABELS[item]}
-            </label>
-          ))}
-        </fieldset>
-        <p className="sr-only" aria-live="assertive">
-          {phase === "recording"
-            ? "Recording started"
-            : phase === "review"
-              ? "Recording stopped"
-              : ""}
-        </p>
-      </section>
+      <Stage
+        draft={studio.draft}
+        clock={barClock}
+        startBar={startBar}
+        role={role}
+        takeNumber={nextTakeNumber(takes)}
+        phase={phase}
+        seconds={reviewSeconds ?? seconds}
+        countLeft={countLeft}
+        canPickBar={timed}
+        onPickBar={pickStartBar}
+        beat={beatPeaks.kind === "ready" ? beatPeaks.peaks : null}
+        voice={voice}
+        live={live}
+      />
 
-      <div
-        className={cn(
-          "relative rounded-md border bg-page",
-          phase === "recording" ? "border-rec" : "border-line",
-        )}
-      >
-        <Teleprompter
-          draft={studio.draft}
-          clock={barClock}
-          startBar={startBar}
-          disabled={phase !== "setup" || grid === null}
-          onPickBar={(bar) => {
-            setStartBar(Math.min(measures, bar));
+      <BoothNotes
+        mic={mic}
+        micError={micError}
+        noBeat={beatId === null}
+        beatMissing={beatMissing}
+        crashSafe={crashSafe}
+        endingSoon={phase === "recording" && seconds >= WARN_SECONDS}
+        onRetryBeat={prepareError ? () => void prepareBeat() : null}
+      />
+
+      {phase === "review" && reviewSeconds !== null ? (
+        <ReviewBar
+          seconds={reviewSeconds}
+          overBeat={beatId !== null}
+          saving={save.isPending}
+          progress={progress}
+          error={save.error}
+          onKeep={() => {
+            keep(false);
           }}
+          onKeepAndRecord={() => {
+            keep(true);
+          }}
+          onDiscard={clearReview}
         />
-        {countLeft !== null && (
-          <div
-            className="pointer-events-none absolute inset-0 flex items-center justify-center bg-page/80"
-            aria-hidden
-          >
-            <span className="type-display text-[5rem] leading-none text-ink tabular-nums">
-              {countLeft}
-            </span>
-          </div>
-        )}
-      </div>
-
-      {phase === "recording" && (
-        <section aria-label="Recording" className="flex flex-col gap-1">
-          <p className="type-label text-ink-soft">
-            {countLeft === null
-              ? "Recording. Space or the stop button ends the take."
-              : "Count-in: come in on the next bar."}
-          </p>
-          {seconds >= WARN_SECONDS && (
-            <p className="type-label text-warning">30 seconds left: takes stop at 10 minutes.</p>
-          )}
-        </section>
-      )}
-
-      {phase === "review" && review !== null && (
-        <section
-          aria-label="Review"
-          className="grid gap-3 rounded-md border border-line bg-page p-4"
-        >
-          <p className="type-body text-ink">
-            Recorded {formatClock(review.take.samples.length / review.take.sampleRate)}.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {beatId !== null && (
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  if (status === "playing") {
-                    transport.pause();
-                  } else {
-                    void transport.play();
-                  }
-                }}
-              >
-                {status === "playing" ? "Pause" : "Play over the beat"}
-              </Button>
-            )}
-            <Button
-              disabled={save.isPending}
-              onClick={() => {
-                keep(false);
+      ) : (
+        <div className="flex shrink-0 flex-col items-center gap-4 @min-[760px]:grid @min-[760px]:min-h-[116px] @min-[760px]:grid-cols-[1fr_auto_1fr] @min-[760px]:items-start">
+          <div className="flex items-center gap-2 @min-[760px]:pt-5">
+            <LanePicker role={role} disabled={phase !== "setup"} onPick={setRole} />
+            <BoothSettings
+              beatTitle={beat.data?.title ?? null}
+              hasGrid={grid !== null}
+              disabled={phase !== "setup"}
+              mic={
+                mic === null
+                  ? null
+                  : {
+                      devices,
+                      device,
+                      latency_ms: latencyMs,
+                      calibration: saved === null ? "none" : saved.stale ? "stale" : "fresh",
+                    }
+              }
+              onDevice={(next) => {
+                setDevice(next);
+                if (next !== null) {
+                  writeStored("local", DEVICE_KEY, next);
+                }
+                void readyBooth(next);
               }}
-            >
-              Keep
-            </Button>
-            <Button
-              variant="secondary"
-              disabled={save.isPending}
-              onClick={() => {
-                keep(true);
+              onCalibrate={() => {
+                setCalibrating(true);
               }}
-            >
-              Keep and record again
-            </Button>
-            <Button variant="ghost" disabled={save.isPending} onClick={clearReview}>
-              Discard
-            </Button>
-          </div>
-          {save.isPending && <progress max={1} value={progress} aria-label="Uploading the take" />}
-          {save.error !== null && (
-            <p role="alert" className="type-body text-danger">
-              {messageForError(toApiError(save.error))} The take is kept on this device; press Keep
-              to retry.
-            </p>
-          )}
-        </section>
-      )}
-
-      <section
-        aria-label="Before you record"
-        className="grid gap-3 rounded-md border border-line bg-page p-4"
-      >
-        <p className="type-body text-ink">
-          {beatId === null
-            ? "No beat on this song: you'll record a cappella (no count-in, click or timing analysis)."
-            : beat.data === undefined || beatLoading
-              ? "Loading the beat…"
-              : `Recording over “${beat.data.title}”${grid === null ? " (its grid isn't ready, so no count-in or click)" : ""}.`}
-        </p>
-        {beatMissing && (
-          <p className="type-body text-ink-soft">
-            The beat is still being processed. Record once it&apos;s ready, or reload the page.
-          </p>
-        )}
-        {prepareError && (
-          <p role="alert" className="type-body text-danger">
-            Couldn&apos;t load the beat.{" "}
-            <Button variant="link" size="dense" onClick={() => void prepareBeat()}>
-              Try again
-            </Button>
-          </p>
-        )}
-        {mic === null ? (
-          <div className="grid gap-2">
-            <Button
-              ref={firstControl}
-              className="justify-self-start"
-              onClick={() => void openMic(device)}
-            >
-              {micError === null ? "Use my microphone" : "Try again"}
-            </Button>
-            {micError !== null && (
-              <p role="alert" className="type-body text-danger">
-                {micError}
-              </p>
-            )}
-          </div>
-        ) : (
-          <>
-            <label className="grid gap-1">
-              <span className="type-label text-ink-soft">Input</span>
-              <select
-                className={nativeSelectClass}
-                value={device ?? ""}
-                disabled={phase !== "setup"}
-                onChange={(event) => {
-                  const next = event.target.value === "" ? null : event.target.value;
-                  setDevice(next);
-                  if (next !== null) writeStored("local", DEVICE_KEY, next);
-                  void openMic(next);
-                }}
-              >
-                <option value="">Default microphone</option>
-                {devices.map((entry) => (
-                  <option key={entry.deviceId} value={entry.deviceId}>
-                    {entry.label === "" ? "Microphone" : entry.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <InputMeter mic={mic} />
-            <p className="type-label text-ink">
-              {saved === null
-                ? `Estimated latency ${String(latencyMs)} ms. Calibrate for accurate timing.`
-                : `Calibrated: ${String(latencyMs)} ms${saved.stale ? " (over a month old; calibrate again)" : ""}.`}{" "}
-              <Button
-                variant="link"
-                size="dense"
-                disabled={phase === "recording"}
-                onClick={() => {
-                  setCalibrating(true);
-                }}
-              >
-                Calibrate
-              </Button>
-            </p>
-            {wireless && (
-              <p className="type-label text-warning">
-                This looks like a Bluetooth device: expect extra delay and phone-quality sound.
-              </p>
-            )}
-            {processingLeftOn && (
-              <p className="type-label text-warning">
-                Your browser kept voice processing on; levels may pump and the sound may be thinner.
-              </p>
-            )}
-            {!crashSafe && (
-              <p className="type-label text-warning">
-                Private browsing: a crash would lose this take before it is saved.
-              </p>
-            )}
-          </>
-        )}
-        <div className="grid gap-3 sm:grid-cols-3">
-          <label className="grid gap-1">
-            <span className="type-label text-ink-soft">Start at bar</span>
-            <select
-              className={nativeSelectClass}
-              value={startBar}
-              disabled={grid === null || phase !== "setup"}
-              onChange={(event) => {
-                setStartBar(Number(event.target.value));
-              }}
-            >
-              {Array.from({ length: measures }, (_, index) => (
-                <option key={index + 1} value={index + 1}>
-                  {index + 1}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="grid gap-1">
-            <span className="type-label text-ink-soft">Count-in</span>
-            <select
-              className={nativeSelectClass}
-              value={countIn}
-              disabled={grid === null || phase !== "setup"}
-              onChange={(event) => {
-                setCountIn(Number(event.target.value));
-              }}
-            >
-              {[0, 1, 2].map((count) => (
-                <option key={count} value={count}>
-                  {count === 0 ? "None" : `${String(count)} measure${count === 1 ? "" : "s"}`}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex items-center gap-2 self-end type-body text-ink">
-            <input
-              type="checkbox"
-              className="size-4 accent-ink"
-              checked={click}
-              disabled={grid === null || phase !== "setup"}
-              onChange={(event) => {
-                setClick(event.target.checked);
+              measures={measures}
+              startBar={startBar}
+              onStartBar={pickStartBar}
+              countInMeasures={countInMeasures}
+              onCountInMeasures={(count) => {
+                setCountInMeasures(count);
+                setCountInOn(true);
               }}
             />
-            Click
-          </label>
+          </div>
+          <div className="order-first flex flex-col items-center gap-2 @min-[760px]:order-none">
+            <RecordButton
+              ref={recordControl}
+              recording={phase === "recording"}
+              disabled={phase !== "recording" && !canRecord}
+              onPress={() => {
+                if (phase === "recording") {
+                  stopRecording();
+                } else {
+                  void record();
+                }
+              }}
+            />
+            {/* Takes no width of its own, so a longer caption never moves the button. */}
+            <div className="flex h-6 w-0 items-center justify-center whitespace-nowrap">
+              {phase === "recording" ? (
+                <section aria-label="Recording">
+                  <p className="type-label text-ink">
+                    {countLeft === null
+                      ? "Recording. Space or R ends the take."
+                      : "Count-in: come in on the next bar."}
+                  </p>
+                </section>
+              ) : (
+                <p className="flex items-center gap-1.5 type-label text-ink-soft">
+                  {opening ? (
+                    "Getting the booth ready…"
+                  ) : (
+                    <>
+                      Record{" "}
+                      <span aria-hidden className="pointer-coarse:hidden">
+                        ·
+                      </span>{" "}
+                      <Kbd keys={["R"]} className="pointer-coarse:hidden" />
+                    </>
+                  )}
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2 @min-[760px]:flex-nowrap @min-[760px]:justify-end @min-[760px]:pt-5">
+            <Toggle
+              className={CHIP_CLASS}
+              pressed={countInOn && grid !== null}
+              disabled={!timed}
+              onPressedChange={setCountInOn}
+            >
+              <Flag aria-hidden />
+              Count-in
+            </Toggle>
+            <Toggle
+              className={CHIP_CLASS}
+              pressed={click && grid !== null}
+              disabled={!timed}
+              onPressedChange={setClick}
+            >
+              <Metronome aria-hidden />
+              Click
+            </Toggle>
+            {mic === null ? (
+              <Button
+                variant="ghost"
+                className="rounded-full"
+                disabled={opening}
+                onClick={() => void readyBooth(device)}
+              >
+                <Mic className="size-4" aria-hidden />
+                {micError === null ? "Use my microphone" : "Try again"}
+              </Button>
+            ) : (
+              <InputMeter mic={mic} />
+            )}
+          </div>
         </div>
-      </section>
+      )}
+      <p className="sr-only" aria-live="assertive">
+        {phase === "recording"
+          ? "Recording started"
+          : phase === "review"
+            ? "Recording stopped"
+            : ""}
+      </p>
       <CalibrationDialog
         mic={mic}
         open={calibrating}
@@ -781,6 +827,6 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
           }
         }}
       />
-    </article>
+    </section>
   );
 }

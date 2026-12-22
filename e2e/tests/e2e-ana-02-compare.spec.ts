@@ -18,6 +18,7 @@ test("E2E-ANA-02 compare the delivery of two takes and play a bar from each", as
   await analysedTake(context.request, songId, beatId, voiceLike(9));
 
   await page.goto(`/songs/${songId}/record`);
+  await page.getByRole("button", { name: "Compare takes" }).click();
   await page.getByLabel("Select Take 1 to compare").check();
   await page.getByLabel("Select Take 2 to compare").check();
   await page.getByRole("link", { name: "Compare delivery" }).click();

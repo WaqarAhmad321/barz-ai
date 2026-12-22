@@ -112,7 +112,7 @@ test("E2E-STUDIO-01 idea to a finished master on the studio shell, led by the Ne
   await expectNext(page, "4b", "Record a take");
   await nextButton(page).click();
   await page.getByRole("button", { name: "Use my microphone" }).click();
-  await page.getByLabel("Count-in").selectOption("0");
+  await page.getByRole("button", { name: "Count-in" }).click();
   const record = page.getByRole("button", { name: "Record", exact: true });
   await expect(record).toBeEnabled({ timeout: 30_000 });
   await record.click();

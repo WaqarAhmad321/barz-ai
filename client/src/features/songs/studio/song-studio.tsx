@@ -28,6 +28,7 @@ import {
 } from "@/shared/studio/studio-context";
 import { useMediaQuery } from "@/shared/lib/use-media-query";
 import { isNewSongState } from "@/shared/studio/new-song";
+import { stepAtPath } from "@/shared/studio/studio-steps";
 import { useStudioSlots } from "@/shared/studio/slots";
 import { StudioFrame } from "@/shared/studio/studio-frame";
 import { Button } from "@/shared/ui/button";
@@ -179,17 +180,29 @@ function LoadedStudio({
   const wide = useMediaQuery(WIDE_QUERY);
   const tablet = useMediaQuery(TABLET_QUERY);
   const [cardTarget, setCardTarget] = useState<HTMLElement | null>(null);
-  const [panel, setPanelState] = useState<PanelState | null>(() =>
+  const [writingPanel, setWritingPanel] = useState<PanelState | null>(() =>
     storedPanel(readStored("local", PANEL_KEY, panelFlag)),
   );
-  const setPanel = useCallback((next: PanelState | null) => {
-    setPanelState(next);
-    writeStored(
-      "local",
-      PANEL_KEY,
-      next === null ? "closed" : next.pane === "cowriter" ? "cowriter" : "open",
-    );
-  }, []);
+  // Record needs the width for the stage and the takes: a panel left open elsewhere stays closed
+  // there until the artist opens it, and is back on the next step.
+  const [recordPanel, setRecordPanel] = useState<PanelState | null>(null);
+  const onRecord = stepAtPath(location.pathname) === "record";
+  const panel = onRecord ? recordPanel : writingPanel;
+  const setPanel = useCallback(
+    (next: PanelState | null) => {
+      if (onRecord) {
+        setRecordPanel(next);
+        return;
+      }
+      setWritingPanel(next);
+      writeStored(
+        "local",
+        PANEL_KEY,
+        next === null ? "closed" : next.pane === "cowriter" ? "cowriter" : "open",
+      );
+    },
+    [onRecord],
+  );
   // Edits the server hasn't confirmed yet; the confirmed draft changes only with a new snapshot.
   const pending =
     snapshot.kind === "saving" || !sameDraft(state.draft, controller.confirmedDraft.draft);
