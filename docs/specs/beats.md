@@ -185,7 +185,7 @@ Retention: a beat lives until the artist deletes it or their account. Delete rem
 10. **Confirm while analysing.** A PATCH during a running `analyze_beat` saves at once; the running job finishes, and one more queued job applies the new hints.
 11. **Grid fields before analysis.** `bpm_confirmed`, `downbeat_shift` and `key_confirmed` on a beat without a ready analysis answer 409 `beat_not_ready`, because there is no grid to correct yet.
 12. **Delete race.** Delete sets `status: "deleting"` first, so `get_beat_for_owner` stops returning it to new takes and songs; then it counts takes and mixes; if any, it restores the previous status and answers 409; else it clears song references, deletes files and analyses, then the document.
-13. **Half and double time.** BPM labels follow the beat's common name (a trap beat with a half-time feel is labelled near 140, not 70); the analysis gives both candidates, and the artist's confirmation always wins.
+13. **Half and double time.** BPM labels follow the beat's common name (a trap beat with a half-time feel is labelled near 140, not 70) and land in the rap range, 60 to 160 BPM, whenever the half or double reading is plausible (a 100 BPM beat driven by hard eighths is labelled 100, not 200), with the grid and bar numbers built at that tempo; the analysis gives both candidates, and the artist's confirmation always wins.
 14. **Archived beats** stay valid for existing songs, takes and mixes and for recording on songs that already use them; they are excluded from lists (unless `archived=true`), matching and the song beat picker.
 15. **Upload interrupted.** A client disconnect mid-stream deletes the partial file and creates no beat.
 16. **Account deletion** runs `delete_all_for_user` without the usage guard.

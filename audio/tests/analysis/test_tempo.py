@@ -68,6 +68,46 @@ def test_boom_bap_90(
     assert abs(result["tempo"]["bpm"] - 90) <= 0.5
 
 
+def _driving_eighths_beat(measures: int) -> np.ndarray:
+    """100 BPM with every eighth hit nearly as hard as the beat: the strongest pulse is 200."""
+    beat_s = 0.6
+    out = synth.silence(measures * 4 * beat_s + 1.0)
+    kick, snare, hat = synth.kick(), synth.snare(), synth.hat()
+    for eighth in range(measures * 8):
+        at = eighth * beat_s / 2
+        synth.place(out, 0.8 * hat, at)
+        synth.place(out, 0.5 * kick, at)
+        if eighth % 8 == 0:
+            synth.place(out, 0.4 * kick, at)
+        if eighth % 4 == 2:
+            synth.place(out, 0.35 * snare, at)
+    return out
+
+
+def test_beat_driven_by_eighths_reads_100_not_200(
+    client: TestClient, headers: dict[str, str], storage_dir: Path, tmp_path: Path
+) -> None:
+    beat = _driving_eighths_beat(16)
+    result = analyse(client, headers, storage_dir, tmp_path, beat)
+    assert abs(result["tempo"]["bpm"] - 100) <= 0.5
+    assert _has_candidate(result, 200)
+    grid = result["grid"]
+    assert abs(grid["beat_period_ms"] - 600) <= 1
+    assert 16 <= grid["measure_count"] <= 17
+    assert np.allclose(np.diff(grid["downbeats_ms"]), 2400, atol=3)
+    corrected = analyse(client, headers, storage_dir, tmp_path, beat, hints={"bpm": 200})
+    assert corrected["tempo"]["bpm"] == 200
+    assert abs(corrected["grid"]["beat_period_ms"] - 300) < 0.01
+
+
+def test_beat_without_offbeat_hats_reads_100_not_50(
+    client: TestClient, headers: dict[str, str], storage_dir: Path, tmp_path: Path
+) -> None:
+    beat, _ = synth.drum_pattern(100, 16, kicks=(0, 2.5), snares=(1, 3), hats_per_beat=1)
+    result = analyse(client, headers, storage_dir, tmp_path, beat)
+    assert abs(result["tempo"]["bpm"] - 100) <= 0.5
+
+
 def test_confirmed_bpm_hint_wins(
     client: TestClient, headers: dict[str, str], storage_dir: Path, tmp_path: Path
 ) -> None:
