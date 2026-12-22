@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Take } from "@barz/shared";
-import { clampDockHeight, pixelsPerSecond, takeLanes, timelineSeconds } from "./timeline-layout";
+import { maxDockHeight, pixelsPerSecond, takeLanes, timelineSeconds } from "./timeline-layout";
 import { barClock } from "@/shared/studio/draft-bars";
 import { lanePlayback } from "@/shared/studio/lane-playback";
 
@@ -123,12 +123,10 @@ describe("timelineSeconds", () => {
   });
 });
 
-describe("clampDockHeight", () => {
-  it("keeps the dock between 160px and 60% of the window", () => {
-    expect(clampDockHeight(100, 900)).toBe(160);
-    expect(clampDockHeight(300, 900)).toBe(300);
-    expect(clampDockHeight(800, 900)).toBe(540);
-    expect(clampDockHeight(300, 200)).toBe(160);
+describe("maxDockHeight", () => {
+  it("is a share of the window, never under the dock's own minimum", () => {
+    expect(maxDockHeight(900, 0.6)).toBe(540);
+    expect(maxDockHeight(200, 0.6)).toBe(160);
   });
 });
 

@@ -15,6 +15,14 @@ export type MeterPoint = LaneId | "master";
 // when it handled the row.
 export type StepAction = (row: string) => boolean;
 
+// A page that plays some lanes itself, on the transport's clock (the Mix page's live mix): the
+// transport keeps time for them and stays silent on those lanes.
+export interface LivePlayer {
+  readonly lanes: readonly LaneId[];
+  // Settles when the player can sound, so the first play waits for it.
+  readonly settled: () => Promise<void>;
+}
+
 export interface RecordingControl {
   readonly stop: () => void;
 }
@@ -54,6 +62,8 @@ export interface StudioSessionValue {
   readonly meterTap: (point: MeterPoint) => AudioNode | null;
   // The console's faders on the transport while it is open; null gives the lanes back their level.
   readonly setLaneTrims: (trims: LaneTrims | null) => void;
+  readonly live_player: LivePlayer | null;
+  readonly setLivePlayer: (player: LivePlayer | null) => void;
   readonly setStepAction: (action: StepAction | null) => void;
   readonly runStepAction: (row: string) => boolean;
 }

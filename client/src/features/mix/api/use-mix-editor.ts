@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { startTransition, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   mix as mixContract,
   mixPatch as mixPatchContract,
@@ -13,6 +13,9 @@ import { notifyError } from "@/shared/ui/notify";
 import { mixKeys, patchMix, patchTrack } from "./mix-api";
 
 const DEBOUNCE_MS = 300;
+// The audio service works these out, so their sound arrives with the save: send them at once.
+const SERVER_RESOLVED = ["preset", "macros"] as const satisfies readonly (keyof TrackPatch)[];
+const QUICK_DEBOUNCE_MS = 40;
 const CONFLICT = 409;
 
 type Plain = Record<string, unknown>;
@@ -55,19 +58,39 @@ function showUnsaved(mix: Mix, unsaved: Unsaved): Mix {
   return unsaved.reduce((shown, [target, change]) => showLocally(shown, target, change), mix);
 }
 
-// Edits show at once and reach the server after 300 ms of quiet, with the revision they were
-// based on; when another change got there first, the edit is sent again on the fresh mix.
+function saveDelay(change: Pending): number {
+  if (change.kind === "mix")
+    return change.patch.style === undefined ? DEBOUNCE_MS : QUICK_DEBOUNCE_MS;
+  return SERVER_RESOLVED.some((field) => field in change.patch) ? QUICK_DEBOUNCE_MS : DEBOUNCE_MS;
+}
+
+// Edits are in `latest` at once and reach the server after a short quiet, one save at a time,
+// with the revision they were based on; when another change got there first, the edit is sent
+// again on the fresh mix. The page re-renders as a transition, so it never holds up the control
+// being moved.
 export function useMixEditor(songId: string, onSaved: () => void) {
   const queryClient = useQueryClient();
   const mixKey = mixKeys.mix(songId);
   const pending = useRef(new Map<string, Pending>());
   const inFlight = useRef(new Map<string, Pending>());
+  const flushing = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [saving, setSaving] = useState(false);
   const [unsaved, setUnsaved] = useState<Unsaved>([]);
 
+  function unsavedNow(): Unsaved {
+    return [...inFlight.current.entries(), ...pending.current.entries()];
+  }
+
   function publishUnsaved(): void {
-    setUnsaved([...inFlight.current.entries(), ...pending.current.entries()]);
+    startTransition(() => {
+      setUnsaved(unsavedNow());
+    });
+  }
+
+  function latest(): Mix | null {
+    const mix = current();
+    return mix === null ? null : showUnsaved(mix, unsavedNow());
   }
 
   // A reload already on its way holds the mix from before this edit; cancelling it keeps it from
@@ -104,24 +127,35 @@ export function useMixEditor(songId: string, onSaved: () => void) {
 
   async function flush(): Promise<void> {
     timer.current = null;
-    const batch = [...pending.current.entries()];
-    pending.current.clear();
-    for (const [target, change] of batch) inFlight.current.set(target, change);
+    if (flushing.current) return;
+    flushing.current = true;
     try {
-      for (const [target, change] of batch) {
-        await send(target, change);
-        if (inFlight.current.get(target) === change) inFlight.current.delete(target);
-        publishUnsaved();
+      while (pending.current.size > 0) {
+        const batch = [...pending.current.entries()];
+        pending.current.clear();
+        for (const [target, change] of batch) inFlight.current.set(target, change);
+        for (const [target, change] of batch) {
+          await send(target, change);
+          inFlight.current.delete(target);
+          publishUnsaved();
+        }
       }
     } finally {
-      setSaving(pending.current.size > 0);
+      flushing.current = false;
+      setSaving(false);
     }
-    if (pending.current.size === 0) onSaved();
+    onSaved();
   }
 
+  // Leaving the page keeps the last move.
+  const flushOnLeave = useEffectEvent(() => {
+    if (timer.current === null) return;
+    clearTimeout(timer.current);
+    void flush();
+  });
   useEffect(
     () => () => {
-      if (timer.current !== null) clearTimeout(timer.current);
+      flushOnLeave();
     },
     [],
   );
@@ -142,14 +176,20 @@ export function useMixEditor(songId: string, onSaved: () => void) {
     publishUnsaved();
     void cancelReloads();
     setSaving(true);
-    if (timer.current !== null) clearTimeout(timer.current);
+    const delay = saveDelay(change);
+    if (timer.current !== null) {
+      // A knob still turning would push a quick save back for as long as it moves.
+      if (delay === QUICK_DEBOUNCE_MS) return;
+      clearTimeout(timer.current);
+    }
     timer.current = setTimeout(() => {
       void flush();
-    }, DEBOUNCE_MS);
+    }, delay);
   }
 
   return {
     saving,
+    latest,
     shown: (mix: Mix) => showUnsaved(mix, unsaved),
     editMix: (patch: MixPatch) => {
       queue("mix", { kind: "mix", patch });

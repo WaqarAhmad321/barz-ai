@@ -27,7 +27,6 @@ const ACTIVATABLE_ROLES = new Set([
   "menuitemcheckbox",
   "menuitemradio",
   "option",
-  "slider",
   "spinbutton",
   "combobox",
 ]);
@@ -50,6 +49,13 @@ export function isTextEntryTarget(target: EventTarget | null): boolean {
 
 export function isActivatableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+  // Arrows move a radio group that already has a choice, so Space there keeps its shortcut.
+  if (
+    target.getAttribute("role") === "radio" &&
+    target.closest('[role="radiogroup"]:has([aria-checked="true"])') !== null
+  ) {
     return false;
   }
   if (

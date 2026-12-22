@@ -42,6 +42,13 @@ const GLUE_RANGE_DB = 24;
 const DELAY_DUCK_MAX_DB = 12;
 const LIVE_MIX_CEILING_DB = -1;
 
+// Until a first render has measured a track: the chain keeps a vocal near the beat's −20, and
+// doubles and ad-libs sit under the main (§6.6).
+const FIRST_AUTO_GAIN_DB: Readonly<Record<MixTrack["role"], number>> = {
+  main: 0,
+  double: -6,
+  adlib: -4,
+};
 const SLAP_FEEDBACK_MAX = 0.2;
 
 const NOTE_BEATS: Readonly<Record<Exclude<DelayNote, "slap">, number>> = {
@@ -166,12 +173,19 @@ interface StageView {
   readonly params: Params;
 }
 
+// The resolved plan with the artist's own values on top: an override or a bypass still on its way
+// to the server is heard at once. A cleared override keeps the old value until the plan returns.
 function stageOf(track: MixTrack, stage: ChainStageName): StageView {
   const resolved = track.plan[stage];
   if (resolved === undefined) {
     return { active: false, params: {} };
   }
-  return { active: !resolved.bypass && resolved.params.enabled !== false, params: resolved.params };
+  const overrides: Readonly<Record<string, Params | null | undefined>> = track.overrides;
+  const bypass: Readonly<Record<string, boolean | undefined>> = track.bypass;
+  const own = Object.entries(overrides[stage] ?? {}).filter(([, value]) => value !== null);
+  const params: Params = { ...resolved.params, ...Object.fromEntries(own) };
+  const bypassed = bypass[stage] ?? resolved.bypass;
+  return { active: !bypassed && params.enabled !== false, params };
 }
 
 function read(params: Params, key: string, fallback: number): number {
@@ -194,7 +208,7 @@ function dynamics(params: Params, prefix: string, fallback: Dynamics): Dynamics 
 
 function inputGainDb(track: MixTrack, loudnessDb: number | null | undefined): number {
   const input = stageOf(track, "input");
-  if (track.plan.input?.bypass === true) {
+  if (!input.active) {
     return 0;
   }
   const normalise =
@@ -226,7 +240,7 @@ export function liveTrackParams(track: MixTrack, settings: LiveSettings): LiveTr
   const double = stageOf(track, "double");
   const lowPass = color.params.low_pass_hz;
   const audible = !track.mute && !track.take_missing && audibleUnderSolo(track.id, settings.solo);
-  const autoDb = track.auto_level ? (track.auto_gain_db ?? 0) : 0;
+  const autoDb = track.auto_level ? (track.auto_gain_db ?? FIRST_AUTO_GAIN_DB[track.role]) : 0;
   return {
     id: track.id,
     isMain: track.role === "main",

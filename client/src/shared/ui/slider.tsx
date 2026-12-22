@@ -1,16 +1,32 @@
 import { Slider as SliderPrimitive } from "radix-ui";
 import type * as React from "react";
 import { cn } from "@/shared/lib/utils";
+import { useHeldValue } from "./use-held-value";
 
 function Slider({
   className,
   thumbLabels,
+  value,
+  onValueChange,
+  onValueCommit,
   ...props
 }: React.ComponentProps<typeof SliderPrimitive.Root> & { thumbLabels: readonly string[] }) {
+  const held = useHeldValue(value);
   return (
     <SliderPrimitive.Root
+      {...(held.shown === undefined ? {} : { value: held.shown })}
+      onValueChange={(next) => {
+        if (value !== undefined) held.hold(next);
+        onValueChange?.(next);
+      }}
+      onValueCommit={(next) => {
+        held.release();
+        onValueCommit?.(next);
+      }}
+      onPointerUp={held.release}
+      onPointerCancel={held.release}
       className={cn(
-        "relative flex w-full touch-none items-center select-none data-[orientation=vertical]:h-full data-[orientation=vertical]:w-auto data-[orientation=vertical]:flex-col disabled:opacity-60",
+        "relative flex min-h-8 w-full touch-none items-center select-none data-[orientation=vertical]:h-full data-[orientation=vertical]:w-auto data-[orientation=vertical]:flex-col disabled:opacity-60",
         className,
       )}
       {...props}
@@ -22,7 +38,7 @@ function Slider({
         <SliderPrimitive.Thumb
           key={label}
           aria-label={label}
-          className="relative block size-5 rounded-full border-2 border-ink bg-surface transition-transform duration-micro after:absolute after:-inset-3 after:content-[''] hover:scale-110"
+          className="relative block size-5 rounded-full border-2 border-ink bg-surface transition-transform duration-micro after:absolute after:-inset-4 after:content-[''] hover:scale-110"
         />
       ))}
     </SliderPrimitive.Root>

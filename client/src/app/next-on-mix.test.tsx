@@ -225,6 +225,8 @@ function Session({ children }: { readonly children: ReactNode }) {
       openSplit: unused,
       meterTap: () => null,
       setLaneTrims: unused,
+      live_player: null,
+      setLivePlayer: unused,
       setStepAction: (next) => {
         action.current = next;
       },

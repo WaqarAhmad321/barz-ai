@@ -79,8 +79,8 @@ export function TransportBar() {
     await transport.play();
   };
 
-  // Takes and an open split play on their own, so a song without a beat can still play them.
-  const { playable } = session;
+  // Takes, an open split and the live mix play on their own, so a song without a beat still plays.
+  const playable = session.playable || session.live_player !== null;
   const canPlay = !ownPlayer && playable && !loading;
   const toggle = () => {
     if (recording) {
