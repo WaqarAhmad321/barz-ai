@@ -93,13 +93,14 @@ export function StudioFrame({
             <Wordmark className="h-[18px] w-auto" />
           </Link>
           <div className="flex min-w-[7.5rem] flex-1 items-center gap-3 lg:border-l lg:border-line lg:pl-3">
-            <div className="flex min-w-0 flex-col md:flex-row md:items-baseline md:gap-3">
+            {/* The title takes the width it needs; the beat details get what is left. */}
+            <div className="flex min-w-0 flex-col md:grid md:grid-cols-[minmax(0,max-content)_minmax(0,1fr)] md:items-baseline md:gap-3">
               {title}
               {meta !== undefined && (
                 <span className="truncate type-data text-ink-soft">{meta}</span>
               )}
             </div>
-            <div className="hidden md:flex">{status}</div>
+            <div className="hidden shrink-0 md:flex">{status}</div>
           </div>
           {/* On a phone the actions scroll sideways so the title keeps its room. */}
           <div className="relative ml-auto flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] md:shrink-0 md:gap-2 md:overflow-visible [&>*]:shrink-0">
