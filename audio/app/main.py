@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
@@ -41,7 +42,9 @@ def create_app(settings: Settings | None = None, load_models: ModelLoader | None
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         pin_threads(resolved.audio_threads_per_worker)
-        app.state.models = loader(resolved)
+        # Off the event loop: with several workers, uvicorn's supervisor kills a worker that
+        # doesn't answer its ping within seconds, and the warm-up takes about 30 s.
+        app.state.models = await asyncio.to_thread(loader, resolved)
         yield
 
     app = FastAPI(
