@@ -13,6 +13,7 @@ export interface AbToggleProps {
     readonly checked: boolean;
     readonly onCheckedChange: (checked: boolean) => void;
   };
+  readonly size?: "default" | "large";
   readonly offsetText?: string | null;
   readonly className?: string;
 }
@@ -26,6 +27,7 @@ export function AbToggle({
   label = "Compare before and after",
   labels = DEFAULT_LABELS,
   matchLoudness,
+  size = "default",
   offsetText = null,
   className,
 }: AbToggleProps) {
@@ -41,7 +43,10 @@ export function AbToggle({
       <div
         role="radiogroup"
         aria-label={label}
-        className="inline-flex h-9 items-center rounded-full border border-control bg-surface p-0.5"
+        className={cn(
+          "inline-flex items-center rounded-full border border-control bg-surface p-0.5",
+          size === "large" ? "h-14" : "h-9",
+        )}
       >
         {SIDES.map((side) => (
           <button
@@ -63,7 +68,8 @@ export function AbToggle({
               }
             }}
             className={cn(
-              "h-8 min-w-20 rounded-full px-4 type-ui text-ink-soft transition-colors duration-micro",
+              "min-w-20 rounded-full text-ink-soft transition-colors duration-micro",
+              size === "large" ? "h-[50px] px-6 type-heading" : "h-8 px-4 type-ui",
               value === side ? "bg-ink text-page" : "hover:text-ink",
             )}
           >

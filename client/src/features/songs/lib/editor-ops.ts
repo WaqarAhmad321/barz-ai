@@ -320,3 +320,29 @@ export function draftAsText(
   }
   return `${parts.join("\n").trimEnd()}\n`;
 }
+
+// The "Paste lyrics" box: the lines go after the song's last bar, or replace an empty page.
+export function pasteAtEnd(draft: Draft, text: string): EditResult & { skipped: number } {
+  const last = draft.sections.at(-1);
+  if (last === undefined) {
+    return pasteAtEnd(editableDraft(draft), text);
+  }
+  const lastBar = last.bars.at(-1);
+  const opened =
+    lastBar?.text.trim() === ""
+      ? { draft, caret: { bar_id: lastBar.id, at: 0 } }
+      : appendBar(draft, last.id);
+  if (opened.caret === null) {
+    return { ...opened, skipped: 0 };
+  }
+  const result = pasteLines(opened.draft, opened.caret, text);
+  // Lyrics that open with a header leave the page's empty first section, or the bar opened for
+  // them, behind.
+  const sections = result.draft.sections.flatMap((section) => {
+    const bars = section.bars.filter(
+      (bar) => bar.id !== opened.caret?.bar_id || bar.text.trim() !== "",
+    );
+    return bars.length === 0 && result.draft.sections.length > 1 ? [] : [{ ...section, bars }];
+  });
+  return { ...result, draft: { sections } };
+}

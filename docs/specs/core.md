@@ -188,7 +188,7 @@ All under `/api/v1`. Shapes are in `shared/src/contracts/common.ts`.
 | GET | `/jobs/{job_id}` | Job status for the owner | verified | 200 | 401 `unauthenticated`, 404 `not_found`, 429 `rate_limited` |
 | POST, DELETE | `/test/audio-faults` | Arm or clear audio fault injection for the signed-in user (only with `AUDIO_FAULT_INJECTION=true`, never in production) | user | 204 | 400 `validation_failed`, 401 `unauthenticated`, 404 `not_found` (flag off) |
 
-File responses carry `Content-Type` from the record, `Accept-Ranges: bytes`, `ETag: "<file_id>"` (stored files never change; also used for `If-Range`), `Cache-Control: private, no-store` (no copy of private audio stays on a shared computer), `X-Content-Type-Options: nosniff` and `Content-Disposition: inline`; `?download=1` switches to `attachment` with the record's `download_name` (RFC 6266 `filename*`). Job responses carry `Cache-Control: no-store`.
+File responses carry `Content-Type` from the record, `Accept-Ranges: bytes`, `ETag: "<file_id>"` (stored files never change; also used for `If-Range`), `Cache-Control: private, no-cache` (the browser keeps a copy but must ask the server, which checks the session, before each use, so a beat isn't downloaded again on every visit), `X-Content-Type-Options: nosniff` and `Content-Disposition: inline`; `?download=1` switches to `attachment` with the record's `download_name` (RFC 6266 `filename*`). Job responses carry `Cache-Control: no-store`.
 
 ## 5. Data
 

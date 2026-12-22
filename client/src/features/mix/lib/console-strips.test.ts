@@ -10,7 +10,7 @@ const adlib = mixTrackFixture({ id: "t-adlib", role: "adlib" });
 describe("consoleStrips", () => {
   it("lists the beat, the vocal tracks by role, then the open stems", () => {
     const mix = mixFixture({ beat_id: "b1", tracks: [adlib, double, main] });
-    const strips = consoleStrips(mix, ["drums", "vocals"], new Set());
+    const strips = consoleStrips(mix, ["drums", "vocals"]);
     expect(strips.map((strip) => strip.label)).toEqual([
       "Beat",
       "Main",
@@ -29,22 +29,19 @@ describe("consoleStrips", () => {
     ]);
   });
 
-  it("numbers two tracks of one role, marks the shared lane and the take it plays", () => {
+  it("numbers two tracks of one role, and marks the shared lane", () => {
     const first = mixTrackFixture({ id: "t-main-1", role: "main", take_id: "take-1" });
     const second = mixTrackFixture({ id: "t-main-2", role: "main", take_id: "take-2" });
     const strips = consoleStrips(
       mixFixture({ beat_id: null, tracks: [first, second, double] }),
       [],
-      new Set(["take-2"]),
     );
     expect(
-      strips.map((strip) =>
-        strip.kind === "track" ? [strip.label, strip.shares_lane, strip.on_transport] : null,
-      ),
+      strips.map((strip) => (strip.kind === "track" ? [strip.label, strip.shares_lane] : null)),
     ).toEqual([
-      ["Main 1", true, false],
-      ["Main 2", true, true],
-      ["Double", false, false],
+      ["Main 1", true],
+      ["Main 2", true],
+      ["Double", false],
     ]);
   });
 });

@@ -28,12 +28,12 @@ Sign in with the test login above.
 **Then make your own:**
 
 1. **Idea.** On the home page, type one line, such as "raat ki shift, chai aur sapne", and press **Start writing**.
-2. **Write.** Write a few bars, or open the co-writer and ask for a **Verse**. You can watch it plan the rhymes, write three drafts, judge them and fix the weak bars, which takes about 90 seconds. Accept it or reject it. Words that rhyme are highlighted by sound, not by spelling.
-3. **Beat.** Press **Beat** at the top, then pick or upload an instrumental. The app finds its tempo and key. If the tempo looks doubled, click the half value.
+2. **Beat.** Pick a beat from the library or upload an instrumental. The app finds its tempo and key. If the tempo looks doubled, click the half value and confirm. You can also skip this and record without a beat.
+3. **Write.** Write a few bars, press **Paste lyrics** to add many lines at once, or ask the co-writer for a **Verse**. You can watch it plan the rhymes, write three drafts, judge them and fix the weak bars, which takes about 90 seconds. Accept it or reject it. Words that rhyme are highlighted by sound, not by spelling.
 4. **Record.** Put headphones on and press **R**. The lyrics follow the beat while you rap. Only your voice is saved, so it can be mixed on its own later. No microphone? Use **Upload**.
 5. **Feedback.** Open the take's analysis to see which bars were early, late or in the pocket.
-6. **Mix.** This is where the voice and the beat become one song. Choose a style, move the faders, and compare before and after.
-7. **Release.** Make the master and download it as WAV or MP3.
+6. **Mix.** This is where the voice and the beat become one song. Press play and move the faders: you hear each change as it happens. Switch between **Original** and **Mixed** to compare.
+7. **Release.** Render the mix, make the master and download it as WAV or MP3.
 8. **Stems (optional).** Upload any song you have the right to use. It is split into vocals, drums, bass and everything else, and each part plays separately.
 
 ## What it does

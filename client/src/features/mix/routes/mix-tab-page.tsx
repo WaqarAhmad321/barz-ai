@@ -1,15 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronUp, Download, MessageSquare, Pause, Play, Repeat, Sparkles } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ChevronUp, Download, MessageSquare } from "lucide-react";
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   MIX_STYLES,
   STEM_NAMES,
   type ControlPatch,
   type Mix,
+  type MixPatch,
   type MixPresets,
   type Render,
   type RenderRequest,
   type Take,
+  type TrackPatch,
 } from "@barz/shared";
 import { lanePlayback } from "@/shared/studio/lane-playback";
 import { PageTitle } from "@/shared/a11y/page-title";
@@ -18,24 +20,20 @@ import { useTransport, useTransportState } from "@/shared/audio/transport-contex
 import { useMediaQuery } from "@/shared/lib/use-media-query";
 import { toApiError } from "@/shared/api/api-error";
 import { messageForError } from "@/shared/api/error-message";
-import { PeaksWaveform, type TimeRange } from "@/shared/audio/peaks-waveform";
-import { usePeaks } from "@/shared/audio/use-peaks";
+import type { TimeRange } from "@/shared/audio/peaks-waveform";
 import { useShortcut } from "@/shared/shortcuts/shortcuts-context";
-import { useLaneMix, type LaneId } from "@/shared/studio/lane-mix";
+import { TAKE_LANE_IDS, useLaneMix, type LaneId } from "@/shared/studio/lane-mix";
 import { useStudio } from "@/shared/studio/studio-context";
 import { songMixQuery } from "@/shared/studio/song-mix";
 import { useStudioSession } from "@/shared/studio/studio-session";
 import { takeSettling } from "@/shared/studio/take-settling";
 import { useStepAction } from "@/shared/studio/use-step-action";
-import { AbToggle } from "@/shared/ui/ab-toggle";
 import { Button } from "@/shared/ui/button";
 import { ErrorState } from "@/shared/ui/error-state";
 import { LoadingBlock } from "@/shared/ui/loading-block";
 import { notifyError } from "@/shared/ui/notify";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
-import { Switch } from "@/shared/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
-import { Label } from "@/shared/ui/label";
 import { SlidersVertical } from "lucide-react";
 import {
   addTrack,
@@ -52,10 +50,10 @@ import {
   restoreMaster,
   songTakesQuery,
 } from "../api/mix-api";
-import { useComparePlayer } from "../api/use-compare-player";
-import { LivePlayback } from "../components/live-playback";
+import { FinalRender, RenderProgress } from "../components/final-render";
+import { CompareSwitch, LivePlayer } from "../components/live-player";
 import { MyPresets } from "../components/my-presets";
-import { SpectrumView } from "../live";
+import { MASTER_ID, useLiveMix } from "../live";
 import { useMixEditor } from "../api/use-mix-editor";
 import { usePreviews } from "../api/use-previews";
 import { BeatStrip } from "../components/bus-strips";
@@ -81,10 +79,9 @@ import {
   previewSolo,
   stageAnchorId,
 } from "../lib/console-strips";
-import { levelMatchText } from "../lib/level-match";
+import { skippedLive } from "../lib/live-text";
 import { MIX_HEADING, mixContextLine, mixLoudnessText } from "../lib/mix-page";
 import { starredOutside, unusedTakes, type StarredOutside } from "../lib/mix-takes";
-import { renderStageText } from "../lib/render-status";
 
 const MS_PER_SECOND = 1000;
 const PREVIEW_MS = 20_000;
@@ -102,6 +99,8 @@ const STYLE_LABELS: Record<(typeof MIX_STYLES)[number], string> = {
   lofi: "Lo-fi",
 };
 
+const LIVE_LANES: readonly LaneId[] = ["beat", ...TAKE_LANE_IDS];
+
 type Tab = "enhance" | "mix";
 
 // A 5–60 s window: the dragged loop if there is one, else 20 s around the playhead.
@@ -118,42 +117,7 @@ function previewWindow(loop: TimeRange | null, playheadMs: number, lengthMs: num
   return { start_ms: Math.round(start), end_ms: Math.round(start + span) };
 }
 
-function pendingLabel(item: Render): string {
-  if (item.kind === "master") return "Master";
-  if (item.range !== null) return "Preview";
-  return item.variant === "bypass" ? "Full mix, before" : "Full mix";
-}
-
-function Lane({
-  label,
-  peaksId,
-  position,
-  onSeek,
-  selection,
-  onSelectionChange,
-}: {
-  readonly label: string;
-  readonly peaksId: string | null;
-  readonly position: number;
-  readonly onSeek: (seconds: number) => void;
-  readonly selection?: TimeRange | null;
-  readonly onSelectionChange?: (range: TimeRange | null) => void;
-}) {
-  const state = usePeaks(peaksId);
-  return (
-    <PeaksWaveform
-      label={label}
-      height={64}
-      state={state}
-      positionSeconds={position}
-      onSeek={onSeek}
-      {...(selection === undefined ? {} : { selection })}
-      {...(onSelectionChange === undefined ? {} : { onSelectionChange })}
-    />
-  );
-}
-
-function Mixer({
+const Mixer = memo(function Mixer({
   mix: serverMix,
   presets,
   takes,
@@ -170,14 +134,12 @@ function Mixer({
   const session = useStudioSession();
   const lanes = useLaneMix();
   const transport = useTransport();
-  const shellPlaying = useTransportState().status === "playing";
+  const { status: transportStatus, loop } = useTransportState();
   const wide = useMediaQuery(WIDE_QUERY);
   const [tab, setTab] = useState<Tab>("enhance");
   const [selected, setSelected] = useState<string | null>(serverMix.tracks[0]?.id ?? null);
-  const [loopRange, setLoopRange] = useState<TimeRange | null>(null);
-  const [playheadMs, setPlayheadMs] = useState(0);
-  const [autoPreview, setAutoPreview] = useState(true);
-  const [liveMode, setLiveMode] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [autoPreview, setAutoPreview] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [consoleDocked, setConsoleDocked] = useState(true);
@@ -186,7 +148,6 @@ function Mixer({
   const [masterId, setMasterId] = useState<string | null>(null);
   const autoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previews = usePreviews(songId);
-  const player = useComparePlayer(previews.a, previews.b);
   const beat = useQuery({
     ...mixBeatQuery(serverMix.beat_id ?? ""),
     enabled: serverMix.beat_id !== null,
@@ -206,10 +167,8 @@ function Mixer({
   );
 
   function previewRequests(): [RenderRequest, RenderRequest] {
-    const range = previewWindow(loopRange, playheadMs, lengthMs);
-    const solo =
-      tab === "enhance" ? (selected === null ? [] : [selected]) : previewSolo(serverMix, lanes.mix);
-    const base = { kind: "mix" as const, range, solo };
+    const range = previewWindow(loop, transport.position() * MS_PER_SECOND, lengthMs);
+    const base = { kind: "mix" as const, range, solo: previewSolo(serverMix, lanes.mix) };
     return [
       { ...base, variant: "bypass" },
       { ...base, variant: "processed" },
@@ -227,6 +186,22 @@ function Mixer({
     autoTimer.current = setTimeout(preview, AUTO_PREVIEW_AFTER_SAVE_MS);
   });
   const mix = editor.shown(serverMix);
+  const live = useLiveMix(songId, monitoredMix(mix, lanes.mix), () =>
+    monitoredMix(editor.latest() ?? mix, lanes.mix),
+  );
+  // Heard on this very move; the save and the page's own render follow.
+  const hear = () => {
+    const heard = editor.latest();
+    if (heard !== null) live.update(monitoredMix(heard, lanes.mix));
+  };
+  const editTrack = (trackId: string, patch: TrackPatch) => {
+    editor.editTrack(trackId, patch);
+    hear();
+  };
+  const editMix = (patch: MixPatch) => {
+    editor.editMix(patch);
+    hear();
+  };
 
   // The full song before and after: the processed side is the mix the song keeps.
   function renderMix(): void {
@@ -281,7 +256,7 @@ function Mixer({
   };
   const takeStarred = ({ take, track }: StarredOutside) => {
     if (track === null) addTake(take.id);
-    else editor.editTrack(track.id, { take_id: take.id });
+    else editTrack(track.id, { take_id: take.id });
   };
   const feedback = useMutation({
     mutationFn: () => requestFeedback(songId),
@@ -291,12 +266,23 @@ function Mixer({
     },
   });
 
-  // The console's faders play on the studio's transport while this page is open.
+  // The transport keeps time and the live mix sounds on it. When the live mix can't start, the
+  // transport plays the plain lanes with the console's faders as their levels.
+  const { status: liveStatus, settled } = live;
+  const { setLivePlayer } = session;
+  useEffect(() => {
+    if (liveStatus === "error") return;
+    setLivePlayer({ lanes: liveStatus === "ready" ? LIVE_LANES : [], settled });
+    return () => {
+      setLivePlayer(null);
+    };
+  }, [liveStatus, settled, setLivePlayer]);
   const playingTakeIds = new Set(lanePlayback([...takes.values()]).map((take) => take.take_id));
   const trims = laneTrims(mix, playingTakeIds);
   const { beat: beatTrim, main: mainTrim, double: doubleTrim, adlib: adlibTrim } = trims;
   const { setLaneTrims } = session;
   useEffect(() => {
+    if (liveStatus !== "error") return;
     const next: Partial<Record<LaneId, number>> = {};
     if (beatTrim !== undefined) next.beat = beatTrim;
     if (mainTrim !== undefined) next.main = mainTrim;
@@ -306,14 +292,9 @@ function Mixer({
     return () => {
       setLaneTrims(null);
     };
-  }, [beatTrim, mainTrim, doubleTrim, adlibTrim, setLaneTrims]);
+  }, [beatTrim, mainTrim, doubleTrim, adlibTrim, liveStatus, setLaneTrims]);
 
   useStepAction(RENDER_MIX_ROW, renderMix);
-
-  // One player at a time: the studio's transport starting pauses before and after.
-  useEffect(() => {
-    if (shellPlaying && player.playing) player.pause();
-  }, [shellPlaying, player]);
 
   // A finished full mix moves the song's Mix step to done and the Next button on.
   const fullMixReady = fullMix.data?.status === "ready";
@@ -321,6 +302,8 @@ function Mixer({
     if (!fullMixReady) return;
     void queryClient.invalidateQueries({ queryKey: [...queryKeyRoots.songs, "detail", songId] });
     void queryClient.invalidateQueries({ queryKey: mixKeys.latestMix(songId) });
+    // The first full mix measures each track's auto gain, which the live mix then uses.
+    void queryClient.invalidateQueries({ queryKey: mixKeys.mix(songId) });
   }, [fullMixReady, queryClient, songId]);
 
   const selectedIndex = mix.tracks.findIndex((track) => track.id === selected);
@@ -330,24 +313,36 @@ function Mixer({
     if (next !== undefined) setSelected(next.id);
   };
   const apply = (patch: ControlPatch) => {
-    if (patch.scope === "track") editor.editTrack(patch.track_id, patch.patch);
-    else editor.editMix(patch.patch);
+    if (patch.scope === "track") editTrack(patch.track_id, patch.patch);
+    else editMix(patch.patch);
   };
   const playPause = () => {
-    if (player.playing) {
-      player.pause();
+    if (transportStatus === "playing") {
+      transport.pause();
       return;
     }
-    transport.pause();
-    void player.play();
+    setStarting(true);
+    session
+      .prepare()
+      .then(() => transport.play())
+      .catch(() => {
+        notifyError(
+          "Couldn't load the beat or a take. Check your connection and press play again.",
+        );
+      })
+      .finally(() => {
+        setStarting(false);
+      });
   };
 
   useShortcut({ keys: "enter", scope: "Mix", description: "Render a preview", handler: preview });
   useShortcut({
     keys: "c",
     scope: "Mix",
-    description: "Switch before and after",
-    handler: player.toggle,
+    description: "Switch between original and mixed",
+    handler: () => {
+      live.setSide(live.side === "original" ? "mixed" : "original");
+    },
   });
   useShortcut({
     keys: "arrowup",
@@ -385,13 +380,13 @@ function Mixer({
   });
   const fader = (step: number) => () => {
     if (selectedTrack === null) return;
-    editor.editTrack(selectedTrack.id, {
+    editTrack(selectedTrack.id, {
       gain_trim_db: Math.min(12, Math.max(-60, selectedTrack.gain_trim_db + step)),
     });
   };
   const nudge = (step: number) => () => {
     if (selectedTrack === null) return;
-    editor.editTrack(selectedTrack.id, {
+    editTrack(selectedTrack.id, {
       nudge_ms: Math.min(1000, Math.max(-1000, selectedTrack.nudge_ms + step)),
     });
   };
@@ -450,7 +445,6 @@ function Mixer({
   ];
   const failed = previews.failed ?? (master.data?.status === "failed" ? master.data : null);
   const tracks = tab === "enhance" && selectedTrack !== null ? [selectedTrack] : mix.tracks;
-  const rangeStart = (previews.b?.range?.start_ms ?? 0) / MS_PER_SECOND;
   const comparePair =
     fullMix.data?.status === "ready" && master.data?.status === "ready"
       ? { a: fullMix.data.id, b: master.data.id }
@@ -476,27 +470,32 @@ function Mixer({
     }, 0);
     setConsoleSheetOpen(false);
   };
-  const strips = consoleStrips(mix, session.open_split === null ? [] : STEM_NAMES, playingTakeIds);
+  const strips = consoleStrips(mix, session.open_split === null ? [] : STEM_NAMES);
   const consoleActions: ConsoleActions = {
     selectedTrackId: selected,
     nameOf,
     beat: mix.beat,
+    meterNode: (strip) => {
+      if (strip.kind === "stem") return session.meterTap(strip.lane);
+      return live.status === "error" ? session.meterTap(strip.lane) : live.meterNode(strip.id);
+    },
     onSelectTrack: setSelected,
     onOpenStage: openStage,
-    onEditTrack: editor.editTrack,
-    onEditMix: editor.editMix,
+    onEditTrack: editTrack,
+    onEditMix: editMix,
   };
   const masterSection = (
-    <MasterSection loudness={mixLoudnessText(lastMix)}>
+    <MasterSection
+      liveNode={live.meterNode(MASTER_ID)}
+      transportNode={session.meterTap(MASTER_ID)}
+      loudness={mixLoudnessText(lastMix)}
+    >
       <Button disabled={previews.requesting || fullMixRendering} onClick={renderMix}>
         Render mix
       </Button>
       <div aria-live="polite" className="grid gap-1 type-data text-ink-soft">
         {fullMix.data !== undefined && fullMixRendering && (
-          <span>
-            {renderStageText(fullMix.data)}{" "}
-            {fullMix.data.status === "running" ? `${String(fullMix.data.progress)}%` : ""}
-          </span>
+          <RenderProgress render={fullMix.data} name="Final render" />
         )}
         {fullMix.data?.status === "ready" && <span>Mix rendered. Before and after are ready.</span>}
         {fullMix.data?.status === "failed" && (
@@ -527,7 +526,7 @@ function Mixer({
               value={mix.style}
               onValueChange={(value) => {
                 const style = MIX_STYLES.find((item) => item === value);
-                if (style !== undefined) editor.editMix({ style });
+                if (style !== undefined) editMix({ style });
               }}
             >
               <SelectTrigger aria-label="Song style" className="w-36">
@@ -586,6 +585,7 @@ function Mixer({
           strips={strips}
           actions={consoleActions}
           master={masterSection}
+          compare={<CompareSwitch live={live} />}
           onHide={() => {
             setConsoleDocked(false);
           }}
@@ -601,135 +601,18 @@ function Mixer({
         />
       )}
 
-      <section aria-label="Playback" className="mt-4 grid gap-3 rounded-md border border-line p-3">
-        <div className="flex flex-wrap items-center gap-3 rounded-sm bg-raised px-3 py-2">
-          <Switch id="live-sound" checked={liveMode} onCheckedChange={setLiveMode} />
-          <Label htmlFor="live-sound" className="type-heading">
-            Live sound
-          </Label>
-          <span className="type-label text-ink-soft">
-            {liveMode
-              ? "Every knob change is heard instantly, processed in your browser."
-              : "Off: you hear server renders, with before and after."}
-          </span>
-        </div>
-        {liveMode ? (
-          <LivePlayback
-            songId={songId}
-            mix={tab === "enhance" ? mix : monitoredMix(mix, lanes.mix)}
-            solo={tab === "enhance" && selected !== null ? [selected] : []}
-            master={tab === "mix"}
-            loopRange={loopRange}
-          />
-        ) : (
-          <>
-            <div className="flex flex-wrap items-center gap-3">
-              <Button disabled={!player.ready} onClick={playPause}>
-                {player.playing ? <Pause aria-hidden /> : <Play aria-hidden />}
-                {player.playing ? "Pause" : "Play"}
-              </Button>
-              <AbToggle
-                value={player.side}
-                onValueChange={player.choose}
-                labels={{ a: "Before", b: "After" }}
-                matchLoudness={{
-                  checked: player.matchLoudness,
-                  onCheckedChange: player.setMatchLoudness,
-                }}
-                offsetText={
-                  player.ready
-                    ? player.matchLoudness
-                      ? levelMatchText(player.match, { a: "Before", b: "After" })
-                      : "Unmatched: louder side may sound better"
-                    : null
-                }
-              />
-              <Button
-                variant="ghost"
-                aria-pressed={player.loop}
-                onClick={() => {
-                  player.setLoop(!player.loop);
-                }}
-              >
-                <Repeat aria-hidden />
-                Loop
-              </Button>
-              {previews.hearingPrevious && (
-                <span className="type-data text-ink-soft">You're hearing the previous render</span>
-              )}
-            </div>
-            <SpectrumView analyser={player.analyser} playing={player.playing} />
-          </>
-        )}
-        <div className="grid gap-2">
-          <Lane
-            label="Beat"
-            peaksId={beat.data?.files.peaks_id ?? null}
-            position={rangeStart + player.position}
-            onSeek={(seconds) => {
-              setPlayheadMs(seconds * MS_PER_SECOND);
-            }}
-            selection={loopRange}
-            onSelectionChange={setLoopRange}
-          />
-          {tracks.map((track) => (
-            <Lane
-              key={track.id}
-              label={nameOf(track.take_id)}
-              peaksId={takes.get(track.take_id)?.files.peaks_id ?? null}
-              position={rangeStart + player.position}
-              onSeek={(seconds) => {
-                setPlayheadMs(seconds * MS_PER_SECOND);
-              }}
-            />
-          ))}
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <Button variant="secondary" disabled={previews.requesting} onClick={preview}>
-            Preview
-          </Button>
-          <Button
-            disabled={render.isPending}
-            onClick={() => {
-              render.mutate();
-            }}
-          >
-            <Sparkles aria-hidden />
-            Master
-          </Button>
-          {comparePair !== null && (
-            <Button
-              variant="ghost"
-              onClick={() => {
-                previews.show(comparePair);
-              }}
-            >
-              Compare mix and master
-            </Button>
-          )}
-          <div className="flex items-center gap-2">
-            <Switch id="auto-preview" checked={autoPreview} onCheckedChange={setAutoPreview} />
-            <Label htmlFor="auto-preview">Auto-preview</Label>
-          </div>
-          {editor.saving && <span className="type-data text-ink-faint">Saving…</span>}
-        </div>
-        <div aria-live="polite" className="grid gap-1 type-body text-ink-soft">
-          {pending.map((item) => (
-            <span key={item.id}>
-              {pendingLabel(item)}: {renderStageText(item)}{" "}
-              {item.status === "running" ? `${String(item.progress)}%` : ""}
-            </span>
-          ))}
-          {failed !== null && (
-            <span role="alert" className="text-danger">
-              {failed.error?.detail ?? "The render failed."}{" "}
-              <Button variant="link" onClick={preview}>
-                Retry
-              </Button>
-            </span>
-          )}
-        </div>
-      </section>
+      <LivePlayer
+        live={live}
+        mix={mix}
+        takes={takes}
+        beatPeaksId={beat.data?.files.peaks_id ?? null}
+        skipped={skippedLive(mix)}
+        starting={starting}
+        onPlayPause={playPause}
+      />
+      <p className="h-4 type-data text-ink-faint" role="status">
+        {editor.saving ? "Saving…" : ""}
+      </p>
 
       <Tabs
         className="mt-4"
@@ -744,7 +627,7 @@ function Mixer({
         </TabsList>
         <TabsContent value={tab}>
           <div className="mt-3 flex gap-3 overflow-x-auto pb-3">
-            {tab === "mix" && <BeatStrip mix={mix} onEdit={editor.editMix} />}
+            {tab === "mix" && <BeatStrip mix={mix} onEdit={editMix} />}
             {(tab === "enhance" ? tracks : mix.tracks).map((track) => (
               <TrackStrip
                 key={track.id}
@@ -757,7 +640,7 @@ function Mixer({
                   setSelected(track.id);
                 }}
                 onEdit={(patch) => {
-                  editor.editTrack(track.id, patch);
+                  editTrack(track.id, patch);
                 }}
                 onRerunAuto={() => {
                   action.mutate(() => rerunAuto(songId, mix.revision, track.id));
@@ -791,9 +674,9 @@ function Mixer({
                 track={selectedTrack}
                 name={nameOf(selectedTrack.take_id)}
                 presets={presets}
-                live={liveMode}
+                live={live.status !== "error"}
                 onEdit={(patch) => {
-                  editor.editTrack(selectedTrack.id, patch);
+                  editTrack(selectedTrack.id, patch);
                 }}
               />
               <MyPresets
@@ -811,12 +694,35 @@ function Mixer({
               mix={mix}
               names={(track) => nameOf(track.take_id)}
               lastMaster={master.data ?? null}
-              onEditMix={editor.editMix}
-              onEditTrack={editor.editTrack}
+              onEditMix={editMix}
+              onEditTrack={editTrack}
             />
           )}
         </TabsContent>
       </Tabs>
+
+      <FinalRender
+        before={previews.a}
+        after={previews.b}
+        hearingPrevious={previews.hearingPrevious}
+        pending={pending}
+        failed={failed}
+        requesting={previews.requesting}
+        masterPending={render.isPending}
+        autoPreview={autoPreview}
+        onAutoPreviewChange={setAutoPreview}
+        onPreview={preview}
+        onMaster={() => {
+          render.mutate();
+        }}
+        onCompareMaster={
+          comparePair === null
+            ? null
+            : () => {
+                previews.show(comparePair);
+              }
+        }
+      />
       <FeedbackDrawer
         open={feedbackOpen}
         mix={mix}
@@ -842,7 +748,7 @@ function Mixer({
       />
     </>
   );
-}
+});
 
 // The page keeps its heading while it loads, fails or waits for a mix.
 function MixHeader({ context }: { readonly context: string }) {
@@ -862,6 +768,12 @@ function MixScreen() {
   const mix = useQuery(songMixQuery(songId));
   const presets = useQuery(presetsQuery());
   const takes = useQuery(songTakesQuery(songId));
+  // A save landing re-renders the mixer in the background, so it never stalls a control in hand.
+  const settledMix = useDeferredValue(mix.data);
+  const byId = useMemo(
+    () => new Map((takes.data?.items ?? []).map((take) => [take.id, take])),
+    [takes.data],
+  );
 
   // Creating a mix needs neither the presets nor, over a beat, the takes: waiting for them would
   // leave the Next button's "Create the mix" with nothing to run.
@@ -903,10 +815,9 @@ function MixScreen() {
       </>
     );
   }
-  const byId = new Map(takes.data.items.map((take) => [take.id, take]));
   return (
     <Mixer
-      mix={mix.data}
+      mix={settledMix ?? mix.data}
       presets={presets.data}
       takes={byId}
       songId={songId}

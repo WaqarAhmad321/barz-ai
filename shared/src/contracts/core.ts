@@ -105,7 +105,7 @@ function fileResponses(withBody: boolean) {
   return {
     200: {
       description:
-        "The whole file. `Content-Type` comes from the record; `ETag` is the quoted file id; `Accept-Ranges: bytes`; `Cache-Control: private, no-store`; `Content-Disposition: inline` (or `attachment` with `?download=1`).",
+        "The whole file. `Content-Type` comes from the record; `ETag` is the quoted file id; `Accept-Ranges: bytes`; `Cache-Control: private, no-cache`; `Content-Disposition: inline` (or `attachment` with `?download=1`).",
       ...content,
     },
     206: { description: "The requested byte range with `Content-Range`.", ...content },

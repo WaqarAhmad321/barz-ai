@@ -7,7 +7,7 @@ export const SECONDS_SCALE_PX = 10;
 export const MIN_DOCK_PX = 160;
 export const DEFAULT_DOCK_PX = 300;
 export const MAX_DOCK_SHARE = 0.6;
-export const DOCK_STEP_PX = 24;
+export const MAX_COMPACT_DOCK_SHARE = 0.35;
 
 export function pixelsPerSecond(bpm: number | null, pixelsPerBar: number): number {
   return bpm === null || bpm <= 0 ? SECONDS_SCALE_PX : pixelsPerBar / barSeconds(bpm);
@@ -62,7 +62,6 @@ export function timelineSeconds(parts: {
   return Math.max(parts.beat_seconds, sections, ...clips, 0);
 }
 
-export function clampDockHeight(heightPx: number, windowHeightPx: number): number {
-  const max = Math.max(MIN_DOCK_PX, Math.floor(windowHeightPx * MAX_DOCK_SHARE));
-  return Math.min(max, Math.max(MIN_DOCK_PX, Math.round(heightPx)));
+export function maxDockHeight(windowHeightPx: number, share: number): number {
+  return Math.max(MIN_DOCK_PX, Math.floor(windowHeightPx * share));
 }

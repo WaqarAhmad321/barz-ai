@@ -57,7 +57,7 @@ for (const theme of ["dark", "light"] as const) {
         found.push(...(await axeViolations(page, "write + timeline")));
       } else {
         const rail = page.getByRole("navigation", { name: "Song" });
-        await rail.getByRole("button", { name: /^2\/6/u }).click();
+        await rail.getByRole("button", { name: /^3\/7/u }).click();
         await expect(page.getByRole("dialog", { name: "Song steps" })).toBeVisible();
         found.push(...(await axeViolations(page, "steps sheet")));
         await page.keyboard.press("Escape");
@@ -68,6 +68,7 @@ for (const theme of ["dark", "light"] as const) {
         found.push(...(await axeViolations(page, "timeline sheet")));
         await page.getByRole("button", { name: "Close the timeline" }).click();
       }
+      await step("beat");
       await step("record");
       await step("stems");
       await step("mix");

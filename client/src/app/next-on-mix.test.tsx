@@ -195,6 +195,8 @@ const STUDIO: StudioContextValue = {
   focusBar: unused,
   openBrief: unused,
   openBeatPicker: unused,
+  setBeat: unused,
+  saving_beat_id: undefined,
   openPanel: unused,
   page_card_target: null,
   setPageCardTarget: unused,
@@ -205,6 +207,14 @@ function Session({ children }: { readonly children: ReactNode }) {
   const session = useMemo<StudioSessionValue>(
     () => ({
       prepare: () => Promise.resolve({ beat_seconds: null }),
+      playable: false,
+      playTake: () => Promise.resolve(),
+      audition_id: null,
+      local_take_ids: new Set<string>(),
+      keepLocalTake: unused,
+      localTake: () => null,
+      hushLane: unused,
+      lane_hushed: false,
       recording: false,
       setRecording: unused,
       stopRecording: unused,
@@ -215,6 +225,8 @@ function Session({ children }: { readonly children: ReactNode }) {
       openSplit: unused,
       meterTap: () => null,
       setLaneTrims: unused,
+      live_player: null,
+      setLivePlayer: unused,
       setStepAction: (next) => {
         action.current = next;
       },

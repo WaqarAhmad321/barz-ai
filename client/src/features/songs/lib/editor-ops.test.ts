@@ -5,6 +5,7 @@ import {
   isBlank,
   mergeWithPrevious,
   moveBar,
+  pasteAtEnd,
   pasteLines,
   splitBar,
 } from "./editor-ops";
@@ -78,5 +79,29 @@ describe("editor operations", () => {
     expect(editable.sections).toHaveLength(1);
     expect(isBlank(editable)).toBe(true);
     expect(isBlank(draft)).toBe(false);
+  });
+});
+
+describe("pasteAtEnd", () => {
+  const texts = (sections: { type: string; bars: { text: string }[] }[]) =>
+    sections.map((section) => [section.type, ...section.bars.map((bar) => bar.text)]);
+
+  it("fills an empty song, with no empty section or bar left over", () => {
+    const { draft } = pasteAtEnd({ sections: [] }, "[Hook]\nek\n\ndo\n[Verse]\nteen");
+    expect(texts(draft.sections)).toEqual([
+      ["hook", "ek", "do"],
+      ["verse", "teen"],
+    ]);
+  });
+
+  it("adds after the last bar and keeps what is written", () => {
+    const song = pasteAtEnd({ sections: [] }, "pehli\ndoosri").draft;
+    expect(texts(pasteAtEnd(song, "teesri\nchauthi").draft.sections)).toEqual([
+      ["verse", "pehli", "doosri", "teesri", "chauthi"],
+    ]);
+    expect(texts(pasteAtEnd(song, "[Hook]\nhook line").draft.sections)).toEqual([
+      ["verse", "pehli", "doosri"],
+      ["hook", "hook line"],
+    ]);
   });
 });

@@ -6,6 +6,7 @@ import { uploadBeat } from "./beats-api";
 import { beatKeys } from "./beats-keys";
 
 const PARALLEL_UPLOADS = 2;
+export const BEAT_FILE_TYPES = ".wav,.aif,.aiff,.flac,.mp3,.m4a,.aac,.ogg,.opus,.webm";
 
 export interface UploadItem {
   readonly key: string;
@@ -32,7 +33,7 @@ function existingBeatOf(error: unknown): string | null {
 }
 
 // Files upload two at a time; each keeps its own progress and error.
-export function useBeatUploads() {
+export function useBeatUploads(onUploaded?: (beatId: string) => void) {
   const queryClient = useQueryClient();
   const jobs = useRef<Job[]>([]);
   const [items, setItems] = useState<readonly UploadItem[]>([]);
@@ -72,8 +73,9 @@ export function useBeatUploads() {
         },
         controller.signal,
       ).then(
-        () => {
+        (uploaded) => {
           update(job.item.key, { status: "done", progress: 1 });
+          onUploaded?.(uploaded.id);
           void queryClient.invalidateQueries({ queryKey: beatKeys.all() });
           pump();
         },

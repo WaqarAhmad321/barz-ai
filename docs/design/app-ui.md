@@ -524,7 +524,7 @@ desktop
 
 - Studio bar: back, title (rename in place), status menu, tabs, autosave state ("Saving…", "Saved ✓", "Offline, changes kept here"), the song's beat (picker), avatar.
 - Autosave conflict (another tab saved first): a banner "This song changed in another tab. Reload to see it." with "Reload" and "Keep mine as a version".
-- Keys: see the Studio v2 keyboard map (1 to 5 and Ctrl/Cmd+1 to 5 for the steps, N next, T timeline); Ctrl/Cmd+S save a named version, Ctrl/Cmd+\ toggle the right panel, ? shows all shortcuts.
+- Keys: see the Studio v2 keyboard map (1 to 6 and Ctrl/Cmd+1 to 6 for the steps, N next, T timeline); Ctrl/Cmd+S save a named version, Ctrl/Cmd+\ toggle the right panel, ? shows all shortcuts.
 
 #### Write
 
@@ -694,7 +694,7 @@ desktop (1440)
 ┌──────────────────────────────────────────────────────────────────────────────────────┐
 │ ‹  BARZ │ Naukri  88 BPM · F minor · Raat Ki Shift      Saved ✓  Brief Beat … ◯     │ top bar 56
 ├──────────────────────────────────────────────────────────────────────────────────────┤
-│ ◑ Idea ─ ◑ Write 1 ─ ○ Record 2 ─ ◌ Stems 3 ─ ○ Mix 4 ─ ○ Release 5   [✦ Next ▸ N]  │ rail 52
+│ ◑ Idea ─ ● Beat 1 ─ ◑ Write 2 ─ ○ Record 3 ─ ◌ Stems 4 ─ ○ Mix 5 ─ ○ Release 6   [✦ Next ▸ N]  │ rail 52
 │   Brief   12 of 16    No takes     Optional    Needs a    Not mastered               │
 ├──────────────────────────────────────────────────────────────────────────────────────┤
 │                                                                │                     │
@@ -707,13 +707,13 @@ desktop (1440)
 │ Beat ▁▃▅▇▅▃▁▃▅▇▅▃▁▃▅▇▅▃▁▃▅▇▅▃▁                                                       │ beat peaks
 │ Main      [Take 3 ▁▃▅▃▁]                                                              │ take lanes
 ├──────────────────────────────────────────────────────────────────────────────────────┤
-│ ▶ ■  0:25.6  010.2.3 │ 88 BPM ♫ Raat Ki Shift          Space play · 1–5 steps · N  [Timeline T] │ transport 60
+│ ▶ ■  0:25.6  010.2.3 │ 88 BPM ♫ Raat Ki Shift          Space play · 1–6 steps · N  [Timeline T] │ transport 60
 └──────────────────────────────────────────────────────────────────────────────────────┘
 
 phone (390)
 ┌──────────────────────────┐
 │ ‹ Naukri          ✓ ⋯ ◯  │ top bar 52
-│ 2/6 Write · 12 of 16 ⌄ [Next]│ rail 58: compact line + six segments
+│ 3/7 Write · 12 of 16 ⌄ [Next]│ rail 58: compact line + seven segments
 │ ▬▬ ▭▭ ▬▬ ▭▭ ▭▭ ▭▭          │
 ├──────────────────────────┤
 │ the step's page          │
@@ -743,6 +743,7 @@ Step statuses come from the song (`GET /songs/{id}`: brief, `milestones`, `beat`
 | Step | done | partial | working | optional | todo | Status line |
 |---|---|---|---|---|---|---|
 | Idea | the brief has a theme, story or notes (the server's `idea_described`) | — | — | — | otherwise | "Brief written" / "Add the brief" |
+| Beat | a beat is linked | — | the linked beat is still processed or measured | — | no beat | "100 BPM, Raat Ki Shift" / "Finding the tempo" / "No beat yet" |
 | Write | at least 16 filled bars (`WRITE_LYRICS_MIN_BARS`, the dashboard's write step) | 1 to 15 filled bars | — | — | no filled bars | "24 bars" / "12 of 16 bars" / "No bars yet" |
 | Record | a main take that didn't fail (`has_main_take`) | takes exist, no main one yet | — | — | no takes | "Main take kept" / "3 takes, no main yet" / "No takes yet" |
 | Stems | a split from this song is ready | — | a split is queued or running | no split, or only failed ones | — | "4 stems" / "Splitting" / "Optional" |
@@ -756,9 +757,10 @@ A filled bar is one with at least one non-space character, as the server's `draf
 | # | When | On the step already? | Label (phone label) | What it does |
 |---|---|---|---|---|
 | 1 | no brief and no filled bars | — | Write the brief (Brief) | opens the brief sheet |
+| 3 | no beat and no main take, except on Write with fewer than 16 filled bars | not on Beat | Next: Beat (Beat) | goes to Beat |
+| 3b | the same | on Beat | Pick a beat (Beat) | focuses the first beat to pick, or Upload a beat |
 | 2 | fewer than 16 filled bars | not on Write | Next: Write (Write) | goes to Write |
 | 2b | fewer than 16 filled bars | on Write | Write with the co-writer (Co-writer) | opens the co-writer pane |
-| 3 | no beat linked | — | Pick a beat (Beat) | opens the beat picker |
 | 4 | no main take | not on Record | Next: Record (Record) | goes to Record |
 | 4b | no main take | on Record | Record a take (Record) | goes to the booth (`/record#booth`) and focuses its first control |
 | 5 | no mix render | not on Mix | Next: Mix (Mix) | goes to Mix |
@@ -770,6 +772,8 @@ A filled bar is one with at least one non-space character, as the server's `draf
 | 8 | `finished` | — | Listen to the master (Listen) | goes to Release |
 
 Stems never appear in the table: splitting is optional.
+
+**Step guide.** One Label line in `ink-soft` under the rail on each step's own page (not on take pages or History): what the step wants and what comes next, from the pure `stepGuide` in `client/src/shared/studio/step-guide.ts`. On Record: "You're rapping over Raat Ki Shift. Your voice is saved on its own; the two are blended in Mix." The shell draws it, so the step pages don't repeat it.
 
 **Headings in the artist's voice.** Each step page leads with a small context line (Data type, `ink-faint`, the facts: "Draft 7 · edited 4 min ago · Hook and Verse 1 are down") above a Display heading in Roman Urdu that says the job: "Verse 2 likho.", "Verse 2 record karo.", "Awaaz ko beat mein bithao.", "Sun lo, phir bhej do.". These arrive with each page's slice; the shell slice keeps the existing headings.
 
@@ -785,9 +789,9 @@ Stems never appear in the table: splitting is optional.
 - The playhead is one `ink` line across the ruler and lanes, driven by the shared transport.
 - Empty: with no beat, the lanes say "Pick a beat to see the song on a timeline" with the Beat action.
 - The Write page's bar numbers move the playhead and the bar under it is marked while playing (see Write page below). A seek made before the beat has loaded keeps its place for the first play.
-- With the Mix console docked, the dock compacts to 160px (its remembered height comes back when the console hides or the artist leaves Mix).
+- With the Mix console docked, the dock compacts to 160px, or the height last dragged beside the console (its own remembered height comes back when the console hides or the artist leaves Mix).
 
-**Transport bar.** 60px, `surface`, top border `line`: play/pause (a 40px round `ink` button), stop, the clock (`0:25.6`) over the musical position (`010.2.3`) in Data type, the beat's BPM and title, the key hints (desktop) and the Timeline toggle with its `T` key. Loop (`L`, after stop): loops the section under the playhead (the last section when the playhead is past them all), moving the playhead to its start when it is outside; a "Loop bars 5–8" readout shows while it is on, it needs the beat's BPM and a section, and it is off while a take records. The shell owns one transport for the song (`StudioSession`): the beat's sync copy and each lane's playing take, decoded the first time anything plays (nothing autoplays) and kept in step with the takes after that, muted by the lanes' mute and solo. While the booth records, the play button becomes "Stop recording" (`destructive`), Space stops the take and the sources hold still. Pages that own their own player keep it: the take pages under Record (a take, its analysis, A/B and compare), which audition one or two takes on their own with nudge, A/B switching and bar play, and Release, which auditions one finished file (the master) against another (the mix) at matched loudness, not the session's lanes; on those pages the shell's play, stop, loop, clock and Space are hidden (the bar says "This page has its own player") and the shell's transport stops on arrival, so two players never sound at once.
+**Transport bar.** 60px, `surface`, top border `line`: play/pause (a 40px round `ink` button), stop, the clock (`0:25.6`) over the musical position (`010.2.3`) in Data type, the position slider (seeks on the press and follows a drag), the beat's BPM and title, the key hints (desktop) and the Timeline toggle with its `T` key. Loop (`L`, after stop): loops the section under the playhead (the last section when the playhead is past them all), moving the playhead to its start when it is outside; a "Loop bars 5–8" readout shows while it is on, it needs the beat's BPM and a section, and it is off while a take records. The shell owns one transport for the song (`StudioSession`): the beat's sync copy and each lane's playing take, decoded when the Record step opens or the first time anything plays (nothing autoplays) and kept in step with the takes after that, muted by the lanes' mute and solo. While the booth records, the play button becomes "Stop recording" (`destructive`), Space stops the take and the sources hold still. Pages that own their own player keep it: the take pages under Record (a take, its analysis, A/B and compare), which audition one or two takes on their own with nudge, A/B switching and bar play, and Release, which auditions one finished file (the master) against another (the mix) at matched loudness, not the session's lanes; on those pages the shell's play, stop, loop, clock and Space are hidden (the bar says "This page has its own player") and the shell's transport stops on arrival, so two players never sound at once.
 
 **Write page.** The first step page on the new shell (slice 2). It keeps the editor, autosave, highlights, selection, the flow panel and the rhyme finder as they were; what changes is the page around them.
 - Paper: the lyric sheet sits on a `surface` page (1px `line` border, `radius-md`, soft shadow) centred on the `page` background, `max-w-lyrics`; on a phone it runs edge to edge with an 8px gutter.
@@ -799,8 +803,16 @@ Stems never appear in the table: splitting is optional.
 - The writer loop's progress card (verse, hook, chorus) renders on the paper under the lyrics while the margin co-writer runs it; "Why this won" stays in the compare view. Below 1280 px the card stays in the tool's form inside the sheet.
 - Phone (below 768 px): the co-writer and flow panels open as a bottom sheet, 85% of the screen tall.
 
+**Beat page.** The Beat step (`/songs/{id}/beat`, `client/src/features/beats/routes/beat-step-page.tsx`), before Write. It plays on its own transport, like a beat's own page, so the shell's player is hidden here.
+- Header: "Beat chuno." (no beat) or "Beat set hai.", "Upload a beat", and with no beat "Record without a beat", which goes to Record.
+- With a beat: its name, "Remove from this song", the waveform on its grid with Play and the click, and the Tempo panel (confirm, tap, ×2, ÷2).
+- "Your beats" / "Use another beat": the picker's Best fits and Library, each beat with a play button. A preview stops the song's beat.
+- Progress reads "Preparing the beat", "Waiting to find the tempo", "Finding the tempo and key" (`BeatProgress`, the same `WorkStatus` line); the beat plays while its tempo is still being found.
+- An uploaded beat joins the song by itself once the server can use it (the API links only ready beats).
+- The rail's line is "No beat yet", "Finding the tempo" while it is measured, then "100 BPM, Raat Ki Shift".
+
 **Record page (Booth).** The Record step (slice 3): the record screen and its own player are retired; the booth records on the shell's transport. `/record/new` redirects to `/record#booth`, and the Next button's "Record a take" goes there too and focuses the record button.
-- Layout: from 1100 px of page width, two columns that fill the window without a page scroll: the booth (stage, then controls) and a 340 px Takes column that scrolls on its own. Narrower, one column: stage, controls (record button first on a phone), takes. The co-writer and flow panels stay closed here until the artist opens them, whatever was open on the other steps.
+- Layout: from 1100 px of page width, two columns that fill the window without a page scroll: the booth (stage, then controls) and a Takes column that scrolls on its own, 340 px wide until the artist drags its left edge (280 to 640 px, arrow keys too, double-click resets; remembered per device in `barz:takes-width`; the booth always keeps 760 px less the gaps). Narrower, one column: stage, controls (record button first on a phone), takes. The co-writer and flow panels stay closed here until the artist opens them, whatever was open on the other steps.
 - Heading (`h1`, `lang="ur-Latn"`, for screen readers only; the stage is the page): the pure `boothHeading` in `client/src/features/recordings/lib/booth.ts`, first match wins: no filled bars → "Pehle likho, phir record karo."; no main take that didn't fail → "<section at the start bar> record karo." ("Verse 2 record karo."; "Pehla take record karo." without one); several main takes, none starred → "Sabse acha take chuno."; no double → "Ab doubles record karo."; no ad-lib → "Ad-libs daalo."; otherwise "Awaaz pakki. Ab mix karo.".
 - Stage: one `surface` panel with a `line` edge (`rec` while recording). Chips over its corners: "Main · next is Take 4" ("· from bar 5" when the take doesn't start at bar 1; "Main · Take 4" while recording and in review) and "REC 0:12.6" with a `rec` dot that blinks while recording (still under reduced motion).
 - Teleprompter: the written bars centred under their section names (Label), the bar under the playhead bold `ink` at 1.5 times the lyric size and resting about a third of the way down, the rest `ink-faint` at 1.15 times and fading out at the top and bottom. It scrolls itself, never the page. A line is a button that makes its bar the start bar and moves the playhead there.
@@ -809,8 +821,9 @@ Stems never appear in the table: splitting is optional.
 - Controls: left, the lane as a segmented control (Main, Double, Ad-lib) and Booth settings; centre, the 80 px record button (a `rec` circle; a `rec` square that stops while recording) with "Record · R" under it; right, the Count-in and Click toggle chips and the input meter (segments and the last second's peak in dB; "Too loud" when it clips), or "Use my microphone" until one is open. Pressing Record or `R` on a fresh page opens the microphone, loads the beat and records.
 - Booth settings (a popover): the beat being recorded over, input, latency with Calibrate, start bar, count-in length.
 - Notes appear between the stage and the controls only when needed: a blocked microphone, no beat, a beat that isn't ready, Bluetooth, voice processing left on, private browsing, 30 seconds left.
-- Review replaces the controls: "Play over the beat" plays the new take on the shell transport over the beat and the other lanes; Keep, Keep and record again, Discard.
-- Takes: grouped by lane, the starred take first, then the newest. A row is the star (one per lane; it goes to the console), name (a link to the take), time, length, a "…" menu (Open details, Lane, Delete, which asks first), a small waveform and one line from the analysis. The lane's first take names the bar furthest off its pocket ("Bar 6 lands about 60 ms early") with a tick per word, coloured early or late; the others say how the take sits ("Sits 12 ms late, tight to 18 ms"). "Processing", "Analysing the timing…" and failures are said as they are. The pure rules are in `lib/take-insight.ts`.
+- Review replaces the controls: "Play over the beat" ("Play the take" without a beat) plays the new take from its first sample, count-in included, to its last, over the beat and the other lanes; the lane's old take stays silent while a new one records or is reviewed; Keep, Keep and record again, Discard.
+- "Play the main take with the beat" heads the Takes column, and every row has its own play button: each plays that take and the beat alone, from the take's first sample to its last, and clears a loop left on. A take kept or uploaded on this device plays at once from the device's copy, before the server has processed it.
+- Takes: grouped by lane, the starred take first, then the newest. A row is the star (one per lane; it goes to the console), name (a link to the take), time, length, a "…" menu (Open details, Lane, Delete, which asks first), a small waveform and one line from the analysis. The lane's first take names the bar furthest off its pocket ("Bar 6 lands about 60 ms early") with a tick per word, coloured early or late; the others say how the take sits ("Sits 12 ms late, tight to 18 ms"). While the server works, the line is a `WorkStatus` (`shared/ui/work-status.tsx`): a spinner, the stage the API reports ("Getting your take ready", "Waiting to check timing", "Checking timing and matching lyrics"), the time so far and "You can play it and keep working."; never a percentage. "Saving your take" shows in the review while it uploads. Failures are said as they are. A star, a lane move and a delete show on the press. The pure rules are in `lib/take-insight.ts`.
 - Compare turns the stars into checkboxes; two picks offer Compare A/B and Compare delivery. Upload asks how the file lines up with the beat, then for the file.
 - The start bar picks the beat's grid downbeat for the take. Every bar number in the studio (the teleprompter, the timeline ruler and song row, the Write page's playhead, the loop and the transport's musical position) counts from the same place: bar 1 sits on the beat's first detected downbeat, at the beat's BPM (0 s until the beat's analysis is read). The pure `barClock` in `client/src/shared/studio/draft-bars.ts` builds it and `useBarClock` hands it out, so a beat with a pickup before its first downbeat lines up everywhere.
 
@@ -827,13 +840,13 @@ Stems never appear in the table: splitting is optional.
 - Errors in words (the pure `requestMessage`): `stems_unavailable` "Splitting is switched off on this server for now. Your past splits still play."; `audio_too_long`; `split_in_progress`; `split_limit_reached`; plus a failed split's `failure_code` and a failed job's code (`duplicate_beat`).
 - The rail's Stems step counts only splits of this song's takes (an upload has no song); an upload split shows on this page.
 
-**Mix page (Console).** The Mix step (slice 5), `client/src/features/mix/`, on the mix API (`docs/specs/mix.md`). The page plays on the shell's transport; the before-and-after player and live sound stay on the page, and only one of the three sounds at a time (the transport starting pauses the other two, and their Play pauses the transport).
-- Paper: a `surface` page (`max-w-6xl`) holding the heading, Playback (live sound, before and after, preview, Master, Compare mix and master, auto-preview), the Enhance and Mix tabs, the selected track's panel (preset, macros, "Leave out of the render", Re-run auto, Remove), the effects rack, My presets and the whole-song effects.
+**Mix page (Console).** The Mix step (slice 5), `client/src/features/mix/`, on the mix API (`docs/specs/mix.md`). The page plays the live mix on the shell's transport (one player: the bar's play, the page's 56px round `ink` play and Space); the rendered before and after is a second player inside Final render, and the two never sound at once.
+- Paper: a `surface` page (`max-w-6xl`) holding the heading, the Player (play, the large Original / Mixed switch with "Playing: Mixed" beside it, Match loudness, the spectrum, the beat and take lanes, "Not heard live: …"), the Enhance and Mix tabs, the selected track's panel (preset, macros, "Leave out of the render", Re-run auto, Remove), the effects rack, My presets and the whole-song effects, then Final render (Preview, Master, Compare mix and master, "Preview after every change", a progress bar with the named stage, before and after).
 - Context line, Data type in `ink-faint`: "2 vocal tracks · Trap · mixed at −14.2 LUFS" (the pure `mixContextLine` in `lib/mix-page.ts`; "not rendered yet" before the first full mix; "No mix yet" before the mix exists).
 - Heading, Display type, `lang="ur-Latn"`: "Awaaz ko beat mein bithao.".
 - No mix yet: "Mix this song", which the Next button's row 5a runs too, disabled as "Creating the mix…" while the create runs. While a take is still being analysed the line says so, and the page's button still mixes with the preset's own settings (Next waits). With no beat and no takes: "Record a take first" with Go to Record.
-- Console (900 px and up): a 320px band that slides up between the page and the timeline dock (a portal into the frame's console mount, `shared/studio/console-slot.ts`), with "Hide the console" in its header and a Console button on the page to bring it back. One strip per channel, from the pure `consoleStrips` (`lib/console-strips.ts`): Beat (when the mix has a beat), each vocal track by role (Main, Double, Ad-lib; "Main 1", "Main 2" when a role has two), then the open split's stems. Two tracks of one role share that role's lane: their source line says so ("Take 3 · Main lane"), their M and S read "Mute the Main lane", and only the track of the take the lane plays (`lanePlayback`, `shared/studio/lane-playback.ts`) shows a meter and sets the lane's level on the transport; the other says "Plays in the render, not on the timeline". A strip has its name and source, one effect chip (the first stage that is on, past Input level) and a "+N" chip that open the effects rack at that stage's card, a live meter beside a vertical fader, the fader text ("Auto −7.3 dB · Trim +1.0 dB", "Trim 0.0 dB · auto level"), pan (vocal tracks) and M and S. The fader writes the mix (`gain_trim_db` of the track or the beat, debounced PATCH as before) and, while the page is open, sets the lane's level on the transport (`laneTrims` → the session's `setLaneTrims`); a stem's fader is its lane volume (0 to 150%). M and S are the lanes' one mute/solo state: they silence what plays on the transport and in live sound (`monitoredMix`), and a Mix-tab preview renders the soloed lanes (`previewSolo`); the render-time mute is the track panel's "Leave out of the render" switch.
-- Meters: each strip listens to its lane's post-fader output on the shell transport and the master meter to the transport's output (`Transport.output` / `masterOutput`, through the session's `meterTap`): sample peak in dBFS from −60 to 0, jumping up and falling at 24 dB/s (`lib/meter.ts`), painted per animation frame without re-rendering; `role="meter"` with the level in `aria-valuenow`. They rest at the floor while the transport is stopped.
+- Console (900 px and up): a band 340px high by default (240px up to the window less 260px; its top edge drags, `shared/ui/resizable-panel.tsx`, and the faders grow with it) with the Original / Mixed switch in its header, that slides up between the page and the timeline dock (a portal into the frame's console mount, `shared/studio/console-slot.ts`), with "Hide the console" in its header and a Console button on the page to bring it back. One strip per channel, from the pure `consoleStrips` (`lib/console-strips.ts`): Beat (when the mix has a beat), each vocal track by role (Main, Double, Ad-lib; "Main 1", "Main 2" when a role has two), then the open split's stems. Two tracks of one role share that role's lane: their source line says so ("Take 3 · Main lane"), their M and S read "Mute the Main lane", and each track keeps its own meter and fader. A strip has its name and source, one effect chip (the first stage that is on, past Input level) and a "+N" chip that open the effects rack at that stage's card, a live meter beside a vertical fader, the fader text ("Auto −7.3 dB · Trim +1.0 dB", "Trim 0.0 dB · auto level"), pan (vocal tracks) and M and S. The fader writes the mix (`gain_trim_db` of the track or the beat, debounced PATCH as before) and is heard at once in the live mix; a stem's fader is its lane volume (0 to 150%). M and S are the lanes' one mute/solo state: they silence what plays on the transport and in live sound (`monitoredMix`), and a Mix-tab preview renders the soloed lanes (`previewSolo`); the render-time mute is the track panel's "Leave out of the render" switch.
+- Meters: each strip listens to its own post-fader output in the live mix, on the side being heard, and the master meter to the whole output (an open stem's to the transport, through the session's `meterTap`): sample peak in dBFS from −60 to 0, jumping up and falling at 24 dB/s (`lib/meter.ts`), painted per animation frame without re-rendering; `role="meter"` with the level in `aria-valuenow`. They rest at the floor while the transport is stopped.
 - Master section (the console's right end): the master meter, the last full mix's loudness ("Mix −14.2 LUFS", or "Not rendered yet"), Render mix, and the render's stage and percentage ("Mix rendered. Before and after are ready." when done). Render mix renders the whole song before (bypass) and after (processed); the pair loads into Playback's before and after, and the processed render is the mix the song keeps (the rail's Mix step turns done).
 - Phone (below 900 px): the Console button opens a bottom sheet with a Strip picker (every strip, then Master) and the one picked strip.
 
@@ -853,7 +866,7 @@ Stems never appear in the table: splitting is optional.
 
 | Key | Does |
 |---|---|
-| 1 to 5, Ctrl/Cmd+1 to 5 | Write, Record, Stems, Mix, Release |
+| 1 to 6, Ctrl/Cmd+1 to 6 | Beat, Write, Record, Stems, Mix, Release |
 | N | run the Next action |
 | T | open or close the timeline |
 | L | loop the section under the playhead, or stop looping |
@@ -865,7 +878,7 @@ Stems never appear in the table: splitting is optional.
 
 Idea has no number key: it is the brief, on B.
 
-**Phone.** Below 900px the rail is one button, "2/6 Write · 12 of 16 bars ⌄", over six 4px segments (filled done, half partial, ringed current), with the Next button (short label, no key hint) beside it. The button opens a bottom sheet listing the six steps with their dots and status lines; picking one goes there and closes the sheet. The timeline is a bottom sheet from the transport bar's timeline button. Only one sheet is open at a time.
+**Phone.** Below 900px the rail is one button, "3/7 Write · 12 of 16 bars ⌄", over seven 4px segments (filled done, half partial, ringed current), with the Next button (short label, no key hint) beside it. The button opens a bottom sheet listing the six steps with their dots and status lines; picking one goes there and closes the sheet. The timeline is a bottom sheet from the transport bar's timeline button. Only one sheet is open at a time.
 
 **Tokens and type.** No new tokens. Surfaces `page` (rail, top bar), `surface` (current step, transport bar, dock), `raised` (hover); `line` for borders and connectors; `control` for empty dots; `ink`, `ink-soft`, `ink-faint` for text and dots; `kashi` for the Next button (the one main action on screen). Type: Title for the song name, UI for step names and buttons, Data (`tnum`, 85% width) for step numbers, status lines, the clock, bars and BPM, Label for lane names. Sizes: top bar 56px (52 phone), rail 52px (58 phone), transport 60px, dock 300px default, lane 50px, lane header 164px (96 phone), 30px per bar at the default zoom (24 phone).
 
@@ -874,7 +887,7 @@ Idea has no number key: it is the brief, on B.
 | Today | Studio v2 |
 |---|---|
 | Studio bar tabs Write · Record · Mix · History, and the phone bottom tab bar | the progress rail (desktop) and the compact rail with its steps sheet (phone); History becomes a top-bar link |
-| Ctrl/Cmd+1 to 4 (Write, Record, Mix, History) | 1 to 5 and Ctrl/Cmd+1 to 5 (Write, Record, Stems, Mix, Release) |
+| Ctrl/Cmd+1 to 4 (Write, Record, Mix, History) | 1 to 6 and Ctrl/Cmd+1 to 6 (Beat, Write, Record, Stems, Mix, Release) |
 | The compact app rail beside the studio | hidden in a song; the back link and wordmark go home |
 | No studio-wide transport; each page has its own | the shell's transport bar; pages move onto it slice by slice |
 | The Record tab's lanes | the timeline dock, on every step |

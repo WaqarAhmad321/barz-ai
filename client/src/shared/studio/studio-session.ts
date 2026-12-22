@@ -1,5 +1,5 @@
 import { createContext, use, useSyncExternalStore } from "react";
-import type { StemSplit } from "@barz/shared";
+import type { StemSplit, Take, TakeRole } from "@barz/shared";
 import type { LaneId, LaneTrims } from "./lane-mix";
 import type { LiveTake } from "./live-take";
 
@@ -15,6 +15,14 @@ export type MeterPoint = LaneId | "master";
 // when it handled the row.
 export type StepAction = (row: string) => boolean;
 
+// A page that plays some lanes itself, on the transport's clock (the Mix page's live mix): the
+// transport keeps time for them and stays silent on those lanes.
+export interface LivePlayer {
+  readonly lanes: readonly LaneId[];
+  // Settles when the player can sound, so the first play waits for it.
+  readonly settled: () => Promise<void>;
+}
+
 export interface RecordingControl {
   readonly stop: () => void;
 }
@@ -24,6 +32,20 @@ export interface StudioSessionValue {
   // Decodes the beat and each lane's playing take onto the shell transport; rejects when a file
   // can't be loaded.
   readonly prepare: () => Promise<PreparedSession>;
+  // Whether the song has anything the transport can play: a beat, a take or an open split.
+  readonly playable: boolean;
+  // Plays one take with the beat and nothing else, from the take's first sample to its last.
+  readonly playTake: (take: Take) => Promise<void>;
+  // The take `playTake` last put on the transport, until the whole song plays again.
+  readonly audition_id: string | null;
+  // Takes this device holds decoded, playable before the server has processed them.
+  readonly local_take_ids: ReadonlySet<string>;
+  readonly keepLocalTake: (takeId: string, buffer: AudioBuffer) => void;
+  readonly localTake: (takeId: string) => AudioBuffer | null;
+  // Silences a lane's kept take while a new take for that lane records or is reviewed.
+  readonly hushLane: (role: TakeRole | null) => void;
+  // A new take is being recorded or reviewed: another take would play over it.
+  readonly lane_hushed: boolean;
   // A take is recording: the transport's sources hold still (a reschedule would move the beat
   // under the capture) and the transport bar's stop and Space end the take.
   readonly recording: boolean;
@@ -40,6 +62,8 @@ export interface StudioSessionValue {
   readonly meterTap: (point: MeterPoint) => AudioNode | null;
   // The console's faders on the transport while it is open; null gives the lanes back their level.
   readonly setLaneTrims: (trims: LaneTrims | null) => void;
+  readonly live_player: LivePlayer | null;
+  readonly setLivePlayer: (player: LivePlayer | null) => void;
   readonly setStepAction: (action: StepAction | null) => void;
   readonly runStepAction: (row: string) => boolean;
 }

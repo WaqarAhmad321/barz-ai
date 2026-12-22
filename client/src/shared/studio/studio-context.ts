@@ -39,6 +39,10 @@ export interface StudioContextValue {
   // The shell's sheets, for the progress rail and its Next button.
   openBrief(): void;
   openBeatPicker(): void;
+  // Links a beat to the song, or takes it off with null. While the link saves, `saving_beat_id`
+  // is the beat being linked (null while one is being taken off); undefined otherwise.
+  readonly setBeat: (beatId: string | null) => void;
+  readonly saving_beat_id: string | null | undefined;
   openPanel(pane: "cowriter", options?: CowriterPanelOptions): void;
   openPanel(pane: "flow", options?: FlowPanelOptions): void;
   // Where a page shows a running co-writer card on the page itself (the Write page's paper);

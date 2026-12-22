@@ -53,7 +53,7 @@ test("E2E-REC-01 record a take over the beat, keep it and play it back", async (
 
   await expect(page.getByRole("region", { name: "Review" })).toHaveCount(0, { timeout: 30_000 });
   await expect(page.getByRole("link", { name: "Take 1" })).toBeVisible();
-  await expect(page.getByText("Processing", { exact: true })).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByText("Getting your take ready")).toHaveCount(0, { timeout: 60_000 });
   await page.getByRole("link", { name: "Take 1" }).click();
   await expect(page.getByText(/Latency \d+ ms \(estimated\)/u)).toBeVisible();
   await expect(page.getByRole("button", { name: "Play over the beat" })).toBeEnabled({
@@ -89,7 +89,7 @@ test("E2E-REC-02 upload a take and compare two takes", async ({ page, context, r
     page.getByRole("dialog", { name: "Upload a take" }).getByLabel("The file"),
   ).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByText("Processing", { exact: true })).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByText("Getting your take ready")).toHaveCount(0, { timeout: 60_000 });
   await page.getByRole("button", { name: "Compare takes" }).click();
   await page.getByLabel("Select Take 1 to compare").check();
   await page.getByLabel("Select Take 2 to compare").check();
@@ -215,7 +215,7 @@ test("E2E-REC-06 one key records and stops, and a take is starred, moved and del
   await page.getByRole("button", { name: "Co-writer", exact: true }).click();
   const panel = page.getByRole("complementary", { name: "Studio panel" });
   await expect(panel).toBeVisible();
-  await page.keyboard.press("Control+2");
+  await page.keyboard.press("Control+3");
   await expect(page).toHaveURL(`/songs/${songId}/record`);
   const booth = page.getByRole("region", { name: "Booth" });
   await expect(booth.getByText("Main · next is Take 2", { exact: true })).toBeVisible();
@@ -223,6 +223,19 @@ test("E2E-REC-06 one key records and stops, and a take is starred, moved and del
 
   // The row says what the analysis found, in milliseconds.
   const takes = page.getByRole("region", { name: "Takes" });
+
+  // The Takes column follows a drag of its edge and keeps its width across a reload.
+  const widthOf = async () => (await takes.boundingBox())?.width ?? 0;
+  const before = await widthOf();
+  const edge = await page.getByRole("button", { name: "Resize the takes column" }).boundingBox();
+  if (edge === null) throw new Error("The takes column has no resize edge.");
+  await page.mouse.move(edge.x + edge.width / 2, edge.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(edge.x + edge.width / 2 - 120, edge.y + 200, { steps: 4 });
+  await page.mouse.up();
+  expect(await widthOf()).toBeCloseTo(before + 120, 0);
+  await page.reload();
+  await expect.poll(widthOf).toBeCloseTo(before + 120, 0);
   await expect(takes.getByText(/\d+ ms|Sits on the beat|clear timing/u).first()).toBeVisible();
 
   // On a fresh page one press of R opens the microphone and records; R again stops.

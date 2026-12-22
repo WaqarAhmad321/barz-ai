@@ -60,12 +60,11 @@ test("E2E-MIX-04 vocal tools: rider on, effect order, a saved preset and live so
   await page.getByRole("button", { name: `Delete ${PRESET_NAME}` }).click();
   await expect(presets).toHaveCount(0);
 
-  await page.getByRole("switch", { name: "Live sound" }).click();
-  const playLive = page.getByRole("button", { name: "Play live" });
-  await expect(playLive).toBeEnabled({ timeout: 60_000 });
-  await playLive.click();
-  await expect(page.getByRole("button", { name: "Pause live" })).toBeVisible();
-  await expect(page.getByText(/^0:0[1-9] \//u)).toBeVisible({ timeout: 15_000 });
-  await page.getByRole("button", { name: "Pause live" }).click();
-  await expect(playLive).toBeVisible();
+  // The live mix says what it leaves to the final render, and plays.
+  const player = page.getByRole("region", { name: "Player" });
+  await expect(player.getByText(/^Not heard live: .*Vocal rider/u)).toBeVisible();
+  await player.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(player.getByText("Playing: Mixed")).toBeVisible({ timeout: 60_000 });
+  await player.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(player.getByText("Mixed is ready to play")).toBeVisible();
 });

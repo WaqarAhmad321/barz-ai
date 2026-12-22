@@ -4,12 +4,14 @@ import { messageForError } from "@/shared/api/error-message";
 import { formatClock } from "@/shared/audio/musical-time";
 import { useTransport, useTransportState } from "@/shared/audio/transport-context";
 import { Button } from "@/shared/ui/button";
+import { WorkStatus } from "@/shared/ui/work-status";
 
 // What to do with the take just recorded; nothing uploads until the artist keeps it.
 export function ReviewBar({
   seconds,
+  startSeconds,
   overBeat,
-  saving,
+  savingSince,
   progress,
   error,
   onKeep,
@@ -17,8 +19,11 @@ export function ReviewBar({
   onDiscard,
 }: {
   seconds: number;
+  // Where the take's first sample sits on the transport.
+  startSeconds: number;
   overBeat: boolean;
-  saving: boolean;
+  // When the save began; null while nothing is being saved.
+  savingSince: number | null;
   progress: number;
   error: Error | null;
   onKeep: () => void;
@@ -28,6 +33,7 @@ export function ReviewBar({
   const transport = useTransport();
   const { status } = useTransportState();
   const playing = status === "playing";
+  const saving = savingSince !== null;
   return (
     <section
       aria-label="Review"
@@ -35,23 +41,23 @@ export function ReviewBar({
     >
       <p className="type-body text-ink">Recorded {formatClock(seconds)}. Keep it?</p>
       <div className="flex flex-wrap justify-center gap-2">
-        {overBeat && (
-          <Button
-            variant="secondary"
-            onClick={() => {
-              if (playing) {
-                transport.pause();
-              } else {
-                void transport.play();
-              }
-            }}
-          >
-            {playing ? <Pause aria-hidden /> : <Play aria-hidden />}
-            {playing ? "Pause" : "Play over the beat"}
-          </Button>
-        )}
+        <Button
+          variant="secondary"
+          onClick={() => {
+            if (playing) {
+              transport.pause();
+            } else if (status === "paused") {
+              void transport.play();
+            } else {
+              void transport.playFrom(startSeconds);
+            }
+          }}
+        >
+          {playing ? <Pause aria-hidden /> : <Play aria-hidden />}
+          {playing ? "Pause" : overBeat ? "Play over the beat" : "Play the take"}
+        </Button>
         <Button disabled={saving} onClick={onKeep}>
-          Keep
+          {saving ? "Saving…" : "Keep"}
         </Button>
         <Button variant="secondary" disabled={saving} onClick={onKeepAndRecord}>
           Keep and record again
@@ -61,12 +67,15 @@ export function ReviewBar({
         </Button>
       </div>
       {saving && (
-        <progress
-          max={1}
-          value={progress}
-          aria-label="Uploading the take"
-          className="h-1 w-56 accent-ink"
-        />
+        <div className="grid justify-items-center gap-1.5">
+          <WorkStatus label="Saving your take" since={savingSince} />
+          <progress
+            max={1}
+            value={progress}
+            aria-label="Uploading the take"
+            className="h-1 w-56 accent-ink"
+          />
+        </div>
       )}
       {error !== null && (
         <p role="alert" className="type-label text-danger">

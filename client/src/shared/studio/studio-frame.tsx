@@ -5,6 +5,7 @@ import { cn } from "@/shared/lib/utils";
 import { AvatarMenu } from "@/shared/shell/avatar-menu";
 import { Wordmark } from "@/shared/shell/wordmark";
 import { useShortcut } from "@/shared/shortcuts/shortcuts-context";
+import { ResizablePanel, useStoredSize } from "@/shared/ui/resizable-panel";
 import { ConsoleSlotContext, type ConsoleSlot } from "./console-slot";
 import { StepRail } from "./step-rail";
 import {
@@ -14,6 +15,11 @@ import {
   studioPath,
   type StudioStep,
 } from "./studio-steps";
+
+const PANEL_WIDTH_KEY = "barz:panel-width";
+const DEFAULT_PANEL_PX = 360;
+const MIN_PANEL_PX = 280;
+const MAX_PANEL_SHARE = 0.45;
 
 export interface StudioFrameProps {
   readonly songId: string;
@@ -71,6 +77,7 @@ export function StudioFrame({
   const { pathname } = useLocation();
   const [consoleMount, setConsoleMount] = useState<HTMLElement | null>(null);
   const [consoleShown, setConsoleShown] = useState(false);
+  const [panelWidth, setPanelWidth] = useStoredSize(PANEL_WIDTH_KEY, DEFAULT_PANEL_PX);
   const consoleSlot = useMemo<ConsoleSlot>(
     () => ({ mount: consoleMount, shown: consoleShown, setShown: setConsoleShown }),
     [consoleMount, consoleShown],
@@ -124,21 +131,32 @@ export function StudioFrame({
 
         {rail ?? <StepRail songId={songId} current={stepAtPath(pathname)} statuses={null} />}
 
-        <div className="flex min-h-0 flex-1">
+        <div className={cn("flex flex-1", consoleShown ? "min-h-20" : "min-h-0")}>
           <div id={STUDIO_MAIN_ID} tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto">
             {children}
           </div>
           {rightPanel !== undefined && (
-            <aside
-              aria-label="Studio panel"
-              className="hidden w-panel shrink-0 overflow-y-auto border-l border-dashed border-line bg-page xl:block"
+            <ResizablePanel
+              as="aside"
+              label="Studio panel"
+              resizeLabel="Resize the side panel"
+              edge="left"
+              size={panelWidth}
+              defaultSize={DEFAULT_PANEL_PX}
+              min={MIN_PANEL_PX}
+              max={() => Math.floor(window.innerWidth * MAX_PANEL_SHARE)}
+              onSizeChange={setPanelWidth}
+              className="hidden shrink-0 border-l border-dashed border-line bg-page xl:block"
             >
-              {rightPanel}
-            </aside>
+              <div className="h-full overflow-y-auto">{rightPanel}</div>
+            </ResizablePanel>
           )}
         </div>
 
-        <div ref={setConsoleMount} className="shrink-0" />
+        <div
+          ref={setConsoleMount}
+          className={cn("flex flex-col", consoleShown ? "min-h-40" : "shrink-0")}
+        />
         {dock}
         {transport !== undefined && (
           <div className="shrink-0 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">

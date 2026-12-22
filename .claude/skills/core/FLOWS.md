@@ -5,7 +5,7 @@ Each flow lists the calls in the order the client or operator makes them, and th
 ## Play a file (J-CORE-04)
 
 1. A feature shows a take, beat, render or avatar and sets the element's `src` to `/api/v1/files/{file_id}`.
-2. The browser sends `GET` with `Range: bytes=0-` → 206 with `Content-Range`, `Accept-Ranges: bytes`, `Cache-Control: private, no-store`.
+2. The browser sends `GET` with `Range: bytes=0-` → 206 with `Content-Range`, `Accept-Ranges: bytes`, `Cache-Control: private, no-cache`.
 3. Scrubbing sends further ranges → 206 each; a range past the end → 416.
 4. Export uses `?download=1` (or a module route calling `files.send_file` with `attachment_name`, as mix's `/renders/{id}/download` does) → 200 with `Content-Disposition: attachment` and an RFC 6266 `filename*`.
 5. Another artist's id → 404; signed out → 401.

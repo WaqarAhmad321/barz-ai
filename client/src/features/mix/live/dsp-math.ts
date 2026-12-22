@@ -132,3 +132,14 @@ export function reverbImpulse(shape: ReverbShape, sampleRate: number): Float32Ar
     return data.map((value) => value * scale);
   });
 }
+
+const BROWSER_MAKEUP_POWER = 0.6;
+
+// A DynamicsCompressorNode always adds its own makeup, (1 / its gain at 0 dBFS) to the power 0.6
+// (Web Audio spec); the render's compressors don't, so the live chain takes it off again.
+export function browserMakeupDb(thresholdDb: number, ratio: number, kneeDb: number): number {
+  const knee = Math.min(kneeDb, -thresholdDb);
+  const kneeCutDb = (knee * (1 - 1 / ratio)) / 2;
+  const cutDb = kneeCutDb + (-thresholdDb - knee) * (1 - 1 / ratio);
+  return BROWSER_MAKEUP_POWER * Math.max(0, cutDb);
+}

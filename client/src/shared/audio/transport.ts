@@ -7,8 +7,10 @@ import {
   positionAt,
   scheduleSource,
   timelineDuration,
+  timelineStart,
   type LoopRegion,
   type PlayingClock,
+  type SourcePlacement,
 } from "./transport-clock";
 
 export interface PlayableBuffer {
@@ -105,12 +107,11 @@ export class Transport<
   getSnapshot = (): TransportSnapshot => this.snapshot;
 
   get duration(): number {
-    return timelineDuration(
-      [...this.channels.values()].map(({ source }) => ({
-        offset_seconds: source.offset_seconds,
-        duration_seconds: source.buffer.duration,
-      })),
-    );
+    return timelineDuration(this.placements());
+  }
+
+  get start(): number {
+    return timelineStart(this.placements());
   }
 
   setSource(source: TransportSource<Buffer>): void {
@@ -167,7 +168,17 @@ export class Transport<
     if (this.clock === null) {
       return this.restingPosition;
     }
-    return clampPosition(positionAt(this.getContext().currentTime, this.clock), this.duration);
+    return clampPosition(
+      positionAt(this.getContext().currentTime, this.clock),
+      this.duration,
+      this.start,
+    );
+  }
+
+  // The clock this playback runs on, for a player that follows the transport sample for sample;
+  // every start, seek and loop change makes a new one.
+  playingClock(): PlayingClock | null {
+    return this.clock;
   }
 
   contextTimeAt(transportSeconds: number): number | null {
@@ -192,12 +203,19 @@ export class Transport<
     return this.pendingPlay;
   }
 
+  // Plays from one place to the end of the timeline: a loop left on would cut it short.
+  playFrom(seconds: number): Promise<void> {
+    this.loop = null;
+    this.seek(seconds);
+    return this.play();
+  }
+
   // Starts at an exact audio-context time, for a recording whose capture and count-in are
   // scheduled on the same clock; the context must already be running.
   playAt(contextTime: number, position: number): void {
     this.playWanted = false;
     this.halt();
-    const from = clampPosition(position, this.duration);
+    const from = clampPosition(position, this.duration, this.start);
     this.returnPosition = from;
     this.status = "playing";
     this.startAt(from, contextTime);
@@ -227,7 +245,9 @@ export class Transport<
     // The studio decodes its beat on the first play, so a seek before any source is loaded
     // keeps its place for that play instead of clamping to an empty timeline.
     const target =
-      this.channels.size === 0 ? Math.max(0, seconds) : clampPosition(seconds, this.duration);
+      this.channels.size === 0
+        ? Math.max(0, seconds)
+        : clampPosition(seconds, this.duration, this.start);
     if (this.status === "playing") {
       this.halt();
       this.returnPosition = target;
@@ -318,8 +338,21 @@ export class Transport<
       return;
     }
     if (this.clock !== null && positionAt(now, this.clock) >= this.duration) {
-      this.stop();
+      this.finish();
     }
+  }
+
+  // Played to the end: the next play starts over, not from where the last seek was.
+  private finish(): void {
+    this.returnPosition = 0;
+    this.stop();
+  }
+
+  private placements(): SourcePlacement[] {
+    return [...this.channels.values()].map(({ source }) => ({
+      offset_seconds: source.offset_seconds,
+      duration_seconds: source.buffer.duration,
+    }));
   }
 
   private scheduleAll(fromPosition: number, when: number, untilPosition?: number): void {

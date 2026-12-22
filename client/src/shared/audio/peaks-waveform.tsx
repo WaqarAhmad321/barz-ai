@@ -111,6 +111,10 @@ function ReadyWaveform({
       startSeconds: secondsAt(event.clientX),
       selecting: false,
     };
+    // Where a drag can't select, the press itself seeks; waiting for the release feels dead.
+    if (onSelectionChange === undefined) {
+      onSeek(secondsAt(event.clientX));
+    }
   };
 
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -138,10 +142,10 @@ function ReadyWaveform({
   const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     const current = drag.current;
     drag.current = null;
-    if (current === null || current.selecting) {
+    if (current === null || current.selecting || onSelectionChange === undefined) {
       return;
     }
-    onSelectionChange?.(null);
+    onSelectionChange(null);
     onSeek(secondsAt(event.clientX));
   };
 
