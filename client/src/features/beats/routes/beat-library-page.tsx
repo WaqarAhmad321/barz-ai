@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Music, Upload, X } from "lucide-react";
+import { Music, Upload } from "lucide-react";
 import { useRef, useState, type DragEvent } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import { BEAT_SORTS, GENRES, PITCH_NAMES, SONG_MOODS, type Beat } from "@barz/shared";
 import { PageTitle } from "@/shared/a11y/page-title";
 import { toApiError } from "@/shared/api/api-error";
@@ -17,12 +17,12 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { fileUrl } from "@/shared/api/files";
 import { deleteBeat, retryProcessing } from "../api/beats-api";
 import { beatKeys, beatListQuery } from "../api/beats-keys";
-import { useBeatUploads } from "../api/use-beat-uploads";
+import { BEAT_FILE_TYPES, useBeatUploads } from "../api/use-beat-uploads";
 import { BeatCard } from "../components/beat-card";
+import { BeatUploads } from "../components/beat-uploads";
 import { moodLabel } from "../lib/labels";
 import { filtersFrom, hasFilters, toggledList, withFilter, type FilterKey } from "../lib/filters";
 
-const ACCEPTED = ".wav,.aif,.aiff,.flac,.mp3,.m4a,.aac,.ogg,.opus,.webm";
 const SORT_LABELS: Record<(typeof BEAT_SORTS)[number], string> = {
   created_at: "Newest",
   title: "Title",
@@ -185,69 +185,6 @@ function Filters() {
   );
 }
 
-function Uploads({ uploads }: { uploads: ReturnType<typeof useBeatUploads> }) {
-  if (uploads.items.length === 0) {
-    return null;
-  }
-  return (
-    <section
-      aria-label="Uploads"
-      className="grid gap-2 rounded-md border border-line bg-surface p-3"
-    >
-      {uploads.items.map((item) => (
-        <div key={item.key} className="flex items-center gap-3 type-body">
-          <span className="min-w-0 flex-1 truncate text-ink">{item.name}</span>
-          {item.status === "uploading" && (
-            <progress
-              className="w-32"
-              max={1}
-              value={item.progress}
-              aria-label={`Uploading ${item.name}`}
-            />
-          )}
-          {item.status === "queued" && <span className="type-label text-ink-soft">Waiting</span>}
-          {item.status === "done" && <span className="type-label text-success">Uploaded</span>}
-          {item.status === "cancelled" && (
-            <span className="type-label text-ink-soft">Cancelled</span>
-          )}
-          {item.status === "failed" && (
-            <span role="alert" className="type-label text-danger">
-              {item.error}
-              {item.existing_beat_id !== null && (
-                <Link to={`/beats/${item.existing_beat_id}`} className="ml-2 underline">
-                  Open
-                </Link>
-              )}
-            </span>
-          )}
-          {(item.status === "queued" || item.status === "uploading") && (
-            <Button
-              variant="ghost"
-              size="icon-dense"
-              aria-label={`Cancel ${item.name}`}
-              onClick={() => {
-                uploads.cancel(item.key);
-              }}
-            >
-              <X aria-hidden />
-            </Button>
-          )}
-        </div>
-      ))}
-      <Button
-        variant="ghost"
-        size="dense"
-        className="justify-self-start"
-        onClick={() => {
-          uploads.clearFinished();
-        }}
-      >
-        Clear finished
-      </Button>
-    </section>
-  );
-}
-
 export function BeatLibraryPage() {
   const [search, setSearch] = useSearchParams();
   const params = filtersFrom(search);
@@ -333,7 +270,7 @@ export function BeatLibraryPage() {
         <input
           ref={fileInput}
           type="file"
-          accept={ACCEPTED}
+          accept={BEAT_FILE_TYPES}
           multiple
           className="sr-only"
           aria-label="Choose beat files"
@@ -345,7 +282,7 @@ export function BeatLibraryPage() {
           }}
         />
       </div>
-      <Uploads uploads={uploads} />
+      <BeatUploads uploads={uploads} />
       <Filters />
       <audio
         ref={audio}

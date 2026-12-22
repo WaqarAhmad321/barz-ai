@@ -97,13 +97,25 @@ test("E2E-STUDIO-01 idea to a finished master on the studio shell, led by the Ne
   await waitForSaved(page);
   await expect(step("Write", /^Write\W+done\W+16 bars$/u)).toBeVisible({ timeout: 15_000 });
 
-  // A beat: Next opens the picker.
-  await expectNext(page, "3", "Pick a beat");
+  // Beat: Next goes to the Beat step, where a beat from the library becomes the song's.
+  await expectNext(page, "3", "Next: Beat");
   await nextButton(page).click();
+  await expect(page).toHaveURL(`/songs/${songId}/beat`);
+  await expect(step("Beat", /^Beat\W+not started\W+No beat yet$/u)).toHaveAttribute(
+    "aria-current",
+    "step",
+  );
+  await expect(page.getByRole("link", { name: "Record without a beat" })).toBeVisible();
+  await expectNext(page, "3b", "Pick a beat");
   await page.getByRole("tab", { name: /Library|All beats/u }).click();
   await page.getByRole("button", { name: "Use this beat" }).first().click();
   await expect(page.getByRole("button", { name: "In use" })).toBeVisible();
-  await page.keyboard.press("Escape");
+  await expect(step("Beat", /^Beat\W+done\W+\d+ BPM, rec-beat$/u)).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(
+    page.getByRole("region", { name: "This song's beat" }).getByRole("button", { name: "Confirm" }),
+  ).toBeVisible();
 
   // Record: Next goes to the booth, then names the take; a take is kept as the main.
   await expectNext(page, "4", "Next: Record");

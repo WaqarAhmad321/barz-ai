@@ -23,6 +23,14 @@ const studioRoutes: RouteObject[] = [
     loader: ({ params, request }) => redirectFrom(request, `/songs/${params.songId ?? ""}/write`),
   },
   {
+    path: "beat",
+    errorElement: tabErrorElement,
+    ...page(
+      () => import("@/features/beats/routes/beat-step-page"),
+      (m) => m.BeatStepPage,
+    ),
+  },
+  {
     path: "write",
     errorElement: tabErrorElement,
     ...page(

@@ -6,6 +6,7 @@ import {
   stemSplitPage,
   take,
   takePage,
+  type BeatDetail,
   type StemSplit,
 } from "@barz/shared";
 import { queryKeyRoots } from "@/shared/api/query-keys";
@@ -19,6 +20,7 @@ const LIST_LIMIT = 100;
 const SPLIT_POLL_MS = 5000;
 const TAKE_POLL_MS = 2000;
 const MASTER_POLL_MS = 3000;
+const BEAT_POLL_MS = 2000;
 const MASTER_LIST_LIMIT = 20;
 
 // Under the recordings feature's per-song list key, so its invalidations after a take is kept,
@@ -104,11 +106,22 @@ export function songMastersQuery(songId: string) {
   });
 }
 
+// Still being processed or measured: its audio or its tempo can still change.
+export function beatIsSettling(beat: Pick<BeatDetail, "status" | "analysis_status">): boolean {
+  return (
+    beat.status === "processing" ||
+    (beat.status === "ready" &&
+      (beat.analysis_status === "pending" || beat.analysis_status === "running"))
+  );
+}
+
 export function beatQuery(beatId: string) {
   return queryOptions({
     queryKey: studioKeys.beat(beatId),
     queryFn: ({ signal }) =>
       request(beatDetail, { method: "GET", url: `/beats/${encodeURIComponent(beatId)}`, signal }),
+    refetchInterval: (query) =>
+      query.state.data !== undefined && beatIsSettling(query.state.data) ? BEAT_POLL_MS : false,
   });
 }
 

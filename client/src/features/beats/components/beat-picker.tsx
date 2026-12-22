@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
-import { Sparkles } from "lucide-react";
-import { useState } from "react";
+import { Pause, Play, Sparkles } from "lucide-react";
+import { use, useState } from "react";
 import { Link } from "react-router";
 import type { Beat } from "@barz/shared";
 import { toApiError } from "@/shared/api/api-error";
@@ -14,6 +14,7 @@ import { ErrorState } from "@/shared/ui/error-state";
 import { LoadingBlock } from "@/shared/ui/loading-block";
 import { rankWithAi } from "../api/beats-api";
 import { beatListQuery, beatMatchesQuery } from "../api/beats-keys";
+import { BeatPreviewContext } from "../lib/beat-preview-context";
 import { BpmText } from "./beat-card";
 
 const READY_BEATS = { status: "ready" } as const;
@@ -29,10 +30,31 @@ function Choice({
   detail: React.ReactNode;
   onUse: (beatId: string) => void;
 }) {
+  const { saving_beat_id: savingId } = useStudio();
+  const preview = use(BeatPreviewContext);
+  const playing = preview?.playing_id === beat.id;
   return (
     <li className="grid gap-1 rounded-md border border-line p-3">
-      <div className="flex items-center justify-between gap-2">
-        <span className="min-w-0 truncate type-ui text-ink">{beat.title}</span>
+      <div className="flex items-center gap-2">
+        {preview !== null && (
+          <Button
+            variant="secondary"
+            size="icon-dense"
+            className="shrink-0 rounded-full"
+            aria-label={playing ? `Pause ${beat.title}` : `Play ${beat.title}`}
+            disabled={beat.files.stream_id === null}
+            onClick={() => {
+              preview.toggle(beat);
+            }}
+          >
+            {playing ? (
+              <Pause className="fill-current" aria-hidden />
+            ) : (
+              <Play className="fill-current" aria-hidden />
+            )}
+          </Button>
+        )}
+        <span className="mr-auto min-w-0 truncate type-ui text-ink">{beat.title}</span>
         <span className="type-label text-ink-soft">
           <BpmText beat={beat} />
         </span>
@@ -42,12 +64,12 @@ function Choice({
         size="dense"
         variant={current ? "secondary" : "primary"}
         className="justify-self-start"
-        disabled={current}
+        disabled={current || savingId === beat.id}
         onClick={() => {
           onUse(beat.id);
         }}
       >
-        {current ? "In use" : "Use this beat"}
+        {savingId === beat.id ? "Adding it…" : current ? "In use" : "Use this beat"}
       </Button>
     </li>
   );
@@ -178,35 +200,11 @@ function Library({ value, onChange }: Pick<BeatPickerProps, "value" | "onChange"
   );
 }
 
-// The studio's beat slot: the current beat, beats ranked for this song, and the whole library.
-export function BeatPicker({ value, onChange, onClose }: BeatPickerProps) {
-  const studio = useStudio();
+// Beats ranked for this song, and the whole library.
+export function BeatFinder({ value, onChange }: Pick<BeatPickerProps, "value" | "onChange">) {
   const [tab, setTab] = useState<"matches" | "library">("matches");
-  const current = studio.song.beat;
   return (
-    <div className="flex h-full min-h-0 flex-col gap-4 overflow-y-auto p-4">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="type-heading">Beat</h2>
-        <Button variant="ghost" size="dense" onClick={onClose}>
-          Done
-        </Button>
-      </div>
-      {current === null ? (
-        <p className="type-body text-ink-soft">No beat yet. Pick one that fits the song.</p>
-      ) : (
-        <div className="flex items-center justify-between gap-2 rounded-md border border-line p-3">
-          <span className="type-ui text-ink">{current.title}</span>
-          <Button
-            variant="ghost"
-            size="dense"
-            onClick={() => {
-              onChange(null);
-            }}
-          >
-            Remove
-          </Button>
-        </div>
-      )}
+    <div className="grid content-start gap-4">
       <div role="tablist" aria-label="Find a beat" className="flex gap-1">
         {(["matches", "library"] as const).map((name) => (
           <button
@@ -233,6 +231,39 @@ export function BeatPicker({ value, onChange, onClose }: BeatPickerProps) {
           <Library value={value} onChange={onChange} />
         )}
       </div>
+    </div>
+  );
+}
+
+// The studio's beat slot: the current beat, beats ranked for this song, and the whole library.
+export function BeatPicker({ value, onChange, onClose }: BeatPickerProps) {
+  const studio = useStudio();
+  const current = studio.song.beat;
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-4 overflow-y-auto p-4">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="type-heading">Beat</h2>
+        <Button variant="ghost" size="dense" onClick={onClose}>
+          Done
+        </Button>
+      </div>
+      {current === null ? (
+        <p className="type-body text-ink-soft">No beat yet. Pick one that fits the song.</p>
+      ) : (
+        <div className="flex items-center justify-between gap-2 rounded-md border border-line p-3">
+          <span className="type-ui text-ink">{current.title}</span>
+          <Button
+            variant="ghost"
+            size="dense"
+            onClick={() => {
+              onChange(null);
+            }}
+          >
+            Remove
+          </Button>
+        </div>
+      )}
+      <BeatFinder value={value} onChange={onChange} />
     </div>
   );
 }

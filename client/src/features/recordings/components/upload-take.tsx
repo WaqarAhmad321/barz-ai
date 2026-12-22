@@ -1,9 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Upload } from "lucide-react";
 import { useRef, useState } from "react";
-import { TIMING_HINTS } from "@barz/shared";
+import { TIMING_HINTS, type Take } from "@barz/shared";
 import { toApiError } from "@/shared/api/api-error";
 import { messageForError } from "@/shared/api/error-message";
+import { getAudioContext } from "@/shared/audio/audio-context";
+import { useStudioSession } from "@/shared/studio/studio-session";
+import { WorkStatus } from "@/shared/ui/work-status";
 import { Button } from "@/shared/ui/button";
 import { nativeSelectClass } from "@/shared/ui/field-styles";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
@@ -19,6 +22,7 @@ const HINT_LABELS: Record<(typeof TIMING_HINTS)[number], string> = {
 // A vocal recorded elsewhere, with how it lines up with the song's beat.
 export function UploadTake({ songId, beatId }: { songId: string; beatId: string | null }) {
   const queryClient = useQueryClient();
+  const session = useStudioSession();
   const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [hint, setHint] = useState<(typeof TIMING_HINTS)[number]>("starts_with_beat");
@@ -39,8 +43,27 @@ export function UploadTake({ songId, beatId }: { songId: string; beatId: string 
         crypto.randomUUID(),
         setProgress,
       ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: recordingKeys.list(songId) }),
+    onSuccess: (created, file) => {
+      void keepPlayable(created, file);
+      return queryClient.invalidateQueries({ queryKey: recordingKeys.list(songId) });
+    },
   });
+
+  // Decoded here so it plays while the server works on it. One with the beat in it waits: where
+  // it sits on the beat is only known once it has been measured.
+  async function keepPlayable(created: Take, file: File) {
+    if (created.timing_hint === "contains_beat") {
+      return;
+    }
+    try {
+      session.keepLocalTake(
+        created.id,
+        await getAudioContext().decodeAudioData(await file.arrayBuffer()),
+      );
+    } catch {
+      // A format this browser can't decode plays once the server's copy is ready.
+    }
+  }
   return (
     <>
       <Popover open={open} onOpenChange={setOpen}>
@@ -101,6 +124,14 @@ export function UploadTake({ songId, beatId }: { songId: string; beatId: string 
           event.target.value = "";
         }}
       />
+      {upload.isPending && (
+        <WorkStatus
+          className="order-last w-full"
+          label={`Saving ${upload.variables.name}`}
+          since={upload.submittedAt}
+          note="You can keep working while it uploads."
+        />
+      )}
       {upload.error !== null && (
         <p role="alert" className="order-last w-full type-label text-danger">
           {messageForError(toApiError(upload.error))}
