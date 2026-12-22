@@ -1,6 +1,6 @@
 # Recordings: journeys in client call order
 
-HTTP journeys live in `server/test/journeys/recordings.test.ts`; browser journeys `E2E-REC-01` to `E2E-REC-05` in `e2e/tests/e2e-rec-<nn>-<slug>.spec.ts`.
+HTTP journeys live in `server/test/journeys/recordings.test.ts`; browser journeys `E2E-REC-01` to `E2E-REC-09` in `e2e/tests/e2e-rec-<nn>-<slug>.spec.ts`.
 
 ## J-REC-01 Record and save a take
 
@@ -79,3 +79,7 @@ Sign in → song with a ready 90 BPM beat and 8 bars → Record → heading "Ver
 ## E2E-REC-06 Browser: one key records, and the take's row
 
 Sign in → song with an analysed take → co-writer open on Write → Record: the panel stays closed and the row shows the analysis in ms → lane Double → `R` opens the mic, loads the beat and records → `R` stops → Keep → Take 2 under Double → star it → its menu moves it to Ad-lib → its menu deletes it.
+
+## E2E-REC-09 Browser: the take editor
+
+Sign in → song with an analysed take → its menu → Edit → `GET /takes/{id}`, the beat, its analysis and the files → split, move, nudge, delete, undo, redo, play → leaving is stopped → Save as new take → `POST /songs/{id}/takes` → Use this take → `PATCH /takes/{id}` `is_best` → the stored file is compared with the original.

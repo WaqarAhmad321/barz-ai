@@ -48,7 +48,7 @@ async function shiftOf(page: Page): Promise<number> {
   return Number(/[+−](\d+) ms/u.exec(text)?.[1] ?? "0") * (text.includes("−") ? -1 : 1);
 }
 
-test("E2E-REC-08 cut, move and delete parts of a take and save it as a new one", async ({
+test("E2E-REC-09 cut, move and delete parts of a take and save it as a new one", async ({
   page,
   context,
   request,
