@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { formatDuration } from "./musical-time";
+import { useElementWidth } from "./use-element-width";
 import { drawBars, themeColor, useThemeVersion } from "./peaks-drawing";
 import { peaksDurationSeconds, resamplePeaks, type PeaksDocument } from "./peaks";
 import {
@@ -42,23 +43,6 @@ export interface PeaksWaveformProps {
 
 const MIN_DRAG_PX = 4;
 const PERCENT = 100;
-
-function useElementWidth(element: HTMLElement | null): number {
-  const [width, setWidth] = useState(0);
-  useEffect(() => {
-    if (element === null) {
-      return;
-    }
-    const observer = new ResizeObserver(([entry]) => {
-      setWidth(entry?.contentRect.width ?? 0);
-    });
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-    };
-  }, [element]);
-  return width;
-}
 
 function ShimmerBlock({ height, label }: { height: WaveformHeight; label: string | null }) {
   return (

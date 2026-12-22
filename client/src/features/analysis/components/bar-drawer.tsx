@@ -3,15 +3,8 @@ import type { TakeAnalysis } from "@barz/shared";
 import { Button } from "@/shared/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/shared/ui/sheet";
 import { cn } from "@/shared/lib/utils";
-import {
-  barNote,
-  barTitle,
-  classInfo,
-  tickTone,
-  wordsOf,
-  type PerformedBar,
-  type TickTone,
-} from "../lib/delivery";
+import { tickTone, type TickTone } from "@/shared/studio/tick-tone";
+import { barNote, barTitle, classInfo, wordsOf, type PerformedBar } from "../lib/delivery";
 
 const PLOT_WIDTH = 300;
 const PLOT_HEIGHT = 80;

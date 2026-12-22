@@ -1,16 +1,8 @@
 import type { KeyboardEvent } from "react";
 import type { TakeAnalysis } from "@barz/shared";
 import { cn } from "@/shared/lib/utils";
-import {
-  barNote,
-  barTitle,
-  breathsIn,
-  classInfo,
-  rowSpan,
-  tickTone,
-  wordsOf,
-  type TickTone,
-} from "../lib/delivery";
+import { tickTone, type TickTone } from "@/shared/studio/tick-tone";
+import { barNote, barTitle, breathsIn, classInfo, rowSpan, wordsOf } from "../lib/delivery";
 
 const VIEW_WIDTH = 1000;
 const VIEW_HEIGHT = 40;
