@@ -1,7 +1,7 @@
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import type { Take } from "@barz/shared";
+import type { Take, TakeAnalysis } from "@barz/shared";
 import { toApiError } from "@/shared/api/api-error";
 import { messageForError } from "@/shared/api/error-message";
 import { secondsPerBeat } from "@/shared/audio/musical-time";
@@ -28,11 +28,13 @@ import {
   trimStart,
   type Edit,
 } from "../lib/edit-model";
+import { fixableBars, fixTiming, offBeatBars } from "../lib/fix-timing";
 import { EditorPlayer, type PlayerLane } from "../lib/editor-player";
 import { EDIT_SAMPLE_RATE } from "../lib/schedule";
 import type { SnapChoice } from "../lib/snap";
 import { usePlayerFrame, usePlayerState } from "../lib/use-player";
 import { formatPlace } from "../lib/view";
+import { summarize } from "../lib/wave-summary";
 import { EditorTimeline, type TimelineControls } from "./editor-timeline";
 import { EditorToolbar, type EditorActions } from "./editor-toolbar";
 import { LeaveGuard } from "./leave-guard";
@@ -116,12 +118,14 @@ export function TakeEditor({
   vocal,
   beat,
   clock,
+  analysis,
 }: {
   songId: string;
   take: Take;
   vocal: AudioBuffer;
   beat: AudioBuffer | null;
   clock: BarClock | null;
+  analysis: TakeAnalysis | null;
 }) {
   const [history, setHistory] = useState<EditHistory>(() =>
     startHistory(openEdit(take, vocal, beat)),
@@ -139,6 +143,14 @@ export function TakeEditor({
 
   const edit = history.present;
   const segments = useMemo(() => bouncePlan(edit), [edit]);
+  const offBeat = useMemo(
+    () =>
+      analysis === null || take.beat_id === null
+        ? []
+        : offBeatBars(analysis, summarize(vocal.getChannelData(0)), vocal.length),
+    [analysis, take.beat_id, vocal],
+  );
+  const fixable = useMemo(() => fixableBars(edit, offBeat), [edit, offBeat]);
   const selected = findRegion(edit, selectedId);
   const unsaved = edit !== savedEdit;
 
@@ -396,6 +408,11 @@ export function TakeEditor({
         onZoomIn={zoomIn}
         onZoomOut={zoomOut}
         onFit={fit}
+        offBeatCount={fixable.length}
+        onFixTiming={() => {
+          apply(fixTiming(edit, fixable));
+          setSelectedId(null);
+        }}
         readout={<PositionReadout player={player} clock={clock} />}
       />
       <div className="flex min-h-0 flex-1">

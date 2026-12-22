@@ -7,6 +7,7 @@ import {
   Repeat,
   Scissors,
   Square,
+  Timer,
   Trash2,
   Undo2,
   Volume2,
@@ -93,6 +94,8 @@ export function EditorToolbar({
   onZoomIn,
   onZoomOut,
   onFit,
+  offBeatCount,
+  onFixTiming,
   readout,
 }: {
   actions: EditorActions;
@@ -105,6 +108,9 @@ export function EditorToolbar({
   onZoomIn: () => void;
   onZoomOut: () => void;
   onFit: () => void;
+  // Bars the take's analysis measured clearly early or late; none hides the tool.
+  offBeatCount: number;
+  onFixTiming: () => void;
   readout: ReactNode;
 }) {
   return (
@@ -176,6 +182,17 @@ export function EditorToolbar({
           action={{ run: onFit, enabled: true }}
         />
       </Group>
+      {offBeatCount > 0 && (
+        <Button
+          variant="secondary"
+          size="dense"
+          title="Cuts out the bars the analysis found early or late and moves each one onto the beat"
+          onClick={onFixTiming}
+        >
+          <Timer aria-hidden />
+          Fix timing · {offBeatCount} {offBeatCount === 1 ? "bar" : "bars"}
+        </Button>
+      )}
     </div>
   );
 }

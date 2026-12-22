@@ -41,8 +41,9 @@ export function drawLane(
   const middle = height / 2;
   const scale = summary.loudest > 0 ? (middle - LANE_PADDING_PX) / summary.loudest : 0;
   for (const piece of pieces) {
-    const left = pixelAtSeconds(view, piece.start_seconds);
-    const right = left + piece.length_seconds * view.pixels_per_second;
+    // Whole pixels: a bar drawn between two of them comes out grey.
+    const left = Math.round(pixelAtSeconds(view, piece.start_seconds));
+    const right = left + Math.round(piece.length_seconds * view.pixels_per_second);
     const first = Math.max(0, left);
     const last = Math.min(width, right);
     if (last <= first) {

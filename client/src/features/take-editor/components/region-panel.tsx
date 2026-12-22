@@ -40,7 +40,6 @@ export function RegionPanel({
     );
   }
   const shift = movedBy(edit, region) / EDIT_SAMPLE_RATE;
-  const direction = shift === 0 ? "not moved" : shift > 0 ? "later" : "earlier";
   return (
     <div className="flex flex-wrap items-center gap-x-6 gap-y-2 type-data text-ink-soft">
       <span>
@@ -56,7 +55,14 @@ export function RegionPanel({
         </b>
       </span>
       <span aria-live="polite" data-testid="region-shift">
-        Moved <b className="font-semibold text-ink">{formatShift(shift)}</b> {direction}
+        {shift === 0 ? (
+          "Where it was recorded"
+        ) : (
+          <>
+            Moved <b className="font-semibold text-ink">{formatShift(shift)}</b>{" "}
+            {shift > 0 ? "later" : "earlier"}
+          </>
+        )}
       </span>
       <span className="flex items-center gap-3">
         Gain

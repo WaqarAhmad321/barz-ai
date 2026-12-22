@@ -1,5 +1,6 @@
 // The loudest sample in every short bucket, so a waveform draws fast at any zoom.
 const BUCKET_SAMPLES = 64;
+const QUIET_BUCKETS = 8;
 
 export interface WaveSummary {
   readonly peaks: Float32Array;
@@ -31,4 +32,24 @@ export function peakBetween(summary: WaveSummary, from: number, until: number): 
     peak = Math.max(peak, summary.peaks[bucket] ?? 0);
   }
   return peak;
+}
+
+// The middle of the quietest 10 ms in a stretch, for a cut that lands between two words.
+export function quietestBetween(summary: WaveSummary, from: number, until: number): number {
+  const first = Math.floor(from / BUCKET_SAMPLES);
+  const last = Math.floor(until / BUCKET_SAMPLES) - QUIET_BUCKETS;
+  let quietest = Number.POSITIVE_INFINITY;
+  let at = (from + until) / 2;
+  for (let bucket = first; bucket <= last; bucket += 1) {
+    const peak = peakBetween(
+      summary,
+      bucket * BUCKET_SAMPLES,
+      (bucket + QUIET_BUCKETS) * BUCKET_SAMPLES,
+    );
+    if (peak < quietest) {
+      quietest = peak;
+      at = (bucket + QUIET_BUCKETS / 2) * BUCKET_SAMPLES;
+    }
+  }
+  return Math.round(at);
 }

@@ -15,6 +15,7 @@ import {
   editorAudioQuery,
   editorBeatAnalysisQuery,
   editorBeatQuery,
+  editorTakeAnalysisQuery,
 } from "../api/take-editor-api";
 import { TakeEditor } from "../components/take-editor";
 import { measuredClock } from "../lib/snap";
@@ -37,6 +38,10 @@ function LoadedEditor({ songId, take, fileId }: { songId: string; take: Take; fi
   const vocal = useQuery(editorAudioQuery(fileId));
   const beat = useQuery({ ...editorBeatQuery(beatId), enabled: hasBeat });
   const analysis = useQuery({ ...editorBeatAnalysisQuery(beatId), enabled: hasBeat });
+  const timing = useQuery({
+    ...editorTakeAnalysisQuery(take.id),
+    enabled: hasBeat && take.analysis_status === "ready",
+  });
   const beatFileId = beat.data?.files.sync_id ?? null;
   const beatAudio = useQuery({
     ...editorAudioQuery(beatFileId ?? ""),
@@ -69,6 +74,7 @@ function LoadedEditor({ songId, take, fileId }: { songId: string; take: Take; fi
       vocal={vocal.data}
       beat={beatAudio.data ?? null}
       clock={clock}
+      analysis={timing.data?.analysis ?? null}
     />
   );
 }
