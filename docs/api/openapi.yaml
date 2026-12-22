@@ -6416,7 +6416,7 @@ components:
           items:
             type: string
             maxLength: 8
-          maxItems: 10
+          maxItems: 16
         heard_ipa:
           type:
             - string
