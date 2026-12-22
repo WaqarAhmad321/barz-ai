@@ -64,8 +64,8 @@ function headerValues(node: Node): string[] {
 const files = readdirSync(WORKFLOWS_DIR).filter((file) => file.endsWith(".json"));
 
 describe("n8n workflow files", () => {
-  it("ships exactly the inbound and events workflows", () => {
-    expect(files.sort()).toEqual(["events.json", "inbound.json"]);
+  it("ships exactly the inbound, events and agent-reply workflows", () => {
+    expect(files.sort()).toEqual(["chatwoot-agent.json", "events.json", "inbound.json"]);
   });
 
   describe.each(files)("%s", (file) => {
@@ -91,7 +91,7 @@ describe("n8n workflow files", () => {
 
     it("reads every URL and header value from the environment", () => {
       for (const node of httpNodes(workflow)) {
-        expect(node.parameters.url).toMatch(/\{\{ \$env\.(BARZ_URL|WAHA_URL) \}\}/);
+        expect(node.parameters.url).toMatch(/\{\{ \$env\.(BARZ_URL|WAHA_URL|CHATWOOT_URL) \}\}/);
         for (const value of headerValues(node)) {
           expect(value).toMatch(/^=\{\{ \$env\.[A-Z_]+ \}\}$/);
         }
@@ -121,6 +121,22 @@ describe("n8n workflow files", () => {
         "Send reply",
         "Has forward",
         "Forward to owner",
+        "First delivery only",
+        "Chatwoot on?",
+        "Find contact",
+        "Find conversation",
+        "Read conversation",
+        "Show message",
+        "Was resolved?",
+        "Unassign agent",
+        "Clear human label",
+        "Human took over?",
+        "Show reply?",
+        "Show bot reply",
+        "Note failure?",
+        "Note failed reply",
+        "Needs label?",
+        "Label sender",
       ]);
       expect(targets(workflow, "WAHA Webhook", 0)).toEqual([
         "Drop groups, status and own messages",
@@ -128,10 +144,49 @@ describe("n8n workflow files", () => {
       expect(targets(workflow, "Hidden number id?", 0)).toEqual(["Resolve LID"]);
       expect(targets(workflow, "Hidden number id?", 1)).toEqual(["Build request"]);
       expect(targets(workflow, "Resolve LID", 0)).toEqual(["Build request"]);
-      expect(targets(workflow, "Build request", 0)).toEqual(["Call BARZ"]);
-      expect(targets(workflow, "Call BARZ", 0)).toEqual(["Has reply", "Has forward"]);
+      expect(targets(workflow, "Build request", 0)).toEqual(["First delivery only"]);
+      expect(targets(workflow, "First delivery only", 0)).toEqual(["Chatwoot on?"]);
+      expect(targets(workflow, "Call BARZ", 0)).toEqual([
+        "Has reply",
+        "Has forward",
+        "Needs label?",
+      ]);
       expect(targets(workflow, "Has reply", 0)).toEqual(["Send reply"]);
       expect(targets(workflow, "Has forward", 0)).toEqual(["Forward to owner"]);
+    });
+
+    it("works without Chatwoot, and shows a message there before the bot runs", () => {
+      expect(targets(workflow, "Chatwoot on?", 0)).toEqual(["Find contact"]);
+      expect(targets(workflow, "Chatwoot on?", 1)).toEqual(["Call BARZ"]);
+      expect(targets(workflow, "Read conversation", 0)).toEqual(["Show message"]);
+      expect(targets(workflow, "Show message", 0)).toEqual(["Was resolved?"]);
+      for (const name of ["Chatwoot on?", "Show reply?", "Note failure?", "Needs label?"]) {
+        expect(JSON.stringify(nodeNamed(workflow, name).parameters)).toContain(
+          "!!$env.CHATWOOT_API_TOKEN",
+        );
+      }
+    });
+
+    it("stops the bot during a takeover and hands back after a resolve", () => {
+      expect(targets(workflow, "Was resolved?", 0)).toEqual(["Unassign agent"]);
+      expect(targets(workflow, "Clear human label", 0)).toEqual(["Call BARZ"]);
+      expect(targets(workflow, "Was resolved?", 1)).toEqual(["Human took over?"]);
+      expect(targets(workflow, "Human took over?", 0)).toEqual([]);
+      expect(targets(workflow, "Human took over?", 1)).toEqual(["Call BARZ"]);
+    });
+
+    it("keeps answering when Chatwoot is down", () => {
+      for (const node of httpNodes(workflow)) {
+        if (node.parameters.url?.includes("CHATWOOT_URL")) {
+          expect(node.onError).toBe("continueRegularOutput");
+        }
+      }
+    });
+
+    it("posts bot replies as the bot, so they are never taken for an agent's", () => {
+      expect(headerValues(nodeNamed(workflow, "Show bot reply"))).toEqual([
+        "={{ $env.CHATWOOT_BOT_TOKEN }}",
+      ]);
     });
 
     it("sends nothing when BARZ answers 429 or 5xx", () => {
@@ -146,7 +201,7 @@ describe("n8n workflow files", () => {
         "={{ $env.BARZ_URL }}/api/v1/integrations/whatsapp/messages",
       );
       expect(call.parameters.jsonBody).toContain(
-        "{ message_id: $json.message_id, from: $json.from, text: $json.text, media: $json.media }",
+        "{ message_id: $('Build request').first().json.message_id, from: $('Build request').first().json.from, text: $('Build request').first().json.text, media: $('Build request').first().json.media }",
       );
       expect(headerValues(call)).toEqual(["={{ $env.INTEGRATION_TOKEN }}"]);
     });
@@ -165,7 +220,12 @@ describe("n8n workflow files", () => {
         "Send event text",
         "Respond 200",
         "Respond 502",
+        "Chatwoot on?",
+        "Find contact",
+        "Find conversation",
+        "Show event text",
       ]);
+      expect(targets(workflow, "Respond 200", 0)).toEqual(["Chatwoot on?"]);
       expect(targets(workflow, "Token matches", 0)).toEqual(["Phone and text present"]);
       expect(targets(workflow, "Token matches", 1)).toEqual(["Respond 401"]);
       expect(targets(workflow, "Phone and text present", 0)).toEqual(["Send event text"]);
@@ -175,6 +235,29 @@ describe("n8n workflow files", () => {
       expect(JSON.stringify(nodeNamed(workflow, "Token matches").parameters)).toContain(
         "$env.N8N_EVENTS_TOKEN",
       );
+    });
+  });
+
+  describe("chatwoot-agent.json", () => {
+    const { workflow } = load("chatwoot-agent.json");
+
+    it("sends only an agent's public reply, once, and checks the token first", () => {
+      expect(targets(workflow, "Chatwoot Webhook", 0)).toEqual(["Token matches"]);
+      expect(targets(workflow, "Token matches", 0)).toEqual(["Written by an agent"]);
+      expect(targets(workflow, "Token matches", 1)).toEqual([]);
+      expect(targets(workflow, "Written by an agent", 0)).toEqual(["First delivery only"]);
+      expect(targets(workflow, "Written by an agent", 1)).toEqual([]);
+      const guard = JSON.stringify(nodeNamed(workflow, "Written by an agent").parameters);
+      expect(guard).toContain("message_type === 'outgoing'");
+      expect(guard).toContain("private !== true");
+      expect(guard).toContain("sender?.type === 'user'");
+    });
+
+    it("marks the chat as human once sent, and leaves a note when it is not", () => {
+      expect(targets(workflow, "Has text", 0)).toEqual(["Send to WhatsApp"]);
+      expect(targets(workflow, "Send to WhatsApp", 0)).toEqual(["Label as human"]);
+      expect(targets(workflow, "Send to WhatsApp", 1)).toEqual(["Note not sent"]);
+      expect(nodeNamed(workflow, "Note not sent").parameters.jsonBody).toContain("private: true");
     });
   });
 });

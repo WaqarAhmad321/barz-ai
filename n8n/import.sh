@@ -5,10 +5,19 @@
 set -eu
 
 missing=""
-for name in N8N_ENCRYPTION_KEY INTEGRATION_TOKEN WAHA_API_KEY OWNER_WHATSAPP_NUMBER N8N_EVENTS_TOKEN BARZ_URL; do
+for name in N8N_ENCRYPTION_KEY INTEGRATION_TOKEN WAHA_API_KEY N8N_EVENTS_TOKEN BARZ_URL; do
   eval "value=\${$name:-}"
   [ -n "$value" ] || missing="$missing $name"
 done
+# With Chatwoot on, strangers land in its inbox, so the forward to the owner is optional.
+if [ -n "${CHATWOOT_API_TOKEN:-}" ]; then
+  for name in CHATWOOT_BOT_TOKEN CHATWOOT_INBOX_IDENTIFIER CHATWOOT_WEBHOOK_TOKEN; do
+    eval "value=\${$name:-}"
+    [ -n "$value" ] || missing="$missing $name"
+  done
+elif [ -z "${OWNER_WHATSAPP_NUMBER:-}" ]; then
+  missing="$missing OWNER_WHATSAPP_NUMBER"
+fi
 if [ -n "$missing" ]; then
   echo "n8n-import: set these in .env first (see .env.example):$missing" >&2
   exit 1
