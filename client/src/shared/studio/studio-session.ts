@@ -1,5 +1,5 @@
 import { createContext, use, useSyncExternalStore } from "react";
-import type { StemSplit } from "@barz/shared";
+import type { StemSplit, Take, TakeRole } from "@barz/shared";
 import type { LaneId, LaneTrims } from "./lane-mix";
 import type { LiveTake } from "./live-take";
 
@@ -24,6 +24,18 @@ export interface StudioSessionValue {
   // Decodes the beat and each lane's playing take onto the shell transport; rejects when a file
   // can't be loaded.
   readonly prepare: () => Promise<PreparedSession>;
+  // Whether the song has anything the transport can play: a beat, a take or an open split.
+  readonly playable: boolean;
+  // Plays one take with the beat and nothing else, from the take's first sample to its last.
+  readonly playTake: (take: Take) => Promise<void>;
+  // The take `playTake` last put on the transport, until the whole song plays again.
+  readonly audition_id: string | null;
+  // Takes this device holds decoded, playable before the server has processed them.
+  readonly local_take_ids: ReadonlySet<string>;
+  readonly keepLocalTake: (takeId: string, buffer: AudioBuffer) => void;
+  readonly localTake: (takeId: string) => AudioBuffer | null;
+  // Silences a lane's kept take while a new take for that lane records or is reviewed.
+  readonly hushLane: (role: TakeRole | null) => void;
   // A take is recording: the transport's sources hold still (a reschedule would move the beat
   // under the capture) and the transport bar's stop and Space end the take.
   readonly recording: boolean;

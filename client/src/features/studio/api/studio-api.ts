@@ -19,6 +19,7 @@ const LIST_LIMIT = 100;
 const SPLIT_POLL_MS = 5000;
 const TAKE_POLL_MS = 2000;
 const MASTER_POLL_MS = 3000;
+const BEAT_POLL_MS = 2000;
 const MASTER_LIST_LIMIT = 20;
 
 // Under the recordings feature's per-song list key, so its invalidations after a take is kept,
@@ -109,6 +110,7 @@ export function beatQuery(beatId: string) {
     queryKey: studioKeys.beat(beatId),
     queryFn: ({ signal }) =>
       request(beatDetail, { method: "GET", url: `/beats/${encodeURIComponent(beatId)}`, signal }),
+    refetchInterval: (query) => (query.state.data?.status === "processing" ? BEAT_POLL_MS : false),
   });
 }
 

@@ -69,6 +69,7 @@ export const songBeatQuery = (beatId: string) =>
     queryKey: beatKey(beatId),
     queryFn: ({ signal }) =>
       request(beatDetail, { method: "GET", url: `/beats/${encodeURIComponent(beatId)}`, signal }),
+    refetchInterval: (query) => (query.state.data?.status === "processing" ? POLL_MS : false),
   });
 
 export const songBeatAnalysisQuery = (beatId: string) =>

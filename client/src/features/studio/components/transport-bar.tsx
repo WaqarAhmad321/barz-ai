@@ -1,7 +1,8 @@
-import { ChartNoAxesGantt, Music, Pause, Play, Repeat, Square } from "lucide-react";
+import { ChartNoAxesGantt, LoaderCircle, Music, Pause, Play, Repeat, Square } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
 import { formatClock, formatMusicalPosition, toMusicalPosition } from "@/shared/audio/musical-time";
+import { SeekBar } from "@/shared/audio/seek-bar";
 import {
   useTransport,
   useTransportPosition,
@@ -20,6 +21,7 @@ import { notifyError } from "@/shared/ui/notify";
 import { useStudioBeat } from "../api/use-studio-beat";
 import { useTimeline } from "../shell/timeline-context";
 
+const MS_PER_SECOND = 1000;
 const OWN_PLAYER_NOTE = "This page has its own player";
 // A loop's edges sit on bar lines; reading just inside them keeps float error off the next bar.
 const LOOP_EDGE_SECONDS = 0.001;
@@ -52,7 +54,6 @@ export function TransportBar() {
   const { link, beat } = useStudioBeat();
   const [loading, setLoading] = useState(false);
   const ownPlayer = pageHasOwnPlayer(pathname);
-  const syncId = beat?.files.sync_id ?? null;
   const playing = status === "playing";
   const recording = session.recording;
   const bpm = link?.bpm ?? null;
@@ -78,8 +79,8 @@ export function TransportBar() {
     await transport.play();
   };
 
-  // An open split plays on its own, so a song without a beat can still play its stems.
-  const playable = syncId !== null || session.open_split !== null;
+  // Takes and an open split play on their own, so a song without a beat can still play them.
+  const { playable } = session;
   const canPlay = !ownPlayer && playable && !loading;
   const toggle = () => {
     if (recording) {
@@ -160,6 +161,7 @@ export function TransportBar() {
             size="icon"
             className="size-10 rounded-full sm:size-10"
             aria-label={recording ? "Stop recording" : playing ? "Pause" : "Play"}
+            aria-busy={loading}
             aria-keyshortcuts="Space"
             title={unavailable ?? undefined}
             disabled={!recording && !playing && !canPlay}
@@ -169,6 +171,8 @@ export function TransportBar() {
               <Square className="fill-current" />
             ) : playing ? (
               <Pause className="fill-current" />
+            ) : loading ? (
+              <LoaderCircle className="animate-spin motion-reduce:animate-none" />
             ) : (
               <Play className="fill-current" />
             )}
@@ -199,6 +203,12 @@ export function TransportBar() {
             <Repeat />
           </Button>
           <Clock clock={clock} />
+          <SeekBar
+            durationSeconds={(beat?.duration_ms ?? 0) / MS_PER_SECOND}
+            bpm={bpm}
+            disabled={recording}
+            className="min-w-16 flex-1 sm:max-w-md"
+          />
         </>
       )}
       <div className="hidden h-7 w-px bg-line sm:block" aria-hidden />
@@ -215,7 +225,7 @@ export function TransportBar() {
       )}
       <span className="flex min-w-0 items-center gap-2 type-ui text-ink">
         <Music className="size-4 shrink-0 text-ink-soft" aria-hidden />
-        <span className="truncate">{link?.title ?? "No beat yet"}</span>
+        <span className="hidden truncate sm:inline">{link?.title ?? "No beat yet"}</span>
       </span>
       {unavailable !== null && (
         <span className="hidden truncate type-label text-ink-faint lg:inline">{unavailable}</span>

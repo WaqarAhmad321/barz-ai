@@ -205,6 +205,13 @@ function Session({ children }: { readonly children: ReactNode }) {
   const session = useMemo<StudioSessionValue>(
     () => ({
       prepare: () => Promise.resolve({ beat_seconds: null }),
+      playable: false,
+      playTake: () => Promise.resolve(),
+      audition_id: null,
+      local_take_ids: new Set<string>(),
+      keepLocalTake: unused,
+      localTake: () => null,
+      hushLane: unused,
       recording: false,
       setRecording: unused,
       stopRecording: unused,

@@ -60,6 +60,8 @@ interface Review {
   readonly take: CapturedTake;
   readonly metadata: TakeMetadata;
   readonly key: string;
+  readonly buffer: AudioBuffer;
+  readonly start_seconds: number;
 }
 
 interface Session {
@@ -197,13 +199,12 @@ function BoothNotes({
       )}
       {noBeat && (
         <p className="text-ink-soft">
-          No beat on this song: you&apos;ll record a cappella (no count-in, click or timing
-          analysis).
+          Record without a beat: just your voice, with no count-in, click or timing analysis.
         </p>
       )}
       {beatMissing && (
         <p className="text-ink-soft">
-          The beat is still being processed. Record once it&apos;s ready, or reload the page.
+          The beat is still being prepared. You can record as soon as it&apos;s ready.
         </p>
       )}
       {warnings.map((text) => (
@@ -221,7 +222,7 @@ function BoothNotes({
 export function Booth({ takes }: { takes: readonly Take[] }) {
   const studio = useStudio();
   const session = useStudioSession();
-  const { setLiveTake, setRecording } = session;
+  const { setLiveTake, setRecording, hushLane } = session;
   const transport = useTransport();
   const location = useLocation();
   const songId = studio.song_id;
@@ -289,14 +290,27 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
   }, [location.hash, gridPending]);
 
   // Leaving the booth drops anything it put on the shell: the take under review, the live clip.
+  const leave = useEffectEvent(() => {
+    transport.removeSource(REVIEW_SOURCE_ID);
+    setLiveTake(null);
+    setRecording(null);
+    hushLane(null);
+  });
   useEffect(
     () => () => {
-      transport.removeSource(REVIEW_SOURCE_ID);
-      setLiveTake(null);
-      setRecording(null);
+      leave();
     },
-    [transport, setLiveTake, setRecording],
+    [],
   );
+
+  // The beat and the takes load on arrival, so the first press of play or record starts at once.
+  const beatFileId = beat.data?.files.sync_id ?? null;
+  const loadAhead = useEffectEvent(() => {
+    session.prepare().then(setPrepared, () => undefined);
+  });
+  useEffect(() => {
+    loadAhead();
+  }, [beatId, beatFileId]);
 
   const calibrationKey =
     mic === null
@@ -395,7 +409,9 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
   }
 
   function clearReview() {
+    transport.stop();
     transport.removeSource(REVIEW_SOURCE_ID);
+    hushLane(null);
     setLiveTake(null);
     setReview(null);
     setPhase("setup");
@@ -404,6 +420,7 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
   function startRecording(openedMic: Microphone, ready: PreparedSession) {
     transport.setLoop(null);
     transport.stop();
+    hushLane(role);
     const beatSeconds = beatId === null ? null : ready.beat_seconds;
     const startMs = grid === null ? 0 : (grid.downbeats_ms[startBar - 1] ?? 0);
     const plan: RecordingPlan = {
@@ -508,16 +525,17 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
     }
     const buffer = mic.context.createBuffer(1, Math.max(1, take.samples.length), take.sampleRate);
     buffer.getChannelData(0).set(take.samples);
-    if (beatId !== null) {
-      transport.setSource({
-        id: REVIEW_SOURCE_ID,
-        buffer,
-        offset_seconds:
-          (metadata.timing.beat_anchor_ms - metadata.timing.latency_ms) / MS_PER_SECOND,
-        gain: 1,
-        muted: false,
-      });
-    }
+    const startSeconds =
+      beatId === null
+        ? 0
+        : (metadata.timing.beat_anchor_ms - metadata.timing.latency_ms) / MS_PER_SECOND;
+    transport.setSource({
+      id: REVIEW_SOURCE_ID,
+      buffer,
+      offset_seconds: startSeconds,
+      gain: 1,
+      muted: false,
+    });
     setLiveTake({
       role: current.role,
       start_seconds: current.liveStartSeconds,
@@ -525,7 +543,7 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
       state: "review",
     });
     setCountLeft(null);
-    setReview({ take, metadata, key: current.key });
+    setReview({ take, metadata, key: current.key, buffer, start_seconds: startSeconds });
     setPhase("review");
   }
 
@@ -592,7 +610,8 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
         onProgress: setProgress,
       },
       {
-        onSuccess: () => {
+        onSuccess: (created) => {
+          session.keepLocalTake(created.id, review.buffer);
           clearReview();
           if (again && mic !== null && prepared !== null) {
             startRecording(mic, prepared);
@@ -602,7 +621,7 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
     );
   }
 
-  const beatMissing = prepared !== null && lacksBeat(prepared);
+  const beatMissing = beat.data !== undefined && beatFileId === null;
   const canRecord = phase === "setup" && !opening && !beatMissing && !gridPending;
   const timed = grid !== null && phase === "setup";
 
@@ -684,6 +703,7 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
       {phase === "review" && reviewSeconds !== null ? (
         <ReviewBar
           seconds={reviewSeconds}
+          startSeconds={review?.start_seconds ?? 0}
           overBeat={beatId !== null}
           saving={save.isPending}
           progress={progress}

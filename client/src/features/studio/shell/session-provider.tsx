@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { STEM_NAMES, type StemSplit, type Take } from "@barz/shared";
+import { STEM_NAMES, type StemSplit, type Take, type TakeRole } from "@barz/shared";
 import { lanePlayback } from "@/shared/studio/lane-playback";
 import { useTransport } from "@/shared/audio/transport-context";
 import { decodedFileQuery } from "@/shared/audio/use-decoded";
@@ -36,6 +36,7 @@ import { beatAnalysisQuery, beatQuery, songTakesQuery } from "../api/studio-api"
 import { useStudioBeat } from "../api/use-studio-beat";
 import { splitLayout, type SplitLayout } from "@/shared/studio/split-layout";
 
+const MS_PER_SECOND = 1000;
 export const BEAT_SOURCE_ID = "studio-beat";
 
 interface WantedSource {
@@ -43,6 +44,28 @@ interface WantedSource {
   readonly lane: LaneId;
   readonly file_id: string;
   readonly offset_seconds: number;
+  // Already decoded on this device, so nothing is fetched.
+  readonly buffer?: AudioBuffer | undefined;
+}
+
+function takeSourceId(takeId: string): string {
+  return `take:${takeId}`;
+}
+
+// What plays besides the lanes' own mute and solo: an auditioned take sounds alone with the beat,
+// and a lane being recorded over keeps its old take quiet.
+interface Focus {
+  readonly audition_id: string | null;
+  readonly hushed: TakeRole | null;
+}
+
+const NO_FOCUS: Focus = { audition_id: null, hushed: null };
+
+function sourceAudible(source: WantedSource, mix: LaneMix, focus: Focus): boolean {
+  if (focus.audition_id !== null) {
+    return source.lane === "beat" || source.id === takeSourceId(focus.audition_id);
+  }
+  return source.lane !== focus.hushed && laneAudible(mix, source.lane);
 }
 
 const STEM_LANES = STEM_NAMES.map(stemLaneId);
@@ -51,16 +74,19 @@ function wantedSources(
   beatFileId: string | null,
   takes: readonly Take[],
   split: SplitLayout | null,
+  localTakes: ReadonlyMap<string, AudioBuffer>,
+  auditionId: string | null,
 ): WantedSource[] {
   return [
     ...(beatFileId === null
       ? []
       : [{ id: BEAT_SOURCE_ID, lane: "beat" as const, file_id: beatFileId, offset_seconds: 0 }]),
-    ...lanePlayback(takes).map((take) => ({
-      id: `take:${take.take_id}`,
+    ...lanePlayback(takes, new Set(localTakes.keys()), auditionId).map((take) => ({
+      id: takeSourceId(take.take_id),
       lane: take.role,
       file_id: take.file_id,
       offset_seconds: take.offset_seconds,
+      ...(localTakes.has(take.take_id) ? { buffer: localTakes.get(take.take_id) } : {}),
     })),
     ...(split?.stems ?? []).map((stem) => ({
       id: `stem:${stem.name}`,
@@ -110,6 +136,8 @@ export function StudioSession({ children }: { children: ReactNode }) {
   const [liveTakes] = useState(createLiveTakeStore);
   const [openSplit, setOpenSplit] = useState<StemSplit | null>(null);
   const [trims, setTrims] = useState<LaneTrims | null>(null);
+  const [localTakes, setLocalTakes] = useState<ReadonlyMap<string, AudioBuffer>>(new Map());
+  const [focus, setFocus] = useState<Focus>(NO_FOCUS);
   const stepAction = useRef<StepAction | null>(null);
   const quieted = useRef<readonly LaneId[]>([]);
   const loaded = useRef(new Map<string, string>());
@@ -124,14 +152,18 @@ export function StudioSession({ children }: { children: ReactNode }) {
     [openSplit, studio.song_id, takeItems],
   );
   const wanted = useMemo(
-    () => wantedSources(beatFileId, takeItems ?? [], layout),
-    [beatFileId, takeItems, layout],
+    () => wantedSources(beatFileId, takeItems ?? [], layout, localTakes, focus.audition_id),
+    [beatFileId, takeItems, layout, localTakes, focus.audition_id],
   );
 
   const load = useCallback(
-    async (sources: readonly WantedSource[]): Promise<PreparedSession> => {
+    async (sources: readonly WantedSource[], heard: Focus): Promise<PreparedSession> => {
       const buffers = await Promise.all(
-        sources.map((source) => queryClient.query(decodedFileQuery(source.file_id))),
+        sources.map((source) =>
+          source.buffer === undefined
+            ? queryClient.query(decodedFileQuery(source.file_id))
+            : Promise.resolve(source.buffer),
+        ),
       );
       const ids = new Set(sources.map((source) => source.id));
       for (const id of loaded.current.keys()) {
@@ -157,7 +189,7 @@ export function StudioSession({ children }: { children: ReactNode }) {
           buffer,
           offset_seconds: source.offset_seconds,
           gain: laneGain(mix, trims, source.lane),
-          muted: !laneAudible(mix, source.lane),
+          muted: !sourceAudible(source, mix, heard),
         });
         loaded.current.set(source.id, sourceKey(source));
       });
@@ -172,15 +204,15 @@ export function StudioSession({ children }: { children: ReactNode }) {
     if (!armed || recording !== null) {
       return;
     }
-    load(wanted).catch(() => undefined);
-  }, [armed, recording, wanted, load]);
+    load(wanted, focus).catch(() => undefined);
+  }, [armed, recording, wanted, load, focus]);
 
   useEffect(() => {
     for (const source of wanted) {
-      transport.setMuted(source.id, !laneAudible(mix, source.lane));
+      transport.setMuted(source.id, !sourceAudible(source, mix, focus));
       transport.setGain(source.id, laneGain(mix, trims, source.lane));
     }
-  }, [mix, trims, wanted, transport]);
+  }, [mix, trims, wanted, transport, focus]);
 
   const laneMix = useMemo<LaneMixValue>(
     () => ({
@@ -236,19 +268,66 @@ export function StudioSession({ children }: { children: ReactNode }) {
     setRecordingControl(control);
   }, []);
 
+  const keepLocalTake = useCallback((takeId: string, buffer: AudioBuffer) => {
+    setLocalTakes((current) => new Map(current).set(takeId, buffer));
+  }, []);
+  const hushLane = useCallback(
+    (hushed: TakeRole | null) => {
+      const next = { audition_id: null, hushed };
+      setFocus(next);
+      // At once, not after a render: the capture starts on this same press.
+      for (const source of wanted) {
+        transport.setMuted(source.id, !sourceAudible(source, mix, next));
+      }
+    },
+    [transport, wanted, mix],
+  );
+  const playTake = useCallback(
+    async (take: Take) => {
+      const heard = { audition_id: take.id, hushed: null };
+      setArmed(true);
+      setFocus(heard);
+      const others = (takeItems ?? []).filter((item) => item.id !== take.id);
+      await load(wantedSources(beatFileId, [take, ...others], layout, localTakes, take.id), heard);
+      await transport.playFrom(take.offset_ms / MS_PER_SECOND);
+    },
+    [load, transport, takeItems, beatFileId, layout, localTakes],
+  );
+  const localTakeIds = useMemo(() => new Set(localTakes.keys()), [localTakes]);
+
   const session = useMemo<StudioSessionValue>(
     () => ({
+      playable: wanted.length > 0,
+      audition_id: focus.audition_id,
+      local_take_ids: localTakeIds,
+      keepLocalTake,
+      localTake: (takeId) => localTakes.get(takeId) ?? null,
+      hushLane,
+      playTake,
       // Reads the beat and the takes first when the shell hasn't loaded them yet, so a page that
       // prepares on arrival (the booth) never gets a session without its beat.
       prepare: async () => {
         setArmed(true);
+        // Resuming a paused take keeps to that take; anything else plays the whole song.
+        const heard =
+          transport.getSnapshot().status === "paused" ? focus : { ...focus, audition_id: null };
+        setFocus(heard);
         const [beatDetail, takeList] = await Promise.all([
           beatId === null ? null : queryClient.query(beatQuery(beatId)),
           queryClient.query(songTakesQuery(studio.song_id)),
         ]);
         const splitNow =
           openSplit === null ? null : splitLayout(openSplit, studio.song_id, takeList.items);
-        return load(wantedSources(beatDetail?.files.sync_id ?? null, takeList.items, splitNow));
+        return load(
+          wantedSources(
+            beatDetail?.files.sync_id ?? null,
+            takeList.items,
+            splitNow,
+            localTakes,
+            heard.audition_id,
+          ),
+          heard,
+        );
       },
       recording: recording !== null,
       setRecording,
@@ -267,6 +346,14 @@ export function StudioSession({ children }: { children: ReactNode }) {
     }),
     [
       load,
+      wanted,
+      focus,
+      localTakes,
+      localTakeIds,
+      keepLocalTake,
+      hushLane,
+      playTake,
+      transport,
       beatId,
       queryClient,
       studio.song_id,

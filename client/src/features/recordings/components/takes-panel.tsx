@@ -19,6 +19,7 @@ import {
   takesQuery,
 } from "../api/recordings-api";
 import { laneTakes, ROLE_LABELS } from "../lib/booth";
+import { PlayMainTake } from "./play-take-button";
 import { TakeRow } from "./take-row";
 import { UploadTake } from "./upload-take";
 
@@ -63,6 +64,7 @@ export function TakesPanel() {
     );
   }
 
+  const mainTake = laneTakes(takes, "main").find((take) => take.status !== "failed") ?? null;
   const [first, second] = selected;
   const pair = first !== undefined && second !== undefined ? `a=${first}&b=${second}` : null;
   return (
@@ -94,6 +96,11 @@ export function TakesPanel() {
         <p className="type-label text-ink-soft">
           {comparing ? "Pick two takes to compare." : "Star one per lane. It goes to the console."}
         </p>
+        {mainTake !== null && !comparing && (
+          <div className="pt-2">
+            <PlayMainTake take={mainTake} />
+          </div>
+        )}
         {pair !== null && (
           <div className="flex gap-2 pt-2">
             <Button asChild variant="secondary" size="dense">

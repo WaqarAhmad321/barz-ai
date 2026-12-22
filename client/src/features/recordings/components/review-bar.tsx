@@ -8,6 +8,7 @@ import { Button } from "@/shared/ui/button";
 // What to do with the take just recorded; nothing uploads until the artist keeps it.
 export function ReviewBar({
   seconds,
+  startSeconds,
   overBeat,
   saving,
   progress,
@@ -17,6 +18,8 @@ export function ReviewBar({
   onDiscard,
 }: {
   seconds: number;
+  // Where the take's first sample sits on the transport.
+  startSeconds: number;
   overBeat: boolean;
   saving: boolean;
   progress: number;
@@ -35,21 +38,21 @@ export function ReviewBar({
     >
       <p className="type-body text-ink">Recorded {formatClock(seconds)}. Keep it?</p>
       <div className="flex flex-wrap justify-center gap-2">
-        {overBeat && (
-          <Button
-            variant="secondary"
-            onClick={() => {
-              if (playing) {
-                transport.pause();
-              } else {
-                void transport.play();
-              }
-            }}
-          >
-            {playing ? <Pause aria-hidden /> : <Play aria-hidden />}
-            {playing ? "Pause" : "Play over the beat"}
-          </Button>
-        )}
+        <Button
+          variant="secondary"
+          onClick={() => {
+            if (playing) {
+              transport.pause();
+            } else if (status === "paused") {
+              void transport.play();
+            } else {
+              void transport.playFrom(startSeconds);
+            }
+          }}
+        >
+          {playing ? <Pause aria-hidden /> : <Play aria-hidden />}
+          {playing ? "Pause" : overBeat ? "Play over the beat" : "Play the take"}
+        </Button>
         <Button disabled={saving} onClick={onKeep}>
           Keep
         </Button>

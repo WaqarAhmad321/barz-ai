@@ -16,7 +16,9 @@ import {
   useTransportState,
 } from "@/shared/audio/transport-context";
 import { useShortcut } from "@/shared/shortcuts/shortcuts-context";
+import { takeIsPlayable } from "@/shared/studio/lane-playback";
 import { useStudio } from "@/shared/studio/studio-context";
+import { useStudioSession } from "@/shared/studio/studio-session";
 import { Button } from "@/shared/ui/button";
 import { ErrorState } from "@/shared/ui/error-state";
 import { Input } from "@/shared/ui/input";
@@ -37,21 +39,22 @@ function Lanes({ take, nudge }: { take: Take; nudge: number }) {
   const position = useTransportPosition();
   const beat = useQuery({ ...songBeatQuery(take.beat_id ?? ""), enabled: take.beat_id !== null });
   const beatAudio = useDecoded(beat.data?.files.sync_id ?? null);
-  const takeAudio = useDecoded(take.files.sync_id);
+  const local = useStudioSession().localTake(take.id);
+  const decoded = useDecoded(local === null ? take.files.sync_id : null);
+  const takeBuffer = local ?? decoded.data;
   const beatPeaks = usePeaks(beat.data?.files.peaks_id ?? null);
   const takePeaks = usePeaks(take.files.peaks_id);
   const offsetMs = takeOffsetMs({ ...take.timing, nudge_ms: nudge });
   const takes = useMemo(
     () =>
-      takeAudio.data === undefined
+      takeBuffer === undefined
         ? []
-        : [{ id: take.id, buffer: takeAudio.data, offsetMs, gain: 1, muted: false }],
-    [take.id, takeAudio.data, offsetMs],
+        : [{ id: take.id, buffer: takeBuffer, offsetMs, gain: 1, muted: false }],
+    [take.id, takeBuffer, offsetMs],
   );
   const { shiftSeconds } = useTakePlayback(beatAudio.data ?? null, 0.8, takes);
   const beatTime = position - shiftSeconds;
-  const ready =
-    takeAudio.data !== undefined && (take.beat_id === null || beatAudio.data !== undefined);
+  const ready = takeBuffer !== undefined && (take.beat_id === null || beatAudio.data !== undefined);
 
   return (
     <section aria-label="Playback" className="grid gap-2">
@@ -88,7 +91,13 @@ function Lanes({ take, nudge }: { take: Take; nudge: number }) {
           }}
         >
           {status === "playing" ? <Pause aria-hidden /> : <Play aria-hidden />}
-          {status === "playing" ? "Pause" : ready ? "Play over the beat" : "Loading…"}
+          {status === "playing"
+            ? "Pause"
+            : ready
+              ? take.beat_id === null
+                ? "Play the take"
+                : "Play over the beat"
+              : "Loading…"}
         </Button>
         <span className="type-data text-ink">{formatClock(Math.max(0, beatTime))}</span>
       </div>
@@ -98,6 +107,7 @@ function Lanes({ take, nudge }: { take: Take; nudge: number }) {
 
 function TakeDetail({ takeId }: { takeId: string }) {
   const studio = useStudio();
+  const session = useStudioSession();
   const queryClient = useQueryClient();
   const query = useQuery(takeQuery(takeId));
   const [draftNudge, setDraftNudge] = useState<number | null>(null);
@@ -174,7 +184,7 @@ function TakeDetail({ takeId }: { takeId: string }) {
           Analysis
         </Link>
       </div>
-      {take.status === "ready" ? (
+      {takeIsPlayable(take, session.local_take_ids) ? (
         <Lanes take={take} nudge={nudge} />
       ) : (
         <p className="type-body text-ink-soft">

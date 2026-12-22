@@ -32,6 +32,7 @@ import {
 } from "@/shared/ui/dropdown-menu";
 import { takeAnalysisQuery } from "../api/recordings-api";
 import { ROLE_LABELS } from "../lib/booth";
+import { PlayTakeButton } from "./play-take-button";
 import { summaryInsight, takeInsight, type InsightTick } from "../lib/take-insight";
 
 export type TakeItem = TakePage["items"][number];
@@ -238,7 +239,14 @@ export function TakeRow({
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-        {take.status === "ready" && <TakeWaveform peaksId={take.files.peaks_id} />}
+        {take.status !== "failed" && (
+          <div className="flex items-center gap-2">
+            <PlayTakeButton take={take} />
+            <div className="min-w-0 flex-1">
+              <TakeWaveform peaksId={take.files.peaks_id} />
+            </div>
+          </div>
+        )}
         <TakeInsightLine take={take} detailed={detailed} />
         {take.status === "failed" && take.failure_code === "ingest_failed" && (
           <Button

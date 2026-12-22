@@ -17,6 +17,7 @@ import { Button } from "@/shared/ui/button";
 import { LoadingBlock } from "@/shared/ui/loading-block";
 import { songBeatQuery, takeQuery } from "../api/recordings-api";
 import { useDecoded } from "@/shared/audio/use-decoded";
+import { SeekBar } from "@/shared/audio/seek-bar";
 import { useTakePlayback } from "@/shared/audio/use-take-playback";
 
 type Side = "a" | "b";
@@ -130,6 +131,7 @@ function Compare({ a, b }: { a: Take; b: Take }) {
           {formatClock(Math.max(0, position - shiftSeconds))}
         </span>
       </div>
+      <SeekBar durationSeconds={0} />
       <p className="type-label text-ink-soft">
         Both takes play over the beat from the same point; switching keeps your place. Loudness
         matching arrives with take analysis.
