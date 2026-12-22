@@ -7,7 +7,7 @@ import { analysedTake, readyBeat, saveLyrics, songWithBeat } from "./support/tak
 const RENDER_TIMEOUT_MS = 180_000;
 const COMPACT_DOCK_PX = 160;
 const METER_FLOOR_DB = -60;
-// Sixteen written bars, so the Next button's first open row on Mix is "Render the mix".
+// Sixteen written bars, so the Next button is past Write and offers the Mix step's own rows.
 const LYRICS = Array.from({ length: 16 }, (_, index) => `Bar ${String(index + 1)} raat ki shift`);
 
 test("E2E-MIX-05 mix on the console: strips, fader, live effect, shared mute and solo, render via Next, before and after", async ({
@@ -25,6 +25,9 @@ test("E2E-MIX-05 mix on the console: strips, fader, live effect, shared mute and
 
   await page.goto(`/songs/${songId}/mix`);
   await expect(page.getByRole("heading", { name: "Awaaz ko beat mein bithao." })).toBeVisible();
+  const next = page.locator("[data-next-row]");
+  await expect(next).toHaveAttribute("data-next-row", "5a", { timeout: 15_000 });
+  await expect(next).toHaveAccessibleName("Create the mix");
   await page.getByRole("button", { name: "Mix this song" }).click();
 
   // One strip per track of the song, docked over the timeline, which compacts beside it.
@@ -112,7 +115,9 @@ test("E2E-MIX-05 mix on the console: strips, fader, live effect, shared mute and
 
   // The Next button renders the mix; then before and after play.
   const rail = page.getByRole("navigation", { name: "Song" });
-  await page.getByRole("button", { name: /^Render the mix/u }).click();
+  await expect(next).toHaveAttribute("data-next-row", "5b");
+  await expect(next).toHaveAccessibleName("Render the mix");
+  await next.click();
   const masterSection = mixConsole.getByRole("region", { name: "Master section" });
   await expect(masterSection.getByText("Mix rendered. Before and after are ready.")).toBeVisible({
     timeout: RENDER_TIMEOUT_MS,
@@ -132,4 +137,25 @@ test("E2E-MIX-05 mix on the console: strips, fader, live effect, shared mute and
     "true",
   );
   await playback.getByRole("button", { name: "Pause" }).click();
+});
+
+test("E2E-MIX-05 without a take, Next on Mix goes to Record", async ({
+  page,
+  context,
+  request,
+}) => {
+  test.setTimeout(180_000);
+  const session = await openArtistSession(context, request);
+  await session.signIn();
+  const beatId = await readyBeat(context.request);
+  const songId = await songWithBeat(context.request, beatId);
+  await saveLyrics(context.request, songId, LYRICS);
+
+  await page.goto(`/songs/${songId}/mix`);
+  const next = page.locator("[data-next-row]");
+  await expect(next).toHaveAttribute("data-next-row", "4", { timeout: 15_000 });
+  await expect(next).toHaveAccessibleName("Next: Record");
+  await page.keyboard.press("n");
+  await expect(page).toHaveURL(`/songs/${songId}/record`);
+  await expect(next).toHaveAttribute("data-next-row", "4b");
 });

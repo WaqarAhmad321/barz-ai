@@ -12,22 +12,21 @@ import {
   takePage,
   userPreset,
   userPresetList,
-  type Mix,
   type MixPatch,
   type Render,
   type RenderRequest,
   type TrackPatch,
   type UserPresetCreateRequest,
 } from "@barz/shared";
-import { toApiError } from "@/shared/api/api-error";
 import { queryKeyRoots } from "@/shared/api/query-keys";
 import { request } from "@/shared/api/request";
+import { songMixKey } from "@/shared/studio/song-mix";
+import { takeSettling } from "@/shared/studio/take-settling";
 
 const POLL_MS = 1500;
 const LATEST_MIXES = 5;
 // Enough mix renders that previews made since the last full mix don't push it off the page.
 const RECENT_MIXES = 50;
-const NOT_FOUND = 404;
 const MERGE_PATCH = { "Content-Type": "application/merge-patch+json" };
 
 const songPath = (songId: string) => `/songs/${encodeURIComponent(songId)}/mix`;
@@ -38,7 +37,7 @@ export const mixKeys = {
   all: () => queryKeyRoots.mix,
   presets: () => [...queryKeyRoots.mix, "presets"] as const,
   userPresets: () => [...queryKeyRoots.mix, "user-presets"] as const,
-  mix: (songId: string) => [...queryKeyRoots.mix, "song", songId] as const,
+  mix: songMixKey,
   render: (renderId: string) => [...queryKeyRoots.mix, "render", renderId] as const,
   masters: (songId: string) => [...queryKeyRoots.mix, "masters", songId] as const,
   latestMix: (songId: string) => [...queryKeyRoots.mix, "latest-mix", songId] as const,
@@ -67,6 +66,8 @@ export const songTakesQuery = (songId: string) =>
         params: { limit: 100 },
         signal,
       }),
+    refetchInterval: (query) =>
+      query.state.data?.items.some(takeSettling) === true ? POLL_MS : false,
   });
 
 export const presetsQuery = () =>
@@ -107,22 +108,6 @@ export function applyUserPreset(
     headers: ifMatch(revision),
   });
 }
-
-// A song without a mix answers 404, which the mixer shows as "Mix this song".
-export const mixQuery = (songId: string) =>
-  queryOptions({
-    queryKey: mixKeys.mix(songId),
-    queryFn: async ({ signal }): Promise<Mix | null> => {
-      try {
-        return await request(mix, { method: "GET", url: songPath(songId), signal });
-      } catch (error) {
-        if (toApiError(error).status === NOT_FOUND) return null;
-        throw error;
-      }
-    },
-    refetchInterval: (query) =>
-      query.state.data?.feedback.status === "generating" ? POLL_MS * 2 : false,
-  });
 
 function settling(item: Pick<Render, "status"> | undefined): boolean {
   return item?.status === "queued" || item?.status === "running";

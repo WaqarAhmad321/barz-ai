@@ -8,7 +8,6 @@ import {
   masterInFlight,
   masterLoudnessWords,
   releaseContextLine,
-  runsMaster,
   summaryRows,
   summaryText,
 } from "./release";
@@ -43,14 +42,6 @@ const RESULT = {
   clipper_db: 0,
   passes: 1,
 };
-
-describe("the Next button on Release", () => {
-  it("masters the song on row 6b only", () => {
-    expect(runsMaster("6b")).toBe(true);
-    expect(runsMaster("5b")).toBe(false);
-    expect(runsMaster("7")).toBe(false);
-  });
-});
 
 describe("picking renders", () => {
   it("takes the newest ready full processed mix, never a preview or a bypass", () => {

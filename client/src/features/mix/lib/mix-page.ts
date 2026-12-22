@@ -2,6 +2,9 @@ interface MeasuredRender {
   readonly measurements: { readonly integrated_lufs: number | null } | null;
 }
 
+// The Next button's "Create the mix" (row 5a) runs on this page before a mix exists.
+export const CREATE_MIX_ROW = "5a";
+
 export const MIX_HEADING = "Awaaz ko beat mein bithao.";
 
 function lufsText(lufs: number): string {

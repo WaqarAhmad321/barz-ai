@@ -202,7 +202,7 @@ The mixer lives at `/songs/:song_id/mix` in `client/src/features/mix/`. Previews
 
 **States.**
 - Loading: skeleton lanes.
-- No mix yet: "Mix this song" button. If the song has no beat or takes, the button is disabled with a link to Recordings.
+- No mix yet: "Mix this song" creates it; the studio's Next button on Mix does the same ("Create the mix"), and only one create runs at a time. While a take is still being processed or analysed the page says so and Next waits for it, but "Mix this song" stays available. If the song has no beat and no takes, the page links to Record instead.
 - Analysis pending for a track: badge "Waiting for analysis: preset defaults in use". Re-run auto unlocks when analysis is ready.
 - Rendering: a progress bar with the stage text ("Cleaning vocals 2 of 5", "Mixing", "Mastering", "Encoding MP3"). Playback continues on the last ready render, with a "You're hearing the previous render" badge. When the new one is ready, it swaps in at the current playhead.
 - Failed: the problem `detail` and Retry.

@@ -133,7 +133,3 @@ export function stageAnchorId(stage: string): string {
 
 // The Next button's "Render the mix" (row 5b) runs on this page.
 export const RENDER_MIX_ROW = "5b";
-
-export function runsRenderMix(row: string): boolean {
-  return row === RENDER_MIX_ROW;
-}

@@ -4,7 +4,7 @@ Journeys in the order the client calls the API. Every journey also runs as anony
 
 ## Open the mixer for the first time (J-MIX-01, J-MIX-02)
 
-1. `GET /api/v1/songs/{song_id}/mix` → 404 (no mix yet): the screen shows "Mix this song".
+1. `GET /api/v1/songs/{song_id}/mix` → 404 (no mix yet): the screen shows "Mix this song" and the studio's Next button "Create the mix" (row 5a; it waits while a take is processed or analysed).
 2. `GET /api/v1/mix/presets` → 200: styles, track presets, macros, targets and bounds (cached for the session).
 3. `POST /api/v1/songs/{song_id}/mix` (optional `take_ids`) → 201 with `Location`; full stem renders are queued for every track.
 4. `GET /api/v1/songs/{song_id}/mix` → 200: tracks with resolved plans, auto actions, and "Auto (after first mix)" faders.

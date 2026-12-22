@@ -146,11 +146,12 @@ test("E2E-STUDIO-01 idea to a finished master on the studio shell, led by the Ne
   await expect(page.getByRole("definition").first()).toHaveText(/\d+\.\d BPM, from the/u);
   expect(await axeViolations(page, "stems with a split")).toEqual([]);
 
-  // Mix: Next goes to the console, then renders the mix.
+  // Mix: Next goes to the Mix step, creates the mix from the take, then renders it.
   await expectNext(page, "5", "Next: Mix");
   await nextButton(page).click();
   await expect(page).toHaveURL(`/songs/${songId}/mix`);
-  await page.getByRole("button", { name: "Mix this song" }).click();
+  await expectNext(page, "5a", "Create the mix");
+  await nextButton(page).click();
   await expect(
     page.getByRole("region", { name: "Console" }).getByRole("region", { name: "Main strip" }),
   ).toBeVisible({ timeout: 30_000 });

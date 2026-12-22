@@ -5,6 +5,7 @@ import {
   deriveStepStatuses,
   hasMainTake,
   masterProgress,
+  mixSetup,
   progressInput,
   type SongProgressInput,
 } from "./song-progress";
@@ -15,8 +16,10 @@ const EMPTY: SongProgressInput = {
   has_beat: false,
   has_main_take: false,
   take_count: 0,
+  takes_settling: false,
   split: "none",
   stem_count: 0,
+  mix_setup: "unknown",
   has_mix: false,
   has_master: false,
   mastering: false,
@@ -120,14 +123,50 @@ describe("progressInput", () => {
   const none = { progress: "none" as const, stem_count: 0 };
 
   it("counts a ready master before the song's milestone catches up", () => {
-    expect(progressInput(song, draft, [], none, "ready")).toMatchObject({
+    expect(progressInput(song, draft, [], none, "unknown", "ready")).toMatchObject({
       has_master: true,
       mastering: false,
     });
-    expect(progressInput(song, draft, [], none, "working")).toMatchObject({
+    expect(progressInput(song, draft, [], none, "unknown", "working")).toMatchObject({
       has_master: false,
       mastering: true,
     });
+  });
+});
+
+describe("progressInput takes", () => {
+  const song = {
+    brief: { theme: null, story: null, notes: null },
+    beat: null,
+    milestones: { has_main_take: true, has_mix: false, has_master: false },
+    status: "recording" as const,
+  };
+  const settlingOf = (takes: Parameters<typeof progressInput>[2]) =>
+    progressInput(
+      song,
+      { sections: [] },
+      takes,
+      { progress: "none", stem_count: 0 },
+      "none",
+      "none",
+    ).takes_settling;
+
+  it("settles while any take is processing or being analysed, never while the list is unknown", () => {
+    const analysed = { role: "main", status: "ready", analysis_status: "ready" } as const;
+    expect(settlingOf(null)).toBe(false);
+    expect(settlingOf([analysed])).toBe(false);
+    expect(
+      settlingOf([analysed, { role: "adlib", status: "ready", analysis_status: "running" }]),
+    ).toBe(true);
+  });
+});
+
+describe("mixSetup", () => {
+  it("tells no mix from one not read yet, and a create under way wins", () => {
+    expect(mixSetup(undefined, false)).toBe("unknown");
+    expect(mixSetup(null, false)).toBe("none");
+    expect(mixSetup({ id: "m" }, false)).toBe("created");
+    expect(mixSetup(null, true)).toBe("creating");
   });
 });
 
@@ -179,7 +218,7 @@ describe("decideNextAction", () => {
     });
   });
 
-  it("row 5: no mix goes to Mix, and on Mix points at the page", () => {
+  it("row 5: no mix goes to Mix, and on Mix renders it", () => {
     expect(decideNextAction(RECORDED, "record")).toMatchObject({
       row: "5",
       target: { kind: "step", step: "mix" },
@@ -188,6 +227,43 @@ describe("decideNextAction", () => {
       row: "5b",
       target: { kind: "focus_page" },
     });
+  });
+
+  it("row 5a: on Mix before a mix exists, creates it", () => {
+    const unmixed = { ...RECORDED, mix_setup: "none" as const };
+    expect(decideNextAction(unmixed, "mix")).toMatchObject({
+      row: "5a",
+      label: "Create the mix",
+      target: { kind: "focus_page" },
+    });
+    expect(decideNextAction({ ...unmixed, mix_setup: "created" }, "mix").row).toBe("5b");
+    expect(decideNextAction(unmixed, "record").row).toBe("5");
+  });
+
+  it("row 5a: waits while the takes are analysed or the mix is on its way", () => {
+    const unmixed = { ...RECORDED, mix_setup: "none" as const };
+    expect(decideNextAction({ ...unmixed, takes_settling: true }, "mix")).toMatchObject({
+      row: "5a",
+      label: "Analysing your takes",
+      target: { kind: "wait" },
+    });
+    expect(
+      decideNextAction({ ...unmixed, takes_settling: true, mix_setup: "creating" }, "mix"),
+    ).toMatchObject({ row: "5a", label: "Creating the mix", target: { kind: "wait" } });
+  });
+
+  it("sends an artist on Mix without a main take to Record", () => {
+    expect(decideNextAction({ ...WITH_BEAT, mix_setup: "none" }, "mix")).toMatchObject({
+      row: "4",
+      label: "Next: Record",
+      target: { kind: "step", step: "record" },
+    });
+  });
+
+  it("keeps rendering on offer while takes settle once the mix exists", () => {
+    expect(
+      decideNextAction({ ...RECORDED, takes_settling: true, mix_setup: "created" }, "mix").row,
+    ).toBe("5b");
   });
 
   it("row 6: no master goes to Release, where the Next button masters the song", () => {
