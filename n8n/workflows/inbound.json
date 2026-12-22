@@ -141,6 +141,24 @@
               "name": "media",
               "type": "object",
               "value": "={{ $('WAHA Webhook').first().json.body.payload.hasMedia && $('WAHA Webhook').first().json.body.payload.media?.url ? { url: $('WAHA Webhook').first().json.body.payload.media.url, mime: $('WAHA Webhook').first().json.body.payload.media.mimetype, filename: $('WAHA Webhook').first().json.body.payload.media.filename ?? null, voice: $('WAHA Webhook').first().json.body.payload._data?.message?.audioMessage?.ptt === true } : null }}"
+            },
+            {
+              "id": "66cbe7cb-c507-53d4-8a47-9739a4a44557",
+              "name": "source_id",
+              "type": "string",
+              "value": "={{ (String($json.pn || $('WAHA Webhook').first().json.body.payload.from).endsWith('@lid') ? 'lid-' : '') + String($json.pn || $('WAHA Webhook').first().json.body.payload.from).split('@')[0].split(':')[0] }}"
+            },
+            {
+              "id": "0f181a76-44b7-5931-8372-8323123b4cc6",
+              "name": "name",
+              "type": "string",
+              "value": "={{ $('WAHA Webhook').first().json.body.payload._data?.pushName || String($json.pn || $('WAHA Webhook').first().json.body.payload.from).split('@')[0] }}"
+            },
+            {
+              "id": "c70030e3-661c-5f98-97fc-c7c1f788ca39",
+              "name": "display_text",
+              "type": "string",
+              "value": "={{ [String($('WAHA Webhook').first().json.body.payload.body ?? '').replace(/^(\\s*link\\s+)\\S+/i, '$1••••••'), $('WAHA Webhook').first().json.body.payload.hasMedia ? '[' + ($('WAHA Webhook').first().json.body.payload.media?.mimetype || 'file').split('/')[0] + ($('WAHA Webhook').first().json.body.payload.media?.filename ? ': ' + $('WAHA Webhook').first().json.body.payload.media.filename : '') + ']' : ''].filter(Boolean).join('\\n') || '[unsupported message]' }}"
             }
           ]
         },
@@ -152,7 +170,7 @@
       "name": "Call BARZ",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1100, 200],
+      "position": [3080, 200],
       "parameters": {
         "method": "POST",
         "url": "={{ $env.BARZ_URL }}/api/v1/integrations/whatsapp/messages",
@@ -170,7 +188,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ { message_id: $json.message_id, from: $json.from, text: $json.text, media: $json.media } }}"
+        "jsonBody": "={{ { message_id: $('Build request').first().json.message_id, from: $('Build request').first().json.from, text: $('Build request').first().json.text, media: $('Build request').first().json.media } }}"
       },
       "onError": "continueErrorOutput"
     },
@@ -179,7 +197,7 @@
       "name": "Has reply",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [1320, 100],
+      "position": [3300, 40],
       "parameters": {
         "conditions": {
           "options": {
@@ -210,7 +228,7 @@
       "name": "Send reply",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1540, 100],
+      "position": [3520, 40],
       "parameters": {
         "method": "POST",
         "url": "={{ $env.WAHA_URL }}/api/sendText",
@@ -230,14 +248,14 @@
         "specifyBody": "json",
         "jsonBody": "={{ { session: $('WAHA Webhook').first().json.body.session, chatId: $('Build request').first().json.chat_id, text: $json.reply } }}"
       },
-      "onError": "continueRegularOutput"
+      "onError": "continueErrorOutput"
     },
     {
       "id": "13088d45-0fc8-5e73-9f49-68ef38e54639",
       "name": "Has forward",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [1320, 320],
+      "position": [3300, 240],
       "parameters": {
         "conditions": {
           "options": {
@@ -249,7 +267,7 @@
           "conditions": [
             {
               "id": "924e003b-0961-591d-9d9b-bea1612934ed",
-              "leftValue": "={{ !!$json.forward_to_owner?.text }}",
+              "leftValue": "={{ !!$env.OWNER_WHATSAPP_NUMBER && !!$json.forward_to_owner?.text }}",
               "rightValue": "",
               "operator": {
                 "type": "boolean",
@@ -268,7 +286,7 @@
       "name": "Forward to owner",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1540, 320],
+      "position": [3520, 240],
       "parameters": {
         "method": "POST",
         "url": "={{ $env.WAHA_URL }}/api/sendText",
@@ -289,6 +307,452 @@
         "jsonBody": "={{ { session: $('WAHA Webhook').first().json.body.session, chatId: String($env.OWNER_WHATSAPP_NUMBER).replace(/\\D/g, '') + '@c.us', text: $json.forward_to_owner.text } }}"
       },
       "onError": "continueRegularOutput"
+    },
+    {
+      "id": "16bffb6d-a8d8-56ba-acea-5cf38a71ff0c",
+      "name": "First delivery only",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [1100, 200],
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "logic": "removeItemsWithAlreadySeenKeyValues",
+        "dedupeValue": "={{ $json.message_id }}",
+        "options": {
+          "scope": "node",
+          "historySize": 10000
+        }
+      }
+    },
+    {
+      "id": "82a66fb6-baef-5736-b0ab-e9b006a7ef63",
+      "name": "Chatwoot on?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1320, 200],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e160412d-7914-5159-a1b2-f1adeee77db7",
+              "leftValue": "={{ !!$env.CHATWOOT_API_TOKEN }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "684722e1-4df2-50fd-8c67-fae212156374",
+      "name": "Find contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1540, 60],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CHATWOOT_URL }}/public/api/v1/inboxes/{{ $env.CHATWOOT_INBOX_IDENTIFIER }}/contacts",
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { source_id: $('Build request').first().json.source_id, name: $('Build request').first().json.name, phone_number: $('Build request').first().json.source_id.startsWith('lid-') ? undefined : '+' + $('Build request').first().json.source_id } }}"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "fcbaa27f-e0c4-58ba-8f2a-09f4e2b0b7c7",
+      "name": "Find conversation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1760, 60],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CHATWOOT_URL }}/public/api/v1/inboxes/{{ $env.CHATWOOT_INBOX_IDENTIFIER }}/contacts/{{ $('Build request').first().json.source_id }}/conversations",
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {} }}"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "feefff98-0b3b-5c78-8a4b-256705bce929",
+      "name": "Read conversation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1980, 60],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.CHATWOOT_URL }}/api/v1/accounts/1/conversations/{{ $json.id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "api_access_token",
+              "value": "={{ $env.CHATWOOT_API_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "e79712bf-ebd0-551e-8dec-0daa4fbd6bac",
+      "name": "Show message",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2200, 60],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CHATWOOT_URL }}/public/api/v1/inboxes/{{ $env.CHATWOOT_INBOX_IDENTIFIER }}/contacts/{{ $('Build request').first().json.source_id }}/conversations/{{ $('Find conversation').first().json.id }}/messages",
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { content: $('Build request').first().json.display_text } }}"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "a5a6e15a-2ab3-5cf7-aae9-11d249c3c78a",
+      "name": "Was resolved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [2420, 60],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8cb11d6e-d476-5f85-bef3-1160177c7116",
+              "leftValue": "={{ $('Read conversation').first().json.status === 'resolved' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "8671a0c9-0042-5ff4-ae9b-abcc21bc92fd",
+      "name": "Unassign agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2640, -40],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CHATWOOT_URL }}/api/v1/accounts/1/conversations/{{ $('Find conversation').first().json.id }}/assignments",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "api_access_token",
+              "value": "={{ $env.CHATWOOT_API_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { assignee_id: null } }}"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "0be4ebed-d676-51f1-b38e-818f6f61318f",
+      "name": "Clear human label",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2860, -40],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CHATWOOT_URL }}/api/v1/accounts/1/conversations/{{ $('Find conversation').first().json.id }}/labels",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "api_access_token",
+              "value": "={{ $env.CHATWOOT_API_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { labels: ($('Read conversation').first().json.labels || []).filter((label) => label !== 'human') } }}"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "cc6adf7b-b11b-5113-806d-d20498c32a78",
+      "name": "Human took over?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [2640, 160],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5367216b-d86a-5563-be25-20049262a536",
+              "leftValue": "={{ !!$('Read conversation').first().json.meta?.assignee || ($('Read conversation').first().json.labels || []).includes('human') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "062333ea-ba63-5b10-ad90-f8a9e2a215e3",
+      "name": "Show reply?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [3740, -40],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d55dda92-0f31-5ec9-a672-d75964c3879b",
+              "leftValue": "={{ !!$env.CHATWOOT_API_TOKEN }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "35d3f4aa-e9b8-5a45-bca5-c6065a5f50b6",
+      "name": "Show bot reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3960, -40],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CHATWOOT_URL }}/api/v1/accounts/1/conversations/{{ $('Find conversation').first().json.id }}/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "api_access_token",
+              "value": "={{ $env.CHATWOOT_BOT_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { content: $('Call BARZ').first().json.reply, message_type: 'outgoing' } }}"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "38051750-065b-523c-b1d6-4cb1cc857357",
+      "name": "Note failure?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [3740, 120],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "7c9b5efd-517c-5e9c-bd97-cf3be17860f3",
+              "leftValue": "={{ !!$env.CHATWOOT_API_TOKEN }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a892d26b-9786-5b65-921d-2b0f36a09de3",
+      "name": "Note failed reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3960, 120],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CHATWOOT_URL }}/api/v1/accounts/1/conversations/{{ $('Find conversation').first().json.id }}/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "api_access_token",
+              "value": "={{ $env.CHATWOOT_BOT_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { content: 'The bot reply did not reach WhatsApp:\\n' + $('Call BARZ').first().json.reply, message_type: 'outgoing', private: true } }}"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "d6e12977-9fba-584d-9792-c9deb70248df",
+      "name": "Needs label?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [3300, 440],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "208af4a7-14b6-557d-8807-e07a4b8b7248",
+              "leftValue": "={{ !!$env.CHATWOOT_API_TOKEN && !!$json.sender && !($('Read conversation').first().json.labels || []).includes(({ artist: 'artist', stranger: 'lead' })[$('Call BARZ').first().json.sender]) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "274c97dd-2bde-57e1-9498-188efa22787c",
+      "name": "Label sender",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3520, 440],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CHATWOOT_URL }}/api/v1/accounts/1/conversations/{{ $('Find conversation').first().json.id }}/labels",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "api_access_token",
+              "value": "={{ $env.CHATWOOT_API_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { labels: ($('Read conversation').first().json.labels || []).filter((label) => !['lead', 'artist'].includes(label) && !(label === 'human' && $('Read conversation').first().json.status === 'resolved')).concat(({ artist: 'artist', stranger: 'lead' })[$('Call BARZ').first().json.sender]) } }}"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "83957317-b74d-53d0-bcfa-aab2ce26a69a",
+      "name": "Allowed sender?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [990, 360],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "832f6364-4c1b-54bd-8f9c-4c63b64c25a9",
+              "leftValue": "={{ !$env.WHATSAPP_ALLOWED_NUMBERS || $env.WHATSAPP_ALLOWED_NUMBERS.split(',').map((number) => number.trim()).includes($json.source_id) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
     }
   ],
   "connections": {
@@ -347,7 +811,7 @@
       "main": [
         [
           {
-            "node": "Call BARZ",
+            "node": "Allowed sender?",
             "type": "main",
             "index": 0
           }
@@ -364,6 +828,11 @@
           },
           {
             "node": "Has forward",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Needs label?",
             "type": "main",
             "index": 0
           }
@@ -390,6 +859,194 @@
             "index": 0
           }
         ]
+      ]
+    },
+    "First delivery only": {
+      "main": [
+        [
+          {
+            "node": "Chatwoot on?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chatwoot on?": {
+      "main": [
+        [
+          {
+            "node": "Find contact",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Call BARZ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find contact": {
+      "main": [
+        [
+          {
+            "node": "Find conversation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find conversation": {
+      "main": [
+        [
+          {
+            "node": "Read conversation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read conversation": {
+      "main": [
+        [
+          {
+            "node": "Show message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Show message": {
+      "main": [
+        [
+          {
+            "node": "Was resolved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unassign agent": {
+      "main": [
+        [
+          {
+            "node": "Clear human label",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear human label": {
+      "main": [
+        [
+          {
+            "node": "Call BARZ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Show reply?": {
+      "main": [
+        [
+          {
+            "node": "Show bot reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Note failure?": {
+      "main": [
+        [
+          {
+            "node": "Note failed reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs label?": {
+      "main": [
+        [
+          {
+            "node": "Label sender",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Was resolved?": {
+      "main": [
+        [
+          {
+            "node": "Unassign agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Human took over?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Human took over?": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Call BARZ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send reply": {
+      "main": [
+        [
+          {
+            "node": "Show reply?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Note failure?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Allowed sender?": {
+      "main": [
+        [
+          {
+            "node": "First delivery only",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
       ]
     }
   },

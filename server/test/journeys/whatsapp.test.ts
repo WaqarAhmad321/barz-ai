@@ -79,6 +79,7 @@ describe("J-WA-01 link and unlink", () => {
     expect(linked).toEqual({
       reply: "WhatsApp connect ho gaya ✅ Ab 'help' likho.",
       forward_to_owner: null,
+      sender: "artist",
     });
 
     const status = await statusOf(artist);
@@ -304,9 +305,10 @@ describe("J-WA-03 idempotency", () => {
     sentTexts.push("pehli dafa");
     const first = whatsappReply.parse((await postInbound(ctx, body)).body);
     expect(first.reply).toContain("Idea save ho gaya");
+    expect(first.sender).toBe("artist");
     const again = await postInbound(ctx, body);
     expect(again.status).toBe(200);
-    expect(again.body).toEqual({ reply: null, forward_to_owner: null });
+    expect(again.body).toEqual({ reply: null, forward_to_owner: null, sender: null });
     expect((await ideasOf(artist)).total).toBe(1);
   });
 
@@ -328,6 +330,7 @@ describe("J-WA-04 strangers and leads", () => {
     expect(first.reply).toBe(
       "Salam! Ye BARZ AI hai: Urdu rap ka studio. Account banao: http://localhost:5173/sign-up. Tumhara message team tak pohanch gaya hai.",
     );
+    expect(first.sender).toBe("stranger");
     expect(first.forward_to_owner).toEqual({ text: `BARZ lead +${phone}:\nbhai beat chahiye` });
 
     ctx.fakes.clock.advance(60_000);
@@ -376,6 +379,7 @@ describe("J-WA-04 strangers and leads", () => {
     expect(answer).toEqual({
       reply: expect.stringContaining("kaam nahi") as unknown,
       forward_to_owner: null,
+      sender: "stranger",
     });
   });
 });

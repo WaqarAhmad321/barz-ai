@@ -32,6 +32,7 @@ x-n8n-environment: &n8n-environment
   WAHA_URL: http://waha:3000
   WAHA_API_KEY: ${WAHA_API_KEY:?Set WAHA_API_KEY (openssl rand -hex 32)}
   OWNER_WHATSAPP_NUMBER: ${OWNER_WHATSAPP_NUMBER:?Set OWNER_WHATSAPP_NUMBER (digits, country code first)}
+  WHATSAPP_ALLOWED_NUMBERS: ${WHATSAPP_ALLOWED_NUMBERS:-}
   N8N_EVENTS_TOKEN: ${N8N_EVENTS_TOKEN:?Set N8N_EVENTS_TOKEN (openssl rand -hex 32)}
 
 services:

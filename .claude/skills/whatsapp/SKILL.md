@@ -11,7 +11,7 @@ paths:
 
 # WhatsApp
 
-n8n posts every inbound WhatsApp message to one endpoint; BARZ decides who sent it, what they want and what to answer, and n8n sends the answer back. WAHA and n8n hold no product logic. Human overview: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour spec: `docs/specs/whatsapp.md`. Decision: `docs/decisions/0014-*.md`.
+n8n posts every inbound WhatsApp message to one endpoint; BARZ decides who sent it, what they want and what to answer, and n8n sends the answer back. WAHA and n8n hold no product logic. Human overview: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour spec: `docs/specs/whatsapp.md`. Decisions: `docs/decisions/0014-*.md` and, for the optional Chatwoot inbox (n8n checks there for a human takeover before it calls BARZ), `0017-*.md`.
 
 ## Built so far
 
@@ -20,7 +20,7 @@ Linking (FR-WA-01..04), the endpoint (FR-WA-05..07), leads (FR-WA-08), the route
 ## Invariants
 
 - The integration route is mounted by core under `/api/v1/integrations` before CORS, the Origin check, the session loader and the general limiter. `requireIntegrationToken` answers 503 `integration_unavailable` when WhatsApp is off, 401 `invalid_integration_token` otherwise unless the SHA-256 of the header equals the SHA-256 of `INTEGRATION_TOKEN` (`timingSafeEqual`). A session cookie never opens it; the token never opens a session route.
-- Inbound order: contract parse (400) → `normalisePhone` (400 `invalid_sender`) → per-phone limit 20/min (429) → claim `message_id` in `whatsapp_processed_messages` (redelivery answers `{ reply: null, forward_to_owner: null }`) → link lookup by phone → stranger or artist path. A crash after the claim loses that message (spec rule 5).
+- Inbound order: contract parse (400) → `normalisePhone` (400 `invalid_sender`) → per-phone limit 20/min (429) → claim `message_id` in `whatsapp_processed_messages` (redelivery answers `{ reply: null, forward_to_owner: null, sender: null }`) → link lookup by phone → stranger or artist path. A crash after the claim loses that message (spec rule 5).
 - Every artist action uses the link's `user_id`, never anything from the message; other modules are reached only through `ideasModule(core)` and `songsModule(core)`.
 - Codes: 6 digits, stored only as HMAC-SHA256 keyed with `INTEGRATION_TOKEN`, one per user (upsert on `user_id`), 10 minutes, deleted by `findOneAndDelete` inside the linking transaction, so a code works once. A refused link (phone or user already linked) throws inside the transaction to roll the code back.
 - Wrong codes: `whatsapp_wrong_code` policy, 10 an hour per phone, checked with `limits.check` and counted with `limits.hit`; past it the reply is "too many tries" with 200.

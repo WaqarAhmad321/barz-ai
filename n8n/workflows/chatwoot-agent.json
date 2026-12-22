@@ -1,0 +1,367 @@
+{
+  "id": "barzCwAgent00001",
+  "name": "BARZ Chatwoot Agent Replies",
+  "active": true,
+  "nodes": [
+    {
+      "id": "3fb57202-1b7a-51c0-bcd2-7350ec70eaa6",
+      "name": "Chatwoot Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 200],
+      "webhookId": "d5efd1cb-f1bc-56d6-8848-1aedbd4471b9",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "chatwoot-agent",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "1bceebed-eba2-5fbb-b5f5-c705e966bc46",
+      "name": "Token matches",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [220, 200],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "3522948d-c049-5b33-8596-c8e5668da08e",
+              "leftValue": "={{ !!$env.CHATWOOT_WEBHOOK_TOKEN && $json.query.token === $env.CHATWOOT_WEBHOOK_TOKEN }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d8038762-1826-5c81-bd23-b33566a77c02",
+      "name": "Written by an agent",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [440, 200],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2ae9ad29-b7c9-5225-b081-98363dc73cb3",
+              "leftValue": "={{ $json.body.event === 'message_created' && $json.body.message_type === 'outgoing' && $json.body.private !== true && $json.body.sender?.type === 'user' && !!$json.body.conversation?.contact_inbox?.source_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d5d8d9cc-6b2a-5c23-8b8c-6dfc346f18a1",
+      "name": "First delivery only",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [660, 200],
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "logic": "removeItemsWithAlreadySeenKeyValues",
+        "dedupeValue": "={{ $json.body.id }}",
+        "options": {
+          "scope": "node",
+          "historySize": 10000
+        }
+      }
+    },
+    {
+      "id": "4aa91fa2-df1c-5bd9-8d11-92d714720ece",
+      "name": "Has text",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [880, 100],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c6d61a0a-1d0d-5421-b4e0-5a89b0eb9694",
+              "leftValue": "={{ !!$json.body.content }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a0b4c384-e5fc-5c2f-b894-c9e49d020704",
+      "name": "Send to WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1100, 100],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WAHA_URL }}/api/sendText",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Api-Key",
+              "value": "={{ $env.WAHA_API_KEY }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { session: 'default', chatId: $('Chatwoot Webhook').first().json.body.conversation.contact_inbox.source_id.replace(/^lid-(.*)$/, '$1@lid').replace(/^(\\d+)$/, '$1@c.us'), text: $('Chatwoot Webhook').first().json.body.content.replace(/\\*\\*(.+?)\\*\\*/g, '*$1*') } }}"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "47e9538a-dfc1-5c9d-b4e9-75ae9829098f",
+      "name": "Label as human",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1320, 0],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CHATWOOT_URL }}/api/v1/accounts/1/conversations/{{ $('Chatwoot Webhook').first().json.body.conversation.id }}/labels",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "api_access_token",
+              "value": "={{ $env.CHATWOOT_API_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { labels: ($('Chatwoot Webhook').first().json.body.conversation.labels || []).filter((label) => label !== 'human').concat('human') } }}"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "1bbcb76d-d6c1-5e3b-8acb-17bcee6a76b1",
+      "name": "Note not sent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1320, 200],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CHATWOOT_URL }}/api/v1/accounts/1/conversations/{{ $('Chatwoot Webhook').first().json.body.conversation.id }}/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "api_access_token",
+              "value": "={{ $env.CHATWOOT_BOT_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { content: 'Not delivered: WhatsApp is offline or refused the message above. Send it again once the number is connected.', message_type: 'outgoing', private: true } }}"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "96f56057-c434-53b5-967a-848196728c0b",
+      "name": "Has attachment",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [880, 360],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "723a94e8-d2e0-55fe-9048-146d2ba1b74d",
+              "leftValue": "={{ ($json.body.attachments || []).length > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "b37135a8-1483-5d46-8bbe-01d63854e546",
+      "name": "Note attachment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1100, 360],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CHATWOOT_URL }}/api/v1/accounts/1/conversations/{{ $('Chatwoot Webhook').first().json.body.conversation.id }}/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "api_access_token",
+              "value": "={{ $env.CHATWOOT_BOT_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { content: 'Attachments are not sent to WhatsApp, only text is.', message_type: 'outgoing', private: true } }}"
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Chatwoot Webhook": {
+      "main": [
+        [
+          {
+            "node": "Token matches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Token matches": {
+      "main": [
+        [
+          {
+            "node": "Written by an agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Written by an agent": {
+      "main": [
+        [
+          {
+            "node": "First delivery only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "First delivery only": {
+      "main": [
+        [
+          {
+            "node": "Has text",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Has attachment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has text": {
+      "main": [
+        [
+          {
+            "node": "Send to WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Label as human",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Note not sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has attachment": {
+      "main": [
+        [
+          {
+            "node": "Note attachment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  },
+  "pinData": {}
+}

@@ -12,8 +12,9 @@ flowchart LR
   W -->|webhook| N[n8n]
   N -->|POST /integrations/whatsapp/messages + X-Integration-Token| G[core token guard]
   G --> M[whatsapp module]
-  M -->|reply, forward_to_owner| N
+  M -->|reply, forward_to_owner, sender| N
   N -->|send text| W
+  N <-->|messages, labels, agent replies| C[Chatwoot inbox, optional]
   M -->|createIdea, listRecent| I[ideas]
   M -->|listForDashboard| S[songs]
   M -->|enqueueImport| BT[beats]

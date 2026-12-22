@@ -36,7 +36,7 @@ const CODE_ATTEMPTS = 5;
 export const INBOUND_POLICY = { name: "whatsapp_inbound", limit: 20, window_ms: 60 * 1000 };
 export const WRONG_CODE_POLICY = { name: "whatsapp_wrong_code", limit: 10, window_ms: HOUR_MS };
 
-const EMPTY_ANSWER: WhatsappReply = { reply: null, forward_to_owner: null };
+const EMPTY_ANSWER: WhatsappReply = { reply: null, forward_to_owner: null, sender: null };
 
 const beatImportedData = z.object({
   beat_id: z.string(),
@@ -158,7 +158,8 @@ export function createWhatsappService(core: CoreServices, repo: WhatsappReposito
     const code = message.media === null ? parseLinkCommand(text) : null;
     if (code !== null) {
       const { reply, outcome } = await redeemCode(phone, code);
-      return { answer: { reply, forward_to_owner: null }, outcome };
+      const sender = outcome === "linked" ? "artist" : "stranger";
+      return { answer: { reply, forward_to_owner: null, sender }, outcome };
     }
     const now = clock.now();
     await repo.touchLead(phone, now);
@@ -171,6 +172,7 @@ export function createWhatsappService(core: CoreServices, repo: WhatsappReposito
       answer: {
         reply: greet ? REPLIES.stranger(links) : null,
         forward_to_owner: { text: leadForward(phone, text, message.media !== null) },
+        sender: "stranger",
       },
       outcome: "lead",
     };
@@ -290,7 +292,7 @@ export function createWhatsappService(core: CoreServices, repo: WhatsappReposito
         message,
       );
       logger.info({ ...log, outcome, intent }, "whatsapp message handled");
-      return { reply: fitMessage(reply), forward_to_owner: null };
+      return { reply: fitMessage(reply), forward_to_owner: null, sender: "artist" };
     },
   };
 }

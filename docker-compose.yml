@@ -117,7 +117,14 @@ services:
       WAHA_URL: http://waha:3000
       WAHA_API_KEY: ${WAHA_API_KEY:-}
       OWNER_WHATSAPP_NUMBER: ${OWNER_WHATSAPP_NUMBER:-}
+      WHATSAPP_ALLOWED_NUMBERS: ${WHATSAPP_ALLOWED_NUMBERS:-}
       N8N_EVENTS_TOKEN: ${N8N_EVENTS_TOKEN:-}
+      # The Chatwoot steps of the workflows are skipped while CHATWOOT_API_TOKEN is empty.
+      CHATWOOT_URL: http://chatwoot:3000
+      CHATWOOT_API_TOKEN: ${CHATWOOT_API_TOKEN:-}
+      CHATWOOT_BOT_TOKEN: ${CHATWOOT_BOT_TOKEN:-}
+      CHATWOOT_INBOX_IDENTIFIER: ${CHATWOOT_INBOX_IDENTIFIER:-}
+      CHATWOOT_WEBHOOK_TOKEN: ${CHATWOOT_WEBHOOK_TOKEN:-}
     volumes:
       - n8n-data:/home/node/.n8n
       - ./n8n/workflows:/n8n/workflows:ro
@@ -145,9 +152,131 @@ services:
       start_period: 30s
     restart: unless-stopped
 
+  # Support inbox (docs/runbooks/whatsapp.md, ADR 0017):
+  # docker compose --profile whatsapp --profile chatwoot up -d
+  chatwoot-postgres:
+    profiles: ["chatwoot"]
+    image: pgvector/pgvector:pg16@sha256:ccc6e83d6e35e931dc7c5def2022729d5a6c370318d099181995567ff1fb4d6b
+    environment:
+      POSTGRES_DB: chatwoot
+      POSTGRES_USER: chatwoot
+      POSTGRES_PASSWORD: ${CHATWOOT_DB_PASSWORD:-}
+    volumes:
+      - chatwoot-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chatwoot -d chatwoot"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_interval: 1s
+      start_period: 30s
+    mem_limit: 512m
+    restart: unless-stopped
+
+  chatwoot-redis:
+    profiles: ["chatwoot"]
+    image: redis:7-alpine@sha256:8b81dd37ff027bec4e516d41acfbe9fe2460070dc6d4a4570a2ac5b9d59df065
+    command: ["sh", "-c", 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
+    environment:
+      REDIS_PASSWORD: ${CHATWOOT_REDIS_PASSWORD:-}
+    volumes:
+      - chatwoot-redis:/data
+    healthcheck:
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_interval: 1s
+      start_period: 30s
+    mem_limit: 128m
+    restart: unless-stopped
+
+  chatwoot-setup:
+    profiles: ["chatwoot"]
+    image: &chatwoot-image chatwoot/chatwoot:v4.21.0-ce@sha256:e27f75dd02652da0da511d5f19cf025272ef883937be5e6da145b4e136232a95
+    entrypoint: ["sh", "-c"]
+    command: ["bundle exec rails db:chatwoot_prepare && bundle exec rails runner /setup.rb"]
+    environment:
+      <<: &chatwoot-environment
+        RAILS_ENV: production
+        NODE_ENV: production
+        INSTALLATION_ENV: docker
+        RAILS_LOG_TO_STDOUT: "true"
+        LOG_LEVEL: warn
+        SECRET_KEY_BASE: ${CHATWOOT_SECRET_KEY_BASE:-}
+        FRONTEND_URL: http://127.0.0.1:${CHATWOOT_PORT:-3090}
+        ENABLE_ACCOUNT_SIGNUP: "false"
+        # The inbox webhook goes to n8n on this compose network, which Chatwoot blocks by default.
+        SAFE_FETCH_ALLOW_PRIVATE_NETWORK: "true"
+        ENABLE_PUSH_RELAY_SERVER: "false"
+        ACTIVE_STORAGE_SERVICE: local
+        RAILS_MAX_THREADS: "5"
+        SIDEKIQ_CONCURRENCY: "5"
+        POSTGRES_HOST: chatwoot-postgres
+        POSTGRES_DATABASE: chatwoot
+        POSTGRES_USERNAME: chatwoot
+        POSTGRES_PASSWORD: ${CHATWOOT_DB_PASSWORD:-}
+        REDIS_URL: redis://chatwoot-redis:6379
+        REDIS_PASSWORD: ${CHATWOOT_REDIS_PASSWORD:-}
+      CHATWOOT_ADMIN_EMAIL: ${CHATWOOT_ADMIN_EMAIL:-}
+      CHATWOOT_ADMIN_PASSWORD: ${CHATWOOT_ADMIN_PASSWORD:-}
+      CHATWOOT_API_TOKEN: ${CHATWOOT_API_TOKEN:-}
+      CHATWOOT_BOT_TOKEN: ${CHATWOOT_BOT_TOKEN:-}
+      CHATWOOT_INBOX_IDENTIFIER: ${CHATWOOT_INBOX_IDENTIFIER:-}
+      CHATWOOT_WEBHOOK_TOKEN: ${CHATWOOT_WEBHOOK_TOKEN:-}
+      CHATWOOT_WEBHOOK_URL: http://n8n:5678/webhook/chatwoot-agent
+    volumes:
+      - ./chatwoot/setup.rb:/setup.rb:ro
+    depends_on:
+      chatwoot-postgres:
+        condition: service_healthy
+      chatwoot-redis:
+        condition: service_healthy
+    mem_limit: 1g
+    restart: "no"
+
+  chatwoot:
+    profiles: ["chatwoot"]
+    image: *chatwoot-image
+    entrypoint: ["sh", "-c"]
+    command: ["rm -f tmp/pids/server.pid && exec bundle exec rails server -b 0.0.0.0 -p 3000"]
+    environment: *chatwoot-environment
+    ports:
+      - "127.0.0.1:${CHATWOOT_PORT:-3090}:3000"
+    volumes:
+      - chatwoot-storage:/app/storage
+    depends_on:
+      chatwoot-setup:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+      start_interval: 3s
+    mem_limit: 1g
+    restart: unless-stopped
+
+  chatwoot-worker:
+    profiles: ["chatwoot"]
+    image: *chatwoot-image
+    entrypoint: ["bundle", "exec", "sidekiq", "-C", "config/sidekiq.yml"]
+    environment: *chatwoot-environment
+    volumes:
+      - chatwoot-storage:/app/storage
+    depends_on:
+      chatwoot-setup:
+        condition: service_completed_successfully
+    mem_limit: 1g
+    restart: unless-stopped
+
 volumes:
   mongo-data:
   mongo-config:
   waha-sessions:
   waha-media:
   n8n-data:
+  chatwoot-postgres:
+  chatwoot-redis:
+  chatwoot-storage:

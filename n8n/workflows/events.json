@@ -161,6 +161,100 @@
           "responseCode": 502
         }
       }
+    },
+    {
+      "id": "f324f28b-4126-5939-9c63-db8f4c67c1e0",
+      "name": "Chatwoot on?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1100, -60],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "dbe32bd5-852c-55d3-8a5d-dbf5e5189338",
+              "leftValue": "={{ !!$env.CHATWOOT_API_TOKEN }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c0bc029e-1a0e-5792-bffd-40dd9fa95338",
+      "name": "Find contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1320, -60],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CHATWOOT_URL }}/public/api/v1/inboxes/{{ $env.CHATWOOT_INBOX_IDENTIFIER }}/contacts",
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { source_id: String($('BARZ Webhook').first().json.body.phone).replace(/\\D/g, ''), phone_number: '+' + String($('BARZ Webhook').first().json.body.phone).replace(/\\D/g, ''), name: String($('BARZ Webhook').first().json.body.phone).replace(/\\D/g, '') } }}"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "e61e60e4-5e92-5546-8314-e6624db089e0",
+      "name": "Find conversation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1540, -60],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CHATWOOT_URL }}/public/api/v1/inboxes/{{ $env.CHATWOOT_INBOX_IDENTIFIER }}/contacts/{{ String($('BARZ Webhook').first().json.body.phone).replace(/\\D/g, '') }}/conversations",
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {} }}"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "79085d62-7c6e-5ef6-9ff5-62bc13726d15",
+      "name": "Show event text",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1760, -60],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CHATWOOT_URL }}/api/v1/accounts/1/conversations/{{ $json.id }}/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "api_access_token",
+              "value": "={{ $env.CHATWOOT_BOT_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { content: $('BARZ Webhook').first().json.body.text, message_type: 'outgoing' } }}"
+      },
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -223,6 +317,50 @@
         [
           {
             "node": "Respond 502",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond 200": {
+      "main": [
+        [
+          {
+            "node": "Chatwoot on?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chatwoot on?": {
+      "main": [
+        [
+          {
+            "node": "Find contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find contact": {
+      "main": [
+        [
+          {
+            "node": "Find conversation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find conversation": {
+      "main": [
+        [
+          {
+            "node": "Show event text",
             "type": "main",
             "index": 0
           }

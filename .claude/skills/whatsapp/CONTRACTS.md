@@ -101,6 +101,7 @@ Request body (required): `WhatsappInboundMessage` as `application/json`
 |---|---|---|---|
 | `reply` | string \| null | yes | max length 1000 |
 | `forward_to_owner` | object \| null | yes |  |
+| `sender` | `"artist"` \| `"stranger"` \| `null` | yes | Whether the number is linked to an artist, after this message ran. Null for a redelivered message. |
 
 ### WhatsappStatus
 
