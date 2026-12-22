@@ -76,7 +76,7 @@ describe("parseConfig", () => {
       whatsapp: { enabled: false, botNumber: null, mediaOrigin: null, wahaApiKey: null },
       integrations: { token: null, events: null },
       beats: { importYoutube: false, importMaxBytes: 50 * 1024 * 1024 },
-      stems: { enabled: true, backend: "local", maxSeconds: 360 },
+      stems: { enabled: true, maxSeconds: 360 },
       shutdownTimeoutMs: 25_000,
     });
   });
@@ -238,12 +238,10 @@ describe("parseConfig", () => {
     const config = parseConfig({
       ...VALID_ENV,
       STEMS_ENABLED: "false",
-      STEMS_BACKEND: "remote",
       STEMS_MAX_SECONDS: "900",
     });
-    expect(config.stems).toEqual({ enabled: false, backend: "remote", maxSeconds: 900 });
-    expect(problemsOf({ ...VALID_ENV, STEMS_MAX_SECONDS: "901", STEMS_BACKEND: "modal" })).toEqual([
-      expect.stringMatching(/^STEMS_BACKEND: /),
+    expect(config.stems).toEqual({ enabled: false, maxSeconds: 900 });
+    expect(problemsOf({ ...VALID_ENV, STEMS_MAX_SECONDS: "901" })).toEqual([
       expect.stringMatching(/^STEMS_MAX_SECONDS: /),
     ]);
   });
