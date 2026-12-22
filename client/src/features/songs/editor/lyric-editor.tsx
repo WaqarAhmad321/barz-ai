@@ -32,6 +32,7 @@ import {
   DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu";
 import { notifySuccess } from "@/shared/ui/notify";
+import { PasteLyricsDialog } from "../components/paste-lyrics-dialog";
 import {
   appendBar,
   deleteBar,
@@ -41,6 +42,7 @@ import {
   mergeWithPrevious,
   moveBar,
   moveSection,
+  pasteAtEnd,
   pasteLines,
   splitBar,
   updateSection,
@@ -450,6 +452,15 @@ export function LyricEditor() {
       }
     };
 
+  const applyPaste = (result: ReturnType<typeof pasteLines>) => {
+    dispatch({ type: "apply", draft: result.draft, caret: result.caret });
+    if (result.skipped > 0) {
+      notifySuccess(
+        `${String(result.skipped)} line${result.skipped === 1 ? " was" : "s were"} left out: the song is at its size limit.`,
+      );
+    }
+  };
+
   const onPaste = (barId: string) => (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const text = event.clipboardData.getData("text/plain");
     if (!LINE_BREAK.test(text)) {
@@ -461,12 +472,7 @@ export function LyricEditor() {
       { bar_id: barId, at: event.currentTarget.selectionStart },
       text,
     );
-    dispatch({ type: "apply", draft: result.draft, caret: result.caret });
-    if (result.skipped > 0) {
-      notifySuccess(
-        `${String(result.skipped)} line${result.skipped === 1 ? " was" : "s were"} left out: the song is at its size limit.`,
-      );
-    }
+    applyPaste(result);
   };
 
   const sectionAction =
@@ -587,13 +593,20 @@ export function LyricEditor() {
           )}
         </section>
       ))}
-      <AddSection
-        onAdd={(type) => {
-          const last = draft.sections.at(-1)?.id ?? null;
-          const result = insertSection(draft, last, type);
-          dispatch({ type: "apply", draft: result.draft, caret: result.caret });
-        }}
-      />
+      <div className="flex flex-wrap gap-2">
+        <AddSection
+          onAdd={(type) => {
+            const last = draft.sections.at(-1)?.id ?? null;
+            const result = insertSection(draft, last, type);
+            dispatch({ type: "apply", draft: result.draft, caret: result.caret });
+          }}
+        />
+        <PasteLyricsDialog
+          onPaste={(text) => {
+            applyPaste(pasteAtEnd(draft, text));
+          }}
+        />
+      </div>
     </div>
   );
 }

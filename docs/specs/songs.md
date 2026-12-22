@@ -132,7 +132,7 @@ Out of scope: what the AI proposes (ai), rhyme highlights and the flow panel (ly
 **FR-SONG-19 Writing behaviour.** Writing bars feels like typing in a notebook, with structure when the artist wants it. (PRD §4.1 A)
 - Enter splits the bar at the caret: the current bar keeps its id and the text before the caret; a new bar after it gets the rest. Backspace at the start of a bar merges it into the previous bar (the previous bar keeps its id); in an empty bar it deletes the bar.
 - Arrow up on the first line of a bar or down on the last line moves to the neighbouring bar.
-- Pasting several lines creates one bar per line; a line like `[Hook]` or `[Verse 2]` starts a new section of that type; blank lines are dropped. A paste that would break a bound inserts what fits and says how many lines were left out.
+- Pasting several lines creates one bar per line; a line like `[Hook]` or `[Verse 2]` starts a new section of that type; blank lines are dropped. A paste that would break a bound inserts what fits and says how many lines were left out. The "Paste lyrics" button under the last section opens a large box for the same thing: its lines go after the song's last bar, or fill an empty song.
 - Sections can be added (type picker), renamed, retyped, moved, collapsed and deleted; deleting a section with text asks first and is undoable.
 - Undo and redo cover typing (coalesced per bar per second), structure changes, pastes, merges and adopted AI accepts, 200 steps deep, per open studio.
 
