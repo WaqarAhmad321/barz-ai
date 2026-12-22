@@ -24,6 +24,9 @@ import { planCues, renderCues, type Grid } from "../lib/cues";
 const MS_PER_SECOND = 1000;
 const START_LEAD_SECONDS = 0.15;
 const CALIBRATION_TAIL_SECONDS = 0.6;
+const GAIN_RAMP_SECONDS = 0.02;
+// 85 ms at 48 kHz: longer than a meter's 60 ms frame, so no peak falls between two readings.
+const METER_WINDOW_SAMPLES = 4096;
 
 // A same-origin file (client/public): the production CSP refuses worklet modules from blob: URLs.
 const CAPTURE_PROCESSOR_URL = `${import.meta.env.BASE_URL}capture-processor.js`;
@@ -48,11 +51,15 @@ function isCaptureMessage(value: unknown): value is CapturedFrames {
   );
 }
 
-export interface MicSettings {
-  echo_cancellation: boolean;
-  noise_suppression: boolean;
-  auto_gain_control: boolean;
-  channel_count: number;
+// The browser's voice-call processing.
+export interface VoiceProcessing {
+  readonly echo_cancellation: boolean;
+  readonly noise_suppression: boolean;
+  readonly auto_gain_control: boolean;
+}
+
+export interface MicSettings extends VoiceProcessing {
+  readonly channel_count: number;
 }
 
 export interface RecordingPlan {
@@ -94,6 +101,8 @@ export class Microphone {
   readonly settings: MicSettings;
   readonly label: string;
   private readonly source: MediaStreamAudioSourceNode;
+  // First in the chain: the meter, the capture and the monitor all come after it.
+  private readonly input: GainNode;
   private readonly analyser: AnalyserNode;
   private readonly node: AudioWorkletNode;
   private readonly sink: GainNode;
@@ -105,7 +114,12 @@ export class Microphone {
   private readonly clicks: GainNode;
   private readonly monitor: VoiceMonitor;
 
-  private constructor(context: AudioContext, stream: MediaStream, node: AudioWorkletNode) {
+  private constructor(
+    context: AudioContext,
+    stream: MediaStream,
+    node: AudioWorkletNode,
+    inputGain: number,
+  ) {
     this.context = context;
     this.stream = stream;
     this.node = node;
@@ -119,30 +133,37 @@ export class Microphone {
       channel_count: applied.channelCount ?? 1,
     };
     this.source = context.createMediaStreamSource(stream);
+    this.input = context.createGain();
+    this.input.gain.value = inputGain;
     this.analyser = context.createAnalyser();
-    this.analyser.fftSize = 2048;
+    this.analyser.fftSize = METER_WINDOW_SAMPLES;
     this.sink = context.createGain();
     this.sink.gain.value = 0;
-    this.source.connect(this.analyser);
-    this.source.connect(node);
+    this.source.connect(this.input);
+    this.input.connect(this.analyser);
+    this.input.connect(node);
     node.connect(this.sink).connect(context.destination);
     this.clicks = context.createGain();
     this.clicks.connect(context.destination);
-    this.monitor = new VoiceMonitor(context, this.source);
+    this.monitor = new VoiceMonitor(context, this.input);
     node.port.onmessage = (event: MessageEvent) => {
       this.receive(event.data);
     };
   }
 
-  // Raw capture: the browser's voice-call processing off, the chosen device exactly.
-  static async open(deviceId: string | null): Promise<Microphone> {
+  // The chosen device exactly, with the browser's voice-call processing only where it is asked for.
+  static async open(
+    deviceId: string | null,
+    processing: VoiceProcessing,
+    inputGain: number,
+  ): Promise<Microphone> {
     const context = await resumeAudioContext();
     await loadProcessor(context);
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
-        echoCancellation: false,
-        noiseSuppression: false,
-        autoGainControl: false,
+        echoCancellation: processing.echo_cancellation,
+        noiseSuppression: processing.noise_suppression,
+        autoGainControl: processing.auto_gain_control,
         channelCount: { ideal: 1 },
         ...(deviceId === null ? {} : { deviceId: { exact: deviceId } }),
       },
@@ -151,6 +172,7 @@ export class Microphone {
       context,
       stream,
       new AudioWorkletNode(context, "barz-capture", { numberOfOutputs: 1 }),
+      inputGain,
     );
   }
 
@@ -210,6 +232,13 @@ export class Microphone {
     source.connect(output);
     source.start(at);
     this.playing.push(source);
+  }
+
+  // Changes the recording too. A short ramp keeps a turn of the knob from clicking.
+  setInputGain(gain: number): void {
+    const now = this.context.currentTime;
+    this.input.gain.setValueAtTime(this.input.gain.value, now);
+    this.input.gain.linearRampToValueAtTime(gain, now + GAIN_RAMP_SECONDS);
   }
 
   setHeadphones(mix: HeadphoneMix): void {
@@ -297,6 +326,7 @@ export class Microphone {
   close(): void {
     this.node.port.postMessage("stop");
     this.source.disconnect();
+    this.input.disconnect();
     this.clicks.disconnect();
     this.monitor.close();
     this.node.disconnect();

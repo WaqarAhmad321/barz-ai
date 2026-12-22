@@ -4,6 +4,8 @@ import { HEADPHONE_MAX_DB, HEADPHONE_OFF_DB } from "./headphone-mix";
 
 const PRO_KEY = "barz:record-pro";
 const BAR_MAX = 1000;
+export const INPUT_GAIN_MIN_DB = -12;
+export const INPUT_GAIN_MAX_DB = 24;
 
 const bar = z.number().int().min(1).max(BAR_MAX);
 const headphoneLevel = z.number().min(HEADPHONE_OFF_DB).max(HEADPHONE_MAX_DB);
@@ -21,6 +23,19 @@ const proSettings = z.object({
       reverb: z.number().min(0).max(100),
     })
     .catch({ beat_db: 0, click_db: 0, voice_db: 0, reverb: 0 }),
+  input: z
+    .object({
+      gain_db: z.number().min(INPUT_GAIN_MIN_DB).max(INPUT_GAIN_MAX_DB),
+      echo_cancellation: z.boolean(),
+      noise_suppression: z.boolean(),
+      auto_gain_control: z.boolean(),
+    })
+    .catch({
+      gain_db: 0,
+      echo_cancellation: false,
+      noise_suppression: false,
+      auto_gain_control: false,
+    }),
 });
 export type ProSettings = z.infer<typeof proSettings>;
 

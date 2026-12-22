@@ -22,6 +22,7 @@ import {
   type CapturedTake,
   type HeadphoneMix,
   type RecordingPlan,
+  type VoiceProcessing,
 } from "../api/recorder";
 import { songBeatAnalysisQuery, songBeatQuery } from "../api/recordings-api";
 import { useSaveTake } from "../api/use-save-take";
@@ -49,6 +50,7 @@ import { appendChunk, removeTake, saveTakeMeta, storageAvailable } from "../lib/
 import { BoothSettings } from "./booth-settings";
 import { CalibrationDialog } from "./calibration-dialog";
 import { HeadphoneControls } from "./headphone-controls";
+import { InputControls } from "./input-controls";
 import { InputMeter } from "./input-meter";
 import { ProControls, ProControlsButton } from "./pro-controls";
 import { PunchControls } from "./punch-controls";
@@ -192,6 +194,7 @@ function LanePicker({
 // What the artist should know before or while recording; nothing shows when all is well.
 function BoothNotes({
   mic,
+  asked,
   micError,
   noBeat,
   beatMissing,
@@ -200,6 +203,7 @@ function BoothNotes({
   onRetryBeat,
 }: {
   mic: Microphone | null;
+  asked: VoiceProcessing;
   micError: string | null;
   noBeat: boolean;
   beatMissing: boolean;
@@ -209,9 +213,9 @@ function BoothNotes({
 }) {
   const processed =
     mic !== null &&
-    (mic.settings.echo_cancellation ||
-      mic.settings.noise_suppression ||
-      mic.settings.auto_gain_control);
+    ((mic.settings.echo_cancellation && !asked.echo_cancellation) ||
+      (mic.settings.noise_suppression && !asked.noise_suppression) ||
+      (mic.settings.auto_gain_control && !asked.auto_gain_control));
   const warnings = [
     endingSoon ? "30 seconds left: takes stop at 10 minutes." : null,
     mic !== null && isWirelessLabel(mic.label)
@@ -433,6 +437,23 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
     saveProSettings(next);
   }
 
+  // Gain moves on the open microphone; the browser only changes its processing on a new one.
+  function changeInput(next: ProSettings["input"]) {
+    const reopen =
+      next.echo_cancellation !== pro.input.echo_cancellation ||
+      next.noise_suppression !== pro.input.noise_suppression ||
+      next.auto_gain_control !== pro.input.auto_gain_control;
+    changePro({ ...pro, input: next });
+    if (mic === null) {
+      return;
+    }
+    if (reopen) {
+      void readyBooth(device, next);
+    } else {
+      mic.setInputGain(dbToGain(next.gain_db));
+    }
+  }
+
   function togglePanel() {
     changePro({ ...pro, open: !pro.open });
   }
@@ -465,11 +486,11 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
     }
   }
 
-  async function openMic(id: string | null): Promise<Microphone | null> {
+  async function openMic(id: string | null, input = pro.input): Promise<Microphone | null> {
     setMicError(null);
     try {
       mic?.close();
-      const opened = await Microphone.open(id);
+      const opened = await Microphone.open(id, input, dbToGain(input.gain_db));
       opened.setHeadphones(headphoneMix(headphones, hearMyself));
       setMic(opened);
       const all = await navigator.mediaDevices.enumerateDevices();
@@ -489,9 +510,9 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
     }
   }
 
-  async function readyBooth(id: string | null) {
+  async function readyBooth(id: string | null, input = pro.input) {
     setOpening(true);
-    const opened = await openMic(id);
+    const opened = await openMic(id, input);
     const ready = opened === null ? null : (prepared ?? (await prepareBeat()));
     setOpening(false);
     return opened === null || ready === null ? null : { mic: opened, prepared: ready };
@@ -881,11 +902,19 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
             delayMs={mic === null ? null : monitorDelayMs()}
             wireless={mic !== null && isWirelessLabel(mic.label)}
           />
+          <InputControls
+            mic={mic}
+            input={pro.input}
+            onInput={changeInput}
+            latencyText={`round trip ${String(latencyMs)} ms ${saved === null ? "estimated" : "measured"}`}
+            disabled={phase !== "setup" || opening}
+          />
         </ProControls>
       )}
 
       <BoothNotes
         mic={mic}
+        asked={pro.input}
         micError={micError}
         noBeat={beatId === null}
         beatMissing={beatMissing}
@@ -1024,7 +1053,7 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
                 {micError === null ? "Use my microphone" : "Try again"}
               </Button>
             ) : (
-              <InputMeter mic={mic} />
+              <InputMeter mic={mic} gainDb={pro.open ? 0 : pro.input.gain_db} />
             )}
           </div>
         </div>

@@ -237,3 +237,57 @@ test("E2E-REC-09 the headphone mix is heard and never recorded", async ({ page, 
   );
   await expect(unit.getByRole("switch", { name: "Hear myself" })).not.toBeChecked();
 });
+
+test("E2E-REC-10 input gain and voice processing are what the take is recorded with", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(180_000);
+  const songId = await booth(page, request);
+  const unit = page.getByRole("region", { name: "Input", exact: true });
+  await page.getByRole("button", { name: "Use my microphone" }).click();
+  await expect(unit.getByTestId("input-facts")).toHaveText(
+    /^\d+(\.\d+)? kHz · (mono|2 channels, saved as mono) · round trip \d+ ms estimated · .+/u,
+  );
+
+  const record = async (keys: readonly string[]) => {
+    for (const key of keys) {
+      await unit.getByRole("slider", { name: "Input gain" }).press(key);
+    }
+    await expect(page.getByRole("button", { name: "Record", exact: true })).toBeEnabled();
+    await page.keyboard.press("r");
+    await expect(page.getByRole("region", { name: "Recording" })).toBeVisible();
+    await page.waitForTimeout(4500);
+    await page.keyboard.press("r");
+    await keepTake(page);
+  };
+  await record([]);
+  await record(Array.from({ length: 6 }, () => "ArrowUp"));
+  await expect(unit.getByText("+6 dB is recorded into the take")).toBeVisible();
+
+  const takes = await savedTakes(page, songId, 2);
+  const loudness: number[] = [];
+  for (const take of takes) {
+    const levels = (await savedLevels(page, take, 20)).toSorted((a, b) => a - b);
+    loudness.push(levels[Math.floor(levels.length * 0.9)] ?? 0);
+  }
+  const change = 20 * Math.log10((loudness[1] ?? 0) / (loudness[0] ?? 1));
+  expect(Math.abs(change - 6)).toBeLessThan(0.1);
+
+  // A tone at −20 dBFS turned up 24 dB is over full scale; the light stays on until pressed.
+  await unit.getByRole("slider", { name: "Input gain" }).press("End");
+  await expect(unit.getByText("Clipped: turn down")).toBeVisible();
+  await unit.getByRole("slider", { name: "Input gain" }).press("Home");
+  await page.waitForTimeout(500);
+  await expect(unit.getByText("Clipped: turn down")).toBeVisible();
+  await unit.getByRole("button", { name: /Clear clip/u }).click();
+  await expect(unit.getByText("Clipped: turn down")).toHaveCount(0);
+
+  // The switch asks the browser for a new stream; the word on it is what the browser gave.
+  const noise = unit.getByRole("button", { name: /^Noise cut/u });
+  await expect(noise).toHaveAttribute("aria-pressed", "false");
+  await expect(noise).toHaveText(/off$/u);
+  await noise.click();
+  await expect(noise).toHaveAttribute("aria-pressed", "true");
+  await expect(noise).toHaveText(/on$/u);
+});
