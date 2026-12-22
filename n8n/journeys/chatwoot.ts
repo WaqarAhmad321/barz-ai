@@ -33,6 +33,8 @@ interface Sent {
 }
 const INCOMING = 0;
 const OUTGOING = 1;
+// WhatsApp hides some senders behind an @lid id; WAHA resolves it to the number.
+const STRANGER_LID = "998877665544@lid";
 
 const sent: Sent[] = [];
 let wahaDown = false;
@@ -53,7 +55,8 @@ const waha = createServer((request, response) => {
     }
     response.statusCode = wahaDown ? 500 : 201;
     response.setHeader("content-type", "application/json");
-    response.end("{}");
+    const isLid = request.url?.includes("/lids/") === true;
+    response.end(JSON.stringify(isLid ? { lid: STRANGER_LID, pn: `${STRANGER}@c.us` } : {}));
   });
 });
 
@@ -109,7 +112,7 @@ function sleep(ms: number): Promise<void> {
 async function whatsapp(
   phone: string,
   body: string,
-  options: { id?: string; fromMe?: boolean } = {},
+  options: { id?: string; fromMe?: boolean; from?: string } = {},
 ) {
   await call(`${N8N}/waha-inbound`, {
     method: "POST",
@@ -119,7 +122,7 @@ async function whatsapp(
       session: "default",
       payload: {
         id: options.id ?? `false_${phone}@c.us_${randomUUID()}`,
-        from: `${phone}@c.us`,
+        from: options.from ?? `${phone}@c.us`,
         fromMe: options.fromMe ?? false,
         body,
         hasMedia: false,
@@ -179,6 +182,12 @@ async function strangerJourney(): Promise<void> {
   assert.deepEqual([...answered.labels].sort(), ["human", "lead"]);
   assert.equal(answered.messages.length, 3);
   pass("an agent's reply goes out on WhatsApp once and marks the chat as human");
+
+  await whatsapp(STRANGER, "hidden number", { from: STRANGER_LID });
+  await until(STRANGER, "message from a hidden number", (c) => has(c, INCOMING, "hidden number"));
+  await sleep(QUIET_MS);
+  assert.equal(sentTo(STRANGER).length, 2);
+  pass("a hidden-number id lands in the same chat, and the bot stays silent there");
 }
 
 async function artistJourney(studio: Record<string, string>): Promise<void> {
@@ -239,7 +248,7 @@ async function failureJourney(): Promise<void> {
     private: false,
     content: "forged",
     sender: { type: "user" },
-    conversation: { id, labels: [], contact_inbox: { source_id: STRANGER } },
+    conversation: { id, labels: ["lead", "human"], contact_inbox: { source_id: STRANGER } },
   };
   const post = (token: string, body: object) =>
     call(`${N8N}/chatwoot-agent?token=${token}`, {
@@ -277,11 +286,10 @@ async function eventJourney(): Promise<void> {
 
 async function cleanUp(studio: Record<string, string>): Promise<void> {
   await call(`${BARZ}/me/whatsapp`, { method: "DELETE", headers: studio });
-  for (const phone of [STRANGER, ARTIST]) {
-    const conversation = await conversationOf(phone);
-    if (conversation !== undefined) {
-      await chatwoot(`/contacts/${String(conversation.meta.sender.id)}`, "DELETE");
-    }
+  // Both are looked up first: the list fails while a contact is being deleted.
+  const chats = await Promise.all([STRANGER, ARTIST].map(conversationOf));
+  for (const chat of chats) {
+    if (chat !== undefined) await chatwoot(`/contacts/${String(chat.meta.sender.id)}`, "DELETE");
   }
 }
 
