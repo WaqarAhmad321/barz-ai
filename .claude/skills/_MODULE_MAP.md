@@ -41,7 +41,7 @@ Sixteen modules. Each row says what the module does, which folders it owns, whic
 | mix | `server/src/modules/mix/` | `client/src/features/mix/` | `shared/src/contracts/mix.ts` | `audio/app/dsp/`, `audio/tests/dsp/` |
 | ideas | `server/src/modules/ideas/` | `client/src/features/ideas/` | `shared/src/contracts/ideas.ts` | |
 | whatsapp | `server/src/modules/whatsapp/` | `client/src/features/whatsapp/` (the Settings card) | `shared/src/contracts/whatsapp.ts` | `n8n/` (workflow JSON) |
-| stems | `server/src/modules/stems/` | `client/src/features/stems/` | `shared/src/contracts/stems.ts` | `audio/app/stems/`, `audio/tests/stems/` |
+| stems | `server/src/modules/stems/` | `client/src/features/stems/` | `shared/src/contracts/stems.ts` | `audio/app/stems/`, `audio/modal_app/`, `audio/tests/stems/` |
 | landing | — | — | — | `landing/` |
 
 The scaffold creates every folder above, registers every module's router in `server/src/app.ts`, every page route in `client/src/app/router.tsx`, every contract export in `shared/src/index.ts`, and the audio service shell (`audio/app/main.py`, `audio/app/core/`), which core owns afterwards. After that, lanes touch only their own rows. Each lane adds its own migration files to `server/migrations/`, named `<timestamp>-<module>-<what>.ts` (TypeScript with erasable syntax only, run directly by Node's type stripping in production, and no relative imports, which lint enforces); core owns the runner and its config.

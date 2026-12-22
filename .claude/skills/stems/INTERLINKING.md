@@ -6,6 +6,7 @@
 - core jobs → `split_stems`, `stems_to_beat`, `clean_take` (concurrency 1 each); `getJobForOwner` to settle a split whose job died.
 - core rate limiter → `stem_split`, 10 split requests an hour per artist.
 - audio service → `/v1/stems/split`, `/v1/stems/mixdown`, `/v1/analyze/beat` (drums), `/v1/analyze/take/signal` (vocals).
+- audio service → the GPU splitter on Modal (`POST /separate`, optional, `STEMS_REMOTE_*`); on any failure the audio service splits on its own CPU.
 - recordings `takes.requireTake`, `repo.find`, `repo.countForSong` → from-take checks; `takes.createCleanedTake(user_id, { original_take_id, stem_file_id, idempotency_key })` → clean my take.
 - beats `imports.importFromStorage(user_id, key, { title, license_note, import_source: "stems" }, ctx)` → instrumental to beat; `beats.library.findBeat` → already converted?
 - auth `registerUserDataDeleter(core, "stems", ...)` and songs `registerSongDataDeleter(core, "stems", ...)` → the cascades.

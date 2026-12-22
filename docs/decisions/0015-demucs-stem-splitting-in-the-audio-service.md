@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted; the backend selection (`STEMS_BACKEND`) is superseded by ADR 0016
 date: 2026-12-21
 ---
 # Split stems with Demucs in the audio service, with a hosted backend later

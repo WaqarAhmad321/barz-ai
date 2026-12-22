@@ -266,10 +266,17 @@ Module variables are defined in their module's spec, added to `config.ts` and `.
 | `BEAT_IMPORT_MAX_MB` | beats | Largest file an import accepts, in MiB | `50` | int 1–120 |
 | `MIX_RENDER_CONCURRENCY` | mix | Render jobs running at once in this process (the `render` concurrency group) | `2` | int 1–8 |
 | `STEMS_ENABLED` | stems | Allows stem splits; `false` answers `stems_unavailable` to every split, beat and cleaned-take request | `true` (production compose sets `false`) | boolean |
-| `STEMS_BACKEND` | stems | `local` runs Demucs in the audio service; `remote` is reserved and answers `stems_unavailable` | `local` | `local`, `remote` |
 | `STEMS_MAX_SECONDS` | stems | Longest input a split accepts | `360` | int 1–900 |
 
 The audio service reads its own environment with pydantic-settings, at startup, with no default for secrets or paths: `AUDIO_SERVICE_TOKEN` (the same secret), `STORAGE_DIR` (the same volume at the same path), `MODEL_DIR`, `AUDIO_WORKERS` (uvicorn worker processes, `2`), `AUDIO_THREADS_PER_WORKER` (`2`) and `LOG_LEVEL`. The analysis spec's audio service platform section defines them; `.env.example` lists them under an `# audio` heading.
+
+It also reads the optional GPU splitter's settings (stems, ADR 0016). All three are empty by default, which means every split runs on the CPU; setting only some of them stops the service at startup:
+
+| Variable | Meaning | Validation |
+|---|---|---|
+| `STEMS_REMOTE_URL` | Base URL of the splitter deployed on Modal | `https` URL (`http` only on loopback) |
+| `STEMS_REMOTE_TOKEN_ID` | Modal proxy token ID, sent as `Modal-Key` (secret) | set with the other two |
+| `STEMS_REMOTE_TOKEN_SECRET` | Modal proxy token secret, sent as `Modal-Secret` (secret) | set with the other two |
 
 Compose files (core owns them): `docker-compose.yml` (development MongoDB replica set and the audio service), `docker-compose.e2e.yml` (an overlay that runs the server and client from the built images with `AI_PROVIDER=stub`, `MAIL_TRANSPORT=file` and `AUDIO_FAULT_INJECTION=true` for browser journeys), and `deploy/docker-compose.prod.yml` (images tagged by `IMAGE_TAG`, Caddy, server, audio, MongoDB and a `backup` service). Scripts: `pnpm --filter @barz/server migrate up` (the migration runner; the server image runs `node dist/migrate.js up`), and `pnpm --filter @barz/server seed` (a verified demo artist with a profile, a song with lyrics, a beat and a take, created through the real services; refuses to run when `NODE_ENV=production`).
 
@@ -425,7 +432,7 @@ Names are as the code spells them; modules reach them through `CoreServices` (`.
 | `whatsapp_unavailable` | 503 | whatsapp | Link code asked for while WhatsApp is off |
 | `split_in_progress`, `split_limit_reached`, `split_not_ready`, `already_converted` | 409 | stems | See the stems spec |
 | `audio_too_long` | 422 | stems | A take longer than `STEMS_MAX_SECONDS` sent to split |
-| `stems_unavailable` | 503 | stems | A split, beat or cleaned-take request while `STEMS_ENABLED=false` or `STEMS_BACKEND=remote` |
+| `stems_unavailable` | 503 | stems | A split, beat or cleaned-take request while `STEMS_ENABLED=false` |
 
 Job `error.code` values (shown through `/jobs/{id}`, not HTTP statuses): `job_timeout`, `lease_expired`, `deferred_too_long`, `payload_invalid`, `handler_failed`, `cancelled`, `mail_unavailable`, plus handler codes defined in the owning spec: `ingest_failed`, `audio_unreadable`, `no_audio_stream`, `duration_out_of_range`, `audio_response_invalid` (analysis), `render_failed` (mix), `too_long`, `quota_exceeded`, `split_failed`, `split_not_ready`, `duplicate_beat`, `take_missing`, `take_limit` (stems), and `ai_unavailable`, `ai_budget_exceeded`, `ai_refused`, `ai_invalid_output`, `ai_paused` (ai, on `delivery_feedback`).
 
