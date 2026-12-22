@@ -30,7 +30,7 @@ import { registerDashboardSource } from "../dashboard/links.js";
 import { registerHistorySource, registerSongDataDeleter } from "../songs/index.js";
 import { mixModule } from "./index.js";
 import type { RenderRecord } from "./renders.repository.js";
-import { renderDto } from "./renders.service.js";
+import { renderDto, sameSettings } from "./renders.service.js";
 
 const QUOTED_REVISION = /^"(\d+)"$/u;
 const MINUTE_MS = 60 * 1000;
@@ -87,8 +87,7 @@ export const createMixRouter: ModuleRouterFactory = (core) => {
   async function renderBody(userId: string, render: RenderRecord) {
     const current =
       render.kind === "master" ? await renders.currentSnapshot(userId, render.song_id) : null;
-    const changed =
-      current !== null && JSON.stringify(current) !== JSON.stringify(render.mix_snapshot);
+    const changed = current !== null && !sameSettings(current, render.mix_snapshot);
     return renderDto(render, changed);
   }
   registerMixTakeHooks(core, {

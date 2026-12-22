@@ -448,6 +448,8 @@ async function renderOf(artist: Artist, id: string): Promise<Render> {
 }
 
 const RANGE = { start_ms: 0, end_ms: 10_000 };
+// The reverb send in the fake's track plan (fixtures/dsp/plan-auto.json).
+const INHERITED_REVERB_DB = -24;
 
 describe("J-MIX-06 stem preview", () => {
   it("queues a stem, answers the same request from cache once ready, and downloads it", async () => {
@@ -611,6 +613,51 @@ describe("J-MIX-08 full mix, master and export", () => {
       ifMatch(withGains),
     );
     expect((await renderOf(artist, mastered.id)).settings_changed).toBe(true);
+  });
+});
+
+describe("J-MIX-08 mastering again", () => {
+  it("keeps a master current when only measured gains or an equal setting changed", async () => {
+    const artist = await newArtist(ctx);
+    const { song, mix } = await readyMix(artist);
+    // Mastered straight away: the mix under it renders in the same job and stores its gains.
+    const queued = renderQueued.parse(
+      (await requestRender(artist, song.id, { kind: "master" })).body,
+    );
+    await ctx.core.jobs.runUntilIdle();
+    const measured = await getMix(artist, song.id);
+    expect(measured.tracks[0]?.auto_gain_db).toBe(2.19);
+    expect((await renderOf(artist, queued.render.id)).settings_changed).toBe(false);
+
+    const retarget = async (target: string) => {
+      const response = await artist.browser.patch(
+        `/songs/${song.id}/mix`,
+        { master: { target } },
+        ifMatch(await getMix(artist, song.id)),
+      );
+      expect(response.status).toBe(200);
+    };
+    await retarget("loud");
+    expect((await requestRender(artist, song.id, { kind: "master" })).status).toBe(202);
+    await ctx.core.jobs.runUntilIdle();
+    await retarget("streaming");
+
+    // Setting the send to the value it already inherits sounds the same, so the earlier render is
+    // the answer, and it counts as current again.
+    const patched = await artist.browser.patch(
+      `/songs/${song.id}/mix/tracks/${mix.tracks[0]?.id ?? ""}`,
+      { sends: { reverb_db: INHERITED_REVERB_DB } },
+      ifMatch(await getMix(artist, song.id)),
+    );
+    expect(patched.status).toBe(200);
+    expect((await renderOf(artist, queued.render.id)).settings_changed).toBe(true);
+    const again = await requestRender(artist, song.id, { kind: "master" });
+    expect(again.status).toBe(200);
+    expect(renderContract.parse(again.body)).toMatchObject({
+      id: queued.render.id,
+      target: "streaming",
+      settings_changed: false,
+    });
   });
 });
 

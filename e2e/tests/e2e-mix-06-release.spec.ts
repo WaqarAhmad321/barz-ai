@@ -122,6 +122,18 @@ test("E2E-MIX-06 release: master via Next, listen, compare, export, copy, re-mas
   });
   await expect(page.getByText(/mastered for Loud/u)).toBeVisible();
 
+  // Back to the first target: its earlier master is reused, so the page must show that one.
+  await master.getByRole("radio", { name: /^Streaming\b/u }).click();
+  await expect(page.getByText(/mastered for Streaming/u)).toBeVisible({ timeout: 15_000 });
+  await master.getByRole("button", { name: "Master again" }).click();
+  await expect(page.getByText("Already rendered with these settings.")).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByText(/mastered for Streaming/u)).toBeVisible();
+  await expect(loudness.getByText(/target −14\.0 LUFS/u)).toBeVisible();
+  await expect(stale).toBeHidden();
+  await expect(wav).toBeVisible();
+
   // Marking it finished saves the Finished version and the rail says so.
   await page
     .getByRole("region", { name: "Finish" })

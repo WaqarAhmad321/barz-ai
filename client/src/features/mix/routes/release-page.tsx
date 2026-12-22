@@ -42,9 +42,9 @@ import {
 import {
   MASTER_ROW,
   RELEASE_HEADING,
+  currentMaster,
   exportReady,
   latestFullMix,
-  latestMaster,
   masterInFlight,
   releaseContextLine,
   summaryText,
@@ -84,7 +84,7 @@ function Release({
   const artist = account?.profile.artist_name ?? null;
   const [historyOpen, setHistoryOpen] = useState(false);
   const fullMix = latestFullMix(mixes);
-  const master = latestMaster(masters);
+  const master = currentMaster(masters, mix.master.target);
   const wavInFlight = masterInFlight(masters, "wav24");
   const player = useComparePlayer(fullMix ?? master, master);
 
