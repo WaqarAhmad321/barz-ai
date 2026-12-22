@@ -2156,9 +2156,19 @@ components:
               maxLength: 1000
           required:
             - text
+        sender:
+          type:
+            - string
+            - "null"
+          enum:
+            - artist
+            - stranger
+            - null
+          description: Whether the number is linked to an artist, after this message ran. Null for a redelivered message.
       required:
         - reply
         - forward_to_owner
+        - sender
     WhatsappInboundMessage:
       type: object
       properties:

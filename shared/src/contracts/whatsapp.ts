@@ -76,6 +76,10 @@ export const whatsappReply = z
   .object({
     reply: z.string().max(WHATSAPP_REPLY_MAX).nullable(),
     forward_to_owner: z.object({ text: z.string().max(WHATSAPP_FORWARD_MAX) }).nullable(),
+    sender: z.enum(["artist", "stranger"]).nullable().meta({
+      description:
+        "Whether the number is linked to an artist, after this message ran. Null for a redelivered message.",
+    }),
   })
   .meta({ id: "WhatsappReply" });
 export type WhatsappReply = z.infer<typeof whatsappReply>;

@@ -41,7 +41,7 @@ Words: a **link** ties one phone number to one artist. A **code** is the 6-digit
 ### The integration endpoint
 
 **FR-WA-05 Token-authenticated endpoint.** n8n posts every inbound WhatsApp message to BARZ and gets the reply back.
-- `POST /integrations/whatsapp/messages` takes `{ message_id, from, text, media: { url, mime, filename, voice } | null }` (`text` may be null for media with no caption, `filename` may be null, `voice` is true for a recorded voice note and defaults to false; unknown fields are refused) and answers `{ reply: string | null, forward_to_owner: { text } | null }`. Exact fields are in `shared/src/contracts/whatsapp.ts`.
+- `POST /integrations/whatsapp/messages` takes `{ message_id, from, text, media: { url, mime, filename, voice } | null }` (`text` may be null for media with no caption, `filename` may be null, `voice` is true for a recorded voice note and defaults to false; unknown fields are refused) and answers `{ reply: string | null, forward_to_owner: { text } | null, sender: "artist" | "stranger" | null }`. `sender` says whether the number is linked once the message has run (null for a redelivery); n8n labels the Chatwoot conversation with it. Exact fields are in `shared/src/contracts/whatsapp.ts`.
 - Given a missing or wrong `X-Integration-Token`, then 401 `invalid_integration_token`, and no work is done. The compare is constant-time.
 - Given `WHATSAPP_ENABLED=false`, or no `INTEGRATION_TOKEN` configured, then 503 `integration_unavailable` and nothing is processed.
 - Given a body that fails validation (`text` over 4,000 characters, a missing `message_id` or `from`, an unknown field), then 400 `validation_failed`; a body over 16 KB is 413.
@@ -49,7 +49,7 @@ Words: a **link** ties one phone number to one artist. A **code** is the 6-digit
 - Session cookies never authenticate this route, and the token never authenticates any other route.
 
 **FR-WA-06 Idempotent on `message_id`.** WAHA can redeliver a message; the artist's request must not run twice.
-- Given a `message_id` seen before, then 200 `{ reply: null, forward_to_owner: null }`, and no song, idea, beat or AI call is made again.
+- Given a `message_id` seen before, then 200 `{ reply: null, forward_to_owner: null, sender: null }`, and no song, idea, beat or AI call is made again.
 - Given two identical requests at the same moment, then exactly one runs; the other gets the empty answer.
 - A `message_id` is remembered for 24 hours.
 
