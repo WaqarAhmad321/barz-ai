@@ -125,7 +125,7 @@ export function PunchControls({
           </select>
         </label>
         <Toggle
-          className="h-9 gap-1.5 rounded-xs border-control bg-well px-2 text-ink-soft data-[state=on]:border-ink-soft data-[state=on]:bg-raised data-[state=on]:text-ink sm:h-7"
+          className="h-9 gap-1.5 rounded-xs border-control bg-page px-2 text-ink-soft data-[state=on]:border-ink-soft data-[state=on]:bg-raised data-[state=on]:text-ink sm:h-7"
           pressed={on && loop}
           disabled={locked || !on}
           aria-label="Loop recording"

@@ -81,7 +81,7 @@ function InputLevel({ mic }: { mic: Microphone | null }) {
       />
       {/* As wide as the meter: the clip light and its gap stay outside. */}
       <div className="mr-[30px] px-1" aria-hidden>
-        <div className="relative h-1 rounded-full bg-meter-off">
+        <div className="relative h-1 rounded-full bg-line">
           <span
             className="absolute inset-y-0 rounded-full bg-ink-soft"
             style={{
@@ -128,7 +128,7 @@ function ProcessingSwitch({
   return (
     <Toggle
       className={cn(
-        "h-9 gap-1.5 rounded-xs border-control bg-well px-2 text-ink-soft sm:h-7",
+        "h-9 gap-1.5 rounded-xs border-control bg-page px-2 text-ink-soft sm:h-7",
         "data-[state=on]:border-ink-soft data-[state=on]:bg-raised data-[state=on]:text-ink",
       )}
       pressed={asked}
@@ -217,7 +217,11 @@ export function InputControls({
           </div>
         </div>
       </div>
-      <p className="truncate type-data text-ink-soft" data-testid="input-facts">
+      <p
+        className="truncate type-data text-ink-soft"
+        data-testid="input-facts"
+        title={mic === null ? undefined : mic.label}
+      >
         {mic === null
           ? "Turn the microphone on to see its real settings."
           : [

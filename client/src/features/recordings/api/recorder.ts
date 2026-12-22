@@ -333,10 +333,11 @@ export class Microphone {
 
   close(): void {
     this.node.port.postMessage("stop");
+    // First, while its own connections are still there to undo.
+    this.monitor.close();
     this.source.disconnect();
     this.input.disconnect();
     this.clicks.disconnect();
-    this.monitor.close();
     this.node.disconnect();
     this.sink.disconnect();
     for (const track of this.stream.getTracks()) {

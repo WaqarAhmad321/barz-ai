@@ -5,6 +5,7 @@ import { API } from "./support/stack.js";
 import { readyBeat, saveLyrics, songWithBeat } from "./support/takes.js";
 
 const BPM = 90;
+const CLICK_WINDOW_MS = 5;
 const BAR_SECONDS = (4 * 60) / BPM;
 
 test.use({
@@ -17,6 +18,10 @@ test.use({
     ],
   },
 });
+
+function fail(what: string): never {
+  throw new Error(`${what} was not saved.`);
+}
 
 interface SavedTake {
   readonly take_number: number;
@@ -99,13 +104,9 @@ async function punch(page: Page, from: number, to: number, preRoll: string): Pro
   }
 }
 
-test("E2E-REC-08 a punched take records only its bars and lands on them", async ({
-  page,
-  request,
-}) => {
-  test.setTimeout(180_000);
-  // The microphone hears exactly what the browser plays, so the beat's own clicks show in the
-  // saved file where the recorder put them.
+// The microphone hears exactly what the browser plays, so the beat's own clicks show in the saved
+// file where the recorder put them. The stream exists once something has played.
+async function loopTheOutputBack(page: Page): Promise<void> {
   await page.addInitScript(`
     const heard = new Map();
     const tap = (context) => {
@@ -121,10 +122,30 @@ test("E2E-REC-08 a punched take records only its bars and lands on them", async 
     };
     navigator.mediaDevices.getUserMedia = async () => [...heard.values()][0].stream.clone();
   `);
-  const songId = await booth(page, request);
-  // The loopback needs the audio context the beat plays on.
+}
+
+async function playOnce(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.getByRole("button", { name: "Pause", exact: true }).click();
+}
+
+// When each click starts in a saved take, in milliseconds.
+async function clickTimes(page: Page, take: SavedTake): Promise<number[]> {
+  const levels = await savedLevels(page, take, CLICK_WINDOW_MS);
+  const loud = Math.max(...levels) / 4;
+  return levels.flatMap((level, index) =>
+    level > loud && (levels[index - 1] ?? 0) <= loud ? [index * CLICK_WINDOW_MS] : [],
+  );
+}
+
+test("E2E-REC-08 a punched take records only its bars and lands on them", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(180_000);
+  await loopTheOutputBack(page);
+  const songId = await booth(page, request);
+  await playOnce(page);
 
   await punch(page, 3, 4, "1 bar");
   const stage = page.getByRole("region", { name: "Booth" });
@@ -150,11 +171,7 @@ test("E2E-REC-08 a punched take records only its bars and lands on them", async 
 
   // This loopback has almost no delay, so its clicks sit early by the round trip the recorder
   // allowed for: the second beat of bar 3 is at one beat less that latency.
-  const levels = await savedLevels(page, take, 5);
-  const loud = Math.max(...levels) / 4;
-  const onsets = levels.flatMap((level, index) =>
-    level > loud && (levels[index - 1] ?? 0) <= loud ? [index * 5] : [],
-  );
+  const onsets = await clickTimes(page, take);
   expect(onsets.length).toBeGreaterThanOrEqual(7);
   const secondBeat = (60 / BPM) * 1000 - take.timing.latency_ms;
   expect(Math.min(...onsets.map((onset) => Math.abs(onset - secondBeat)))).toBeLessThan(35);
@@ -297,7 +314,9 @@ test("E2E-REC-11 a loop keeps each pass as its own take on the same bar", async 
   request,
 }) => {
   test.setTimeout(180_000);
+  await loopTheOutputBack(page);
   const songId = await booth(page, request);
+  await playOnce(page);
   await punch(page, 3, 4, "1 bar");
   await page.getByRole("button", { name: "Loop recording" }).click();
   await page.keyboard.press("r");
@@ -324,6 +343,15 @@ test("E2E-REC-11 a loop keeps each pass as its own take on the same bar", async 
   expect(takes[0]?.offset_ms).toBe(takes[1]?.offset_ms);
   for (const take of takes) {
     expect(Math.abs((take.duration_ms ?? 0) - 2 * BAR_SECONDS * 1000)).toBeLessThan(30);
+  }
+  // The beat comes round at the same place in both, so the passes line up with it and each other.
+  const [first, second] = [
+    await clickTimes(page, takes[0] ?? fail("take 1")),
+    await clickTimes(page, takes[1] ?? fail("take 2")),
+  ];
+  expect(first.length).toBeGreaterThanOrEqual(7);
+  for (const [index, at] of first.slice(0, 7).entries()) {
+    expect(Math.abs(at - (second[index] ?? 0))).toBeLessThanOrEqual(2 * CLICK_WINDOW_MS);
   }
   // Nothing is left behind to be offered back as an unsaved recording.
   await page.reload();

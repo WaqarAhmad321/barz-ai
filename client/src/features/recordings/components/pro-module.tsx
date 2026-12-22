@@ -4,7 +4,7 @@ import { cn } from "@/shared/lib/utils";
 export const MODULE_LABEL_CLASS = "type-data text-ink-soft";
 
 export const MODULE_SELECT_CLASS =
-  "h-9 rounded-xs border border-control bg-well px-2 type-data text-ink focus-visible:border-ink disabled:cursor-not-allowed disabled:opacity-60 sm:h-7";
+  "h-9 rounded-xs border border-control bg-page px-2 type-data text-ink focus-visible:border-ink disabled:cursor-not-allowed disabled:opacity-60 sm:h-7";
 
 // One unit of the Pro controls rack: its name, its switch, then a compact row of controls.
 export function ProModule({

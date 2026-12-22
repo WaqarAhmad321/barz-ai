@@ -70,6 +70,9 @@ for (const theme of ["dark", "light"] as const) {
       }
       await step("beat");
       await step("record");
+      await page.getByRole("button", { name: /^Pro controls/u }).click();
+      await expect(page.getByRole("region", { name: "Pro controls" })).toBeVisible();
+      found.push(...(await axeViolations(page, "record + pro controls")));
       await step("stems");
       await step("mix");
       await step("release");

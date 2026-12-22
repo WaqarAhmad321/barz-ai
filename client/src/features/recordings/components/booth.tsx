@@ -572,6 +572,7 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
     hushLane(null);
     setLiveTake(null);
     setReview(null);
+    setSeconds(0);
     setPhase("setup");
   }
 
@@ -1091,6 +1092,8 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
                 void readyBooth(next);
               }}
               onCalibrate={() => {
+                // The monitor would play the test chirps a second time.
+                setHearMyself(false);
                 setCalibrating(true);
               }}
               measures={measures}
