@@ -250,16 +250,17 @@ Without this, stems are split on the server's CPU (about 4 minutes for a 3-minut
 
 Once, on [modal.com](https://modal.com):
 
-1. Sign up (the Starter plan has no monthly fee and includes $30 of compute a month) and add a payment method in Settings → Usage & Billing. Modal requires one for GPUs even when the free credit covers the use.
-2. On the same page set the workspace budget to $30. It caps usage before credits, so usage stops at the free credit.
+1. Sign up on the Starter plan (no monthly fee). Without a payment method the workspace gets $1 of credit a month and can use the T4; a payment method in Settings → Usage & Billing raises it to $30.
+2. If you add a payment method, set the workspace budget on the same page to $30. It caps usage before credits, so usage stops at the free credit.
 
 Deploy, from `audio/` on your machine (`HOST=root@<server>`):
 
 ```bash
 uv sync
 uv run modal token new                       # signs in through the browser, writes ~/.modal.toml
-uv run modal deploy -m modal_app.stems       # prints https://<workspace>--barz-stems.modal.run
+uv run modal deploy -m modal_app.stems       # prints the URL, https://<workspace>--barz-stems.<region>.modal.run
 (umask 077; uv run modal workspace proxy-tokens create --name barz-stems --json > ~/.barz-modal-proxy.json)
+uv run modal workspace proxy-tokens allow <the Modal-Key, wk-...> main   # a new token reaches no environment
 ```
 
 The proxy token's secret is shown only this once. It can only call this workspace's web endpoints; the account token in `~/.modal.toml` never goes to the server.
@@ -307,10 +308,10 @@ barz() { docker compose -f docker-compose.prod.yml -f docker-compose.dokploy.yml
 
 ### Turn email on
 
-Needs a domain verified in Resend **[OWNER]** (an `sslip.io` name can't be verified) and an API key with sending access. The from-address must be on that domain; the app's own address can stay as it is.
+Two providers work. **Gmail** needs no domain: a Google app password **[OWNER]** (the account needs 2-Step Verification), about 500 emails a day, and artists see that Gmail address as the sender. **Resend** needs a domain verified there **[OWNER]** (an `sslip.io` name can't be verified) and an API key with sending access; the from-address must be on that domain.
 
-1. Check the server can reach Resend: `timeout 5 bash -c '</dev/tcp/smtp.resend.com/465' && echo open`. If the provider blocks 465, set `SMTP_PORT=2465` in `.env` after step 2: the same TLS on another port.
-2. `./setup-dokploy.sh mail 'BARZ AI <no-reply@your-domain>' < file-holding-the-key`, then delete that file.
+1. Check the server can reach the provider: `timeout 5 bash -c '</dev/tcp/smtp.gmail.com/465' && echo open` (or `smtp.resend.com`). If the host blocks 465, Resend also answers TLS on 2465: set `SMTP_PORT=2465` in `.env` after step 2.
+2. `./setup-dokploy.sh mail 'BARZ AI <you@gmail.com>' gmail < file-holding-the-app-password`, or `./setup-dokploy.sh mail 'BARZ AI <no-reply@your-domain>' resend < file-holding-the-key`. Then delete that file.
 3. `barz up -d server`, then `barz logs --since=2m server | grep SMTP` must say `SMTP connection verified`. Readiness shows `mail: ok` as soon as the settings exist, so only this line proves the key works.
 4. Sign up with a real address and open the link in the email.
 

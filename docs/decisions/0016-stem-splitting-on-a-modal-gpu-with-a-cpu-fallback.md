@@ -52,13 +52,13 @@ Audio service and Demucs over real HTTP on the dev laptop, 3-minute generated so
 
 The refused call cost 0.4 s before the CPU took over.
 
-Not measured: a split on the real T4, its cold start, and the exact answer Modal gives when the budget is used up. No Modal account existed when this was built.
+On the real T4, called from the dev laptop: a 180 s song took 51.5 s twice in a row on a warm container, most of it upload and download. The very first request after a deploy took 175 s to answer. Not measured: the exact answer Modal gives when the credit is used up.
 
 ### Consequences
 
 - Good: splits no longer hold the server's CPU and memory lock, and a Modal outage only makes them slower.
 - Good: one Demucs implementation for both paths.
 - Bad: with the GPU on, songs leave the server for a third party (Modal) while they are split. The endpoint stores nothing and logs no audio. ADR 0015's "songs never leave the machine" holds only with the GPU off.
-- Bad: Modal needs a payment method on file to use a GPU, even inside the free credit.
+- Bad: without a payment method Modal gives $1 of credit a month, not $30. The T4 works either way.
 - Bad: the first split after a quiet period waits for a cold start, and a fallback after a full timeout takes up to 4 minutes longer than a CPU split alone.
 - The 1 GB production VM keeps `STEMS_ENABLED=false`: the GPU could split for it, but it can't run the fallback.

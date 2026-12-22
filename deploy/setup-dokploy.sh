@@ -6,8 +6,9 @@
 #   setup-dokploy.sh key       reads the Anthropic key from stdin and sets it in .env; restart the
 #                              server afterwards.
 #   setup-dokploy.sh route     adds the Traefik route for BARZ_HOST to Dokploy's dynamic config.
-#   setup-dokploy.sh mail '<from address>'
-#                              reads a Resend API key from stdin and turns email on.
+#   setup-dokploy.sh mail '<from address>' [resend|gmail]
+#                              reads a Resend API key or a Google app password from stdin and turns
+#                              email on.
 #   setup-dokploy.sh whatsapp <bot number> <owner number> [--youtube on|off]
 #                              turns the WhatsApp bot on. Secrets that exist are kept, so it is safe
 #                              to rerun; without --youtube the current choice stays (off at first).
@@ -116,22 +117,38 @@ set_key() {
 
 set_mail() {
   require_env_file
-  local mail_from="${1:-}" resend_api_key
+  local mail_from="${1:-}" provider="${2:-resend}" password host user
   [[ "$mail_from" =~ $MAIL_FROM_PATTERN ]] ||
-    fail "usage: setup-dokploy.sh mail 'BARZ AI <no-reply@your-domain>' < file-holding-the-key"
-  IFS= read -r resend_api_key || true
-  [[ "$resend_api_key" =~ ^re_[A-Za-z0-9_-]+$ ]] ||
-    fail "pipe the Resend API key (re_...) on stdin. Nothing was changed."
+    fail "usage: setup-dokploy.sh mail 'BARZ AI <address>' [resend|gmail] < file-holding-the-key"
+  IFS= read -r password || true
+  case "$provider" in
+    resend)
+      host=smtp.resend.com
+      user=resend
+      [[ "$password" =~ ^re_[A-Za-z0-9_-]+$ ]] ||
+        fail "pipe the Resend API key (re_...) on stdin. Nothing was changed."
+      ;;
+    gmail)
+      host=smtp.gmail.com
+      user="${mail_from##*<}"
+      user="${user%>}"
+      # Google shows the password in groups of four; the spaces aren't part of it.
+      password="${password//[[:space:]]/}"
+      [[ "$password" =~ ^[a-z]{16}$ ]] ||
+        fail "pipe the 16-letter Google app password on stdin. Nothing was changed."
+      ;;
+    *) fail "the mail provider must be resend or gmail. Nothing was changed." ;;
+  esac
   # Port 465 is TLS from connect, which is what SMTP_SECURE=true means to the server.
   set_vars \
     MAIL_TRANSPORT smtp \
     MAIL_FROM "$mail_from" \
-    SMTP_HOST smtp.resend.com \
+    SMTP_HOST "$host" \
     SMTP_PORT 465 \
     SMTP_SECURE true \
-    SMTP_USER resend \
-    SMTP_PASSWORD "$resend_api_key"
-  echo "Set email through Resend, from $mail_from, in $ENV_FILE. Restart the server to use it."
+    SMTP_USER "$user" \
+    SMTP_PASSWORD "$password"
+  echo "Set email through $provider in $ENV_FILE. Restart the server to use it."
 }
 
 # Prints a Pakistani mobile number as 92XXXXXXXXXX, or fails.
