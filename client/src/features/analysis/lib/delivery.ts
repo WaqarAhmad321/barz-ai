@@ -7,6 +7,8 @@ export type Pause = TakeAnalysis["pauses"][number];
 export type BarClass = PerformedBar["bar_class"];
 
 const DRIFT_NOTE_MS_PER_BEAT = 10;
+// The analyser calls a bar late or rushed on its average alone only past twice its 15 ms tolerance.
+const CLASSED_BY_AVERAGE_MS = 30;
 const STEPS_PER_BEAT = 4;
 
 interface ClassInfo {
@@ -46,14 +48,20 @@ function timingNote(bar: PerformedBar): string {
   return `${classInfo(bar.bar_class).label}, about ${ms(rel)} ${rel < 0 ? "early" : "late"}.`;
 }
 
-// A drifting bar is classed by where it ends, so its average can sit on the other side of the
-// pocket; the two together say one thing.
-function crossingNote(bar: PerformedBar): string | null {
-  const rel = bar.mean_rel_ms ?? 0;
-  if (bar.bar_class === "late" && rel < 0) {
-    return "Starts early and ends late.";
+// A drifting bar is classed by where it ends, so its average can be tiny or sit on the other side
+// of the pocket; quoting it beside the class would contradict it.
+function endingNote(bar: PerformedBar): string | null {
+  const rel = bar.mean_rel_ms;
+  if (rel === null) {
+    return null;
   }
-  return bar.bar_class === "rushed" && rel > 0 ? "Starts late and ends early." : null;
+  if (bar.bar_class === "late" && rel < CLASSED_BY_AVERAGE_MS) {
+    return rel < 0 ? "Starts early and ends late." : "Slides late by the end of the bar.";
+  }
+  if (bar.bar_class === "rushed" && rel > -CLASSED_BY_AVERAGE_MS) {
+    return rel > 0 ? "Starts late and ends early." : "Rushes ahead by the end of the bar.";
+  }
+  return null;
 }
 
 function driftNote(bar: PerformedBar): string | null {
@@ -70,8 +78,8 @@ export function lyricsMatched(analysis: Pick<TakeAnalysis, "alignment">): boolea
 
 // The bar's plain-language note: how it sat, then drift and syllables when they stand out.
 export function barNote(bar: PerformedBar): string {
-  const crossing = crossingNote(bar);
-  const parts = crossing === null ? [timingNote(bar), driftNote(bar)] : [crossing];
+  const ending = endingNote(bar);
+  const parts = ending === null ? [timingNote(bar), driftNote(bar)] : [ending];
   if (bar.syllable_flag && bar.written !== null) {
     parts.push(
       `Delivered ${String(bar.delivered)} syllables against ${String(bar.written)} written.`,

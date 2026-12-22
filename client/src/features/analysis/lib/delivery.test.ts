@@ -43,6 +43,12 @@ describe("bar notes", () => {
     expect(barNote({ ...steady, bar_class: "rushed", mean_rel_ms: 18 })).toBe(
       "Starts late and ends early.",
     );
+    expect(barNote({ ...steady, bar_class: "late", mean_rel_ms: 3, drift_ms_per_beat: 30 })).toBe(
+      "Slides late by the end of the bar.",
+    );
+    expect(barNote({ ...steady, bar_class: "rushed", mean_rel_ms: -5 })).toBe(
+      "Rushes ahead by the end of the bar.",
+    );
     expect(barNote({ ...steady, bar_class: "late", mean_rel_ms: 60, drift_ms_per_beat: 0 })).toBe(
       "Late by about 60 ms.",
     );
