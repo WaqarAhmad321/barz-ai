@@ -53,7 +53,7 @@ Turns beats and takes into facts a rapper and an engineer can use, and owns the 
 | Syllable nuclei: our own De Jong & Wempe style detector | parselmouth is GPL |
 | Loudness: pyloudnorm integrated; our true peak and LRA, checked against ffmpeg `ebur128` | pyloudnorm has no true peak |
 | Pipeline split into signal, align, delivery calls | Progress, bounded timeouts, cheap re-time on nudge or grid change |
-| Tempo salience = autocorrelation × Fourier magnitude; among strong octave relatives the label prefers the reading the hi-hat grid subdivides (2 to 4 pulses a beat), then 75–160 BPM. This replaces spec rule 2's bare 75–160 preference (kept at review) | Labels half-time trap 140 and lo-fi 70 by their common names; the bare 75–160 rule calls lo-fi 140 |
+| Tempo salience = autocorrelation × Fourier magnitude; among strong octave relatives the label prefers the reading the hi-hat grid subdivides (2 to 4 pulses a beat), then 75–160 BPM; a label still outside 60–160 folds to its half or double when that reads at least 15% as strong. This replaces spec rule 2's bare 75–160 preference (kept at review) | Labels half-time trap 140 and lo-fi 70 by their common names; the bare 75–160 rule calls lo-fi 140 |
 | Key chroma from log-compressed CQT, bass ×1.5 after compression | Linear chroma lets a loud 808 root swamp the chord thirds and reads minor as major |
 | Bandwidth = highest frequency within 50 dB of the spectrum's peak density. This replaces FR-ANA-07's "99% of energy" (kept at review) | The spec's "99% of energy" reads most full-band vocals as 5–8 kHz |
 | Bleed lag from the whole take, strength from its pauses | A looping beat aliases the lag when only pauses are correlated |

@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { voiceLike } from "./support/audio-files.js";
 import { openArtistSession } from "./support/session.js";
-import { API } from "./support/stack.js";
-import { analysedTake, readyBeat, saveLyrics, songWithBeat } from "./support/takes.js";
+import { API, writeHeaders } from "./support/stack.js";
+import { analysedTake, field, readyBeat, saveLyrics, songWithBeat } from "./support/takes.js";
 
 const RENDER_TIMEOUT_MS = 180_000;
 const COMPACT_DOCK_PX = 160;
@@ -137,6 +137,65 @@ test("E2E-MIX-05 mix on the console: strips, fader, live effect, shared mute and
     "true",
   );
   await playback.getByRole("button", { name: "Pause" }).click();
+});
+
+test("E2E-MIX-05 a better take recorded after the mix gets in: use the starred take, swap, remove, add", async ({
+  page,
+  context,
+  request,
+}) => {
+  test.setTimeout(420_000);
+  const session = await openArtistSession(context, request);
+  await session.signIn();
+  const beatId = await readyBeat(context.request);
+  const songId = await songWithBeat(context.request, beatId);
+  const nameOf = async (takeId: string) =>
+    field(await (await context.request.get(`${API}/takes/${takeId}`)).json(), "name");
+  const first = await nameOf(await analysedTake(context.request, songId, beatId, voiceLike(8)));
+  await page.goto(`/songs/${songId}/mix`);
+  await page.getByRole("button", { name: "Mix this song" }).click();
+  const strip = (name: string) => page.getByRole("region", { name: `${name} track`, exact: true });
+  await expect(strip(first)).toBeVisible({ timeout: 30_000 });
+
+  const betterId = await analysedTake(context.request, songId, beatId, voiceLike(9));
+  const better = await nameOf(betterId);
+  const starred = await context.request.patch(`${API}/takes/${betterId}`, {
+    headers: { ...writeHeaders(), "Content-Type": "application/merge-patch+json" },
+    data: JSON.stringify({ is_best: true }),
+  });
+  expect(starred.status()).toBe(200);
+  const rail = page.getByRole("navigation", { name: "Song" });
+  await rail.getByRole("link", { name: /^Record/u }).click();
+  await expect(page.getByRole("heading", { name: "Awaaz ko beat mein bithao." })).toHaveCount(0);
+  await rail.getByRole("link", { name: /^Mix/u }).click();
+
+  // The page says the starred take is left out; one click puts it on the strip.
+  const notices = page.getByRole("list", { name: "Starred takes not in this mix" });
+  await expect(notices).toContainText(`this mix uses ${first}.`, { timeout: 15_000 });
+  await notices.getByRole("button", { name: `Use ${better}` }).click();
+  await expect(strip(better)).toBeVisible();
+  await expect(notices).toHaveCount(0);
+  await expect(page.getByText(/^Saving…$/u)).toHaveCount(0, { timeout: 10_000 });
+  await page.reload();
+  await expect(strip(better)).toBeVisible({ timeout: 30_000 });
+
+  // The strip's own picker swaps back.
+  await strip(better)
+    .getByRole("combobox", { name: `${better}: swap the take` })
+    .click();
+  await page.getByRole("option", { name: first }).click();
+  await expect(strip(first)).toBeVisible();
+  await expect(page.getByText(/^Saving…$/u)).toHaveCount(0, { timeout: 10_000 });
+
+  // A mix left with no vocal takes one again.
+  await page.getByRole("button", { name: `Remove ${first}` }).click();
+  await expect(page.getByText("No vocal in this mix. Pick a take to bring one in.")).toBeVisible();
+  await page.getByRole("combobox", { name: "Take to add" }).click();
+  await page.getByRole("option", { name: better }).click();
+  await expect(strip(better)).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Console" }).getByRole("region", { name: "Main strip" }),
+  ).toBeVisible();
 });
 
 test("E2E-MIX-05 without a take, Next on Mix goes to Record", async ({

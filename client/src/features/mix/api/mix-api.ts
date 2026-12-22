@@ -55,7 +55,8 @@ export const mixBeatQuery = (beatId: string) =>
       request(beatDetail, { method: "GET", url: `/beats/${encodeURIComponent(beatId)}`, signal }),
   });
 
-// The song's takes, for track names and waveforms.
+// The song's takes, for track names, waveforms and swaps. Read again on every visit: takes are
+// recorded and starred on another page.
 export const songTakesQuery = (songId: string) =>
   queryOptions({
     queryKey: mixKeys.takes(songId),
@@ -66,6 +67,7 @@ export const songTakesQuery = (songId: string) =>
         params: { limit: 100 },
         signal,
       }),
+    refetchOnMount: "always",
     refetchInterval: (query) =>
       query.state.data?.items.some(takeSettling) === true ? POLL_MS : false,
   });
@@ -191,6 +193,15 @@ export function patchTrack(songId: string, revision: number, trackId: string, pa
     url: `${songPath(songId)}/tracks/${encodeURIComponent(trackId)}`,
     data: JSON.stringify(patch),
     headers: { ...MERGE_PATCH, ...ifMatch(revision) },
+  });
+}
+
+export function addTrack(songId: string, revision: number, takeId: string) {
+  return request(mix, {
+    method: "POST",
+    url: `${songPath(songId)}/tracks`,
+    data: { take_id: takeId },
+    headers: ifMatch(revision),
   });
 }
 

@@ -16,6 +16,10 @@ GRID_STEP_BPM = 0.25
 MAX_CANDIDATES = 5
 OCTAVE_TOLERANCE = 0.04
 PREFERRED_BPM = (75.0, 160.0)
+# Same range as the stems flow report (server modules/stems/flow.ts).
+RAP_BPM = (60.0, 160.0)
+# A pulse train with nothing at half its rate still reads about 0.1 there.
+RAP_FOLD_RATIO = 0.15
 FOURIER_BLOCK_BPMS = 32
 
 
@@ -106,9 +110,23 @@ def _subdivided(bpm: float, tatum: float) -> bool:
     return low <= tatum / bpm <= high
 
 
+def _rap_reading(bpms: np.ndarray, salience: np.ndarray, bpm: float) -> float:
+    """The half or double of a tempo outside 60 to 160 BPM when the audio also repeats at that
+    rate; otherwise the tempo itself, so a bare fast pulse keeps its own label."""
+    low, high = RAP_BPM
+    if low <= bpm <= high:
+        return bpm
+    folded = _peak_bpm(bpms, salience, bpm / 2 if bpm > high else bpm * 2)
+    plausible = _salience_at(bpms, salience, folded) >= RAP_FOLD_RATIO * _salience_at(
+        bpms, salience, bpm
+    )
+    return folded if low <= folded <= high and plausible else bpm
+
+
 def estimate_tempo(oenv: np.ndarray, fps: float, hint_bpm: float | None) -> TempoEstimate:
     """Label rule: among strong octave relatives, prefer the reading the beat's hi-hat grid
-    subdivides (2 to 4 pulses per beat), then one inside 75 to 160 BPM, then the higher score."""
+    subdivides (2 to 4 pulses per beat), then one inside 75 to 160 BPM, then the higher score.
+    A reading left outside the rap range folds into it when its half or double is plausible."""
     bpms, salience = tempo_salience(oenv, fps)
     in_range = (bpms >= MIN_BPM) & (bpms <= MAX_BPM)
     peaks, _ = find_peaks(np.where(in_range, salience, 0.0))
@@ -134,8 +152,7 @@ def estimate_tempo(oenv: np.ndarray, fps: float, hint_bpm: float | None) -> Temp
             _salience_at(bpms, salience, bpm),
         ),
     )
-    if hint_bpm is not None:
-        chosen = hint_bpm
+    chosen = _rap_reading(bpms, salience, chosen) if hint_bpm is None else hint_bpm
     score = _salience_at(bpms, salience, chosen)
     rival = max(
         (_salience_at(bpms, salience, chosen * f) for f in (0.5, 2.0) if _in_range(chosen * f)),

@@ -24,7 +24,7 @@ Journeys in the order the client calls the API. Every journey also runs as anony
 ## Balance the mix (J-MIX-03, J-MIX-04, J-MIX-07, J-MIX-11)
 
 1. Fader, pan, mute, nudge and trim: `PATCH .../mix/tracks/{track_id}`. Beat duck, buses and style: `PATCH /api/v1/songs/{song_id}/mix`.
-2. Add or remove a take: `POST .../mix/tracks { take_id }` → 201; `DELETE .../mix/tracks/{track_id}` → 204.
+2. Swap a strip's take: `PATCH .../mix/tracks/{track_id} { take_id }` → 200 (same role only; settings stay, nudge and clip start over). Add or remove a take: `POST .../mix/tracks { take_id }` → 201; `DELETE .../mix/tracks/{track_id}` → 204.
 3. A preview of the whole mix: `POST .../renders { kind: "mix", range }` plus its bypass pair; a newer preview supersedes a queued older one.
 
 ## Full mix and feedback (J-MIX-08, J-MIX-14)

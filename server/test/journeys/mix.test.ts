@@ -12,7 +12,10 @@ import {
   type Mix,
   type Render,
 } from "@barz/shared";
-import { AudioUnavailableError } from "../../src/core/integrations/audio-service.js";
+import {
+  AudioRejectedError,
+  AudioUnavailableError,
+} from "../../src/core/integrations/audio-service.js";
 import { mixModule } from "../../src/modules/mix/index.js";
 import { buildAuthTestApp, expectProblem, type AuthTestApp } from "./auth.harness.js";
 import { installAudioFakes, readyBeat } from "./beats.harness.js";
@@ -96,6 +99,27 @@ describe("J-MIX-01 create the mix", () => {
     expectProblem(await stranger.browser.get(`/songs/${song.id}/mix`), 404, "not_found");
     expectProblem(await stranger.browser.post(`/songs/${song.id}/mix`, {}), 404, "not_found");
     expectProblem(await ctx.agent().get(`/api/v1/songs/${song.id}/mix`), 401, "unauthenticated");
+  });
+
+  it("opens with the starred ready take of a role, then the newest ready one", async () => {
+    const artist = await newArtist(ctx);
+    const { song, beat } = await songWithBeat(artist);
+    const starred = await uploadTake(artist, song.id, { beatId: beat.id });
+    await uploadTake(artist, song.id, { beatId: beat.id });
+    const readyDouble = await uploadTake(artist, song.id, { beatId: beat.id, role: "double" });
+    await ctx.core.jobs.runUntilIdle();
+    expect((await artist.browser.patch(`/takes/${starred.id}`, { is_best: true })).status).toBe(
+      200,
+    );
+    ctx.fakes.audio.respond("/v1/ingest/audio", new AudioRejectedError("audio_unreadable", 422));
+    const failed = await uploadTake(artist, song.id, { beatId: beat.id, role: "double" });
+    await ctx.core.jobs.runUntilIdle();
+    expect((await artist.browser.get(`/takes/${failed.id}`)).body).toMatchObject({
+      status: "failed",
+    });
+
+    const mix = await createMix(artist, song.id);
+    expect(mix.tracks.map((track) => track.take_id)).toEqual([starred.id, readyDouble.id]);
   });
 
   it("uses exactly the takes asked for, and refuses an empty song or a foreign take", async () => {
@@ -265,6 +289,87 @@ describe("J-MIX-04 add and remove tracks", () => {
     expect((await getMix(artist, song.id)).tracks.map((item) => item.take_id)).toEqual([first.id]);
   });
 
+  it("swaps a track to another take of its role and keeps the strip's settings", async () => {
+    const artist = await newArtist(ctx);
+    const { song, beat } = await songWithBeat(artist);
+    const first = await uploadTake(artist, song.id, { beatId: beat.id });
+    const better = await uploadTake(artist, song.id, { beatId: beat.id });
+    const adlib = await uploadTake(artist, song.id, { beatId: beat.id, role: "adlib" });
+    await ctx.core.jobs.runUntilIdle();
+    const mix = await createMix(artist, song.id, { take_ids: [first.id] });
+    const trackId = mix.tracks[0]?.id ?? "";
+    const path = `/songs/${song.id}/mix/tracks/${trackId}`;
+    const edited = mixContract.parse(
+      (
+        await artist.browser.patch(
+          path,
+          {
+            preset: "trap",
+            macros: { presence: 70 },
+            gain_trim_db: -3,
+            nudge_ms: 25,
+            clip: { start_ms: 100, end_ms: 900 },
+          },
+          ifMatch(mix),
+        )
+      ).body,
+    );
+    expect(edited.tracks[0]).toMatchObject({ nudge_ms: 25, gain_trim_db: -3 });
+
+    const swapped = await artist.browser.patch(path, { take_id: better.id }, ifMatch(edited));
+    expect(swapped.status).toBe(200);
+    const after = mixContract.parse(swapped.body);
+    expect(after.tracks).toHaveLength(1);
+    expect(after.tracks[0]).toMatchObject({
+      id: trackId,
+      take_id: better.id,
+      preset: "trap",
+      macros: { presence: 70 },
+      gain_trim_db: -3,
+      nudge_ms: 0,
+      clip: null,
+      auto: { status: "ready" },
+    });
+    expect(await getMix(artist, song.id)).toEqual(after);
+    expect((await requestRender(artist, song.id, { kind: "mix" })).status).toBe(202);
+    await ctx.core.jobs.runUntilIdle();
+
+    const current = await getMix(artist, song.id);
+    expectProblem(
+      await artist.browser.patch(path, { take_id: adlib.id }, ifMatch(current)),
+      400,
+      "validation_failed",
+    );
+    const withFirst = mixContract.parse(
+      (
+        await artist.browser.post(
+          `/songs/${song.id}/mix/tracks`,
+          { take_id: first.id },
+          ifMatch(current),
+        )
+      ).body,
+    );
+    expectProblem(
+      await artist.browser.patch(path, { take_id: first.id }, ifMatch(withFirst)),
+      409,
+      "track_exists",
+    );
+    const elsewhere = await createSong(artist, { title: "Other" });
+    const otherSong = await uploadTake(artist, elsewhere.id);
+    expectProblem(
+      await artist.browser.patch(path, { take_id: otherSong.id }, ifMatch(withFirst)),
+      409,
+      "take_not_in_song",
+    );
+    const stranger = await newArtist(ctx);
+    const foreign = await uploadTake(stranger, (await createSong(stranger)).id);
+    expectProblem(
+      await artist.browser.patch(path, { take_id: foreign.id }, ifMatch(withFirst)),
+      404,
+      "not_found",
+    );
+  });
+
   it("holds at most 24 tracks", async () => {
     const artist = await newArtist(ctx);
     const { song, beat } = await songWithBeat(artist);
@@ -343,6 +448,8 @@ async function renderOf(artist: Artist, id: string): Promise<Render> {
 }
 
 const RANGE = { start_ms: 0, end_ms: 10_000 };
+// The reverb send in the fake's track plan (fixtures/dsp/plan-auto.json).
+const INHERITED_REVERB_DB = -24;
 
 describe("J-MIX-06 stem preview", () => {
   it("queues a stem, answers the same request from cache once ready, and downloads it", async () => {
@@ -506,6 +613,51 @@ describe("J-MIX-08 full mix, master and export", () => {
       ifMatch(withGains),
     );
     expect((await renderOf(artist, mastered.id)).settings_changed).toBe(true);
+  });
+});
+
+describe("J-MIX-08 mastering again", () => {
+  it("keeps a master current when only measured gains or an equal setting changed", async () => {
+    const artist = await newArtist(ctx);
+    const { song, mix } = await readyMix(artist);
+    // Mastered straight away: the mix under it renders in the same job and stores its gains.
+    const queued = renderQueued.parse(
+      (await requestRender(artist, song.id, { kind: "master" })).body,
+    );
+    await ctx.core.jobs.runUntilIdle();
+    const measured = await getMix(artist, song.id);
+    expect(measured.tracks[0]?.auto_gain_db).toBe(2.19);
+    expect((await renderOf(artist, queued.render.id)).settings_changed).toBe(false);
+
+    const retarget = async (target: string) => {
+      const response = await artist.browser.patch(
+        `/songs/${song.id}/mix`,
+        { master: { target } },
+        ifMatch(await getMix(artist, song.id)),
+      );
+      expect(response.status).toBe(200);
+    };
+    await retarget("loud");
+    expect((await requestRender(artist, song.id, { kind: "master" })).status).toBe(202);
+    await ctx.core.jobs.runUntilIdle();
+    await retarget("streaming");
+
+    // Setting the send to the value it already inherits sounds the same, so the earlier render is
+    // the answer, and it counts as current again.
+    const patched = await artist.browser.patch(
+      `/songs/${song.id}/mix/tracks/${mix.tracks[0]?.id ?? ""}`,
+      { sends: { reverb_db: INHERITED_REVERB_DB } },
+      ifMatch(await getMix(artist, song.id)),
+    );
+    expect(patched.status).toBe(200);
+    expect((await renderOf(artist, queued.render.id)).settings_changed).toBe(true);
+    const again = await requestRender(artist, song.id, { kind: "master" });
+    expect(again.status).toBe(200);
+    expect(renderContract.parse(again.body)).toMatchObject({
+      id: queued.render.id,
+      target: "streaming",
+      settings_changed: false,
+    });
   });
 });
 

@@ -24,6 +24,7 @@ import {
   requestRender,
   setKeep,
 } from "../api/mix-api";
+import { currentMaster } from "../lib/release";
 import { renderStageText } from "../lib/render-status";
 
 type Format = "wav24" | "mp3_320";
@@ -155,7 +156,7 @@ export function ExportDialog({
     },
   });
   const muted = mix.tracks.filter((track) => track.mute).length;
-  const lastMaster = masters.data?.items.find((item) => item.status === "ready") ?? null;
+  const lastMaster = currentMaster(masters.data?.items ?? [], mix.master.target);
   const ready = job.data?.status === "ready" ? job.data : null;
   const name = `${songTitle} (Master).${format === "mp3_320" ? "mp3" : "wav"}`;
 

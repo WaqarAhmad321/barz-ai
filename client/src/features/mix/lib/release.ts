@@ -55,9 +55,20 @@ export function latestFullMix<T extends Pick<Render, "status" | "variant" | "ran
   );
 }
 
-// Masters come newest first; the newest ready one is the one the artist hears.
-export function latestMaster<T extends Pick<Render, "status">>(masters: readonly T[]): T | null {
-  return masters.find((item) => item.status === "ready") ?? null;
+// The master the artist hears: the ready one made with the current settings, else the newest for
+// the chosen target, else the newest. Mastering again with settings used before answers with that
+// earlier render, so the newest master isn't always the one just asked for.
+export function currentMaster<T extends Pick<Render, "status" | "target" | "settings_changed">>(
+  masters: readonly T[],
+  target: MasterTarget,
+): T | null {
+  const ready = masters.filter((item) => item.status === "ready");
+  return (
+    ready.find((item) => !item.settings_changed) ??
+    ready.find((item) => item.target === target) ??
+    ready[0] ??
+    null
+  );
 }
 
 // The newest master of this format still rendering, if any.
@@ -69,13 +80,16 @@ export function masterInFlight<T extends Pick<Render, "status" | "format">>(
   return newest !== null && (busy(newest) || newest.status === "failed") ? newest : null;
 }
 
-// A download of this format is ready when its newest ready master still matches the settings.
+// A download of this format is ready when a master of it matches the current settings.
 export function exportReady<T extends Pick<Render, "status" | "format" | "settings_changed">>(
   masters: readonly T[],
   format: ExportFormat,
 ): T | null {
-  const ready = masters.find((item) => item.format === format && item.status === "ready") ?? null;
-  return ready !== null && !ready.settings_changed ? ready : null;
+  return (
+    masters.find(
+      (item) => item.format === format && item.status === "ready" && !item.settings_changed,
+    ) ?? null
+  );
 }
 
 export function exportFileName(title: string, format: ExportFormat): string {

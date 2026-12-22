@@ -176,7 +176,7 @@ Request body (required): `TrackPatch` as `application/merge-patch+json`, `TrackP
 | 401 | object (`application/problem+json`) | 401 `unauthenticated`. |
 | 403 | object (`application/problem+json`) | 403 `email_not_verified`, `origin_rejected`. |
 | 404 | object (`application/problem+json`) | 404 `not_found`. |
-| 409 | object (`application/problem+json`) | 409 `revision_conflict`. `revision_conflict` carries `current` with the stored revision. |
+| 409 | object (`application/problem+json`) | 409 `revision_conflict`, `take_not_in_song`, `track_exists`. `revision_conflict` carries `current` with the stored revision. |
 | 413 | object (`application/problem+json`) | 413 `payload_too_large`. |
 | 415 | object (`application/problem+json`) | 415 `unsupported_media_type`. |
 | 428 | object (`application/problem+json`) | 428 `revision_required`. `revision_required`: send `If-Match` with the mix revision. |
@@ -633,7 +633,7 @@ Send `If-Match: "<revision>"` built from `revision` on every change; no `ETag` h
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `take_ids` | `ObjectId`[] | no | Exactly these takes, in order; otherwise the newest take of each role. |
+| `take_ids` | `ObjectId`[] | no | Exactly these takes, in order; otherwise each role's starred ready take, else its newest ready one. |
 
 ### MixFeedback
 
@@ -889,6 +889,7 @@ JSON Merge Patch on one track.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
+| `take_id` | string | no | Swaps the track to another take of its role. Settings stay; nudge and clip start over.; pattern `^[0-9a-fA-F]{24}$` |
 | `gain_trim_db` | number | no | min -60; max 12 |
 | `auto_level` | boolean | no |  |
 | `pan` | number | no | min -100; max 100 |

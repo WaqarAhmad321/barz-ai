@@ -78,6 +78,8 @@ const BYTES_PER_SECOND: Record<RenderKind, number> = {
 };
 const PREVIEW_BYTES_PER_SECOND = 170_000;
 
+const MEASURED_TRACK_FIELDS: ReadonlySet<string> = new Set(["auto_gain_db", "auto_gain_stem_hash"]);
+
 const stemIds = z.array(z.string()).catch([]);
 
 function plainOrEmpty(value: unknown): object {
@@ -86,6 +88,18 @@ function plainOrEmpty(value: unknown): object {
 
 function settingsHash(parts: readonly unknown[]): string {
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+}
+
+// Settings only: a full mix writes the gains it measured onto the tracks, and those aren't edits.
+export function sameSettings(
+  a: Record<string, unknown> | null,
+  b: Record<string, unknown> | null,
+): boolean {
+  const settings = (snapshot: Record<string, unknown> | null) =>
+    JSON.stringify(snapshot, (key, value: unknown) =>
+      MEASURED_TRACK_FIELDS.has(key) ? undefined : value,
+    );
+  return settings(a) === settings(b);
 }
 
 const invalidRange = () =>
@@ -370,7 +384,8 @@ export function createRenderService(
       masterPlanResponse,
       { timeoutMs: PLAN_TIMEOUT_MS },
     );
-    return findOrCreate(userId, {
+    const snapshot = snapshotOf(mix);
+    const render = await findOrCreate(userId, {
       song_id: mix.song_id,
       mix_id: mix.id,
       kind: "master",
@@ -383,9 +398,13 @@ export function createRenderService(
       settings_hash: settingsHash(["master", plan.plan_hash, full.settings_hash, format]),
       dsp_version: await dsp.version(),
       plan: { plan: plan.plan, plan_hash: plan.plan_hash },
-      mix_snapshot: snapshotOf(mix),
+      mix_snapshot: snapshot,
       inputs: { mix_render_id: full.id },
     });
+    // The same sound from settings stored differently (a preset named instead of inherited): this
+    // render is the current master, so it must not read as out of date.
+    if (sameSettings(snapshot, render.mix_snapshot)) return render;
+    return (await renders.update(userId, render.id, { mix_snapshot: snapshot })) ?? render;
   }
 
   // Queues a render unless it is ready for the current DSP version or already queued.

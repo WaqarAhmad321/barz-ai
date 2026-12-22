@@ -205,6 +205,7 @@ export function mixDto(
 // Track fields a patch changes that the chain plan depends on.
 export function changesPlan(patch: TrackPatch): boolean {
   return (
+    patch.take_id !== undefined ||
     patch.preset !== undefined ||
     patch.macros !== undefined ||
     patch.overrides !== undefined ||

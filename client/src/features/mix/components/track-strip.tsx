@@ -1,5 +1,5 @@
 import { RefreshCw, Trash2 } from "lucide-react";
-import { MACROS, type MixPresets, type MixTrack, type TrackPatch } from "@barz/shared";
+import { MACROS, type MixPresets, type MixTrack, type Take, type TrackPatch } from "@barz/shared";
 import { cn } from "@/shared/lib/utils";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -7,12 +7,8 @@ import { Knob } from "@/shared/ui/knob";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { Label } from "@/shared/ui/label";
 import { Switch } from "@/shared/ui/switch";
+import { ROLE_LABELS } from "../lib/console-strips";
 
-const ROLE_LABELS: Record<MixTrack["role"], string> = {
-  main: "Main",
-  double: "Double",
-  adlib: "Ad-lib",
-};
 const FOLLOW_STYLE = "style";
 const MACRO_BASELINE = 50;
 
@@ -20,6 +16,8 @@ export interface TrackStripProps {
   readonly track: MixTrack;
   readonly name: string;
   readonly presets: MixPresets;
+  // Other ready takes of this role that the mix doesn't use.
+  readonly swaps: readonly Take[];
   readonly selected: boolean;
   readonly onSelect: () => void;
   readonly onEdit: (patch: TrackPatch) => void;
@@ -31,6 +29,7 @@ export function TrackStrip({
   track,
   name,
   presets,
+  swaps,
   selected,
   onSelect,
   onEdit,
@@ -66,8 +65,30 @@ export function TrackStrip({
       </div>
       {track.take_missing && (
         <p role="status" className="type-body text-danger">
-          Take deleted. Remove this track to keep mixing.
+          Take deleted. {swaps.length > 0 ? "Pick another take or remove" : "Remove"} this track to
+          keep mixing.
         </p>
+      )}
+      {swaps.length > 0 && (
+        <Select
+          value={track.take_id}
+          onValueChange={(take_id) => {
+            onEdit({ take_id });
+          }}
+        >
+          <SelectTrigger aria-label={`${name}: swap the take`}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={track.take_id}>{name}</SelectItem>
+            {swaps.map((take) => (
+              <SelectItem key={take.id} value={take.id}>
+                {take.name}
+                {take.is_best ? " · starred" : ""}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       )}
       <Select
         value={track.preset ?? FOLLOW_STYLE}

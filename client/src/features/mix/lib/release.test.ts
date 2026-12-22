@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Render } from "@barz/shared";
 import {
+  currentMaster,
   exportFileName,
   exportReady,
   latestFullMix,
-  latestMaster,
   masterInFlight,
   masterLoudnessWords,
   releaseContextLine,
@@ -14,7 +14,7 @@ import {
 
 type Fixture = Pick<
   Render,
-  "id" | "kind" | "status" | "variant" | "range" | "solo" | "format" | "settings_changed"
+  "id" | "kind" | "status" | "variant" | "range" | "solo" | "format" | "target" | "settings_changed"
 >;
 
 function render(patch: Partial<Fixture>): Fixture {
@@ -26,6 +26,7 @@ function render(patch: Partial<Fixture>): Fixture {
     range: null,
     solo: [],
     format: "wav24",
+    target: "streaming",
     settings_changed: false,
     ...patch,
   };
@@ -54,13 +55,26 @@ describe("picking renders", () => {
     expect(latestFullMix([preview])).toBeNull();
   });
 
-  it("hears the newest ready master and sees one still rendering per format", () => {
+  it("hears a ready master and sees one still rendering per format", () => {
     const running = render({ id: "new", status: "running" });
     const ready = render({ id: "old" });
-    expect(latestMaster([running, ready])?.id).toBe("old");
+    expect(currentMaster([running, ready], "streaming")?.id).toBe("old");
     expect(masterInFlight([running, ready], "wav24")?.id).toBe("new");
     expect(masterInFlight([ready], "wav24")).toBeNull();
     expect(masterInFlight([running], "mp3_320")).toBeNull();
+  });
+
+  it("hears the master for the chosen target, not the newest one", () => {
+    const loud = render({ id: "loud", target: "loud", settings_changed: true });
+    const streaming = render({ id: "streaming" });
+    expect(currentMaster([loud, streaming], "streaming")?.id).toBe("streaming");
+    expect(exportReady([loud, streaming], "wav24")?.id).toBe("streaming");
+
+    // After the mix itself changed no master is current: the target still decides.
+    const older = render({ id: "older", settings_changed: true });
+    expect(currentMaster([loud, older], "streaming")?.id).toBe("older");
+    expect(currentMaster([loud, older], "club")?.id).toBe("loud");
+    expect(currentMaster([], "club")).toBeNull();
   });
 
   it("offers a download only for a ready master that still matches the settings", () => {
