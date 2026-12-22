@@ -32,8 +32,14 @@ const takeKey = (takeId: string) => [...queryKeyRoots.takes, "detail", takeId] a
 const beatKey = (beatId: string) => [...queryKeyRoots.beats, "detail", beatId] as const;
 const beatAnalysisKey = (beatId: string) => [...queryKeyRoots.beats, "analysis", beatId] as const;
 
+type RunningStatus = "queued" | "running";
+
+export function isRunningStatus(status: TakeAnalysisState["status"]): status is RunningStatus {
+  return status === "queued" || status === "running";
+}
+
 export function isRunning(state: Pick<TakeAnalysisState, "status"> | undefined): boolean {
-  return state?.status === "queued" || state?.status === "running";
+  return state !== undefined && isRunningStatus(state.status);
 }
 
 export const takeAnalysisQuery = (takeId: string) =>
