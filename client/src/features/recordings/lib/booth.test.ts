@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { Draft } from "@barz/shared";
-import { boothHeading, countInBeatsLeft, prompterSections, sectionAtBar } from "./booth";
+import {
+  boothHeading,
+  countInBeatsLeft,
+  laneTakes,
+  nextTakeNumber,
+  prompterBarAt,
+  prompterSections,
+  sectionAtBar,
+} from "./booth";
 
 const draft: Draft = {
   sections: [
@@ -102,5 +110,39 @@ describe("boothHeading", () => {
     expect(
       boothHeading({ filled_bars: 8, takes: [main, double, adlib], start_section: null }),
     ).toBe("Awaaz pakki. Ab mix karo.");
+  });
+});
+
+describe("prompterBarAt", () => {
+  const sections = prompterSections(draft);
+
+  it("holds the last written bar through empty bars and past the end", () => {
+    expect(prompterBarAt(sections, 1)?.id).toBe("h1");
+    expect(prompterBarAt(sections, 3)?.id).toBe("h1");
+    expect(prompterBarAt(sections, 40)?.id).toBe("v2b");
+  });
+
+  it("rests on the first bar before the song starts, and on nothing without lyrics", () => {
+    expect(prompterBarAt(sections, 0)?.id).toBe("h1");
+    expect(prompterBarAt([], 1)).toBeNull();
+  });
+});
+
+describe("takes by lane", () => {
+  const takes = [
+    { role: "main", is_best: false, take_number: 5 },
+    { role: "main", is_best: true, take_number: 2 },
+    { role: "double", is_best: false, take_number: 3 },
+    { role: "main", is_best: false, take_number: 1 },
+  ] as const;
+
+  it("puts the starred take first, then the newest", () => {
+    expect(laneTakes(takes, "main").map((take) => take.take_number)).toEqual([2, 5, 1]);
+    expect(laneTakes(takes, "adlib")).toEqual([]);
+  });
+
+  it("numbers the next take past the highest of every lane", () => {
+    expect(nextTakeNumber(takes)).toBe(6);
+    expect(nextTakeNumber([])).toBe(1);
   });
 });

@@ -1,126 +1,40 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Mic, Star, Upload } from "lucide-react";
-import { useRef, useState } from "react";
+import { Layers, MessageCircle, Mic, type LucideIcon } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router";
 import { TAKE_ROLES, type TakeRole } from "@barz/shared";
 import { toApiError } from "@/shared/api/api-error";
 import { messageForError } from "@/shared/api/error-message";
-import { formatDuration } from "@/shared/audio/musical-time";
 import { useStudio } from "@/shared/studio/studio-context";
-import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/empty-state";
 import { ErrorState } from "@/shared/ui/error-state";
-import { nativeSelectClass } from "@/shared/ui/field-styles";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { notifyError } from "@/shared/ui/notify";
 import {
-  createTake,
   deleteTake,
   patchTake,
   recordingKeys,
   retryTakeProcessing,
   takesQuery,
 } from "../api/recordings-api";
+import { laneTakes, ROLE_LABELS } from "../lib/booth";
+import { TakeRow } from "./take-row";
+import { UploadTake } from "./upload-take";
 
-const ACCEPTED = ".wav,.aif,.aiff,.flac,.mp3,.m4a,.mp4,.aac,.ogg,.opus,.webm";
-const ROLE_LABELS: Record<TakeRole, string> = { main: "Main", double: "Doubles", adlib: "Ad-libs" };
-const FAILURE_TEXT: Record<string, string> = {
-  audio_unreadable: "The file couldn't be read as audio.",
-  no_audio_stream: "The file has no audio in it.",
-  duration_out_of_range: "Takes must be 3 seconds to 10 minutes long.",
-  ingest_failed: "Processing didn't finish. Try again.",
+const ROLE_ICONS: Record<TakeRole, LucideIcon> = {
+  main: Mic,
+  double: Layers,
+  adlib: MessageCircle,
 };
 
-function UploadTake({ songId, beatId }: { songId: string; beatId: string | null }) {
-  const queryClient = useQueryClient();
-  const input = useRef<HTMLInputElement>(null);
-  const [hint, setHint] = useState<"starts_with_beat" | "contains_beat" | "no_beat">(
-    "starts_with_beat",
-  );
-  const [progress, setProgress] = useState(0);
-  const upload = useMutation({
-    mutationFn: (file: File) =>
-      createTake(
-        songId,
-        file,
-        file.name,
-        {
-          source: "uploaded",
-          beat_id: hint === "no_beat" ? null : beatId,
-          role: "main",
-          lyric_scope: null,
-          timing_hint: beatId === null ? "no_beat" : hint,
-        },
-        crypto.randomUUID(),
-        setProgress,
-      ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: recordingKeys.list(songId) }),
-  });
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      {beatId !== null && (
-        <label className="flex items-center gap-2 type-label text-ink-soft">
-          <span>The file</span>
-          <select
-            className={`${nativeSelectClass} w-auto`}
-            value={hint}
-            onChange={(event) => {
-              const value = event.target.value;
-              setHint(
-                value === "contains_beat"
-                  ? "contains_beat"
-                  : value === "no_beat"
-                    ? "no_beat"
-                    : "starts_with_beat",
-              );
-            }}
-          >
-            <option value="starts_with_beat">starts with the beat</option>
-            <option value="contains_beat">has the beat in it</option>
-            <option value="no_beat">has no beat</option>
-          </select>
-        </label>
-      )}
-      <Button
-        variant="secondary"
-        disabled={upload.isPending}
-        onClick={() => {
-          input.current?.click();
-        }}
-      >
-        <Upload aria-hidden />
-        {upload.isPending ? `Uploading ${String(Math.round(progress * 100))}%` : "Upload a take"}
-      </Button>
-      <input
-        ref={input}
-        type="file"
-        accept={ACCEPTED}
-        className="sr-only"
-        aria-label="Choose a take file"
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          if (file !== undefined) {
-            upload.mutate(file);
-          }
-          event.target.value = "";
-        }}
-      />
-      {upload.error !== null && (
-        <span role="alert" className="type-label text-danger">
-          {messageForError(toApiError(upload.error))}
-        </span>
-      )}
-    </div>
-  );
-}
-
-// The song's takes under the booth: upload, roles, best take, retry, delete and the two compares.
+// The song's takes beside the booth, by lane: star, listen to, compare, move, delete, upload.
 export function TakesPanel() {
   const studio = useStudio();
   const songId = studio.song_id;
   const queryClient = useQueryClient();
   const list = useInfiniteQuery(takesQuery(songId));
+  const [comparing, setComparing] = useState(false);
   const [selected, setSelected] = useState<readonly string[]>([]);
   const takes = list.data?.pages.flatMap((page) => page.items) ?? [];
   const changed = () => queryClient.invalidateQueries({ queryKey: recordingKeys.list(songId) });
@@ -133,7 +47,14 @@ export function TakesPanel() {
     onSuccess: changed,
     onError,
   });
-  const remove = useMutation({ mutationFn: deleteTake, onSuccess: changed, onError });
+  const remove = useMutation({
+    mutationFn: deleteTake,
+    onSuccess: (_, id) => {
+      setSelected((current) => current.filter((item) => item !== id));
+      return changed();
+    },
+    onError,
+  });
   const retry = useMutation({ mutationFn: retryTakeProcessing, onSuccess: changed, onError });
 
   function toggle(id: string) {
@@ -143,152 +64,116 @@ export function TakesPanel() {
   }
 
   const [first, second] = selected;
+  const pair = first !== undefined && second !== undefined ? `a=${first}&b=${second}` : null;
   return (
-    <section aria-labelledby="takes-heading" className="grid gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="takes-heading" className="type-title">
-          Takes
-        </h2>
-        <div className="flex flex-wrap items-center gap-2">
-          {first !== undefined && second !== undefined && (
-            <Button asChild variant="secondary">
-              <Link to={`/songs/${songId}/record/ab?a=${first}&b=${second}`}>Compare A/B</Link>
+    <section
+      aria-labelledby="takes-heading"
+      className="flex min-h-0 min-w-0 flex-col gap-3 @min-[1100px]:-mr-3"
+    >
+      <header className="grid gap-0.5 @min-[1100px]:pr-3">
+        <div className="flex flex-wrap items-center gap-1">
+          <h2 id="takes-heading" className="mr-auto type-heading">
+            Takes
+          </h2>
+          {(comparing || takes.filter((take) => take.status === "ready").length > 1) && (
+            <Button
+              variant={comparing ? "secondary" : "ghost"}
+              size="dense"
+              aria-label="Compare takes"
+              aria-pressed={comparing}
+              onClick={() => {
+                setComparing(!comparing);
+                setSelected([]);
+              }}
+            >
+              Compare
             </Button>
           )}
-          {first !== undefined && second !== undefined && (
-            <Button asChild variant="secondary">
-              <Link to={`/songs/${songId}/record/compare?a=${first}&b=${second}`}>
-                Compare delivery
-              </Link>
+          <UploadTake songId={songId} beatId={studio.song.beat?.id ?? null} />
+        </div>
+        <p className="type-label text-ink-soft">
+          {comparing ? "Pick two takes to compare." : "Star one per lane. It goes to the console."}
+        </p>
+        {pair !== null && (
+          <div className="flex gap-2 pt-2">
+            <Button asChild variant="secondary" size="dense">
+              <Link to={`/songs/${songId}/record/ab?${pair}`}>Compare A/B</Link>
             </Button>
-          )}
-        </div>
-      </div>
-      <UploadTake songId={songId} beatId={studio.song.beat?.id ?? null} />
-      {list.isPending ? (
-        <div className="grid gap-2">
-          {[0, 1, 2].map((index) => (
-            <Skeleton key={`take-skeleton-${String(index)}`} className="h-16" />
-          ))}
-        </div>
-      ) : list.isError ? (
-        <ErrorState
-          title="Couldn't load the takes"
-          detail={messageForError(toApiError(list.error))}
-          onRetry={() => void list.refetch()}
-        />
-      ) : takes.length === 0 ? (
-        <EmptyState
-          icon={Mic}
-          title="No takes yet"
-          description="Record over your beat or upload a vocal."
-        />
-      ) : (
-        TAKE_ROLES.map((role) => {
-          const group = takes
-            .filter((take) => take.role === role)
-            .sort((a, b) => Number(b.is_best) - Number(a.is_best));
-          if (group.length === 0) {
-            return null;
-          }
-          return (
-            <section key={role} aria-label={ROLE_LABELS[role]} className="grid gap-2">
-              <h3 className="type-heading">{ROLE_LABELS[role]}</h3>
-              <ul className="grid gap-2">
-                {group.map((take) => (
-                  <li
-                    key={take.id}
-                    className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-surface p-3"
-                  >
-                    <input
-                      type="checkbox"
-                      className="size-4 accent-ink"
-                      aria-label={`Select ${take.name} to compare`}
-                      checked={selected.includes(take.id)}
-                      disabled={take.status !== "ready"}
-                      onChange={() => {
-                        toggle(take.id);
+            <Button asChild variant="secondary" size="dense">
+              <Link to={`/songs/${songId}/record/compare?${pair}`}>Compare delivery</Link>
+            </Button>
+          </div>
+        )}
+      </header>
+      <div className="flex min-h-0 flex-col gap-5 [scrollbar-width:thin] @min-[1100px]:overflow-y-auto @min-[1100px]:pr-3">
+        {list.isPending ? (
+          <div className="grid gap-2" role="status">
+            <span className="sr-only">Loading the takes</span>
+            {[0, 1, 2].map((index) => (
+              <Skeleton key={`take-skeleton-${String(index)}`} className="h-20" />
+            ))}
+          </div>
+        ) : list.isError ? (
+          <ErrorState
+            title="Couldn't load the takes"
+            detail={messageForError(toApiError(list.error))}
+            onRetry={() => void list.refetch()}
+          />
+        ) : takes.length === 0 ? (
+          <EmptyState
+            icon={Mic}
+            title="No takes yet"
+            description="Record over your beat or upload a vocal."
+          />
+        ) : (
+          TAKE_ROLES.map((role) => {
+            const lane = laneTakes(takes, role);
+            const Icon = ROLE_ICONS[role];
+            return lane.length === 0 ? null : (
+              <section key={role} aria-label={ROLE_LABELS[role]}>
+                <h3 className="flex items-center gap-1.5 type-label text-ink-soft">
+                  <Icon className="size-3.5" aria-hidden />
+                  {ROLE_LABELS[role]}
+                </h3>
+                <ul>
+                  {lane.map((take, index) => (
+                    <TakeRow
+                      key={take.id}
+                      take={take}
+                      songId={songId}
+                      detailed={index === 0}
+                      compare={
+                        comparing
+                          ? {
+                              picked: selected.includes(take.id),
+                              toggle: () => {
+                                toggle(take.id);
+                              },
+                            }
+                          : null
+                      }
+                      actions={{
+                        star: (starred) => {
+                          patch.mutate({ id: take.id, is_best: starred });
+                        },
+                        move: (next) => {
+                          patch.mutate({ id: take.id, role: next });
+                        },
+                        remove: () => {
+                          remove.mutate(take.id);
+                        },
+                        retry: () => {
+                          retry.mutate(take.id);
+                        },
                       }}
                     />
-                    <div className="min-w-0 flex-1">
-                      <Link
-                        to={`/songs/${songId}/record/takes/${take.id}`}
-                        className="type-ui text-ink hover:underline"
-                      >
-                        {take.is_best && (
-                          <Star aria-label="Best take" className="mr-1 inline size-4" />
-                        )}
-                        {take.name}
-                      </Link>
-                      <p className="type-label text-ink-soft">
-                        {take.duration_ms === null
-                          ? ""
-                          : `${formatDuration(take.duration_ms / 1000)} · `}
-                        {take.source === "recorded" ? "Recorded" : "Uploaded"}
-                        {take.beat_id === null ? " · a cappella" : ""}
-                      </p>
-                    </div>
-                    {take.status === "processing" && <Badge variant="neutral">Processing</Badge>}
-                    {take.status === "failed" && (
-                      <span className="type-label text-danger">
-                        {FAILURE_TEXT[take.failure_code ?? "ingest_failed"] ??
-                          FAILURE_TEXT.ingest_failed}
-                      </span>
-                    )}
-                    {take.status === "failed" && take.failure_code === "ingest_failed" && (
-                      <Button
-                        size="dense"
-                        variant="secondary"
-                        onClick={() => {
-                          retry.mutate(take.id);
-                        }}
-                      >
-                        Retry
-                      </Button>
-                    )}
-                    {take.status === "ready" && (
-                      <Button
-                        size="dense"
-                        variant="ghost"
-                        aria-pressed={take.is_best}
-                        onClick={() => {
-                          patch.mutate({ id: take.id, is_best: !take.is_best });
-                        }}
-                      >
-                        {take.is_best ? "Unmark best" : "Mark best"}
-                      </Button>
-                    )}
-                    <select
-                      aria-label={`Role of ${take.name}`}
-                      className={`${nativeSelectClass} w-auto`}
-                      value={take.role}
-                      onChange={(event) => {
-                        const next = TAKE_ROLES.find((item) => item === event.target.value);
-                        if (next !== undefined) patch.mutate({ id: take.id, role: next });
-                      }}
-                    >
-                      {TAKE_ROLES.map((item) => (
-                        <option key={item} value={item}>
-                          {ROLE_LABELS[item]}
-                        </option>
-                      ))}
-                    </select>
-                    <Button
-                      size="dense"
-                      variant="ghost"
-                      onClick={() => {
-                        remove.mutate(take.id);
-                      }}
-                    >
-                      Delete
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          );
-        })
-      )}
+                  ))}
+                </ul>
+              </section>
+            );
+          })
+        )}
+      </div>
     </section>
   );
 }

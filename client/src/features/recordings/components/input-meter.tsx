@@ -1,34 +1,39 @@
-import { useEffect, useState } from "react";
-import { cn } from "@/shared/lib/utils";
+import { useEffect, useRef } from "react";
+import {
+  CLIP_FROM_DB,
+  DEFAULT_FLOOR_DB,
+  DEFAULT_SEGMENTS,
+  holdPeak,
+  levelToSegments,
+  segmentThresholds,
+  type HeldPeak,
+} from "@/shared/ui/level-segments";
 import type { Microphone } from "../api/recorder";
 
-const FRAME_MS = 100;
-const HOLD_MS = 1000;
-const AMBER_DBFS = -6;
-const RED_DBFS = -1;
-const FLOOR_DBFS = -60;
+const FRAME_MS = 60;
+const THRESHOLDS = segmentThresholds(DEFAULT_SEGMENTS, DEFAULT_FLOOR_DB);
 
-function width(dbfs: number): string {
-  return `${String(Math.max(0, Math.min(100, ((dbfs - FLOOR_DBFS) / -FLOOR_DBFS) * 100)))}%`;
-}
-
-// Peak and RMS in dBFS with a peak hold: amber above −6, red at −1.
+// The open microphone's level: segments for the level now, the last second's peak in dB. It
+// writes to the page directly, so a moving meter never renders React.
 export function InputMeter({ mic }: { mic: Microphone }) {
-  const [level, setLevel] = useState({ peak: FLOOR_DBFS, rms: FLOOR_DBFS, hold: FLOOR_DBFS });
+  const segments = useRef<HTMLDivElement>(null);
+  const readout = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
-    let hold = FLOOR_DBFS;
-    let holdAt = 0;
+    let held: HeldPeak | null = null;
     let last = 0;
     let handle = requestAnimationFrame(function tick(now) {
-      if (now - last >= FRAME_MS) {
+      if (now - last >= FRAME_MS && segments.current !== null && readout.current !== null) {
         last = now;
-        const { peakDbfs, rmsDbfs } = mic.level();
-        if (peakDbfs >= hold || now - holdAt > HOLD_MS) {
-          hold = peakDbfs;
-          holdAt = now;
-        }
-        setLevel({ peak: peakDbfs, rms: rmsDbfs, hold });
+        const { peakDbfs } = mic.level();
+        held = holdPeak(held, peakDbfs, now);
+        const states = levelToSegments(peakDbfs);
+        [...segments.current.children].forEach((segment, index) => {
+          segment.setAttribute("data-level", states[index] ?? "off");
+        });
+        const peak = Math.round(Math.max(DEFAULT_FLOOR_DB, held.db));
+        readout.current.textContent =
+          peak > CLIP_FROM_DB ? "Too loud" : `${peak < 0 ? "−" : ""}${String(Math.abs(peak))} dB`;
       }
       handle = requestAnimationFrame(tick);
     });
@@ -37,25 +42,23 @@ export function InputMeter({ mic }: { mic: Microphone }) {
     };
   }, [mic]);
 
-  const tone =
-    level.hold >= RED_DBFS ? "bg-danger" : level.hold > AMBER_DBFS ? "bg-warning" : "bg-success";
-  const state = level.hold >= RED_DBFS ? "Clipping" : level.hold > AMBER_DBFS ? "Hot" : "Good";
   return (
-    <div className="grid gap-1">
-      <div className="relative h-3 overflow-hidden rounded-full bg-raised" aria-hidden>
-        <div
-          className={cn("absolute inset-y-0 left-0 opacity-50", tone)}
-          style={{ width: width(level.peak) }}
-        />
-        <div
-          className={cn("absolute inset-y-0 left-0", tone)}
-          style={{ width: width(level.rms) }}
-        />
-        <div className="absolute inset-y-0 w-0.5 bg-ink" style={{ left: width(level.hold) }} />
+    <div role="group" aria-label="Input level" className="flex items-center gap-2 type-data">
+      <span className="text-ink-soft">In</span>
+      <div
+        ref={segments}
+        aria-hidden
+        className="flex h-3.5 w-28 gap-0.5 rounded-xs bg-well p-[3px]"
+      >
+        {THRESHOLDS.map((threshold) => (
+          <span
+            key={threshold}
+            data-level="off"
+            className="flex-1 rounded-[1px] bg-meter-off data-[level=clip]:bg-meter-clip data-[level=hot]:bg-meter-hot data-[level=ok]:bg-meter-ok"
+          />
+        ))}
       </div>
-      <p className="type-label text-ink-soft">
-        Input {Math.round(level.hold)} dBFS peak · {state}
-      </p>
+      <span ref={readout} className="w-14 whitespace-nowrap text-ink-soft" />
     </div>
   );
 }

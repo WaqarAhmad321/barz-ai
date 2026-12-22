@@ -171,6 +171,8 @@ test("E2E-01 the full creative flow, from sign-up to an exported master", async 
   // 13: calibrate, record a take over the beat, keep it.
   await page.goto(`/songs/${songId}/record`);
   await page.getByRole("button", { name: "Use my microphone" }).click();
+  await expect(page.getByRole("group", { name: "Input level" })).toBeVisible();
+  await page.getByRole("button", { name: "Booth settings" }).click();
   await page.getByRole("button", { name: "Calibrate" }).click();
   const calibration = page.getByRole("dialog", { name: "Calibrate timing" });
   await calibration.getByRole("button", { name: "Start" }).click();
