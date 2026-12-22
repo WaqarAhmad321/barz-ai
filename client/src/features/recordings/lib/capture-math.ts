@@ -16,6 +16,33 @@ export function beatAnchorMs(input: {
   );
 }
 
+export interface CapturedFrames {
+  readonly frame: number;
+  readonly channels: Float32Array[];
+}
+
+// Context frames: `from` is the first one kept, `to` the first one after them.
+export interface FrameWindow {
+  readonly from: number;
+  readonly to: number;
+}
+
+// The part of a captured block inside the window, or null when none of it is.
+export function clipToWindow(block: CapturedFrames, window: FrameWindow): CapturedFrames | null {
+  const length = block.channels[0]?.length ?? 0;
+  const start = Math.max(0, window.from - block.frame);
+  const end = Math.min(length, window.to - block.frame);
+  if (start >= end) {
+    return null;
+  }
+  return start === 0 && end === length
+    ? block
+    : {
+        frame: block.frame + start,
+        channels: block.channels.map((channel) => channel.slice(start, end)),
+      };
+}
+
 // Output latency is reported, input latency is not: twice the output plus the base latency.
 export function estimateLatencyMs(baseLatency: number, outputLatency: number | undefined): number {
   return outputLatency === undefined || outputLatency <= 0

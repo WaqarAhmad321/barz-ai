@@ -83,3 +83,18 @@ export function fakeMicrophoneFile(): string {
   writeFileSync(file, voiceLike(30));
   return file;
 }
+
+// A steady tone in bursts with silence between them: its level can be measured, and anything
+// added to the recording would fill the silence.
+export function fakeToneFile(): string {
+  const directory = path.resolve(import.meta.dirname, "..", "..", "test-results", "fixtures");
+  mkdirSync(directory, { recursive: true });
+  const file = path.join(directory, "fake-mic-tone.wav");
+  const samples = Float32Array.from({ length: SAMPLE_RATE * 10 }, (_, index) =>
+    index % SAMPLE_RATE < SAMPLE_RATE / 2
+      ? 0.1 * Math.sin((2 * Math.PI * 440 * index) / SAMPLE_RATE)
+      : 0,
+  );
+  writeFileSync(file, wav(samples));
+  return file;
+}

@@ -22,7 +22,9 @@ Records and keeps the artist's takes so each one sits on the beat where it was p
 - `latency_ms` and `latency_source` are written once at creation and never recomputed.
 - In-app takes upload as 24-bit PCM mono WAV with an `Idempotency-Key`; replays return the same take. Uploaded files (WAV, AIFF, FLAC, MP3, M4A, MP4, AAC, OGG, Opus, WebM, at most 100 MiB) are sniffed by magic bytes: wrong bytes 415 `unsupported_audio_format`, full quota 413 `quota_exceeded`.
 - Timed playback decodes the FLAC sync copies through the shared transport; AAC stream copies are previews only.
-- `getUserMedia` asks for echo cancellation, noise suppression and auto gain off; `getSettings()` is stored, and any setting left on is shown to the artist.
+- `getUserMedia` asks for echo cancellation, noise suppression and auto gain off unless the artist switches one on in Pro controls (that reopens the microphone); `getSettings()` is stored, and any setting on without being asked for is shown to the artist.
+- The microphone's chain is source → input gain → (meter, capture worklet, monitor). Gain is in the recording; the monitor and its reverb are a branch beside the capture and never are.
+- A punched or looped capture keeps a window from the punch-in point and is cut into takes when it stops (`lib/punch.ts` → `cutPasses`), with the latency read then: the browser's output latency still settles just after the microphone opens.
 - A take pins its lyrics through `songs.snapshot_version(user_id, song_id, "take")`, and a re-pin calls `songs.pin_version`; `lyric_scope` indexes refer to that pinned version.
 - Create calls `beats.mark_beat_used`. Delete asks `mix.count_mixes_using_take` first (409 `take_in_mix`), then calls `mix.remove_take_from_mix(user_id, take_id)`.
 - One best take per song and role, set in a transaction and backed by a partial unique index.

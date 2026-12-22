@@ -7,12 +7,26 @@ import {
   summarize,
   type CalibrationResult,
 } from "../lib/calibration";
-import { beatAnchorMs, joinChunks, peakOf, pickChannel, rmsOf, toDbfs } from "../lib/capture-math";
+import { VoiceMonitor } from "./voice-monitor";
+import {
+  beatAnchorMs,
+  clipToWindow,
+  joinChunks,
+  peakOf,
+  pickChannel,
+  rmsOf,
+  toDbfs,
+  type CapturedFrames,
+  type FrameWindow,
+} from "../lib/capture-math";
 import { planCues, renderCues, type Grid } from "../lib/cues";
 
 const MS_PER_SECOND = 1000;
 const START_LEAD_SECONDS = 0.15;
 const CALIBRATION_TAIL_SECONDS = 0.6;
+const GAIN_RAMP_SECONDS = 0.02;
+// 85 ms at 48 kHz: longer than a meter's 60 ms frame, so no peak falls between two readings.
+const METER_WINDOW_SAMPLES = 4096;
 
 // A same-origin file (client/public): the production CSP refuses worklet modules from blob: URLs.
 const CAPTURE_PROCESSOR_URL = `${import.meta.env.BASE_URL}capture-processor.js`;
@@ -27,12 +41,7 @@ async function loadProcessor(context: AudioContext): Promise<void> {
   loaded.add(context);
 }
 
-interface CaptureMessage {
-  frame: number;
-  channels: Float32Array[];
-}
-
-function isCaptureMessage(value: unknown): value is CaptureMessage {
+function isCaptureMessage(value: unknown): value is CapturedFrames {
   return (
     typeof value === "object" &&
     value !== null &&
@@ -42,11 +51,15 @@ function isCaptureMessage(value: unknown): value is CaptureMessage {
   );
 }
 
-export interface MicSettings {
-  echo_cancellation: boolean;
-  noise_suppression: boolean;
-  auto_gain_control: boolean;
-  channel_count: number;
+// The browser's voice-call processing.
+export interface VoiceProcessing {
+  readonly echo_cancellation: boolean;
+  readonly noise_suppression: boolean;
+  readonly auto_gain_control: boolean;
+}
+
+export interface MicSettings extends VoiceProcessing {
+  readonly channel_count: number;
 }
 
 export interface RecordingPlan {
@@ -56,7 +69,10 @@ export interface RecordingPlan {
   readonly startMs: number;
   readonly countInMeasures: number;
   readonly click: boolean;
-  readonly clickGain: number;
+  // Punch in and out: only the audio captured between these beat times is kept; null keeps it all.
+  readonly keepMs: { readonly from: number; readonly to: number } | null;
+  // Beat times the click repeats between, with the transport's own loop; null plays it through.
+  readonly loopMs: { readonly from: number; readonly to: number } | null;
 }
 
 export interface RecordingStart {
@@ -72,6 +88,14 @@ export interface CapturedTake {
   readonly beatAnchorMs: number;
 }
 
+// What the artist hears in the headphones; none of it reaches the capture.
+export interface HeadphoneMix {
+  readonly clickGain: number;
+  // Hearing yourself: 0 is off.
+  readonly voiceGain: number;
+  readonly reverbGain: number;
+}
+
 // One open microphone on the shared context: meter, capture and calibration all read it.
 export class Microphone {
   readonly context: AudioContext;
@@ -79,15 +103,25 @@ export class Microphone {
   readonly settings: MicSettings;
   readonly label: string;
   private readonly source: MediaStreamAudioSourceNode;
+  // First in the chain: the meter, the capture and the monitor all come after it.
+  private readonly input: GainNode;
   private readonly analyser: AnalyserNode;
   private readonly node: AudioWorkletNode;
   private readonly sink: GainNode;
   private chunks: Float32Array[][] = [];
   private firstFrame: number | null = null;
+  private keep: FrameWindow | null = null;
   private onChunk: ((chunk: Float32Array) => void) | null = null;
   private playing: AudioBufferSourceNode[] = [];
+  private readonly clicks: GainNode;
+  private readonly monitor: VoiceMonitor;
 
-  private constructor(context: AudioContext, stream: MediaStream, node: AudioWorkletNode) {
+  private constructor(
+    context: AudioContext,
+    stream: MediaStream,
+    node: AudioWorkletNode,
+    inputGain: number,
+  ) {
     this.context = context;
     this.stream = stream;
     this.node = node;
@@ -101,27 +135,37 @@ export class Microphone {
       channel_count: applied.channelCount ?? 1,
     };
     this.source = context.createMediaStreamSource(stream);
+    this.input = context.createGain();
+    this.input.gain.value = inputGain;
     this.analyser = context.createAnalyser();
-    this.analyser.fftSize = 2048;
+    this.analyser.fftSize = METER_WINDOW_SAMPLES;
     this.sink = context.createGain();
     this.sink.gain.value = 0;
-    this.source.connect(this.analyser);
-    this.source.connect(node);
+    this.source.connect(this.input);
+    this.input.connect(this.analyser);
+    this.input.connect(node);
     node.connect(this.sink).connect(context.destination);
+    this.clicks = context.createGain();
+    this.clicks.connect(context.destination);
+    this.monitor = new VoiceMonitor(context, this.input);
     node.port.onmessage = (event: MessageEvent) => {
       this.receive(event.data);
     };
   }
 
-  // Raw capture: the browser's voice-call processing off, the chosen device exactly.
-  static async open(deviceId: string | null): Promise<Microphone> {
+  // The chosen device exactly, with the browser's voice-call processing only where it is asked for.
+  static async open(
+    deviceId: string | null,
+    processing: VoiceProcessing,
+    inputGain: number,
+  ): Promise<Microphone> {
     const context = await resumeAudioContext();
     await loadProcessor(context);
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
-        echoCancellation: false,
-        noiseSuppression: false,
-        autoGainControl: false,
+        echoCancellation: processing.echo_cancellation,
+        noiseSuppression: processing.noise_suppression,
+        autoGainControl: processing.auto_gain_control,
         channelCount: { ideal: 1 },
         ...(deviceId === null ? {} : { deviceId: { exact: deviceId } }),
       },
@@ -130,6 +174,7 @@ export class Microphone {
       context,
       stream,
       new AudioWorkletNode(context, "barz-capture", { numberOfOutputs: 1 }),
+      inputGain,
     );
   }
 
@@ -137,9 +182,13 @@ export class Microphone {
     if (!isCaptureMessage(data)) {
       return;
     }
-    this.firstFrame ??= data.frame;
-    this.chunks.push(data.channels);
-    const [left, right] = data.channels;
+    const kept = this.keep === null ? data : clipToWindow(data, this.keep);
+    if (kept === null) {
+      return;
+    }
+    this.firstFrame ??= kept.frame;
+    this.chunks.push(kept.channels);
+    const [left, right] = kept.channels;
     if (left !== undefined) {
       this.onChunk?.(right === undefined ? left : pickChannel(left, right));
     }
@@ -151,7 +200,11 @@ export class Microphone {
     return { peakDbfs: toDbfs(peakOf(samples)), rmsDbfs: toDbfs(rmsOf(samples)) };
   }
 
-  private startCapture(onChunk: ((chunk: Float32Array) => void) | null) {
+  private startCapture(
+    onChunk: ((chunk: Float32Array) => void) | null,
+    keep: FrameWindow | null = null,
+  ) {
+    this.keep = keep;
     this.chunks = [];
     this.firstFrame = null;
     this.onChunk = onChunk;
@@ -175,14 +228,25 @@ export class Microphone {
     return left;
   }
 
-  private play(buffer: AudioBuffer, at: number, offsetSeconds: number, gain: number) {
+  private play(buffer: AudioBuffer, at: number, output: AudioNode): AudioBufferSourceNode {
     const source = this.context.createBufferSource();
     source.buffer = buffer;
-    const level = this.context.createGain();
-    level.gain.value = gain;
-    source.connect(level).connect(this.context.destination);
-    source.start(at, offsetSeconds);
+    source.connect(output);
+    source.start(at);
     this.playing.push(source);
+    return source;
+  }
+
+  // Changes the recording too. A short ramp keeps a turn of the knob from clicking.
+  setInputGain(gain: number): void {
+    const now = this.context.currentTime;
+    this.input.gain.setValueAtTime(this.input.gain.value, now);
+    this.input.gain.linearRampToValueAtTime(gain, now + GAIN_RAMP_SECONDS);
+  }
+
+  setHeadphones(mix: HeadphoneMix): void {
+    this.clicks.gain.value = mix.clickGain;
+    this.monitor.set(mix.voiceGain, mix.reverbGain);
   }
 
   // Count-in and click share one buffer started on the context clock; `startBeatAt` starts the
@@ -201,14 +265,27 @@ export class Microphone {
       const length = Math.ceil((countInSeconds + plan.beatSeconds) * rate);
       const cueBuffer = this.context.createBuffer(1, Math.max(1, length), rate);
       renderCues(cueBuffer.getChannelData(0), rate, cues);
-      this.play(cueBuffer, at, 0, plan.clickGain);
+      const cueSource = this.play(cueBuffer, at, this.clicks);
+      if (plan.loopMs !== null) {
+        cueSource.loop = true;
+        cueSource.loopStart = countInSeconds + (plan.loopMs.from - plan.startMs) / MS_PER_SECOND;
+        cueSource.loopEnd = countInSeconds + (plan.loopMs.to - plan.startMs) / MS_PER_SECOND;
+      }
     }
     if (plan.beatSeconds !== null) {
       startBeatAt(at + countInSeconds);
     }
-    this.startCapture(onChunk);
+    const beatStartFrame = Math.round((at + countInSeconds) * rate);
+    const frameAt = (beatMs: number) =>
+      beatStartFrame + Math.round(((beatMs - plan.startMs) / MS_PER_SECOND) * rate);
+    this.startCapture(
+      onChunk,
+      plan.keepMs === null
+        ? null
+        : { from: frameAt(plan.keepMs.from), to: frameAt(plan.keepMs.to) },
+    );
     return {
-      beatStartFrame: Math.round((at + countInSeconds) * rate),
+      beatStartFrame,
       captureAt: at,
       countInSeconds,
     };
@@ -241,7 +318,7 @@ export class Microphone {
     buffer.getChannelData(0).set(train);
     const at = this.context.currentTime + START_LEAD_SECONDS;
     this.startCapture(null);
-    this.play(buffer, at, 0, 1);
+    this.play(buffer, at, this.context.destination);
     const seconds =
       START_LEAD_SECONDS +
       (CHIRP_COUNT * CHIRP_SPACING_MS) / MS_PER_SECOND +
@@ -256,7 +333,11 @@ export class Microphone {
 
   close(): void {
     this.node.port.postMessage("stop");
+    // First, while its own connections are still there to undo.
+    this.monitor.close();
     this.source.disconnect();
+    this.input.disconnect();
+    this.clicks.disconnect();
     this.node.disconnect();
     this.sink.disconnect();
     for (const track of this.stream.getTracks()) {

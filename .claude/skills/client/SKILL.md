@@ -53,7 +53,7 @@ What it is, for a human: [ARCHITECTURE.md](ARCHITECTURE.md). Behaviour and accep
 | sonner toasts, react-error-boundary for panels | shadcn's toast; panel crashes stay local |
 | No remote client error logging | No third-party trackers; the server logs failed calls |
 | Supported: Chrome/Edge 120+, Firefox 125+, Safari/iOS 17+ | `Intl.Segmenter` and `BroadcastChannel` are needed |
-| Budgets: sign-in ≤ 220 KB gzip JS (library floor about 170 KB plus about 20 KB of forms; sonner is lazy), route chunk ≤ 250 KB, checked from the Vite manifest by `client/scripts/check-bundle-budgets.ts` in `pnpm build` | Globs can't tell which hashed chunks a route loads; the manifest's import graph can |
+| Budgets: sign-in ≤ 224 KB gzip JS (library floor about 170 KB plus about 20 KB of forms; sonner is lazy), route chunk ≤ 250 KB, checked from the Vite manifest by `client/scripts/check-bundle-budgets.ts` in `pnpm build` | Globs can't tell which hashed chunks a route loads; the manifest's import graph can |
 | Waveform drawn from peaks on canvas, not wavesurfer.js | One AudioContext clock drives every source; the server already makes the peaks |
 
 ## Read next

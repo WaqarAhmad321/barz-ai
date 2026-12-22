@@ -4,6 +4,7 @@ import { messageForError } from "@/shared/api/error-message";
 import { formatClock } from "@/shared/audio/musical-time";
 import { useTransport, useTransportState } from "@/shared/audio/transport-context";
 import { Button } from "@/shared/ui/button";
+import { Toggle } from "@/shared/ui/toggle";
 import { WorkStatus } from "@/shared/ui/work-status";
 
 // What to do with the take just recorded; nothing uploads until the artist keeps it.
@@ -17,6 +18,7 @@ export function ReviewBar({
   onKeep,
   onKeepAndRecord,
   onDiscard,
+  passes,
 }: {
   seconds: number;
   // Where the take's first sample sits on the transport.
@@ -29,6 +31,13 @@ export function ReviewBar({
   onKeep: () => void;
   onKeepAndRecord: () => void;
   onDiscard: () => void;
+  // The passes of a looped recording, or null for a single take.
+  passes: {
+    readonly count: number;
+    readonly selected: number;
+    readonly onSelect: (index: number) => void;
+    readonly onKeepSelected: () => void;
+  } | null;
 }) {
   const transport = useTransport();
   const { status } = useTransportState();
@@ -39,7 +48,29 @@ export function ReviewBar({
       aria-label="Review"
       className="flex shrink-0 flex-col items-center justify-center gap-3 @min-[760px]:min-h-[116px]"
     >
-      <p className="type-body text-ink">Recorded {formatClock(seconds)}. Keep it?</p>
+      {passes === null ? (
+        <p className="type-body text-ink">Recorded {formatClock(seconds)}. Keep it?</p>
+      ) : (
+        <fieldset className="flex flex-wrap items-center justify-center gap-2" disabled={saving}>
+          <legend className="sr-only">Pass to listen to</legend>
+          <span className="type-body text-ink">
+            Recorded {passes.count} passes of {formatClock(seconds)}. Hear
+          </span>
+          {Array.from({ length: passes.count }, (_, index) => index).map((index) => (
+            <Toggle
+              key={index}
+              look="plain"
+              aria-label={`Pass ${String(index + 1)}`}
+              pressed={index === passes.selected}
+              onPressedChange={() => {
+                passes.onSelect(index);
+              }}
+            >
+              {index + 1}
+            </Toggle>
+          ))}
+        </fieldset>
+      )}
       <div className="flex flex-wrap justify-center gap-2">
         <Button
           variant="secondary"
@@ -57,11 +88,17 @@ export function ReviewBar({
           {playing ? "Pause" : overBeat ? "Play over the beat" : "Play the take"}
         </Button>
         <Button disabled={saving} onClick={onKeep}>
-          {saving ? "Saving…" : "Keep"}
+          {saving ? "Saving…" : passes === null ? "Keep" : `Keep all ${String(passes.count)}`}
         </Button>
-        <Button variant="secondary" disabled={saving} onClick={onKeepAndRecord}>
-          Keep and record again
-        </Button>
+        {passes === null ? (
+          <Button variant="secondary" disabled={saving} onClick={onKeepAndRecord}>
+            Keep and record again
+          </Button>
+        ) : (
+          <Button variant="secondary" disabled={saving} onClick={passes.onKeepSelected}>
+            Keep only pass {passes.selected + 1}
+          </Button>
+        )}
         <Button variant="ghost" disabled={saving} onClick={onDiscard}>
           Discard
         </Button>

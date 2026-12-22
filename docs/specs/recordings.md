@@ -4,7 +4,7 @@
 
 Takes: the artist records vocals in the browser over the song's beat, or uploads takes recorded elsewhere, and every take sits on the beat at the right moment. The module owns the browser recorder (device choice, meter, count-in, click, sample-accurate capture), latency compensation and calibration, the take library per song (roles, names, best take, pinned lyric version), synced playback with the beat, the offset nudge, A/B listening and deletion. Covers PRD §4.4 and the recording half of §4.5 C ("compare different takes").
 
-Out of scope: what is measured in a take (analysis, [analysis.md](analysis.md)), processing and mixing takes (mix), vocal effects while recording, live monitoring effects, multitrack punch-in that replaces part of a take (every recording or edit is a new take; originals are never overwritten).
+Out of scope: what is measured in a take (analysis, [analysis.md](analysis.md)), processing and mixing takes (mix), vocal effects printed into a recording, punch-in that replaces part of an existing take (a punched recording is a new take on its own bars; originals are never overwritten).
 
 ## 2. Requirements
 
@@ -21,9 +21,9 @@ Words: **beat time** is a position in the beat's audio, in milliseconds from its
 - Given the meter, then it shows peak and RMS in dBFS with hold, turns amber above −6 dBFS and red at −1 dBFS, and it reads "Too quiet" while the held peak is under −30 dBFS.
 - Output plays to the system output; an output device select is not built yet.
 
-**FR-REC-03 Raw capture.** The microphone is captured without the browser's voice-call processing. (PRD §4.4)
-- Given `getUserMedia`, then the constraints ask for `echoCancellation: false`, `noiseSuppression: false`, `autoGainControl: false`, `channelCount: 1` (ideal) and the chosen `deviceId` (exact).
-- Given the track starts, then `getSettings()` is read and stored on the take (`capture.applied`); if any of the three is still on, the screen warns "Your browser kept voice processing on; levels may pump and the sound may be thinner".
+**FR-REC-03 Raw capture.** The microphone is captured without the browser's voice-call processing unless the artist asks for it. (PRD §4.4)
+- Given `getUserMedia` and the default settings, then the constraints ask for `echoCancellation: false`, `noiseSuppression: false`, `autoGainControl: false`, `channelCount: 1` (ideal) and the chosen `deviceId` (exact).
+- Given the track starts, then `getSettings()` is read and stored on the take (`capture.applied`); if any of the three is on without being asked for, the screen warns "Your browser kept voice processing on; levels may pump and the sound may be thinner".
 - Given the track delivers two channels, then the recorder keeps the louder channel when one is more than 30 dB quieter, else averages both.
 
 **FR-REC-04 Headphones.** The artist is reminded that the beat must not reach the mic. (PRD §4.4)
@@ -121,7 +121,27 @@ Words: **beat time** is a position in the beat's audio, in milliseconds from its
 **FR-REC-23 Retry processing.** A take whose ingest failed for a transient reason can be retried. (PRD §4.4)
 - Given `failure_code: "ingest_failed"`, then `POST /takes/{take_id}/processing` is 202 with a new job; other failures are 409 `not_retryable`.
 
-**FR-REC-25 Edit a take.** The artist cuts bad parts out of a take and moves off-beat parts, and keeps the result as a new take. (PRD §4.4)
+**FR-REC-24 Punch in and out.** The artist records only a chosen range of bars. (PRD §4.4)
+- Given punch is on with a range and a pre-roll of 0, 1 or 2 bars, then the beat starts that many bars early (bars before bar 1 are clicks only), only the audio between the points is kept, and the take stops by itself at the out point.
+- Given the take, then its samples are cut one round trip after each point, with the latency measured when it stops and stored on it, so `offset_ms` is the punch-in downbeat and `duration_ms` is the range's length; `start_measure` is the first bar.
+- Given Stop during the pre-roll, then nothing is kept and no review opens.
+- A range is never shorter than the 3 seconds a take needs at ingest (two bars at 90 BPM). Punch is off on every visit; its range and pre-roll are remembered per browser.
+
+**FR-REC-25 Loop recording.** The punched range repeats and each pass is its own take. (PRD §4.4)
+- Given Loop, then beat and click repeat the range until Stop or 10 passes; the capture runs on without a break and is cut into passes afterwards, all with the same `offset_ms`.
+- Given Stop mid-pass, then that pass is kept when it lasts at least 3 seconds or is the only one.
+- Given the review, then the artist hears each pass and keeps all of them or one; each uploads with its own `Idempotency-Key`, and a failed upload leaves it and the later ones in review. The crash copy is the whole recording as one take.
+
+**FR-REC-26 Headphone mix.** What the artist hears has its own levels and never changes the recording. (PRD §4.4)
+- Given the beat, click and voice levels (−40 dB, which is off, to +6 dB), then they change the output only; the beat's level is given back when the artist leaves the page.
+- Given Hear myself (off on every visit), then the microphone plays in the headphones, with an optional reverb, through a branch beside the capture; the screen says to wear headphones, how late the voice is, and that Bluetooth adds delay.
+
+**FR-REC-27 Input gain and processing.** The artist sets the input level and sees what the browser really gives. (PRD §4.4)
+- Given an input gain (−12 to +24 dB, 0 by default, remembered per browser), then it sits before the meter, the capture and the monitor, so the saved take changes by exactly that much, and the screen says so.
+- Given a peak at full scale after the gain, then a clip light stays lit until it is pressed.
+- Given echo cancellation, noise suppression or auto gain is switched, then the microphone is opened again with that constraint and the switch shows the value `getSettings()` reports.
+
+**FR-REC-28 Edit a take.** The artist cuts bad parts out of a take and moves off-beat parts, and keeps the result as a new take. (PRD §4.4)
 - Given a ready take, then Edit (in the take's "…" menu and on the take page) opens it over its beat as one region on the bar grid; the artist splits at the playhead, deletes, moves, trims, duplicates, mutes and levels regions, with undo and redo.
 - Given an edit, then playback plays it at once; the beat doesn't restart.
 - Given a cut, then a 5 ms fade closes each side; where regions overlap the one moved last is heard, with a 10 ms crossfade. A split that moved nothing changes no sound.

@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 import { rulerTicks } from "@/shared/audio/musical-time";
 import type { PeaksDocument } from "@/shared/audio/peaks";
+import { positionAt, type LoopRegion } from "@/shared/audio/transport-clock";
 import { useThemeVersion } from "@/shared/audio/peaks-drawing";
 import { useTransport, useTransportState } from "@/shared/audio/transport-context";
 import { useMediaQuery } from "@/shared/lib/use-media-query";
@@ -31,6 +32,11 @@ const VOICE_BAND = { centre: 0.82, half: 0.1 } as const;
 const BEAT_ALPHA = 0.15;
 const BEAT_PLAYED_ALPHA = 0.24;
 const AHEAD_ALPHA = 0.5;
+// Under the lyrics, over the voice's band.
+const PUNCH_TOP = 0.7;
+const PUNCH_FILL_ALPHA = 0.08;
+const PUNCH_EDGE_PX = 2;
+const PUNCH_FLAG = { width: 30, height: 18, text_y: 13 } as const;
 
 // A take being captured: its place on the transport and the audio-context time it started at, so
 // the playhead also runs through the count-in, before the transport moves.
@@ -38,11 +44,20 @@ export interface LiveCapture {
   readonly context: BaseAudioContext;
   readonly capture_at: number;
   readonly start_seconds: number;
+  // A looped take: the playhead goes back to `start` each time it reaches `end`.
+  readonly loop: LoopRegion | null;
 }
 
 export interface StageVoice {
   readonly peaks: PeaksDocument;
   readonly start_seconds: number;
+}
+
+// The bars a punched take records.
+export interface StagePunch {
+  readonly label: string;
+  readonly start_seconds: number;
+  readonly end_seconds: number;
 }
 
 interface Band {
@@ -55,6 +70,38 @@ interface Tone {
   readonly alpha: number;
 }
 
+// The punched bars as a marked range: a light fill between an IN edge and an OUT edge.
+function drawPunch(
+  context: CanvasRenderingContext2D,
+  range: {
+    readonly from: number;
+    readonly to: number;
+    readonly top: number;
+    readonly height: number;
+    readonly color: string;
+    readonly text: string;
+  },
+) {
+  const { from, to, top, height, color, text } = range;
+  context.fillStyle = color;
+  context.globalAlpha = PUNCH_FILL_ALPHA;
+  context.fillRect(from, top, to - from, height - top);
+  context.globalAlpha = 1;
+  const flags = [
+    { label: "IN", edge: from, flag: from },
+    { label: "OUT", edge: to - PUNCH_EDGE_PX, flag: to - PUNCH_FLAG.width },
+  ];
+  for (const { label, edge, flag } of flags) {
+    context.fillStyle = color;
+    context.fillRect(edge, top, PUNCH_EDGE_PX, height - top);
+    context.fillRect(flag, top, PUNCH_FLAG.width, PUNCH_FLAG.height);
+    context.fillStyle = text;
+    context.textAlign = "center";
+    context.fillText(label, flag + PUNCH_FLAG.width / 2, top + PUNCH_FLAG.text_y);
+    context.textAlign = "start";
+  }
+}
+
 // The stage's picture of the music: the beat dim, the voice bright up to the playhead, bar lines
 // and bar numbers, drawn on one canvas so playing and recording never render React.
 export function StageWaveform({
@@ -62,11 +109,13 @@ export function StageWaveform({
   voice,
   clock,
   live,
+  punch,
 }: {
   beat: PeaksDocument | null;
   voice: StageVoice | null;
   clock: BarClock | null;
   live: LiveCapture | null;
+  punch: StagePunch | null;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const transport = useTransport();
@@ -126,7 +175,11 @@ export function StageWaveform({
     const head =
       live === null
         ? transport.position()
-        : live.start_seconds + Math.max(0, live.context.currentTime - live.capture_at);
+        : positionAt(live.context.currentTime, {
+            contextStart: live.capture_at,
+            positionAtStart: live.start_seconds,
+            loop: live.loop,
+          });
     const start = stageStart(head, visible, voiceTrack?.start_seconds ?? 0, still);
     const headX = (head - start) * pixelsPerSecond;
 
@@ -200,6 +253,16 @@ export function StageWaveform({
         live === null ? { color: token("--ink-faint"), alpha: AHEAD_ALPHA } : null,
       );
     }
+    if (punch !== null) {
+      drawPunch(context, {
+        from: (punch.start_seconds - start) * pixelsPerSecond,
+        to: (punch.end_seconds - start) * pixelsPerSecond,
+        top: PUNCH_TOP * height,
+        height,
+        color: live === null ? ink : token("--rec"),
+        text: token("--page"),
+      });
+    }
     context.fillStyle = live === null ? ink : token("--rec");
     context.fillRect(headX - PLAYHEAD_PX / 2, GRID_TOP * height, PLAYHEAD_PX, height);
   });
@@ -239,7 +302,7 @@ export function StageWaveform({
     return () => {
       cancelAnimationFrame(handle);
     };
-  }, [moving, snapshot, beat, voice, clock, live, themeVersion, still]);
+  }, [moving, snapshot, beat, voice, clock, live, punch, themeVersion, still]);
 
   return (
     <canvas
