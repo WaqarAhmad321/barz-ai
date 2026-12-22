@@ -1,5 +1,13 @@
+import { Repeat } from "lucide-react";
 import { Switch } from "@/shared/ui/switch";
-import { PRE_ROLL_BARS, type PunchRange } from "../lib/punch";
+import { Toggle } from "@/shared/ui/toggle";
+import {
+  clampRange,
+  lastFrom,
+  PRE_ROLL_BARS,
+  type PunchRange,
+  type RangeLimits,
+} from "../lib/punch";
 import { MODULE_LABEL_CLASS, MODULE_SELECT_CLASS, ProModule } from "./pro-module";
 
 function BarSelect({
@@ -46,7 +54,9 @@ export function PunchControls({
   onRange,
   preRoll,
   onPreRoll,
-  measures,
+  loop,
+  onLoop,
+  limits,
   available,
   disabled,
 }: {
@@ -56,7 +66,9 @@ export function PunchControls({
   onRange: (range: PunchRange) => void;
   preRoll: number;
   onPreRoll: (bars: number) => void;
-  measures: number;
+  loop: boolean;
+  onLoop: (on: boolean) => void;
+  limits: RangeLimits;
   // Punching needs the beat's bar grid.
   available: boolean;
   disabled: boolean;
@@ -79,17 +91,17 @@ export function PunchControls({
           label="From bar"
           value={range.from}
           first={1}
-          last={measures}
+          last={lastFrom(limits)}
           disabled={locked}
           onPick={(from) => {
-            onRange({ from, to: Math.max(from, range.to) });
+            onRange(clampRange({ from, to: range.to }, limits));
           }}
         />
         <BarSelect
           label="to bar"
           value={range.to}
-          first={range.from}
-          last={measures}
+          first={range.from + limits.fewest - 1}
+          last={limits.measures}
           disabled={locked}
           onPick={(to) => {
             onRange({ from: range.from, to });
@@ -112,13 +124,27 @@ export function PunchControls({
             ))}
           </select>
         </label>
+        <Toggle
+          className="h-9 gap-1.5 rounded-xs border-control bg-well px-2 text-ink-soft data-[state=on]:border-ink-soft data-[state=on]:bg-raised data-[state=on]:text-ink sm:h-7"
+          pressed={on && loop}
+          disabled={locked || !on}
+          aria-label="Loop recording"
+          onPressedChange={onLoop}
+        >
+          <Repeat aria-hidden className="size-3.5" />
+          <span className="type-data">Loop</span>
+        </Toggle>
       </div>
       <p className="type-data text-ink-soft">
         {!available
           ? "Needs a beat with its bars found."
-          : on
-            ? "Records only these bars and stops by itself."
-            : "Off: a take runs until you stop it."}
+          : on && loop
+            ? "Repeats these bars; each pass is its own take."
+            : on
+              ? limits.fewest === 1
+                ? "Records only these bars and stops by itself."
+                : `Records only these bars (${String(limits.fewest)} or more), then stops.`
+              : "Off: a take runs until you stop it."}
       </p>
     </ProModule>
   );

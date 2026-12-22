@@ -2,6 +2,8 @@ import type { Grid } from "./cues";
 
 const MS_PER_SECOND = 1000;
 const DEFAULT_BAR_MS = 2000;
+// The audio service turns down a shorter take.
+const TAKE_MIN_MS = 3000;
 
 export const PRE_ROLL_BARS = [0, 1, 2] as const;
 
@@ -36,15 +38,33 @@ export function barStartMs(grid: Grid, bar: number): number {
   return last + (bar - Math.max(1, grid.downbeats_ms.length)) * barLengthMs(grid.downbeats_ms);
 }
 
-// A remembered range may be from a longer song: it is moved inside this one.
-export function clampRange(range: PunchRange, measures: number): PunchRange {
-  const from = Math.min(Math.max(1, range.from), measures);
-  return { from, to: Math.min(Math.max(from, range.to), measures) };
+// The fewest bars that make a take the server accepts: two at 90 BPM, one at 80 or slower.
+export function fewestBars(grid: Grid): number {
+  return Math.ceil(TAKE_MIN_MS / barLengthMs(grid.downbeats_ms));
+}
+
+// How far a range can go in this song.
+export interface RangeLimits {
+  readonly measures: number;
+  readonly fewest: number;
+}
+
+export function lastFrom({ measures, fewest }: RangeLimits): number {
+  return Math.max(1, measures - fewest + 1);
+}
+
+// A remembered range may be from a longer or a slower song: it is moved inside this one.
+export function clampRange(range: PunchRange, limits: RangeLimits): PunchRange {
+  const from = Math.min(Math.max(1, range.from), lastFrom(limits));
+  return {
+    from,
+    to: Math.min(Math.max(from + limits.fewest - 1, range.to), limits.measures),
+  };
 }
 
 // Moves the range so it starts on `from`, as long as before where the song allows it.
-export function moveRange(range: PunchRange, from: number, measures: number): PunchRange {
-  return clampRange({ from, to: from + range.to - range.from }, measures);
+export function moveRange(range: PunchRange, from: number, limits: RangeLimits): PunchRange {
+  return clampRange({ from, to: from + range.to - range.from }, limits);
 }
 
 export function planPunch(
@@ -60,6 +80,34 @@ export function planPunch(
     in_ms: barStartMs(grid, range.from),
     out_ms: Math.min(barStartMs(grid, range.to + 1), beatSeconds * MS_PER_SECOND),
   };
+}
+
+// A pass of the loop, or a punched take, in samples of the captured audio.
+export interface PassCut {
+  readonly from: number;
+  readonly to: number;
+}
+
+// Cuts a capture that began at the punch-in point into its passes. The voice reaches the capture
+// one round trip late, so every cut is that much later. The pass that was running when the artist
+// stopped is kept when it is the only one or long enough for the server.
+export function cutPasses(input: {
+  readonly samples: number;
+  readonly sample_rate: number;
+  readonly latency_ms: number;
+  readonly pass_ms: number;
+}): PassCut[] {
+  const toSamples = (ms: number) => Math.round((ms / MS_PER_SECOND) * input.sample_rate);
+  const cuts: PassCut[] = [];
+  for (let pass = 0; ; pass += 1) {
+    const from = toSamples(input.latency_ms + pass * input.pass_ms);
+    const to = Math.min(input.samples, toSamples(input.latency_ms + (pass + 1) * input.pass_ms));
+    const wanted = pass === 0 ? 1 : toSamples(TAKE_MIN_MS);
+    if (to - from < wanted) {
+      return cuts;
+    }
+    cuts.push({ from, to });
+  }
 }
 
 export function rangeText(range: PunchRange): string {

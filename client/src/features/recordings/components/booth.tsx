@@ -9,7 +9,7 @@ import { usePeaks } from "@/shared/audio/use-peaks";
 import { cn } from "@/shared/lib/utils";
 import { useShortcut } from "@/shared/shortcuts/shortcuts-context";
 import { filledBarCount, musicalBarStart } from "@/shared/studio/draft-bars";
-import { LivePeaks } from "@/shared/studio/live-take";
+import { LIVE_PEAKS_PER_SECOND, LivePeaks } from "@/shared/studio/live-take";
 import { useStudio } from "@/shared/studio/studio-context";
 import { useStudioSession, type PreparedSession } from "@/shared/studio/studio-session";
 import { readStored, writeStored } from "@/shared/storage/device-storage";
@@ -39,9 +39,12 @@ import { dbToGain, headphoneDb } from "../lib/headphone-mix";
 import {
   barStartMs,
   clampRange,
+  cutPasses,
+  fewestBars,
   moveRange,
   planPunch,
   rangeText,
+  type PunchPlan,
   type PunchRange,
 } from "../lib/punch";
 import { loadProSettings, saveProSettings, type ProSettings } from "../lib/pro-settings";
@@ -69,6 +72,8 @@ const BEATS_PER_MEASURE = 4;
 const MS_PER_SECOND = 1000;
 // Lets the capture's last blocks arrive before a punched take is closed.
 const PUNCH_OUT_MARGIN_SECONDS = 0.05;
+const LATENCY_MAX_MS = 1000;
+const LOOP_PASSES_MAX = 10;
 const CLICK_GAIN = 0.6;
 const PERCENT = 100;
 const REVIEW_SOURCE_ID = "booth-review";
@@ -86,11 +91,24 @@ interface Review {
   readonly key: string;
   readonly buffer: AudioBuffer;
   readonly start_seconds: number;
+  // Its picture on the lane.
+  readonly lane_start_seconds: number;
+  readonly peaks: readonly number[];
 }
 
-interface Latency {
-  readonly ms: number;
-  readonly calibrated: boolean;
+// What was just recorded: one take, or one per pass of a loop. `crash_key` names the device's
+// safety copy of the whole recording.
+interface Reviewing {
+  readonly takes: readonly Review[];
+  readonly selected: number;
+  readonly crash_key: string;
+}
+
+// A punched recording's own terms.
+interface PunchSession {
+  readonly plan: PunchPlan;
+  readonly pass_ms: number;
+  readonly looping: boolean;
 }
 
 interface Session {
@@ -102,8 +120,7 @@ interface Session {
   readonly comeInAt: number;
   readonly leadSeconds: number;
   readonly leadBeats: number;
-  // A punched take: when it stops by itself, and the latency its window was cut with.
-  readonly punch: { readonly stopAt: number; readonly latency: Latency } | null;
+  readonly punch: PunchSession | null;
   readonly startBar: number;
   readonly liveStartSeconds: number;
   readonly role: TakeRole;
@@ -124,6 +141,12 @@ function rememberTake(
     metadata,
     saved_at: Date.now(),
   });
+}
+
+// The part of a looped recording's picture that belongs to one pass.
+function passPeaks(peaks: readonly number[], index: number, passMs: number): number[] {
+  const perPass = (passMs / MS_PER_SECOND) * LIVE_PEAKS_PER_SECOND;
+  return peaks.slice(Math.round(index * perPass), Math.round((index + 1) * perPass));
 }
 
 function estimatedLatencyMs(): number {
@@ -309,7 +332,7 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
   const [role, setRole] = useState<TakeRole>("main");
   const [seconds, setSeconds] = useState(0);
   const [countLeft, setCountLeft] = useState<number | null>(null);
-  const [review, setReview] = useState<Review | null>(null);
+  const [review, setReview] = useState<Reviewing | null>(null);
   const [progress, setProgress] = useState(0);
   const [calibrating, setCalibrating] = useState(false);
   // Calibration lives in localStorage; saving one bumps this so the screen reads it again.
@@ -320,6 +343,8 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
   const [crashSafe, setCrashSafe] = useState(true);
   const [pro, setPro] = useState(loadProSettings);
   const [punchOn, setPunchOn] = useState(false);
+  const [loopOn, setLoopOn] = useState(false);
+  const [pass, setPass] = useState(1);
   const [hearMyself, setHearMyself] = useState(false);
   const recording = useRef<Session | null>(null);
   const recordControl = useRef<HTMLButtonElement>(null);
@@ -384,11 +409,20 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
     loadAhead();
   }, [beatId, beatFileId]);
 
-  const calibrationKey = mic === null ? null : calibrationKeyFor(mic);
+  const calibrationKey =
+    mic === null
+      ? null
+      : {
+          inputId: device ?? "default",
+          outputId: "default",
+          sampleRate: mic.context.sampleRate,
+          browser: browserFamily(navigator.userAgent),
+        };
   const saved = calibrationKey === null ? null : loadCalibration(calibrationKey);
   const latencyMs = saved?.latency_ms ?? estimatedLatencyMs();
   const measures = Math.max(1, grid?.downbeats_ms.length ?? 1);
-  const punchRange = clampRange(pro.punch, measures);
+  const punchLimits = { measures, fewest: grid === null ? 1 : fewestBars(grid) };
+  const punchRange = clampRange(pro.punch, punchLimits);
   const punching = punchOn && grid !== null;
   const startBar = punching ? punchRange.from : songStartBar;
   const startSection = sectionAtBar(studio.draft, startBar);
@@ -415,22 +449,6 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
     () => (voicePeaks === null ? null : { peaks: voicePeaks, start_seconds: voiceStart }),
     [voicePeaks, voiceStart],
   );
-
-  function calibrationKeyFor(opened: Microphone) {
-    return {
-      inputId: device ?? "default",
-      outputId: "default",
-      sampleRate: opened.context.sampleRate,
-      browser: browserFamily(navigator.userAgent),
-    };
-  }
-
-  function latencyOf(opened: Microphone): Latency {
-    const measured = loadCalibration(calibrationKeyFor(opened));
-    return measured === null
-      ? { ms: estimatedLatencyMs(), calibrated: false }
-      : { ms: measured.latency_ms, calibrated: true };
-  }
 
   function changePro(next: ProSettings) {
     setPro(next);
@@ -541,7 +559,7 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
   function pickStartBar(bar: number) {
     const next = Math.min(measures, bar);
     if (punching) {
-      setPunchRange(moveRange(punchRange, next, measures));
+      setPunchRange(moveRange(punchRange, next, punchLimits));
       return;
     }
     setSongStartBar(next);
@@ -560,21 +578,52 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
   // A discarded take goes for good: its crash copy would come back as an unsaved recording.
   function discard() {
     if (review !== null) {
-      removeTake(review.key).catch(() => undefined);
+      removeTake(review.crash_key).catch(() => undefined);
     }
     clearReview();
   }
 
-  function startRecording(openedMic: Microphone, ready: PreparedSession) {
-    transport.setLoop(null);
+  // Puts one recorded take on the transport and on its lane.
+  function showReview(item: Review) {
+    transport.setSource({
+      id: REVIEW_SOURCE_ID,
+      buffer: item.buffer,
+      offset_seconds: item.start_seconds,
+      gain: 1,
+      muted: false,
+    });
+    setLiveTake({
+      role,
+      start_seconds: item.lane_start_seconds,
+      peaks: item.peaks,
+      state: "review",
+    });
+  }
+
+  function selectPass(index: number) {
+    const item = review?.takes[index];
+    if (review === null || item === undefined) {
+      return;
+    }
     transport.stop();
+    setReview({ ...review, selected: index });
+    showReview(item);
+  }
+
+  function startRecording(openedMic: Microphone, ready: PreparedSession) {
+    transport.stop();
+    transport.setLoop(null);
     hushLane(role);
     const beatSeconds = beatId === null ? null : ready.beat_seconds;
-    const latency = latencyOf(openedMic);
     const punch =
       punching && beatSeconds !== null
         ? planPunch(grid, punchRange, pro.punch.pre_roll, beatSeconds)
         : null;
+    const looping = punch !== null && loopOn;
+    const loopRegion = looping
+      ? { start: punch.in_ms / MS_PER_SECOND, end: punch.out_ms / MS_PER_SECOND }
+      : null;
+    const passMs = punch === null ? 0 : punch.out_ms - punch.in_ms;
     const startMs = punch?.start_ms ?? (grid === null ? 0 : (grid.downbeats_ms[startBar - 1] ?? 0));
     const plan: RecordingPlan = {
       beatSeconds,
@@ -583,10 +632,16 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
       countInMeasures:
         punch?.count_in_measures ?? (grid === null || !countInOn ? 0 : countInMeasures),
       click: grid !== null && click,
-      // The voice reaches the capture one round trip late, so the kept window is late by as much:
-      // the saved take then starts exactly on the punch-in bar.
+      // Kept a little past the out point: the voice arrives one round trip late, and stopping
+      // cuts each pass by the round trip measured then.
       keepMs:
-        punch === null ? null : { from: punch.in_ms + latency.ms, to: punch.out_ms + latency.ms },
+        punch === null
+          ? null
+          : {
+              from: punch.in_ms,
+              to: punch.in_ms + passMs * (looping ? LOOP_PASSES_MAX : 1) + LATENCY_MAX_MS,
+            },
+      loopMs: looping ? { from: punch.in_ms, to: punch.out_ms } : null,
     };
     const key = crypto.randomUUID();
     const peaks = new LivePeaks(openedMic.context.sampleRate);
@@ -615,6 +670,7 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
         }
       },
       (contextTime) => {
+        transport.setLoop(loopRegion);
         transport.playAt(contextTime, startMs / MS_PER_SECOND);
       },
     );
@@ -633,14 +689,12 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
       leadSeconds: started.countInSeconds + preRollSeconds,
       leadBeats,
       punch:
-        punch === null
+        punch === null || grid === null
           ? null
           : {
-              stopAt:
-                beatAt +
-                (punch.out_ms - startMs + latency.ms) / MS_PER_SECOND +
-                PUNCH_OUT_MARGIN_SECONDS,
-              latency,
+              plan: punch,
+              pass_ms: passMs,
+              looping,
             },
       startBar,
       liveStartSeconds: punch === null ? captureStartSeconds : punch.in_ms / MS_PER_SECOND,
@@ -651,8 +705,10 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
       context: openedMic.context,
       capture_at: started.captureAt,
       start_seconds: captureStartSeconds,
+      loop: loopRegion,
     });
     setSeconds(0);
+    setPass(1);
     setCountLeft(leadBeats > 0 ? leadBeats : null);
     setPhase("recording");
     // Keeps the screen on while recording, where the browser supports it.
@@ -668,63 +724,97 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
     }
     recording.current = null;
     setLive(null);
-    const take = mic.finish(current.plan, current.beatStartFrame);
+    const captured = mic.finish(current.plan, current.beatStartFrame);
     transport.stop();
-    if (take.samples.length === 0) {
-      // Stopped during the pre-roll: nothing was recorded, so there is nothing to review.
-      removeTake(current.key).catch(() => undefined);
-      setCountLeft(null);
-      clearReview();
-      return;
-    }
-    const latency = current.punch?.latency ?? { ms: latencyMs, calibrated: saved !== null };
-    const metadata: TakeMetadata = {
+    transport.setLoop(null);
+    setCountLeft(null);
+    const latency = Math.min(LATENCY_MAX_MS, Math.max(0, latencyMs));
+    const metadataFor = (anchorMs: number): TakeMetadata => ({
       source: "recorded",
       beat_id: beatId,
       role: current.role,
       draft_revision: studio.revision,
       lyric_scope: null,
       timing: {
-        beat_anchor_ms: Math.round(take.beatAnchorMs),
-        latency_ms: Math.min(1000, Math.max(0, latency.ms)),
-        latency_source: latency.calibrated ? "calibrated" : "estimated",
+        beat_anchor_ms: Math.round(anchorMs),
+        latency_ms: latency,
+        latency_source: saved === null ? "estimated" : "calibrated",
         start_measure: beatId === null ? null : current.startBar,
       },
       capture: {
         browser_family: browserFamily(navigator.userAgent),
-        context_sample_rate_hz: take.sampleRate,
+        context_sample_rate_hz: captured.sampleRate,
         input_kind: inputKind(mic.label),
         applied: mic.settings,
         count_in_measures: current.plan.countInMeasures,
         click: current.plan.click,
       },
+    });
+    const reviewOf = (
+      take: CapturedTake,
+      key: string,
+      lane: Pick<Review, "lane_start_seconds" | "peaks">,
+    ): Review => {
+      const buffer = mic.context.createBuffer(1, Math.max(1, take.samples.length), take.sampleRate);
+      buffer.getChannelData(0).set(take.samples);
+      return {
+        take,
+        metadata: metadataFor(take.beatAnchorMs),
+        key,
+        buffer,
+        start_seconds:
+          beatId === null ? 0 : (Math.round(take.beatAnchorMs) - latency) / MS_PER_SECOND,
+        ...lane,
+      };
     };
+    const peaks = current.peaks.peaks();
+    const { punch } = current;
+    const recorded =
+      punch === null
+        ? [
+            reviewOf(captured, current.key, {
+              lane_start_seconds: current.liveStartSeconds,
+              peaks,
+            }),
+          ]
+        : cutPasses({
+            samples: captured.samples.length,
+            sample_rate: captured.sampleRate,
+            latency_ms: latency,
+            pass_ms: punch.pass_ms,
+          }).map(({ from, to }, index) =>
+            reviewOf(
+              {
+                samples: captured.samples.slice(from, to),
+                sampleRate: captured.sampleRate,
+                beatAnchorMs: punch.plan.in_ms + latency,
+              },
+              crypto.randomUUID(),
+              {
+                lane_start_seconds: current.liveStartSeconds,
+                peaks: passPeaks(peaks, index, punch.pass_ms),
+              },
+            ),
+          );
+    const last = recorded.at(-1);
+    if (last === undefined) {
+      // Stopped during the pre-roll: nothing was recorded, so there is nothing to review.
+      removeTake(current.key).catch(() => undefined);
+      clearReview();
+      return;
+    }
     if (crashSafe) {
-      rememberTake(current.key, songId, take.sampleRate, metadata).catch(() => {
+      rememberTake(
+        current.key,
+        songId,
+        captured.sampleRate,
+        metadataFor(captured.beatAnchorMs),
+      ).catch(() => {
         setCrashSafe(false);
       });
     }
-    const buffer = mic.context.createBuffer(1, Math.max(1, take.samples.length), take.sampleRate);
-    buffer.getChannelData(0).set(take.samples);
-    const startSeconds =
-      beatId === null
-        ? 0
-        : (metadata.timing.beat_anchor_ms - metadata.timing.latency_ms) / MS_PER_SECOND;
-    transport.setSource({
-      id: REVIEW_SOURCE_ID,
-      buffer,
-      offset_seconds: startSeconds,
-      gain: 1,
-      muted: false,
-    });
-    setLiveTake({
-      role: current.role,
-      start_seconds: current.liveStartSeconds,
-      peaks: current.peaks.peaks(),
-      state: "review",
-    });
-    setCountLeft(null);
-    setReview({ take, metadata, key: current.key, buffer, start_seconds: startSeconds });
+    showReview(last);
+    setReview({ takes: recorded, selected: recorded.length - 1, crash_key: current.key });
     setPhase("review");
   }
 
@@ -735,15 +825,25 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
     }
     const now = mic.context.currentTime;
     const elapsed = now - current.captureAt;
-    setSeconds(Math.max(0, current.punch === null ? elapsed : now - current.comeInAt));
+    const { punch } = current;
+    const passSeconds = punch === null ? 0 : punch.pass_ms / MS_PER_SECOND;
+    const sung = now - current.comeInAt;
+    const passIndex = punch === null ? 0 : Math.max(0, Math.floor(sung / passSeconds));
+    const passesLeft = punch?.looping === true ? LOOP_PASSES_MAX : 1;
+    setSeconds(Math.max(0, punch === null ? elapsed : sung));
+    setPass(Math.min(passesLeft, passIndex + 1));
     setCountLeft(countInBeatsLeft(now, current.comeInAt, current.leadSeconds, current.leadBeats));
+    const peaks = current.peaks.peaks();
     setLiveTake({
       role: current.role,
       start_seconds: current.liveStartSeconds,
-      peaks: current.peaks.peaks(),
+      peaks: punch === null ? peaks : passPeaks(peaks, passIndex, punch.pass_ms),
       state: "recording",
     });
-    if (elapsed >= MAX_SECONDS || (current.punch !== null && now >= current.punch.stopAt)) {
+    const punchedOut =
+      punch !== null &&
+      sung >= passSeconds * passesLeft + latencyMs / MS_PER_SECOND + PUNCH_OUT_MARGIN_SECONDS;
+    if (elapsed >= MAX_SECONDS || punchedOut) {
       stopRecording();
     }
   });
@@ -766,26 +866,37 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
     return () => {
       window.clearInterval(timer);
       setRecording(null);
-      // Leaving mid-take stops the beat too; after a stop this is a no-op.
+      // Leaving mid-take stops the beat and its loop too; after a stop this is a no-op.
       transport.stop();
+      transport.setLoop(null);
     };
   }, [phase, setRecording, transport]);
 
-  function keep(again: boolean) {
-    if (review === null) {
+  // Saves the takes one after another; a failed one stays in review with those after it.
+  function keep(items: readonly Review[], crashKey: string, again: boolean) {
+    const [item, ...rest] = items;
+    if (item === undefined) {
       return;
     }
     save.mutate(
       {
-        samples: review.take.samples,
-        sampleRate: review.take.sampleRate,
-        metadata: review.metadata,
-        key: review.key,
+        samples: item.take.samples,
+        sampleRate: item.take.sampleRate,
+        metadata: item.metadata,
+        key: item.key,
         onProgress: setProgress,
       },
       {
         onSuccess: (created) => {
-          session.keepLocalTake(created.id, review.buffer);
+          session.keepLocalTake(created.id, item.buffer);
+          if (rest.length > 0) {
+            setReview({ takes: rest, selected: rest.length - 1, crash_key: crashKey });
+            keep(rest, crashKey, again);
+            return;
+          }
+          if (item.key !== crashKey) {
+            removeTake(crashKey).catch(() => undefined);
+          }
           clearReview();
           if (again && mic !== null && prepared !== null) {
             startRecording(mic, prepared);
@@ -820,8 +931,9 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
     handler: togglePanel,
   });
 
+  const reviewed = review?.takes[review.selected] ?? null;
   const reviewSeconds =
-    review === null ? null : review.take.samples.length / review.take.sampleRate;
+    reviewed === null ? null : reviewed.take.samples.length / reviewed.take.sampleRate;
 
   return (
     <section aria-label="Booth" className="flex min-h-0 min-w-0 flex-col gap-4">
@@ -883,7 +995,9 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
             onPreRoll={(bars) => {
               changePro({ ...pro, punch: { ...pro.punch, pre_roll: bars } });
             }}
-            measures={measures}
+            loop={loopOn}
+            onLoop={setLoopOn}
+            limits={punchLimits}
             available={grid !== null}
             disabled={phase !== "setup"}
           />
@@ -923,21 +1037,33 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
         onRetryBeat={prepareError ? () => void prepareBeat() : null}
       />
 
-      {phase === "review" && reviewSeconds !== null ? (
+      {phase === "review" && review !== null && reviewed !== null && reviewSeconds !== null ? (
         <ReviewBar
           seconds={reviewSeconds}
-          startSeconds={review?.start_seconds ?? 0}
+          startSeconds={reviewed.start_seconds}
           overBeat={beatId !== null}
           savingSince={save.isPending ? save.submittedAt : null}
           progress={progress}
           error={save.error}
           onKeep={() => {
-            keep(false);
+            keep(review.takes, review.crash_key, false);
           }}
           onKeepAndRecord={() => {
-            keep(true);
+            keep(review.takes, review.crash_key, true);
           }}
           onDiscard={discard}
+          passes={
+            review.takes.length === 1
+              ? null
+              : {
+                  count: review.takes.length,
+                  selected: review.selected,
+                  onSelect: selectPass,
+                  onKeepSelected: () => {
+                    keep([reviewed], review.crash_key, false);
+                  },
+                }
+          }
         />
       ) : (
         <div className="flex shrink-0 flex-col items-center gap-4 @min-[760px]:grid @min-[760px]:min-h-[116px] @min-[760px]:grid-cols-[1fr_auto_1fr] @min-[760px]:items-start">
@@ -998,7 +1124,9 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
                   <p className="type-label text-ink">
                     {punching
                       ? countLeft === null
-                        ? `Recording ${rangeText(punchRange)}. Stops by itself.`
+                        ? loopOn
+                          ? `Pass ${String(pass)} of ${rangeText(punchRange)}. Space or R ends.`
+                          : `Recording ${rangeText(punchRange)}. Stops by itself.`
                         : `Pre-roll: come in on bar ${String(punchRange.from)}.`
                       : countLeft === null
                         ? "Recording. Space or R ends the take."
@@ -1053,7 +1181,7 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
                 {micError === null ? "Use my microphone" : "Try again"}
               </Button>
             ) : (
-              <InputMeter mic={mic} gainDb={pro.open ? 0 : pro.input.gain_db} />
+              !pro.open && <InputMeter mic={mic} gainDb={pro.input.gain_db} />
             )}
           </div>
         </div>

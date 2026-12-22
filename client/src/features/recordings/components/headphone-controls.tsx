@@ -120,14 +120,11 @@ export function HeadphoneControls({
       </div>
       <p className="type-data text-ink-soft">
         {listening && wireless ? (
-          <span className="text-warning">Bluetooth adds delay: use a wire to hear yourself.</span>
+          <span className="text-warning">Bluetooth adds delay: use a wire.</span>
         ) : listening ? (
-          <>
-            Wear headphones, or it howls.
-            {delayMs !== null && ` You hear yourself about ${String(delayMs)} ms late.`}
-          </>
+          `Wear headphones, or it howls.${delayMs === null ? "" : ` Delay ${String(delayMs)} ms.`}`
         ) : (
-          "Only what you hear: the recording never changes. Bluetooth adds delay."
+          "Never recorded. Use a wire: Bluetooth adds delay."
         )}
       </p>
     </ProModule>

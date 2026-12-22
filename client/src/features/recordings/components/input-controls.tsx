@@ -103,7 +103,7 @@ function InputLevel({ mic }: { mic: Microphone | null }) {
               ? "Clipped: turn down"
               : meter.held === null
                 ? ""
-                : `Peak ${inputLevelText(meter.held.db)}`}
+                : inputLevelText(meter.held.db)}
         </span>
       </p>
     </div>
@@ -128,15 +128,15 @@ function ProcessingSwitch({
   return (
     <Toggle
       className={cn(
-        "h-9 gap-1.5 rounded-xs border-control bg-well px-2 type-data text-ink-soft sm:h-7",
+        "h-9 gap-1.5 rounded-xs border-control bg-well px-2 text-ink-soft sm:h-7",
         "data-[state=on]:border-ink-soft data-[state=on]:bg-raised data-[state=on]:text-ink",
       )}
       pressed={asked}
       disabled={disabled}
       onPressedChange={onAsk}
     >
-      {label}
-      <span className={refused ? "text-warning" : undefined}>
+      <span className="type-data">{label}</span>
+      <span className={cn("type-data", refused && "text-warning")}>
         {granted === null
           ? asked
             ? "on"

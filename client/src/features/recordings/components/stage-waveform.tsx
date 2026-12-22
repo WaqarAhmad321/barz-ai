@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 import { rulerTicks } from "@/shared/audio/musical-time";
 import type { PeaksDocument } from "@/shared/audio/peaks";
+import { positionAt, type LoopRegion } from "@/shared/audio/transport-clock";
 import { useThemeVersion } from "@/shared/audio/peaks-drawing";
 import { useTransport, useTransportState } from "@/shared/audio/transport-context";
 import { useMediaQuery } from "@/shared/lib/use-media-query";
@@ -31,6 +32,8 @@ const VOICE_BAND = { centre: 0.82, half: 0.1 } as const;
 const BEAT_ALPHA = 0.15;
 const BEAT_PLAYED_ALPHA = 0.24;
 const AHEAD_ALPHA = 0.5;
+// Under the lyrics, over the voice's band.
+const PUNCH_TOP = 0.7;
 const PUNCH_FILL_ALPHA = 0.08;
 const PUNCH_EDGE_PX = 2;
 const PUNCH_FLAG = { width: 30, height: 18, text_y: 13 } as const;
@@ -41,6 +44,8 @@ export interface LiveCapture {
   readonly context: BaseAudioContext;
   readonly capture_at: number;
   readonly start_seconds: number;
+  // A looped take: the playhead goes back to `start` each time it reaches `end`.
+  readonly loop: LoopRegion | null;
 }
 
 export interface StageVoice {
@@ -170,7 +175,11 @@ export function StageWaveform({
     const head =
       live === null
         ? transport.position()
-        : live.start_seconds + Math.max(0, live.context.currentTime - live.capture_at);
+        : positionAt(live.context.currentTime, {
+            contextStart: live.capture_at,
+            positionAtStart: live.start_seconds,
+            loop: live.loop,
+          });
     const start = stageStart(head, visible, voiceTrack?.start_seconds ?? 0, still);
     const headX = (head - start) * pixelsPerSecond;
 
@@ -248,7 +257,7 @@ export function StageWaveform({
       drawPunch(context, {
         from: (punch.start_seconds - start) * pixelsPerSecond,
         to: (punch.end_seconds - start) * pixelsPerSecond,
-        top: GRID_TOP * height,
+        top: PUNCH_TOP * height,
         height,
         color: live === null ? ink : token("--rec"),
         text: token("--page"),

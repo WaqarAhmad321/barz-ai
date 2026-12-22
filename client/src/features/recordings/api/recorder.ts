@@ -71,6 +71,8 @@ export interface RecordingPlan {
   readonly click: boolean;
   // Punch in and out: only the audio captured between these beat times is kept; null keeps it all.
   readonly keepMs: { readonly from: number; readonly to: number } | null;
+  // Beat times the click repeats between, with the transport's own loop; null plays it through.
+  readonly loopMs: { readonly from: number; readonly to: number } | null;
 }
 
 export interface RecordingStart {
@@ -226,12 +228,13 @@ export class Microphone {
     return left;
   }
 
-  private play(buffer: AudioBuffer, at: number, output: AudioNode) {
+  private play(buffer: AudioBuffer, at: number, output: AudioNode): AudioBufferSourceNode {
     const source = this.context.createBufferSource();
     source.buffer = buffer;
     source.connect(output);
     source.start(at);
     this.playing.push(source);
+    return source;
   }
 
   // Changes the recording too. A short ramp keeps a turn of the knob from clicking.
@@ -262,7 +265,12 @@ export class Microphone {
       const length = Math.ceil((countInSeconds + plan.beatSeconds) * rate);
       const cueBuffer = this.context.createBuffer(1, Math.max(1, length), rate);
       renderCues(cueBuffer.getChannelData(0), rate, cues);
-      this.play(cueBuffer, at, this.clicks);
+      const cueSource = this.play(cueBuffer, at, this.clicks);
+      if (plan.loopMs !== null) {
+        cueSource.loop = true;
+        cueSource.loopStart = countInSeconds + (plan.loopMs.from - plan.startMs) / MS_PER_SECOND;
+        cueSource.loopEnd = countInSeconds + (plan.loopMs.to - plan.startMs) / MS_PER_SECOND;
+      }
     }
     if (plan.beatSeconds !== null) {
       startBeatAt(at + countInSeconds);

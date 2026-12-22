@@ -199,7 +199,7 @@ test("E2E-REC-09 the headphone mix is heard and never recorded", async ({ page, 
   const songId = await booth(page, request);
   const unit = page.getByRole("region", { name: "Headphones" });
   await page.getByRole("button", { name: "Use my microphone" }).click();
-  await expect(page.getByRole("group", { name: "Input level" })).toBeVisible();
+  await expect(page.getByTestId("input-facts")).toContainText("kHz");
 
   // The microphone hears a tone; it reaches the headphones only with Hear myself on.
   expect(await heardPeak(page)).toBeLessThan(0.001);
@@ -290,4 +290,45 @@ test("E2E-REC-10 input gain and voice processing are what the take is recorded w
   await noise.click();
   await expect(noise).toHaveAttribute("aria-pressed", "true");
   await expect(noise).toHaveText(/on$/u);
+});
+
+test("E2E-REC-11 a loop keeps each pass as its own take on the same bar", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(180_000);
+  const songId = await booth(page, request);
+  await punch(page, 3, 4, "1 bar");
+  await page.getByRole("button", { name: "Loop recording" }).click();
+  await page.keyboard.press("r");
+  const recording = page.getByRole("region", { name: "Recording" });
+  await expect(recording.getByText("Pass 1 of bars 3–4. Space or R ends.")).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(recording.getByText("Pass 3 of bars 3–4. Space or R ends.")).toBeVisible({
+    timeout: 25_000,
+  });
+  // The third pass has only begun: it is not worth a take.
+  await page.waitForTimeout(300);
+  await page.keyboard.press("r");
+  const review = page.getByRole("region", { name: "Review" });
+  await expect(review.getByText(/^Recorded 2 passes/u)).toBeVisible();
+  await review.getByRole("button", { name: "Pass 1", exact: true }).click();
+  await review.getByRole("button", { name: "Play over the beat" }).click();
+  await expect(review.getByRole("button", { name: "Pause" })).toBeVisible();
+  await review.getByRole("button", { name: "Keep all 2" }).click();
+  await expect(review).toHaveCount(0, { timeout: 30_000 });
+
+  const takes = await savedTakes(page, songId, 2);
+  expect(takes.map((take) => take.timing.start_measure)).toEqual([3, 3]);
+  expect(takes[0]?.offset_ms).toBe(takes[1]?.offset_ms);
+  for (const take of takes) {
+    expect(Math.abs((take.duration_ms ?? 0) - 2 * BAR_SECONDS * 1000)).toBeLessThan(30);
+  }
+  // Nothing is left behind to be offered back as an unsaved recording.
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Record", exact: true })).toBeEnabled({
+    timeout: 30_000,
+  });
+  await expect(page.getByText(/unsaved/iu)).toHaveCount(0);
 });
