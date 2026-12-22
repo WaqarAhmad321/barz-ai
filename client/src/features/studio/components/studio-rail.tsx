@@ -7,11 +7,13 @@ import { toApiError } from "@/shared/api/api-error";
 import { queryKeyRoots } from "@/shared/api/query-keys";
 import { useShortcut } from "@/shared/shortcuts/shortcuts-context";
 import { createMixKey, songMixQuery } from "@/shared/studio/song-mix";
+import { stepGuide } from "@/shared/studio/step-guide";
 import { StepRail } from "@/shared/studio/step-rail";
 import { useStudio } from "@/shared/studio/studio-context";
 import { useStudioSession } from "@/shared/studio/studio-session";
 import {
   STUDIO_MAIN_ID,
+  isStepPage,
   STUDIO_STEPS,
   stepAtPath,
   studioPath,
@@ -154,40 +156,56 @@ export function StudioRail() {
   });
 
   const isStep = next.target.kind === "step";
+  const guided = current !== null && isStepPage(pathname) ? current : null;
   return (
-    <StepRail
-      songId={studio.song_id}
-      current={current}
-      statuses={statuses}
-      onIdea={() => {
-        studio.openBrief();
-      }}
-      next={
-        <Button
-          size="default"
-          className="h-10 shrink-0 px-3.5 min-[900px]:h-[38px]"
-          data-next-row={next.row}
-          aria-keyshortcuts="N"
-          aria-disabled={next.target.kind === "wait"}
-          onClick={() => {
-            run(next);
-          }}
-        >
-          {!isStep && <WandSparkles className="size-4" aria-hidden />}
-          <span className="hidden min-[1240px]:inline">{next.label}</span>
-          <span className="min-[1240px]:hidden">
-            <span className="sr-only">{next.label}</span>
-            <span aria-hidden>{next.short}</span>
-          </span>
-          {isStep && <ArrowRight className="size-4" aria-hidden />}
-          <kbd
-            aria-hidden
-            className="hidden h-5 min-w-5 items-center justify-center rounded-xs border border-current/35 px-1 type-data text-[11px] opacity-85 min-[900px]:inline-flex"
+    <>
+      <StepRail
+        songId={studio.song_id}
+        current={current}
+        statuses={statuses}
+        onIdea={() => {
+          studio.openBrief();
+        }}
+        next={
+          <Button
+            size="default"
+            className="h-10 shrink-0 px-3.5 min-[900px]:h-[38px]"
+            data-next-row={next.row}
+            aria-keyshortcuts="N"
+            aria-disabled={next.target.kind === "wait"}
+            onClick={() => {
+              run(next);
+            }}
           >
-            N
-          </kbd>
-        </Button>
-      }
-    />
+            {!isStep && <WandSparkles className="size-4" aria-hidden />}
+            <span className="hidden min-[1240px]:inline">{next.label}</span>
+            <span className="min-[1240px]:hidden">
+              <span className="sr-only">{next.label}</span>
+              <span aria-hidden>{next.short}</span>
+            </span>
+            {isStep && <ArrowRight className="size-4" aria-hidden />}
+            <kbd
+              aria-hidden
+              className="hidden h-5 min-w-5 items-center justify-center rounded-xs border border-current/35 px-1 type-data text-[11px] opacity-85 min-[900px]:inline-flex"
+            >
+              N
+            </kbd>
+          </Button>
+        }
+      />
+      {guided !== null && (
+        <p
+          role="note"
+          data-testid="step-guide"
+          className="shrink-0 border-b border-line bg-page px-4 py-1.5 type-label text-ink-soft min-[900px]:px-5"
+        >
+          {stepGuide(guided, {
+            beat_title: studio.song.beat?.title ?? null,
+            has_main_take: input.has_main_take,
+            has_mix: input.has_mix,
+          })}
+        </p>
+      )}
+    </>
   );
 }

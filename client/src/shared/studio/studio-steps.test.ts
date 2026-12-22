@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isStepPage,
   pageHasOwnPlayer,
   STEP_KEY_RANGE,
   stepAtPath,
@@ -24,6 +25,14 @@ describe("stepAtPath", () => {
     expect(stepAtPath(`${SONG}/history`)).toBeNull();
     expect(stepAtPath(SONG)).toBeNull();
     expect(stepAtPath("/beats")).toBeNull();
+  });
+});
+
+describe("isStepPage", () => {
+  it("is true on a step's own page only", () => {
+    expect(isStepPage(`${SONG}/mix`)).toBe(true);
+    expect(isStepPage(`${SONG}/record/takes/abc`)).toBe(false);
+    expect(isStepPage(`${SONG}/history`)).toBe(false);
   });
 });
 

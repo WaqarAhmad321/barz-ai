@@ -773,6 +773,8 @@ A filled bar is one with at least one non-space character, as the server's `draf
 
 Stems never appear in the table: splitting is optional.
 
+**Step guide.** One Label line in `ink-soft` under the rail on each step's own page (not on take pages or History): what the step wants and what comes next, from the pure `stepGuide` in `client/src/shared/studio/step-guide.ts`. On Record: "You're rapping over Raat Ki Shift. Your voice is saved on its own; the two are blended in Mix." The shell draws it, so the step pages don't repeat it.
+
 **Headings in the artist's voice.** Each step page leads with a small context line (Data type, `ink-faint`, the facts: "Draft 7 · edited 4 min ago · Hook and Verse 1 are down") above a Display heading in Roman Urdu that says the job: "Verse 2 likho.", "Verse 2 record karo.", "Awaaz ko beat mein bithao.", "Sun lo, phir bhej do.". These arrive with each page's slice; the shell slice keeps the existing headings.
 
 **Timeline dock.** Available on every step: `T`, or the Timeline button at the right of the transport bar. Desktop: a panel docked above the transport bar, 300px by default, resized by dragging its top edge (a `separator` that also takes Arrow Up/Down in 24px steps), from 160px to 60% of the window; height and open state are remembered per device (`barz:timeline`). Phone: a bottom sheet over the page (one sheet at a time; opening the steps sheet closes it) that shows one lane at a time, picked from a "Lane" row of 44px pills (Beat, Main, Doubles, Ad-libs, then the open split's stems; the first lane with takes, else Beat, to start). On touch the 24px M and S boxes keep the 50px lane and take a 44px tap through a pseudo-element.

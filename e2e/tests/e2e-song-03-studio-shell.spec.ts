@@ -91,6 +91,9 @@ test("E2E-SONG-09 a written song with a beat asks for a take and the timeline sh
   await expect(page).toHaveURL(`/songs/${songId}/record`);
   await expect(next).toHaveAttribute("data-next-row", "4b");
   await expect(next).toHaveAccessibleName("Record a take");
+  await expect(page.getByTestId("step-guide")).toHaveText(
+    "You're rapping over rec-beat. Your voice is saved on its own; the two are blended in Mix.",
+  );
 
   await page.getByRole("button", { name: /^Timeline/u }).click();
   const timeline = page.getByRole("region", { name: "Timeline" });

@@ -67,6 +67,11 @@ export function stepAtPath(pathname: string): StudioStepId | null {
   }
 }
 
+// A step's own page, not a page under it (a take, its analysis, A/B).
+export function isStepPage(pathname: string): boolean {
+  return stepAtPath(pathname) !== null && songSegments(pathname).length === 1;
+}
+
 // The first and last number keys of the steps, for hints that name the range.
 export const STEP_KEY_RANGE = ["1", "6"] as const;
 
