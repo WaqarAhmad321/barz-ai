@@ -51,9 +51,8 @@ mongorestore --config="$work/mongorestore.yaml" --username restore \
 # dump; any extra file is an orphan the storage clean-up job removes.
 rclone sync "${BACKUP_REMOTE}storage/current" "$STORAGE_DIR" --exclude "/tmp/**"
 while IFS= read -r run; do
-  run="${run%/}"
   if [[ ! "$run" < "$stamp" ]]; then
     rclone copy "${BACKUP_REMOTE}storage/deleted/$run" "$STORAGE_DIR"
   fi
-done < <(rclone lsf --dirs-only "${BACKUP_REMOTE}storage/deleted/" | sort)
+done < <(list_deleted_runs)
 echo "Restored $archive_name and the storage volume as of $stamp. Start the stack and run the deploy checks."

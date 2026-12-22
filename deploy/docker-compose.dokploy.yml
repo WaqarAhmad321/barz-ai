@@ -1,8 +1,9 @@
 # Deploy on a shared Dokploy server, layered over the production file (docs/runbooks/deploy.md,
 # "Dokploy server"): docker compose -f docker-compose.prod.yml -f docker-compose.dokploy.yml up -d
 # Dokploy's Traefik owns ports 80 and 443 and ends TLS, so Caddy publishes nothing and serves plain
-# HTTP on the dokploy-network. Images are built on the server, backups stay off, and every
-# service has a memory cap so the stem splitter can't starve the other apps on the box.
+# HTTP on the dokploy-network. Images are built on the server and every service has a memory cap so
+# the stem splitter can't starve the other apps on the box. Backups go to ./backups on this server
+# once `setup-dokploy.sh backups` has written their env files and turned their profile on.
 
 x-dokploy-server: &dokploy-server
   TRUST_PROXY_HOPS: "2"
@@ -44,12 +45,23 @@ services:
 
   backup:
     profiles: ["backup"]
-    env_file: !reset []
-    depends_on: !reset {}
+    env_file: !override
+      - path: .env.backup
+        required: false
+    volumes:
+      - ./backups:/backups
+    mem_limit: 512m
 
   restore:
     profiles: ["restore"]
-    env_file: !reset []
+    env_file: !override
+      - path: .env.backup
+        required: false
+      - path: .env.restore
+        required: false
+    volumes:
+      - ./backups:/backups:ro
+    mem_limit: 512m
 
 networks:
   dokploy-network:

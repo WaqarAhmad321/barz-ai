@@ -1,6 +1,7 @@
 # WhatsApp bot (WAHA and n8n), layered over the production file (docs/runbooks/whatsapp.md):
 #   docker compose -f docker-compose.prod.yml -f docker-compose.whatsapp.yml up -d
-# With the demo deploy add -f docker-compose.atlas.yml as well. Copy the repo's n8n/ folder (the
+# With the demo deploy add -f docker-compose.atlas.yml as well, on the Dokploy server
+# -f docker-compose.dokploy.yml (both before this file). Copy the repo's n8n/ folder (the
 # workflows and import.sh) next to this file. Neither service has a public port: the loopback
 # ports below are reached over an SSH tunnel (WAHA dashboard 3010, n8n editor 5678). The secrets
 # come from ~/barz/.env, which the server also reads (WAHA_API_KEY, N8N_EVENTS_TOKEN,
@@ -52,7 +53,7 @@ services:
       WHATSAPP_HOOK_RETRIES_DELAY_SECONDS: "2"
       WHATSAPP_HOOK_RETRIES_ATTEMPTS: "2"
     ports:
-      - "127.0.0.1:3010:3000"
+      - "127.0.0.1:${WAHA_PORT:-3010}:3000"
     volumes:
       - waha-sessions:/app/.sessions
       - waha-media:/app/.media
@@ -82,6 +83,7 @@ services:
       - n8n-data:/home/node/.n8n
       - ./n8n/workflows:/n8n/workflows:ro
       - ./n8n/import.sh:/n8n/import.sh:ro
+    mem_limit: 1g
     restart: "no"
     logging: *logging
 
@@ -89,7 +91,7 @@ services:
     image: n8nio/n8n:2.49.9@sha256:ad0b4e4601b7bdc1bcf21aa19532001536e6db37410854a5bd8558351f08eeea
     environment: *n8n-environment
     ports:
-      - "127.0.0.1:5678:5678"
+      - "127.0.0.1:${N8N_PORT:-5678}:5678"
     volumes:
       - n8n-data:/home/node/.n8n
     depends_on:
