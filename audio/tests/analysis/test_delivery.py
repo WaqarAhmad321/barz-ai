@@ -246,6 +246,21 @@ def test_fallback_reports_per_measure(
     assert result["summary"]["pocket_ms"] == pytest.approx(10, abs=2)
 
 
+def test_a_rest_ends_a_run_without_a_detected_breath(
+    client: TestClient, headers: dict[str, str], storage_dir: Path
+) -> None:
+    body = _request(storage_dir, [_bar_times(0, 0)])
+    body["activity"] = [
+        {"start_ms": 0, "end_ms": 9_000},
+        {"start_ms": 9_400, "end_ms": 12_000},
+        {"start_ms": 14_000, "end_ms": 20_000},
+    ]
+    plan = _deliver(client, headers, body)["breath_plan"]
+    assert plan["breaths_per_minute"] == 0
+    assert plan["longest_run_s"] == 12.0
+    assert plan["longest_run_flagged"] is True
+
+
 def test_double_sync_against_the_best_main(
     client: TestClient, headers: dict[str, str], storage_dir: Path
 ) -> None:

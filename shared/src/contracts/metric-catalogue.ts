@@ -69,7 +69,7 @@ export const METRIC_CATALOGUE = {
   },
   longest_run: {
     name: "Longest run",
-    measures: "Longest vocal stretch without a detected breath.",
+    measures: "Longest vocal stretch without a detected breath or a rest of a second.",
     limits: "Missed breaths make it look longer.",
   },
   syllables: {
