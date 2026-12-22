@@ -48,7 +48,7 @@ export function TitleField({ songId, title }: { songId: string; title: string })
           event.currentTarget.blur();
         }
       }}
-      className="min-h-11 min-w-0 flex-1 truncate rounded-sm bg-transparent px-1 type-heading text-ink outline-none hover:bg-raised focus-visible:bg-raised md:max-w-72"
+      className="min-h-11 min-w-0 flex-1 truncate rounded-sm bg-transparent px-1 type-heading text-ink outline-none hover:bg-raised focus-visible:bg-raised md:max-w-72 md:field-sizing-content"
     />
   );
 }

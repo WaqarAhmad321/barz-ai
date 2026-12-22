@@ -248,5 +248,11 @@ test("E2E-REC-06 one key records and stops, and a take is starred, moved and del
   ).toBeVisible();
   await page.getByRole("button", { name: "Options for Take 2" }).click();
   await page.getByRole("menuitem", { name: "Delete" }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Delete “Take 2”?" });
+  await confirm.getByRole("button", { name: "Keep it" }).click();
+  await expect(takes.getByRole("link", { name: "Take 2" })).toBeVisible();
+  await page.getByRole("button", { name: "Options for Take 2" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await confirm.getByRole("button", { name: "Delete take" }).click();
   await expect(takes.getByRole("link", { name: "Take 2" })).toHaveCount(0);
 });

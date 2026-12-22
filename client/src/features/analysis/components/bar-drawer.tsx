@@ -111,7 +111,7 @@ function BarDetail({
         <SheetTitle>{barTitle(bar, index)}</SheetTitle>
         <SheetDescription>
           <span aria-hidden>{info.glyph} </span>
-          {info.label}. {barNote(bar)}
+          {barNote(bar)}
         </SheetDescription>
       </SheetHeader>
       <div className="grid gap-4 px-4 pb-4">

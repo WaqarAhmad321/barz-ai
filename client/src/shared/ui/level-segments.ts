@@ -2,6 +2,7 @@ export type SegmentState = "off" | "ok" | "hot" | "clip";
 
 export const HOT_FROM_DB = -12;
 export const CLIP_FROM_DB = -3;
+export const QUIET_BELOW_DB = -30;
 export const DEFAULT_FLOOR_DB = -60;
 export const DEFAULT_SEGMENTS = 24;
 export const PEAK_HOLD_MS = 1000;
@@ -45,4 +46,16 @@ export function holdPeak(previous: HeldPeak | null, peakDb: number, now: number)
     return { db: peakDb, at: now };
   }
   return previous;
+}
+
+// What an input's peak means to the person at the microphone: a level they can use, or what to fix.
+export function inputLevelText(peakDb: number): string {
+  const peak = Math.round(peakDb);
+  if (peak > CLIP_FROM_DB) {
+    return "Too loud";
+  }
+  if (peak < QUIET_BELOW_DB) {
+    return "Too quiet";
+  }
+  return `${peak < 0 ? "−" : ""}${String(Math.abs(peak))} dB`;
 }

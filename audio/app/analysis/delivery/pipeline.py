@@ -27,6 +27,7 @@ UNCLEAR_CONFIDENCE = 0.35
 MUFFLED_BELOW_MEDIAN_DB = 6.0
 MIN_PAUSE_MS = 200.0
 LONG_RUN_S = 10.0
+REST_MS = 1000.0
 MID_BAR_SHARE = 0.25
 SYLLABLE_SPAN_PAD_MS = 50.0
 SYLLABLE_FLAG_MIN = 2
@@ -196,6 +197,8 @@ def _pauses(
 
 
 def _longest_run_s(request: TakeDeliveryRequest) -> float:
+    """The longest stretch without a detected breath or a rest: a quiet breath is easy to miss,
+    but a second of silence is room to take one."""
     breaths = sorted(b.start_ms for b in request.breaths)
     runs: list[float] = []
     run_start: float | None = None
@@ -203,7 +206,9 @@ def _longest_run_s(request: TakeDeliveryRequest) -> float:
     for span in sorted(request.activity, key=lambda a: a.start_ms):
         if run_start is None:
             run_start = span.start_ms
-        elif any(last_end <= b <= span.start_ms for b in breaths):
+        elif span.start_ms - last_end >= REST_MS or any(
+            last_end <= b <= span.start_ms for b in breaths
+        ):
             runs.append(last_end - run_start)
             run_start = span.start_ms
         last_end = span.end_ms

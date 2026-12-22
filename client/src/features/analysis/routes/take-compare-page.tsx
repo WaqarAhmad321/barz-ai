@@ -20,6 +20,7 @@ import {
   takeAnalysisQuery,
 } from "../api/analysis-api";
 import { useBarPlayback, type PlayableTake } from "../api/use-bar-playback";
+import { AnalysisPage } from "../components/analysis-page";
 import { Banner } from "../components/banner";
 import { classInfo, type PerformedBar } from "../lib/delivery";
 
@@ -291,7 +292,9 @@ export function TakeComparePage() {
   }
   return (
     <TransportProvider>
-      <Comparison key={`${takeId}:${withId}`} takeId={takeId} withId={withId} />
+      <AnalysisPage>
+        <Comparison key={`${takeId}:${withId}`} takeId={takeId} withId={withId} />
+      </AnalysisPage>
     </TransportProvider>
   );
 }

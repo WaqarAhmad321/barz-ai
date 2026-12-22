@@ -348,7 +348,8 @@ Each lives in the feature that owns it; shared primitives (knob, meter, waveform
 - Breaths are hollow circles; unclear words get a dotted `ink-faint` underline in the lyric text above.
 - The plain-language note for the bar sits to its right (phone: below it). Clicking a row plays that bar.
 - A text table view (bar, average offset in ms, note) is one toggle away and is what screen readers get.
-- States: analysing (job progress), ready, "Couldn't line up the lyrics" (when alignment confidence is low the map shows timing only, with a note), no beat (timing against the beat is hidden; pauses and clarity still show).
+- The note never contradicts the class: a bar classed by its drift says where it ends ("Starts early and ends late."), not its average.
+- States: analysing (job progress), ready, nothing to show (a finished, failed or missing run says so and offers to analyse again), "Couldn't line up the lyrics" (when alignment confidence is low the map shows timing only, with a note), no beat (timing against the beat is hidden; pauses and clarity still show).
 
 **A/B toggle**
 
@@ -809,7 +810,7 @@ Stems never appear in the table: splitting is optional.
 - Booth settings (a popover): the beat being recorded over, input, latency with Calibrate, start bar, count-in length.
 - Notes appear between the stage and the controls only when needed: a blocked microphone, no beat, a beat that isn't ready, Bluetooth, voice processing left on, private browsing, 30 seconds left.
 - Review replaces the controls: "Play over the beat" plays the new take on the shell transport over the beat and the other lanes; Keep, Keep and record again, Discard.
-- Takes: grouped by lane, the starred take first, then the newest. A row is the star (one per lane; it goes to the console), name (a link to the take), time, length, a "…" menu (Open details, Lane, Delete), a small waveform and one line from the analysis. The lane's first take names the bar furthest off its pocket ("Bar 6 lands about 60 ms early") with a tick per word, coloured early or late; the others say how the take sits ("Sits 12 ms late, tight to 18 ms"). "Processing", "Analysing the timing…" and failures are said as they are. The pure rules are in `lib/take-insight.ts`.
+- Takes: grouped by lane, the starred take first, then the newest. A row is the star (one per lane; it goes to the console), name (a link to the take), time, length, a "…" menu (Open details, Lane, Delete, which asks first), a small waveform and one line from the analysis. The lane's first take names the bar furthest off its pocket ("Bar 6 lands about 60 ms early") with a tick per word, coloured early or late; the others say how the take sits ("Sits 12 ms late, tight to 18 ms"). "Processing", "Analysing the timing…" and failures are said as they are. The pure rules are in `lib/take-insight.ts`.
 - Compare turns the stars into checkboxes; two picks offer Compare A/B and Compare delivery. Upload asks how the file lines up with the beat, then for the file.
 - The start bar picks the beat's grid downbeat for the take. Every bar number in the studio (the teleprompter, the timeline ruler and song row, the Write page's playhead, the loop and the transport's musical position) counts from the same place: bar 1 sits on the beat's first detected downbeat, at the beat's BPM (0 s until the beat's analysis is read). The pure `barClock` in `client/src/shared/studio/draft-bars.ts` builds it and `useBarClock` hands it out, so a beat with a pickup before its first downbeat lines up everywhere.
 

@@ -22,16 +22,19 @@ import {
   analysisKeys,
   beatGridQuery,
   isRunning,
+  isRunningStatus,
   reanalyseTake,
   takeAnalysisQuery,
 } from "../api/analysis-api";
 import { useBarPlayback } from "../api/use-bar-playback";
+import { AnalysisPage } from "../components/analysis-page";
 import { Banner } from "../components/banner";
 import { BarDrawer } from "../components/bar-drawer";
 import { DeliveryMap } from "../components/delivery-map";
 import { DeliveryTable } from "../components/delivery-table";
 import { FeedbackPanel } from "../components/feedback-panel";
 import { MetricCards } from "../components/metric-cards";
+import { NoAnalysis } from "../components/no-analysis";
 import { fallbackNote, offsetOf, PROGRESS_STEPS, stageLabel, staleNote } from "../lib/delivery";
 
 const ROLE_LABELS: Record<Take["role"], string> = {
@@ -102,7 +105,7 @@ function Result({
   });
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-8">
       {fallback !== null && <Banner>{fallback}</Banner>}
       {analysis.timing_skipped_reason === "no_beat" && (
         <Banner>
@@ -228,6 +231,7 @@ function TakeAnalysisView({ takeId }: { readonly takeId: string }) {
   const current = state.data;
   const analysis = current.analysis;
   const running = isRunning(current);
+  const missing = current.status === "failed" || analysis === null;
   const stale = running ? staleNote(current.stale_reasons) : null;
   const grid =
     analysis?.grid_source === "estimated_from_take"
@@ -245,7 +249,7 @@ function TakeAnalysisView({ takeId }: { readonly takeId: string }) {
             {analysis === null ? "" : ` · Analyser ${analysis.analyzer_version}`}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-4">
           <Link to={`../takes/${take.data.id}`} relative="path" className="type-ui underline">
             Take
           </Link>
@@ -261,17 +265,26 @@ function TakeAnalysisView({ takeId }: { readonly takeId: string }) {
           </Button>
         </div>
       </header>
-      <div className="mt-4 grid gap-4">
-        {take.data.status !== "ready" && (
+      <div className="mt-6 grid gap-6">
+        {take.data.status === "processing" && (
           <Banner>The take is still processing. Analysis starts when it's ready.</Banner>
+        )}
+        {take.data.status === "failed" && (
+          <Banner>
+            This take couldn't be processed, so there's nothing to analyse.{" "}
+            <Link to={`../takes/${take.data.id}`} relative="path" className="underline">
+              Open the take
+            </Link>
+            .
+          </Banner>
         )}
         {running && <Progress state={current} />}
         {stale !== null && <Banner>{stale}</Banner>}
-        {current.status === "failed" && (
-          <ErrorState
-            title="Couldn't analyse this take"
-            detail="Something went wrong while listening to it. Try again."
-            onRetry={() => {
+        {take.data.status === "ready" && !isRunningStatus(current.status) && missing && (
+          <NoAnalysis
+            status={current.status}
+            pending={reanalyse.isPending}
+            onAnalyse={() => {
               reanalyse.mutate();
             }}
           />
@@ -290,7 +303,9 @@ export function TakeAnalysisPage() {
   const { takeId = "" } = useParams();
   return (
     <TransportProvider>
-      <TakeAnalysisView key={takeId} takeId={takeId} />
+      <AnalysisPage>
+        <TakeAnalysisView key={takeId} takeId={takeId} />
+      </AnalysisPage>
     </TransportProvider>
   );
 }

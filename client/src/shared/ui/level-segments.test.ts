@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { holdPeak, levelToSegments } from "./level-segments";
+import { holdPeak, inputLevelText, levelToSegments } from "./level-segments";
 import { arcPath, clampToRange, dragValue, keyValue } from "./knob-math";
 
 describe("levelToSegments", () => {
@@ -18,6 +18,17 @@ describe("levelToSegments", () => {
     expect(holdPeak(held, -20, 500)).toBe(held);
     expect(holdPeak(held, -20, 1500)).toEqual({ db: -20, at: 1500 });
     expect(holdPeak(held, -3, 200)).toEqual({ db: -3, at: 200 });
+  });
+});
+
+describe("inputLevelText", () => {
+  it("calls near silence too quiet, a usable level by its number, and clipping too loud", () => {
+    expect(inputLevelText(-64)).toBe("Too quiet");
+    expect(inputLevelText(Number.NEGATIVE_INFINITY)).toBe("Too quiet");
+    expect(inputLevelText(-31)).toBe("Too quiet");
+    expect(inputLevelText(-30)).toBe("−30 dB");
+    expect(inputLevelText(-12.4)).toBe("−12 dB");
+    expect(inputLevelText(-1)).toBe("Too loud");
   });
 });
 

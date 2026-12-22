@@ -7,6 +7,8 @@ export type Pause = TakeAnalysis["pauses"][number];
 export type BarClass = PerformedBar["bar_class"];
 
 const DRIFT_NOTE_MS_PER_BEAT = 10;
+// The analyser calls a bar late or rushed on its average alone only past twice its 15 ms tolerance.
+const CLASSED_BY_AVERAGE_MS = 30;
 const STEPS_PER_BEAT = 4;
 
 interface ClassInfo {
@@ -32,28 +34,58 @@ function ms(value: number): string {
   return `${String(Math.round(Math.abs(value)))} ms`;
 }
 
-// The bar's plain-language note: how it sat, then drift and syllables when they stand out.
-export function barNote(bar: PerformedBar): string {
-  const parts: string[] = [];
+function timingNote(bar: PerformedBar): string {
   const rel = bar.mean_rel_ms;
   if (bar.bar_class === "unknown" || rel === null) {
-    parts.push("Too few clear words to time this bar.");
-  } else if (bar.bar_class === "in_pocket") {
-    parts.push("In the pocket.");
-  } else {
-    const direction = rel < 0 ? "early" : "late";
-    parts.push(`${classInfo(bar.bar_class).label}, about ${ms(rel)} ${direction}.`);
+    return "Too few clear words to time this bar.";
   }
+  if (bar.bar_class === "in_pocket") {
+    return "In the pocket.";
+  }
+  if (bar.bar_class === "late") {
+    return `Late by about ${ms(rel)}.`;
+  }
+  return `${classInfo(bar.bar_class).label}, about ${ms(rel)} ${rel < 0 ? "early" : "late"}.`;
+}
+
+// A drifting bar is classed by where it ends, so its average can be tiny or sit on the other side
+// of the pocket; quoting it beside the class would contradict it.
+function endingNote(bar: PerformedBar): string | null {
+  const rel = bar.mean_rel_ms;
+  if (rel === null) {
+    return null;
+  }
+  if (bar.bar_class === "late" && rel < CLASSED_BY_AVERAGE_MS) {
+    return rel < 0 ? "Starts early and ends late." : "Slides late by the end of the bar.";
+  }
+  if (bar.bar_class === "rushed" && rel > -CLASSED_BY_AVERAGE_MS) {
+    return rel > 0 ? "Starts late and ends early." : "Rushes ahead by the end of the bar.";
+  }
+  return null;
+}
+
+function driftNote(bar: PerformedBar): string | null {
   const drift = bar.drift_ms_per_beat;
-  if (drift !== null && Math.abs(drift) >= DRIFT_NOTE_MS_PER_BEAT) {
-    parts.push(drift < 0 ? "Gets earlier through the bar." : "Gets later through the bar.");
+  if (drift === null || Math.abs(drift) < DRIFT_NOTE_MS_PER_BEAT) {
+    return null;
   }
+  return drift < 0 ? "Gets earlier through the bar." : "Gets later through the bar.";
+}
+
+export function lyricsMatched(analysis: Pick<TakeAnalysis, "alignment">): boolean {
+  return analysis.alignment.method === "ctc";
+}
+
+// The bar's plain-language note: how it sat, then drift and syllables when they stand out.
+export function barNote(bar: PerformedBar): string {
+  const ending = endingNote(bar);
+  const parts = ending === null ? [timingNote(bar), driftNote(bar)] : [ending];
   if (bar.syllable_flag && bar.written !== null) {
     parts.push(
       `Delivered ${String(bar.delivered)} syllables against ${String(bar.written)} written.`,
     );
   }
-  return parts.join(" ");
+  return parts.filter((part) => part !== null).join(" ");
 }
 
 export function barTitle(bar: PerformedBar, index: number): string {

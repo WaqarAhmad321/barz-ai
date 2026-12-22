@@ -1,9 +1,9 @@
 import { useEffect, useRef } from "react";
 import {
-  CLIP_FROM_DB,
   DEFAULT_FLOOR_DB,
   DEFAULT_SEGMENTS,
   holdPeak,
+  inputLevelText,
   levelToSegments,
   segmentThresholds,
   type HeldPeak,
@@ -31,9 +31,7 @@ export function InputMeter({ mic }: { mic: Microphone }) {
         [...segments.current.children].forEach((segment, index) => {
           segment.setAttribute("data-level", states[index] ?? "off");
         });
-        const peak = Math.round(Math.max(DEFAULT_FLOOR_DB, held.db));
-        readout.current.textContent =
-          peak > CLIP_FROM_DB ? "Too loud" : `${peak < 0 ? "−" : ""}${String(Math.abs(peak))} dB`;
+        readout.current.textContent = inputLevelText(held.db);
       }
       handle = requestAnimationFrame(tick);
     });
@@ -58,7 +56,7 @@ export function InputMeter({ mic }: { mic: Microphone }) {
           />
         ))}
       </div>
-      <span ref={readout} className="w-14 whitespace-nowrap text-ink-soft" />
+      <span ref={readout} className="w-16 whitespace-nowrap text-ink-soft" />
     </div>
   );
 }

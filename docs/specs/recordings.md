@@ -18,7 +18,7 @@ Words: **beat time** is a position in the beat's audio, in milliseconds from its
 
 **FR-REC-02 Device choice and meter.** The artist picks the input and sees its level live. (PRD §4.4)
 - Given permission, then devices come from `enumerateDevices()` (labels appear only after permission) and the last choice is remembered per browser by `deviceId`; an unplugged device falls back to the default with a notice.
-- Given the meter, then it shows peak and RMS in dBFS with hold, turns amber above −6 dBFS and red at −1 dBFS, and the level check says "Too quiet" when a 3-second speech test peaks under −30 dBFS.
+- Given the meter, then it shows peak and RMS in dBFS with hold, turns amber above −6 dBFS and red at −1 dBFS, and it reads "Too quiet" while the held peak is under −30 dBFS.
 - Output plays to the system output; an output device select is not built yet.
 
 **FR-REC-03 Raw capture.** The microphone is captured without the browser's voice-call processing. (PRD §4.4)

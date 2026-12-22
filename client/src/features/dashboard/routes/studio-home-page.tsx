@@ -229,7 +229,7 @@ export function StudioHomePage() {
               <h2 id="continue-heading" className="type-heading">
                 Pick up where you left off
               </h2>
-              <div className="grid gap-4 md:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                 {summary.data.continue.map((song) => (
                   <SongCard key={song.id} song={song} large />
                 ))}
@@ -237,7 +237,7 @@ export function StudioHomePage() {
             </section>
           )}
 
-          <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
             <section aria-labelledby="library-heading" className="flex min-w-0 flex-col gap-4">
               <h2 id="library-heading" className="type-heading">
                 Songs
@@ -374,7 +374,7 @@ export function StudioHomePage() {
                 ))}
               <div
                 className={cn(
-                  "grid gap-4 sm:grid-cols-2 xl:grid-cols-3",
+                  "grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3",
                   library.isPlaceholderData && "opacity-70",
                 )}
               >
