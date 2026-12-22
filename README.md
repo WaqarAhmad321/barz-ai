@@ -32,9 +32,10 @@ Sign in with the test login above.
 3. **Write.** Write a few bars, press **Paste lyrics** to add many lines at once, or ask the co-writer for a **Verse**. You can watch it plan the rhymes, write three drafts, judge them and fix the weak bars, which takes about 90 seconds. Accept it or reject it. Words that rhyme are highlighted by sound, not by spelling.
 4. **Record.** Put headphones on and press **R**. The lyrics follow the beat while you rap. Only your voice is saved, so it can be mixed on its own later. No microphone? Use **Upload**.
 5. **Feedback.** Open the take's analysis to see which bars were early, late or in the pocket.
-6. **Mix.** This is where the voice and the beat become one song. Press play and move the faders: you hear each change as it happens. Switch between **Original** and **Mixed** to compare.
-7. **Release.** Render the mix, make the master and download it as WAV or MP3.
-8. **Stems (optional).** Upload any song you have the right to use. It is split into vocals, drums, bass and everything else, and each part plays separately.
+6. **Fix the take (optional).** In the take's "…" menu press **Edit**. Split with **S**, delete a bad line, drag an off-beat one, and save it as a new take.
+7. **Mix.** This is where the voice and the beat become one song. Press play and move the faders: you hear each change as it happens. Switch between **Original** and **Mixed** to compare.
+8. **Release.** Render the mix, make the master and download it as WAV or MP3.
+9. **Stems (optional).** Upload any song you have the right to use. It is split into vocals, drums, bass and everything else, and each part plays separately.
 
 ## What it does
 
@@ -45,7 +46,9 @@ Sign in with the test login above.
 - **Take analysis.** Timing for each bar, clarity, breaths and pitch, in plain language.
 - **Mix and master.** Noise removal, EQ, compression, de-essing, reverb, automatic levels, and a final master at streaming loudness.
 - **Stem splitter.** Splits a song into four parts with a neural network, on a GPU when one is available.
-- **WhatsApp inbox.** Saves ideas and starts songs from WhatsApp, through n8n. Built and tested locally; it is not switched on in the live version.
+- **Take editor.** Cut out bad lines, move off-beat ones, snap to the beat, undo, and save the result as a new take.
+- **Pro recording controls.** Punch in and out, loop recording, a headphone mix, input gain with a clip light, and noise and echo switches.
+- **WhatsApp and Chatwoot.** An artist texts an idea and it lands in the studio. New people reach a human in Chatwoot, and the bot stays quiet while a person is replying. n8n connects the parts. This runs locally for the demo and is not part of the live version ([how to run it](docs/runbooks/whatsapp.md)).
 
 ![Timing feedback for each bar](docs/images/take-analysis.png)
 
@@ -174,7 +177,10 @@ There are more than 2,600 automated tests across the client, server, shared code
 
 ## Team
 
-BARZ AI is a semester project by Waqar Ahmad.
+- **Waqar Ahmad:** design and development.
+- **Ahmad Saad Tahir:** rapper. Tested the studio as an artist and shaped the recording, editing and mixing features.
+
+BARZ AI is a semester project.
 
 ## Licence
 
