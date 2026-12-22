@@ -230,16 +230,69 @@ Nothing is backed up in this variant beyond what Atlas keeps; recordings live on
 
 ## 16. Dokploy server (shared box, Traefik in front)
 
-BARZ runs as its own compose project on a server that Dokploy manages for other apps. Dokploy's Traefik owns ports 80 and 443 and ends TLS, so `deploy/docker-compose.dokploy.yml` takes Caddy off the public ports, joins it to `dokploy-network` as `barz-web`, turns stems on, switches backups off and caps every service's memory. Nothing of the other apps is touched: BARZ adds one Traefik file (`barz.yml`) and its own containers, volumes and default network.
+BARZ runs as its own compose project on a server that Dokploy manages for other apps. Dokploy's Traefik owns ports 80 and 443 and ends TLS, so `deploy/docker-compose.dokploy.yml` takes Caddy off the public ports, joins it to `dokploy-network` as `barz-web`, turns stems on and caps every service's memory. Email, the WhatsApp bot and nightly backups are off until you switch each on (below). Nothing of the other apps is touched: BARZ adds one Traefik file (`barz.yml`) and its own containers, volumes and default network.
 
 First time, from a checkout on your machine (`HOST=root@<server>`):
 
-1. Copy the tracked source only (never `.env` or local data): `ssh "$HOST" 'rm -rf /opt/barz/src && mkdir -p /opt/barz/src'`, `git ls-files -z | rsync -az --from0 --files-from=- ./ "$HOST:/opt/barz/src/"`, then `ssh "$HOST" 'cp -r /opt/barz/src/deploy/. /opt/barz/'`.
+1. Copy the tracked source only (never `.env` or local data): `ssh "$HOST" 'rm -rf /opt/barz/src && mkdir -p /opt/barz/src'`, `git ls-files -z | rsync -az --from0 --files-from=- ./ "$HOST:/opt/barz/src/"`, then `ssh "$HOST" 'cp -r /opt/barz/src/deploy/. /opt/barz/src/n8n /opt/barz/'`.
 2. Build the images on the server, tagged with the commit (`TAG=$(git rev-parse --short HEAD)`):
-   `ssh "$HOST" "cd /opt/barz/src && docker build -f server/Dockerfile -t barz-local/server:$TAG . && docker build -t barz-local/audio:$TAG audio && docker build -f deploy/web.Dockerfile -t barz-local/web:$TAG ."`
+   `ssh "$HOST" "cd /opt/barz/src && docker build -f server/Dockerfile -t barz-local/server:$TAG . && docker build -t barz-local/audio:$TAG audio && docker build -f deploy/web.Dockerfile -t barz-local/web:$TAG . && docker build -f deploy/backup.Dockerfile -t barz-local/backup:$TAG ."`. Build all four every time: once backups are on, `up -d` fails if the `backup` image is missing for the new tag.
 3. Secrets: generated on the server and never printed: `ssh "$HOST" 'IMAGE_TAG=<TAG> /opt/barz/setup-dokploy.sh secrets'`. Then the Anthropic key, piped from a file so it never sits in a command: `ssh "$HOST" /opt/barz/setup-dokploy.sh key < file-holding-the-key`, and restart the server (`docker compose ... up -d server`). Until then the co-writer reports itself unavailable.
 4. Route: `ssh "$HOST" /opt/barz/setup-dokploy.sh route` (Traefik reloads its dynamic files by itself).
 5. Start: `ssh "$HOST" 'cd /opt/barz && docker compose -f docker-compose.prod.yml -f docker-compose.dokploy.yml up -d'`, then check `https://barz.<ip>.sslip.io/api/v1/health/ready`.
-6. Accounts: no email is sent, so after signing up verify an account with `ssh "$HOST" "cd /opt/barz && BARZ_OVERLAY=docker-compose.dokploy.yml ./verify-account.sh <email>"`.
+6. Accounts: until email is on, verify an account after sign-up with `ssh "$HOST" "cd /opt/barz && BARZ_OVERLAY=docker-compose.dokploy.yml ./verify-account.sh <email>"`.
 
-Update: rsync again, build with the new tag, set `IMAGE_TAG` in `/opt/barz/.env`, rerun step 5. Roll back by setting the previous tag. Memory: the caps add up to about 7.3 GB. The audio service runs two workers of about 1 GB each and a stem split adds about 2.5 GB (Demucs), so only it comes near its 5 GB cap. Each audio worker runs the analysis pipelines once on synthetic audio at startup, so the service takes a minute or two to report healthy after a deploy, and the first real beat or take is as fast as the rest.
+Update: rsync again, build with the new tag, set `IMAGE_TAG` in `/opt/barz/.env`, rerun step 5 (with `-f docker-compose.whatsapp.yml` added once the bot is on). Roll back by setting the previous tag. Memory: the caps add up to about 7.3 GB, plus 0.5 GB with backups on and 1.8 GB with the WhatsApp bot on. The audio service runs two workers of about 1 GB each and a stem split adds about 2.5 GB (Demucs), so only it comes near its 5 GB cap. Each audio worker runs the analysis pipelines once on synthetic audio at startup, so the service takes a minute or two to report healthy after a deploy, and the first real beat or take is as fast as the rest.
+
+The three parts below are switched on separately, on the server, in `/opt/barz`. Each command is safe to rerun and never prints a secret. In them, `barz` stands for the usual pair of files:
+
+```bash
+cd /opt/barz
+barz() { docker compose -f docker-compose.prod.yml -f docker-compose.dokploy.yml "$@"; }
+```
+
+### Turn email on
+
+Needs a domain verified in Resend **[OWNER]** (an `sslip.io` name can't be verified) and an API key with sending access. The from-address must be on that domain; the app's own address can stay as it is.
+
+1. Check the server can reach Resend: `timeout 5 bash -c '</dev/tcp/smtp.resend.com/465' && echo open`. If the provider blocks 465, set `SMTP_PORT=2465` in `.env` after step 2: the same TLS on another port.
+2. `./setup-dokploy.sh mail 'BARZ AI <no-reply@your-domain>' < file-holding-the-key`, then delete that file.
+3. `barz up -d server`, then `barz logs --since=2m server | grep SMTP` must say `SMTP connection verified`. Readiness shows `mail: ok` as soon as the settings exist, so only this line proves the key works.
+4. Sign up with a real address and open the link in the email.
+
+### Turn the WhatsApp bot on
+
+See [whatsapp.md](whatsapp.md), "Dokploy server".
+
+### Turn backups on
+
+**These backups sit on the same server as the live data. They cover a bad deploy, a bad migration or a deletion by mistake. They do not survive losing the server or its disk.** Move them off-site (below) before the data matters.
+
+Every night at 21:30 UTC the backup service writes an encrypted copy to `/opt/barz/backups`: a database dump and the audio storage (section 10 describes both). Dumps and replaced files older than 7 days are deleted after each good run. A run writes nothing once less than 20 GB of the disk is free: it logs an error and fails, and the older backups stay. Change either limit with `BACKUP_RETENTION_DAYS` and `BACKUP_MIN_FREE_GB` in `.env.backup`. The folder takes about the size of the audio storage, plus seven dumps and a week of deleted files.
+
+1. `./setup-dokploy.sh backups` creates the folder, `.env.backup` (with new encryption keys) and `.env.restore`, and sets `COMPOSE_PROFILES=backup` in `.env`, so every later `up -d` includes the backup service. The `backup` image of the current tag must exist.
+2. Copy `.env.backup` to a safe place off the server **[OWNER]**. Without its keys no backup can be read.
+3. `barz up -d backup`, then take the first one now: `barz exec backup backup.sh`. The last line says `backup <stamp> complete`.
+4. List what exists: `barz exec backup rclone lsf barz_crypt:mongo/`.
+
+A failed night only shows in `barz logs backup`, unless `BACKUP_HEARTBEAT_URL` is set to an uptime service's heartbeat link.
+
+Restore drill, next to the live app and without touching it. It starts a second, empty MongoDB from the same files under another project name:
+
+```bash
+barz -p barz-drill up -d --wait mongo
+barz -p barz-drill run --rm restore latest --confirm-overwrite
+barz -p barz-drill down -v     # -p barz-drill matters: without it this deletes the live data
+```
+
+Restore for real (this replaces the live database and audio with the backup):
+
+```bash
+barz stop server audio
+barz run --rm restore latest --confirm-overwrite     # or mongo-<stamp>.archive.gz
+barz up -d
+```
+
+Move off-site later: create a bucket and key (section 10, step 1), then in `.env.backup` add the `RCLONE_CONFIG_OFFSITE_*` variables, set `RCLONE_CONFIG_BARZ_CRYPT_REMOTE=offsite:<bucket>/barz`, and remove `BACKUP_LOCAL_DIR` and `BACKUP_MIN_FREE_GB`. Keep the two crypt passwords and `BACKUP_RETENTION_DAYS` (it replaces the bucket's lifecycle rules). Run `barz up -d backup`, take a backup by hand and repeat the drill. The old folder can be copied over as it is, since it is already encrypted: `barz exec backup rclone copy /backups offsite:<bucket>/barz`.
+
+To turn backups off, remove `COMPOSE_PROFILES` from `.env` and run `barz --profile backup rm -sf backup`.
