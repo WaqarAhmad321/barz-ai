@@ -103,7 +103,7 @@ Words: a **measure** is a musical bar of the beat (four beats in 4/4); a **bar**
 - Filters panel: BPM from and to plus "include half and double time", key and mode select, mood and genre chips, a search box that also matches custom tags, archived toggle, sort select. Filters live in the URL query so a reload keeps them.
 - Beat step (`/songs/{id}/beat`, app-ui.md → Studio v2 → Beat page): the same picker, player and Tempo panel for the song's own beat; an upload there joins the song once it is ready.
 - Upload: button and drag and drop over the page; several files queue, two upload at a time, each with progress, cancel and its own error (`file_too_large`, `unsupported_audio_format`, `quota_exceeded`, `duplicate_beat` → "Already in your library", with Open).
-- Processing cards show a spinner and "Processing" or "Analysing"; failed cards show the reason and Delete, plus Retry for `ingest_failed`.
+- Processing cards show a spinner, the stage ("Preparing the beat", "Waiting to find the tempo", "Finding the tempo and key") and the time so far; failed cards show the reason and Delete, plus Retry for `ingest_failed`.
 
 **Beat detail** (`/beats/{beat_id}`). Waveform with beat lines, numbered measures and a sections band (letters A, B, C by repeat group, shaded by energy); energy curve below; transport with click toggle.
 - BPM panel: detected BPM, confidence, candidate chips (for example 70 and 140) that set the field, Tap button, ×2, ÷2, number field, Confirm and Clear. Saving shows "Updating grid…" until the new analysis lands.

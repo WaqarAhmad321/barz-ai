@@ -108,3 +108,26 @@ export function prompterBarAt(
   const bars = sections.flatMap((section) => section.bars);
   return bars.findLast((bar) => bar.number <= barNumber) ?? bars[0] ?? null;
 }
+
+// The takes as they will be once the server has saved the change the artist just made: one star
+// per lane, a moved take in its new lane, a deleted one gone.
+export function withPendingChanges<Item extends Pick<Take, "id" | "role" | "is_best">>(
+  takes: readonly Item[],
+  patch: { readonly id: string; readonly is_best?: boolean; readonly role?: TakeRole } | null,
+  removedId: string | null,
+): Item[] {
+  const starredLane =
+    patch?.is_best === true ? takes.find((take) => take.id === patch.id)?.role : undefined;
+  return takes
+    .filter((take) => take.id !== removedId)
+    .map((take) => {
+      if (take.id === patch?.id) {
+        return {
+          ...take,
+          is_best: patch.is_best ?? take.is_best,
+          role: patch.role ?? take.role,
+        };
+      }
+      return take.role === starredLane ? { ...take, is_best: false } : take;
+    });
+}

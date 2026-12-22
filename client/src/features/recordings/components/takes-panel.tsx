@@ -18,7 +18,7 @@ import {
   retryTakeProcessing,
   takesQuery,
 } from "../api/recordings-api";
-import { laneTakes, ROLE_LABELS } from "../lib/booth";
+import { laneTakes, ROLE_LABELS, withPendingChanges } from "../lib/booth";
 import { PlayMainTake } from "./play-take-button";
 import { TakeRow } from "./take-row";
 import { UploadTake } from "./upload-take";
@@ -37,7 +37,7 @@ export function TakesPanel() {
   const list = useInfiniteQuery(takesQuery(songId));
   const [comparing, setComparing] = useState(false);
   const [selected, setSelected] = useState<readonly string[]>([]);
-  const takes = list.data?.pages.flatMap((page) => page.items) ?? [];
+  const saved = list.data?.pages.flatMap((page) => page.items) ?? [];
   const changed = () => queryClient.invalidateQueries({ queryKey: recordingKeys.list(songId) });
   const onError = (error: unknown) => {
     notifyError(toApiError(error));
@@ -57,6 +57,13 @@ export function TakesPanel() {
     onError,
   });
   const retry = useMutation({ mutationFn: retryTakeProcessing, onSuccess: changed, onError });
+
+  // A star, a lane move and a delete show on the press; the list catches up behind them.
+  const takes = withPendingChanges(
+    saved,
+    patch.isPending ? patch.variables : null,
+    remove.isPending ? remove.variables : null,
+  );
 
   function toggle(id: string) {
     setSelected((current) =>

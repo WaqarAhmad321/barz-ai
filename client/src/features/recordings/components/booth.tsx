@@ -29,7 +29,7 @@ import {
   sectionAtBar,
 } from "../lib/booth";
 import { browserFamily, estimateLatencyMs, inputKind, isWirelessLabel } from "../lib/capture-math";
-import { appendChunk, saveTakeMeta, storageAvailable } from "../lib/take-store";
+import { appendChunk, removeTake, saveTakeMeta, storageAvailable } from "../lib/take-store";
 import { BoothSettings } from "./booth-settings";
 import { CalibrationDialog } from "./calibration-dialog";
 import { InputMeter } from "./input-meter";
@@ -417,6 +417,14 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
     setPhase("setup");
   }
 
+  // A discarded take goes for good: its crash copy would come back as an unsaved recording.
+  function discard() {
+    if (review !== null) {
+      removeTake(review.key).catch(() => undefined);
+    }
+    clearReview();
+  }
+
   function startRecording(openedMic: Microphone, ready: PreparedSession) {
     transport.setLoop(null);
     transport.stop();
@@ -705,7 +713,7 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
           seconds={reviewSeconds}
           startSeconds={review?.start_seconds ?? 0}
           overBeat={beatId !== null}
-          saving={save.isPending}
+          savingSince={save.isPending ? save.submittedAt : null}
           progress={progress}
           error={save.error}
           onKeep={() => {
@@ -714,7 +722,7 @@ export function Booth({ takes }: { takes: readonly Take[] }) {
           onKeepAndRecord={() => {
             keep(true);
           }}
-          onDiscard={clearReview}
+          onDiscard={discard}
         />
       ) : (
         <div className="flex shrink-0 flex-col items-center gap-4 @min-[760px]:grid @min-[760px]:min-h-[116px] @min-[760px]:grid-cols-[1fr_auto_1fr] @min-[760px]:items-start">

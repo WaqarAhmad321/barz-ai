@@ -2,6 +2,7 @@ import { Pause, Play } from "lucide-react";
 import { Link } from "react-router";
 import { camelotCode, keyName, type Beat } from "@barz/shared";
 import { formatDuration } from "@/shared/audio/musical-time";
+import { BeatProgress } from "./beat-progress";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { genreLabel, moodLabel } from "../lib/labels";
@@ -70,7 +71,7 @@ export function BeatCard({
           )}
         </div>
       </div>
-      {beat.status === "processing" && <p className="type-label text-ink-soft">Processing…</p>}
+      <BeatProgress beat={beat} />
       {ready && (
         <p className="flex flex-wrap gap-x-3 type-label text-ink">
           <BpmText beat={beat} />
@@ -80,9 +81,6 @@ export function BeatCard({
             </span>
           )}
           {beat.duration_ms !== null && <span>{formatDuration(beat.duration_ms / 1000)}</span>}
-          {beat.analysis_status !== "ready" && beat.analysis_status !== "failed" && (
-            <span className="text-ink-soft">Analysing…</span>
-          )}
         </p>
       )}
       {beat.status === "failed" && (

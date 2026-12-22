@@ -8,6 +8,7 @@ import {
   prompterBarAt,
   prompterSections,
   sectionAtBar,
+  withPendingChanges,
 } from "./booth";
 
 const draft: Draft = {
@@ -33,6 +34,24 @@ const draft: Draft = {
     },
   ],
 };
+
+describe("withPendingChanges", () => {
+  const takes = [
+    { id: "a", role: "main", is_best: true },
+    { id: "b", role: "main", is_best: false },
+    { id: "c", role: "double", is_best: true },
+  ] as const;
+
+  it("moves a lane's star at once and leaves the other lanes alone", () => {
+    const shown = withPendingChanges(takes, { id: "b", is_best: true }, null);
+    expect(shown.map((take) => take.is_best)).toEqual([false, true, true]);
+  });
+
+  it("shows a move and a delete before the server answers", () => {
+    expect(withPendingChanges(takes, { id: "b", role: "adlib" }, null)[1]?.role).toBe("adlib");
+    expect(withPendingChanges(takes, null, "a").map((take) => take.id)).toEqual(["b", "c"]);
+  });
+});
 
 describe("prompterSections", () => {
   it("lists written bars under their section names with their bar on the timeline", () => {

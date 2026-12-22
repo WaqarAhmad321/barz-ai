@@ -23,6 +23,7 @@ import { Button } from "@/shared/ui/button";
 import { ErrorState } from "@/shared/ui/error-state";
 import { Input } from "@/shared/ui/input";
 import { LoadingBlock } from "@/shared/ui/loading-block";
+import { WorkStatus } from "@/shared/ui/work-status";
 import { notifyError, notifySuccess } from "@/shared/ui/notify";
 import { patchTake, recordingKeys, songBeatQuery, takeQuery } from "../api/recordings-api";
 import { useDecoded } from "@/shared/audio/use-decoded";
@@ -187,11 +188,12 @@ function TakeDetail({ takeId }: { takeId: string }) {
       {takeIsPlayable(take, session.local_take_ids) ? (
         <Lanes take={take} nudge={nudge} />
       ) : (
-        <p className="type-body text-ink-soft">
-          {take.status === "processing"
-            ? "Processing the take…"
-            : "This take couldn't be processed."}
-        </p>
+        take.status === "failed" && (
+          <p className="type-body text-danger">This take couldn&apos;t be processed.</p>
+        )
+      )}
+      {take.status === "processing" && (
+        <WorkStatus label="Getting your take ready" since={take.created_at} />
       )}
       {take.beat_id !== null && (
         <section

@@ -21,6 +21,8 @@ import { patchBeat } from "../api/beats-api";
 import { beatAnalysisQuery, beatKeys, beatQuery } from "../api/beats-keys";
 import { BEAT_FILE_TYPES, useBeatUploads } from "../api/use-beat-uploads";
 import { BeatFinder } from "../components/beat-picker";
+import { WorkStatus } from "@/shared/ui/work-status";
+import { BeatProgress } from "../components/beat-progress";
 import { BeatTimeline } from "../components/beat-timeline";
 import { BeatUploads } from "../components/beat-uploads";
 import { BpmPanel } from "../components/tempo-key-panels";
@@ -84,10 +86,11 @@ function SongBeat({ beatId }: { beatId: string }) {
           This beat couldn&apos;t be processed. Pick another one below, or upload it again.
         </p>
       ) : beat.status === "processing" ? (
-        <p className="type-body text-ink-soft">Preparing the beat…</p>
+        <BeatProgress beat={beat} />
       ) : (
         <>
           <BeatTimeline beat={beat} analysis={result} />
+          <BeatProgress beat={beat} />
           <BpmPanel
             key={`${beat.id}:${String(beat.bpm)}`}
             beat={beat}
@@ -107,6 +110,7 @@ function SongBeat({ beatId }: { beatId: string }) {
 // A beat uploaded from this page: the song takes it as soon as the server can use it.
 function UploadedBeat({ beatId, onReady }: { beatId: string; onReady: () => void }) {
   const beat = useQuery(beatQuery(beatId));
+  const [shownAt] = useState(() => Date.now());
   const status = beat.data?.status ?? "processing";
   const ready = useEffectEvent(onReady);
   useEffect(() => {
@@ -119,9 +123,11 @@ function UploadedBeat({ beatId, onReady }: { beatId: string; onReady: () => void
       That beat couldn&apos;t be processed. Try another file.
     </p>
   ) : (
-    <p role="status" className="type-body text-ink-soft">
-      Preparing the beat. It joins this song as soon as it&apos;s ready.
-    </p>
+    <WorkStatus
+      label={status === "ready" ? "Adding it to this song" : "Preparing the beat"}
+      since={beat.data?.created_at ?? shownAt}
+      note="It joins this song as soon as it's ready."
+    />
   );
 }
 

@@ -8,6 +8,8 @@ import { PeaksCanvas } from "@/shared/audio/peaks-canvas";
 import { useElementWidth } from "@/shared/audio/use-element-width";
 import { usePeaks } from "@/shared/audio/use-peaks";
 import { cn } from "@/shared/lib/utils";
+import { takeIsPlayable } from "@/shared/studio/lane-playback";
+import { useStudioSession } from "@/shared/studio/studio-session";
 import type { TickTone } from "@/shared/studio/tick-tone";
 import {
   AlertDialog,
@@ -30,6 +32,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu";
+import { WorkStatus } from "@/shared/ui/work-status";
 import { takeAnalysisQuery } from "../api/recordings-api";
 import { ROLE_LABELS } from "../lib/booth";
 import { PlayTakeButton } from "./play-take-button";
@@ -43,6 +46,8 @@ const FAILURE_TEXT: Record<string, string> = {
   duration_out_of_range: "Takes must be 3 seconds to 10 minutes long.",
   ingest_failed: "Processing didn't finish. Try again.",
 };
+
+const KEEP_WORKING = "You can play it and keep working.";
 
 const TICK_CLASS: Record<TickTone, string> = {
   on: "bg-ink-faint",
@@ -94,9 +99,16 @@ function InsightTicks({ ticks }: { ticks: readonly InsightTick[] }) {
 // that stands out; the others use the summary the list already carries.
 function TakeInsightLine({ take, detailed }: { take: TakeItem; detailed: boolean }) {
   const ready = take.status === "ready" && take.analysis_status === "ready";
+  const playable = takeIsPlayable(take, useStudioSession().local_take_ids);
   const analysis = useQuery({ ...takeAnalysisQuery(take.id), enabled: ready && detailed });
   if (take.status === "processing") {
-    return <p className="type-label text-ink-soft">Processing</p>;
+    return (
+      <WorkStatus
+        label="Getting your take ready"
+        since={take.created_at}
+        {...(playable ? { note: KEEP_WORKING } : {})}
+      />
+    );
   }
   if (take.status === "failed") {
     return (
@@ -111,7 +123,17 @@ function TakeInsightLine({ take, detailed }: { take: TakeItem; detailed: boolean
     );
   }
   if (!ready) {
-    return <p className="type-label text-ink-soft">Analysing the timing…</p>;
+    return (
+      <WorkStatus
+        label={
+          take.analysis_status === "running"
+            ? "Checking timing and matching lyrics"
+            : "Waiting to check timing"
+        }
+        since={take.created_at}
+        note={KEEP_WORKING}
+      />
+    );
   }
   const full = analysis.data?.analysis ?? null;
   const insight =

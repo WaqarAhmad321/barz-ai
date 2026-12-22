@@ -98,6 +98,9 @@ test("E2E-REC-07 a take plays from its first sample to its last, over the beat",
 
   // Kept, it plays at once from this device while the server still works on it.
   await page.getByRole("button", { name: "Keep", exact: true }).click();
+  await expect(
+    page.getByText(/Getting your take ready|Waiting to check timing|Checking timing/u),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Play Take 2" }).click();
   const kept = (await takeStarts(page)).filter((start) => start.length < BEAT_SECONDS - 1);
   expect(kept.at(-1)?.duration).toBeCloseTo(review[0]?.length ?? 0, 1);

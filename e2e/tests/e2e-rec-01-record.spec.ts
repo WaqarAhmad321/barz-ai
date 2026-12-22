@@ -53,7 +53,7 @@ test("E2E-REC-01 record a take over the beat, keep it and play it back", async (
 
   await expect(page.getByRole("region", { name: "Review" })).toHaveCount(0, { timeout: 30_000 });
   await expect(page.getByRole("link", { name: "Take 1" })).toBeVisible();
-  await expect(page.getByText("Processing", { exact: true })).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByText("Getting your take ready")).toHaveCount(0, { timeout: 60_000 });
   await page.getByRole("link", { name: "Take 1" }).click();
   await expect(page.getByText(/Latency \d+ ms \(estimated\)/u)).toBeVisible();
   await expect(page.getByRole("button", { name: "Play over the beat" })).toBeEnabled({
@@ -89,7 +89,7 @@ test("E2E-REC-02 upload a take and compare two takes", async ({ page, context, r
     page.getByRole("dialog", { name: "Upload a take" }).getByLabel("The file"),
   ).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByText("Processing", { exact: true })).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByText("Getting your take ready")).toHaveCount(0, { timeout: 60_000 });
   await page.getByRole("button", { name: "Compare takes" }).click();
   await page.getByLabel("Select Take 1 to compare").check();
   await page.getByLabel("Select Take 2 to compare").check();

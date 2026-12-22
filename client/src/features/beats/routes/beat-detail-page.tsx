@@ -14,6 +14,7 @@ import { notifyError, notifySuccess } from "@/shared/ui/notify";
 import { deleteBeat, patchBeat, rerunAnalysis } from "../api/beats-api";
 import { beatAnalysisQuery, beatKeys, beatQuery } from "../api/beats-keys";
 import { BeatDetailsForm, BeatTagEditor } from "../components/beat-details-form";
+import { BeatProgress } from "../components/beat-progress";
 import { BeatTimeline } from "../components/beat-timeline";
 import { BpmPanel, KeyPanel } from "../components/tempo-key-panels";
 
@@ -115,9 +116,7 @@ function BeatDetail({ beatId }: { beatId: string }) {
           </Button>
         </div>
       </div>
-      {beat.status === "processing" && (
-        <p className="type-body text-ink-soft">Processing the upload…</p>
-      )}
+      <BeatProgress beat={beat} />
       {beat.status === "failed" && (
         <p className="type-body text-danger">This beat couldn&apos;t be processed.</p>
       )}
