@@ -120,7 +120,12 @@ test("E2E-DASH-04 the studio home fits a phone and passes axe", async ({
   request,
 }) => {
   await signIn(context, request);
-  await seedSongs(context, [{ title: "Raat", theme: "Late nights in Lahore" }]);
+  await seedSongs(context, [
+    {
+      title: "Raat",
+      theme: "Late nights in Lahore, chai going cold and nobody left on the road to talk to",
+    },
+  ]);
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/");
   await expect(page.getByRole("link", { name: "Raat" }).first()).toBeVisible();
