@@ -11,13 +11,12 @@ MODEL_SAMPLE_RATE = 44_100
 MODEL_CHANNELS = 2
 SEGMENT_OVERLAP = 0.25
 NORMALISE_EPSILON = 1e-8
+CPU = "cpu"
 
 
 class Separator(Protocol):
-    sample_rate: int
-
     def separate(self, stereo: np.ndarray) -> dict[str, np.ndarray]:
-        """Takes float32 (2, frames) at `sample_rate`; returns each stem the same shape."""
+        """Takes float32 (2, frames) at `MODEL_SAMPLE_RATE`; returns each stem the same shape."""
         ...
 
 
@@ -31,7 +30,10 @@ def _demucs_model() -> Any:  # noqa: ANN401
 
 
 class DemucsSeparator:
-    sample_rate = MODEL_SAMPLE_RATE
+    """Runs on the CPU here and on CUDA in the GPU splitter (`modal_app/stems.py`)."""
+
+    def __init__(self, device: str = CPU) -> None:
+        self._device = device
 
     def separate(self, stereo: np.ndarray) -> dict[str, np.ndarray]:
         import torch
@@ -52,12 +54,18 @@ class DemucsSeparator:
                 overlap=SEGMENT_OVERLAP,
                 progress=False,
                 num_workers=0,
+                device=self._device,
             )[0]
         restored = separated * (std + NORMALISE_EPSILON) + mean
         return {
             str(name): restored[index].numpy().astype(np.float32, copy=False)
             for index, name in enumerate(model.sources)
         }
+
+
+def load_model() -> None:
+    """Loads the weights now, so the first split doesn't wait for them."""
+    _demucs_model()
 
 
 def make_separator(threads: int) -> Separator:

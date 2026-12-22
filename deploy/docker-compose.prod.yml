@@ -97,6 +97,10 @@ services:
       AUDIO_WORKERS: ${AUDIO_WORKERS:-2}
       AUDIO_THREADS_PER_WORKER: ${AUDIO_THREADS_PER_WORKER:-2}
       MIX_RENDER_CONCURRENCY: ${MIX_RENDER_CONCURRENCY:-2}
+      # The optional GPU splitter (ADR 0016); empty means stems are split on this machine's CPU.
+      STEMS_REMOTE_URL: ${STEMS_REMOTE_URL:-}
+      STEMS_REMOTE_TOKEN_ID: ${STEMS_REMOTE_TOKEN_ID:-}
+      STEMS_REMOTE_TOKEN_SECRET: ${STEMS_REMOTE_TOKEN_SECRET:-}
       LOG_LEVEL: info
     volumes:
       - storage:/data/storage

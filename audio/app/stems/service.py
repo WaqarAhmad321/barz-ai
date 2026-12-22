@@ -1,3 +1,5 @@
+import logging
+
 import numpy as np
 import soxr
 
@@ -7,7 +9,7 @@ from app.core.context import CallContext
 from app.core.errors import ErrorCode, ServiceError
 from app.core.ffmpeg import decode_to_float, probe
 from app.core.storage import WrittenFile, require_distinct_keys, validate_key
-from app.stems import separator
+from app.stems import remote, separator
 from app.stems.models import (
     STEM_NAMES,
     MixdownRequest,
@@ -18,14 +20,16 @@ from app.stems.models import (
     StemFiles,
 )
 
+logger = logging.getLogger(__name__)
+
 STEM_KIND = "stem"
 OUTPUT_SAMPLE_RATE = 48_000
 OUTPUT_BIT_DEPTH = 16
 DECODE_SLACK_S = 1.0
 MIN_SECONDS = 1.0
 MS = 1000
-# About 2.5 GiB at the 360 s cap (ADR 0015); always over the per-call budget, so a split holds
-# the host's heavy-memory lock and two splits never run at once on one host.
+# About 2.5 GiB at the 360 s cap (ADR 0015); always over the per-call budget, so a CPU split holds
+# the host's heavy-memory lock and two of them never run at once on one host.
 SPLIT_GROWTH_MIB = 2560.0
 PEAK_CEILING_DBFS = -1.0
 FLAC_MIME = "audio/flac"
@@ -50,20 +54,20 @@ def _output_file(written: WrittenFile, mime: str, ext: str) -> OutputFile:
     )
 
 
-def _to_model_input(samples: np.ndarray, sample_rate: int, model_rate: int) -> np.ndarray:
+def _to_model_input(samples: np.ndarray, sample_rate: int) -> np.ndarray:
     """(frames, channels) at any rate to (2, frames) at the model's rate: mono is doubled and
     anything past two channels is dropped."""
     stereo = np.repeat(samples, 2, axis=1) if samples.shape[1] == 1 else samples[:, :2]
-    if sample_rate != model_rate:
-        stereo = soxr.resample(stereo, sample_rate, model_rate)
+    if sample_rate != separator.MODEL_SAMPLE_RATE:
+        stereo = soxr.resample(stereo, sample_rate, separator.MODEL_SAMPLE_RATE)
     return np.ascontiguousarray(np.asarray(stereo, dtype=np.float32).T)
 
 
-def _from_model_output(stem: np.ndarray, model_rate: int) -> np.ndarray:
-    frames_first = np.ascontiguousarray(stem.T)
-    if model_rate == OUTPUT_SAMPLE_RATE:
-        return frames_first
-    return np.asarray(soxr.resample(frames_first, model_rate, OUTPUT_SAMPLE_RATE), dtype=np.float32)
+def _from_model_output(stem: np.ndarray) -> np.ndarray:
+    resampled = soxr.resample(
+        np.ascontiguousarray(stem.T), separator.MODEL_SAMPLE_RATE, OUTPUT_SAMPLE_RATE
+    )
+    return np.asarray(resampled, dtype=np.float32)
 
 
 def _decode_capped(ctx: CallContext, body: SplitRequest) -> tuple[np.ndarray, int]:
@@ -81,6 +85,43 @@ def _decode_capped(ctx: CallContext, body: SplitRequest) -> tuple[np.ndarray, in
     return samples, sample_rate
 
 
+def _separate_on_gpu(ctx: CallContext, model_input: np.ndarray) -> dict[str, np.ndarray] | None:
+    """None when no GPU splitter is configured or it failed; the CPU then does the split."""
+    gpu = remote.make_remote_separator(ctx.settings)
+    if gpu is None:
+        return None
+    audio_s = model_input.shape[1] / separator.MODEL_SAMPLE_RATE
+    timeout_s = ctx.timeout_s(remote.remote_timeout_s(ctx.deadline.remaining_s(), audio_s))
+    try:
+        with ctx.step("separate_remote"):
+            return gpu.separate(model_input, timeout_s)
+    except remote.RemoteSeparationError as error:
+        logger.warning(
+            "stems_remote_failed",
+            extra={
+                "fields": {
+                    "reason": error.reason,
+                    "status": error.status,
+                    "detail": error.detail,
+                    "fallback": "cpu",
+                }
+            },
+        )
+        return None
+
+
+def _separate(ctx: CallContext, model_input: np.ndarray) -> dict[str, np.ndarray]:
+    separated = _separate_on_gpu(ctx, model_input)
+    if separated is not None:
+        ctx.log(separated_on="gpu")
+        return separated
+    ctx.log(separated_on="cpu")
+    with ctx.memory(SPLIT_GROWTH_MIB):
+        engine = separator.make_separator(ctx.settings.audio_threads_per_worker)
+        with ctx.step("separate"):
+            return engine.separate(model_input)
+
+
 def split_stems(ctx: CallContext, body: SplitRequest) -> SplitResponse:
     outputs = {name: getattr(body.outputs, name) for name in STEM_NAMES}
     keys = [key for stem in outputs.values() for key in (stem.audio, stem.peaks)]
@@ -88,17 +129,14 @@ def split_stems(ctx: CallContext, body: SplitRequest) -> SplitResponse:
     with ctx.heavy():
         with ctx.step("decode"):
             samples, sample_rate = _decode_capped(ctx, body)
-        with ctx.memory(SPLIT_GROWTH_MIB):
-            engine = separator.make_separator(ctx.settings.audio_threads_per_worker)
-            model_input = _to_model_input(samples, sample_rate, engine.sample_rate)
-            del samples
-            with ctx.step("separate"):
-                separated = engine.separate(model_input)
+        model_input = _to_model_input(samples, sample_rate)
+        del samples
+        separated = _separate(ctx, model_input)
         files: dict[str, StemFiles] = {}
         duration_ms = 0
         with ctx.step("write"):
             for name, target in outputs.items():
-                stem = _from_model_output(separated[name], engine.sample_rate)
+                stem = _from_model_output(separated[name])
                 duration_ms = round(stem.shape[0] * MS / OUTPUT_SAMPLE_RATE)
                 audio = write_flac_output(
                     ctx.storage, target.audio, stem, OUTPUT_SAMPLE_RATE, OUTPUT_BIT_DEPTH
