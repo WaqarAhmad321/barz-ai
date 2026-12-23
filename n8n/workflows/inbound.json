@@ -128,7 +128,7 @@
               "id": "903869b8-acb6-5899-a5fa-8cd17d84432d",
               "name": "from",
               "type": "string",
-              "value": "={{ $json.pn || $('WAHA Webhook').first().json.body.payload.from }}"
+              "value": "={{ [$json.pn, $('WAHA Webhook').first().json.body.payload._data?.key?.remoteJidAlt].find((id) => /@(c\\.us|s\\.whatsapp\\.net)$/.test(id)) || $('WAHA Webhook').first().json.body.payload.from }}"
             },
             {
               "id": "8d3a2b9c-d412-565f-be53-c4affc2e0c84",
@@ -146,13 +146,13 @@
               "id": "66cbe7cb-c507-53d4-8a47-9739a4a44557",
               "name": "source_id",
               "type": "string",
-              "value": "={{ (String($json.pn || $('WAHA Webhook').first().json.body.payload.from).endsWith('@lid') ? 'lid-' : '') + String($json.pn || $('WAHA Webhook').first().json.body.payload.from).split('@')[0].split(':')[0] }}"
+              "value": "={{ (String([$json.pn, $('WAHA Webhook').first().json.body.payload._data?.key?.remoteJidAlt].find((id) => /@(c\\.us|s\\.whatsapp\\.net)$/.test(id)) || $('WAHA Webhook').first().json.body.payload.from).endsWith('@lid') ? 'lid-' : '') + String([$json.pn, $('WAHA Webhook').first().json.body.payload._data?.key?.remoteJidAlt].find((id) => /@(c\\.us|s\\.whatsapp\\.net)$/.test(id)) || $('WAHA Webhook').first().json.body.payload.from).split('@')[0].split(':')[0] }}"
             },
             {
               "id": "0f181a76-44b7-5931-8372-8323123b4cc6",
               "name": "name",
               "type": "string",
-              "value": "={{ $('WAHA Webhook').first().json.body.payload._data?.pushName || String($json.pn || $('WAHA Webhook').first().json.body.payload.from).split('@')[0] }}"
+              "value": "={{ $('WAHA Webhook').first().json.body.payload._data?.pushName || String([$json.pn, $('WAHA Webhook').first().json.body.payload._data?.key?.remoteJidAlt].find((id) => /@(c\\.us|s\\.whatsapp\\.net)$/.test(id)) || $('WAHA Webhook').first().json.body.payload.from).split('@')[0] }}"
             },
             {
               "id": "c70030e3-661c-5f98-97fc-c7c1f788ca39",

@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 
 const WORKFLOWS_DIR = join(import.meta.dirname, "..", "workflows");
@@ -12,6 +13,7 @@ interface Node {
     url?: string;
     jsonBody?: string;
     headerParameters?: { parameters: { value: string }[] };
+    assignments?: { assignments: { name: string; value: string }[] };
   };
 }
 interface Workflow {
@@ -156,6 +158,27 @@ describe("n8n workflow files", () => {
       ]);
       expect(targets(workflow, "Has reply", 0)).toEqual(["Send reply"]);
       expect(targets(workflow, "Has forward", 0)).toEqual(["Forward to owner"]);
+    });
+
+    it("reads the phone number behind a hidden id, from the lookup or the message itself", () => {
+      const sender = (lookup: object, payload: object) => {
+        const fields =
+          nodeNamed(workflow, "Build request").parameters.assignments?.assignments ?? [];
+        const expression = fields.find(({ name }) => name === "source_id")?.value ?? "";
+        const webhook = () => ({ first: () => ({ json: { body: { payload } } }) });
+        const result: unknown = runInNewContext(expression.slice(3, -2), {
+          $json: lookup,
+          $: webhook,
+        });
+        return result;
+      };
+      const alt = (remoteJidAlt: string) => ({ _data: { key: { remoteJidAlt } } });
+      const phoneJid = "923001234567@s.whatsapp.net";
+
+      expect(sender({ pn: "923001234567@c.us" }, { from: "111@lid" })).toBe("923001234567");
+      expect(sender({ error: {} }, { from: "111@lid", ...alt(phoneJid) })).toBe("923001234567");
+      expect(sender({}, { from: "923001234567@c.us", ...alt("111@lid") })).toBe("923001234567");
+      expect(sender({ error: {} }, { from: "111@lid" })).toBe("lid-111");
     });
 
     it("works without Chatwoot, and shows a message there before the bot runs", () => {
