@@ -46,6 +46,7 @@ export const HELP_TEXT = [
   "• list: tumhare gaane",
   "• ideas: tumhare naye ideas",
   "• beat <link>: beat library mein import. Misal: beat https://example.com/beat.mp3 (ya beat ki audio file bhejo)",
+  "• agent: team ke kisi insaan se baat karo",
   "• help: ye list",
   "Seedha bhi likh sakte ho, jaise: Shehar mein ye bars daal do: …",
 ].join("\n");
@@ -80,7 +81,8 @@ export const REPLIES = {
       `2. WhatsApp connect karo: ${links.whatsappSettings} kholo aur 'Get a code' dabao`,
       "3. Code yahan bhejo, jaise: link 123456",
       "",
-      "Koi sawal hai? Yahin likho. Tumhara message team tak pohanch gaya hai, wo yahin jawab degi.",
+      "Kisi insaan se baat karni hai? 'agent' likho.",
+      "Tumhara message team tak pohanch gaya hai.",
     ].join("\n"),
   linked: "WhatsApp connect ho gaya ✅ Ab 'help' likho.",
   codeFailed:

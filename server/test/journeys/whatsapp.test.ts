@@ -330,6 +330,7 @@ describe("J-WA-04 strangers and leads", () => {
     expect(first.reply).toContain("Account banao: http://localhost:5173/sign-up");
     expect(first.reply).toContain("http://localhost:5173/settings/whatsapp");
     expect(first.reply).toContain("link 123456");
+    expect(first.reply).toContain("'agent' likho");
     expect(first.reply).toContain("Tumhara message team tak pohanch gaya hai");
     expect(first.sender).toBe("stranger");
     expect(first.forward_to_owner).toEqual({ text: `BARZ lead +${phone}:\nbhai beat chahiye` });

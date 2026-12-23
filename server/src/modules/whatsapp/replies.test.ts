@@ -39,6 +39,7 @@ describe("replies", () => {
       expect(reply).toContain("only import beats you have the rights to use");
     }
     expect(REPLIES.help).toContain("beat <link>");
+    expect(REPLIES.help).toContain("• agent:");
   });
 
   it("cut long text by code points and mark the cut", () => {
