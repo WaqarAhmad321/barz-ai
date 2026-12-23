@@ -14,6 +14,7 @@ interface Node {
     jsonBody?: string;
     headerParameters?: { parameters: { value: string }[] };
     assignments?: { assignments: { name: string; value: string }[] };
+    conditions?: { conditions: { leftValue: string }[] };
   };
 }
 interface Workflow {
@@ -140,6 +141,11 @@ describe("n8n workflow files", () => {
         "Needs label?",
         "Label sender",
         "Allowed sender?",
+        "Asks for a human?",
+        "Mark for a human",
+        "Alert the team",
+        "Tell the customer",
+        "Show handover",
       ]);
       expect(targets(workflow, "WAHA Webhook", 0)).toEqual([
         "Drop groups, status and own messages",
@@ -195,10 +201,53 @@ describe("n8n workflow files", () => {
 
     it("stops the bot during a takeover and hands back after a resolve", () => {
       expect(targets(workflow, "Was resolved?", 0)).toEqual(["Unassign agent"]);
-      expect(targets(workflow, "Clear human label", 0)).toEqual(["Call BARZ"]);
+      expect(targets(workflow, "Clear human label", 0)).toEqual(["Asks for a human?"]);
       expect(targets(workflow, "Was resolved?", 1)).toEqual(["Human took over?"]);
       expect(targets(workflow, "Human took over?", 0)).toEqual([]);
-      expect(targets(workflow, "Human took over?", 1)).toEqual(["Call BARZ"]);
+      expect(targets(workflow, "Human took over?", 1)).toEqual(["Asks for a human?"]);
+    });
+
+    it("hands the chat to the team when the customer asks for a human", () => {
+      expect(targets(workflow, "Asks for a human?", 0)).toEqual(["Mark for a human"]);
+      expect(targets(workflow, "Asks for a human?", 1)).toEqual(["Call BARZ"]);
+      expect(targets(workflow, "Mark for a human", 0)).toEqual(["Alert the team"]);
+      expect(targets(workflow, "Alert the team", 0)).toEqual(["Tell the customer"]);
+      expect(targets(workflow, "Tell the customer", 0)).toEqual(["Show handover"]);
+
+      const { conditions } = nodeNamed(workflow, "Asks for a human?").parameters;
+      const expression = conditions?.conditions[0]?.leftValue ?? "";
+      const asks = (text: string, conversation: object = { id: 1 }) => {
+        const json: Record<string, object> = {
+          "Find conversation": conversation,
+          "Build request": { text },
+        };
+        const result: unknown = runInNewContext(expression.slice(3, -2), {
+          $: (name: string) => ({ first: () => ({ json: json[name] }) }),
+        });
+        return result;
+      };
+      for (const text of [
+        "agent",
+        " Agent! ",
+        "human",
+        "mujhe agent se baat karni hai",
+        "insan chahiye",
+        "I want to talk to a human",
+      ]) {
+        expect(asks(text), text).toBe(true);
+      }
+      for (const text of [
+        "",
+        "help",
+        "list",
+        "Salam barz",
+        "idea mujhe agent se baat karni hai",
+        "add Shehar: I need a human touch",
+        "Shehar mein ye bar daal do: insan akela hai",
+      ]) {
+        expect(asks(text), text).toBe(false);
+      }
+      expect(asks("agent", { error: {} })).toBe(false);
     });
 
     it("keeps answering when Chatwoot is down", () => {

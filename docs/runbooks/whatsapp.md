@@ -46,6 +46,7 @@ Optional, laptop only ([ADR 0017](../decisions/0017-use-chatwoot-as-the-whatsapp
 ### How it behaves
 
 - A stranger's chat is labelled `lead`, a linked artist's `artist`. When a lead links their number, the label changes to `artist`.
+- A customer can ask for a person: `agent`, `human`, or a sentence like `mujhe agent se baat karni hai`. The chat gets the label `human`, a private note mentions the team, the customer is told someone will answer, and the bot goes silent. The note mentions Chatwoot user 1.
 - An agent's reply goes out on WhatsApp and adds the label `human`. While a chat has that label or an assignee, the bot is silent in it, link codes included. Press Resolve to hand it back: the next message clears the label and the assignee, and the bot answers.
 - Messages typed on the bot's own phone do not show. Attachments show as a placeholder, and an agent's attachment is not sent; a private note says so. A private note also appears when WhatsApp refuses a reply.
 - With Chatwoot on, `OWNER_WHATSAPP_NUMBER` may stay empty: strangers are in the inbox, and nothing is forwarded.
