@@ -17,6 +17,7 @@ function preview(text: string): string {
 
 export interface AppLinks {
   signUp: string;
+  whatsappSettings: string;
   ideas: string;
   songs: string;
   song: (songId: string) => string;
@@ -26,6 +27,7 @@ export interface AppLinks {
 export function appLinks(appOrigin: string): AppLinks {
   return {
     signUp: `${appOrigin}/sign-up`,
+    whatsappSettings: `${appOrigin}/settings/whatsapp`,
     ideas: `${appOrigin}/ideas`,
     songs: `${appOrigin}/`,
     song: (songId) => `${appOrigin}/songs/${songId}`,
@@ -70,7 +72,16 @@ function failureText(reason: ImportFailureReason, existingTitle: string | null):
 
 export const REPLIES = {
   stranger: (links: AppLinks) =>
-    `Salam! Ye BARZ AI hai: Urdu rap ka studio. Account banao: ${links.signUp}. Tumhara message team tak pohanch gaya hai.`,
+    [
+      "Salam! Ye BARZ AI hai: Urdu rap ka studio 🎤",
+      "",
+      "WhatsApp se gaane aur ideas banane ke liye:",
+      `1. Account banao: ${links.signUp}`,
+      `2. WhatsApp connect karo: ${links.whatsappSettings} kholo aur 'Get a code' dabao`,
+      "3. Code yahan bhejo, jaise: link 123456",
+      "",
+      "Koi sawal hai? Yahin likho. Tumhara message team tak pohanch gaya hai, wo yahin jawab degi.",
+    ].join("\n"),
   linked: "WhatsApp connect ho gaya ✅ Ab 'help' likho.",
   codeFailed:
     "Ye code kaam nahi kiya. Studio mein Settings → WhatsApp se naya code lo aur 'link <code>' bhejo.",

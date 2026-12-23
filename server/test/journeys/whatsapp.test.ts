@@ -327,9 +327,10 @@ describe("J-WA-04 strangers and leads", () => {
   it("greets a new number once a day, forwards every message and keeps the lead", async () => {
     const phone = newPhone();
     const first = await sayAndRemember(phone, "bhai beat chahiye");
-    expect(first.reply).toBe(
-      "Salam! Ye BARZ AI hai: Urdu rap ka studio. Account banao: http://localhost:5173/sign-up. Tumhara message team tak pohanch gaya hai.",
-    );
+    expect(first.reply).toContain("Account banao: http://localhost:5173/sign-up");
+    expect(first.reply).toContain("http://localhost:5173/settings/whatsapp");
+    expect(first.reply).toContain("link 123456");
+    expect(first.reply).toContain("Tumhara message team tak pohanch gaya hai");
     expect(first.sender).toBe("stranger");
     expect(first.forward_to_owner).toEqual({ text: `BARZ lead +${phone}:\nbhai beat chahiye` });
 

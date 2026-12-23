@@ -61,7 +61,7 @@ Words: a **link** ties one phone number to one artist. A **code** is the 6-digit
 
 **FR-WA-08 Stranger greeting and lead.** A number with no link gets a welcome and becomes a lead.
 - Given a phone with no link, when it writes anything other than a `link <code>` command, then the lead (`phone`, `first_message_at`, `last_message_at`, `message_count`) is created or updated, and `forward_to_owner` is `{ text }` with the full number and the message text, so the owner can answer from his own WhatsApp.
-- The greeting reply (sign-up link and a line that the team got the message) is sent when the lead is new or its last greeting was more than 24 hours ago. Otherwise `reply` is null, so a stranger who keeps writing is not answered by a robot every time, and `forward_to_owner` is still set.
+- The greeting reply (sign-up link, how to connect WhatsApp, and a line that the team got the message) is sent when the lead is new or its last greeting was more than 24 hours ago. Otherwise `reply` is null, so a stranger who keeps writing is not answered by a robot every time, and `forward_to_owner` is still set.
 - A stranger's attachment is never downloaded; the forward says "[attachment]".
 - A `link <code>` attempt from a stranger, right or wrong, is never forwarded and never makes a lead: the forward would carry the code.
 - The forward text is capped at 1,000 characters.
@@ -140,7 +140,7 @@ Words: a **link** ties one phone number to one artist. A **code** is the 6-digit
 **Settings → WhatsApp card.** Its own Settings section, `/settings/whatsapp`; the nav lists it only when `enabled` is true, and the page shows "WhatsApp isn't turned on for this studio" if opened directly. Not linked: "Connect WhatsApp", a button "Get a code". The code shows large with a countdown and the line "Send `link 123456` to +92… on WhatsApp", a copy button and the bot number as a `wa.me` link. The card polls `GET /me/whatsapp` every 3 seconds while a code is showing and flips to linked when the number connects. Linked: the masked number, "Connected on <date>", an "Unlink" button that asks first. Expired code: "Code expired" and a new-code button. Errors show a toast with the reason (429: "Too many codes. Try again later.").
 
 **Reply texts.** Roman Urdu with English mixed in, short, with a studio deep link where it helps. Constants live in the module, one per outcome. Core texts:
-- Stranger: "Salam! Ye BARZ AI hai: Urdu rap ka studio. Account banao: <sign-up link>. Tumhara message team tak pohanch gaya hai."
+- Stranger, one message on several lines: who BARZ is; three steps to work from WhatsApp (sign up at <sign-up link>, open <WhatsApp settings link> and press "Get a code", send the code here as `link 123456`); and "Koi sawal hai? Yahin likho. Tumhara message team tak pohanch gaya hai, wo yahin jawab degi."
 - Linked: "WhatsApp connect ho gaya ✅ Ab 'help' likho."
 - Idea saved: "Idea save ho gaya 💡 (<n> ideas). Dekho: <link>"
 - New song: "Naya gaana '<title>' bana diya, <n> bars ke saath. Studio mein kholo: <link>"
